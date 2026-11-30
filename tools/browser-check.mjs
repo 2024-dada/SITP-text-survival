@@ -53,6 +53,7 @@ const mockSource=`(()=>{
       let type='agent',content='按当前系统状态完成本轮核对。',finish='stop';
       if(system.includes('本轮行动时间线模拟器')){
         const compact=system.includes('紧凑重试');type=compact?'plan-compact-retry':'plan';content=JSON.stringify({title:'营地观察',summary:'按研究者任务整理一个行动时段。',steps:[{time_label:'09:00',start_offset_minutes:0,duration_minutes:30,activity:'在营地观察周边',point_id:null,resource_id:null,probability_percent:100,success_result:'完成周边观察。',failure_result:'观察未完成。',assumption:'按当前营地位置和研究者任务估计。',point_reason:'从当前位置开始。'}]});
+        if(window.__mockScenario==='walkFar')content=JSON.stringify({title:'去岸边捡贝',summary:'走到岸边采贝，再原地休息。',steps:[{time_label:'07:00',start_offset_minutes:0,duration_minutes:30,activity:'到岸边采集贝类',point_id:null,resource_id:'R06',probability_percent:0,success_result:'捡到贝类。',failure_result:'没捡到贝类。',assumption:'检查失败后果。',point_reason:'最近的贝类点。'},{time_label:'07:30',start_offset_minutes:30,duration_minutes:15,activity:'原地休息',point_id:'observer',resource_id:null,probability_percent:100,success_result:'歇了一会。',failure_result:'没歇好。',assumption:'检查顺延。',point_reason:'原地。'}]});
         if(window.__mockScenario==='planFailOnce'&&!compact&&!window.__mockPlanFailed){window.__mockPlanFailed=true;content='本次注入的计划格式失败';}
         if(['planFallback','planRows'].includes(window.__mockScenario)){
           const internalRecovery=payload.messages.some(item=>item.role==='user'&&String(item.content).includes('上次行动计划被截断'));
@@ -77,6 +78,7 @@ const mockSource=`(()=>{
         else content=['清晨的风从营地边吹过。','求生者完成了半小时周边观察；本轮模拟的身体负荷较轻。岛屿时钟推进30分钟，现有资源没有变化。'].join(String.fromCharCode(10));
       }else if(system.includes('请为研究者写求生者身体感受简报')){type='body-summary';content=window.__mockScenario==='bodySummaryEmpty'?'':'我在营地观察了半小时，身体负荷较轻；这是结合本轮行动作出的模拟感受。';
       }else if(system.includes('你正在续写')&&(window.__mockScenario==='summaryLengthRecovered'||window.__mockScenario==='summaryAlwaysEmpty'||['planFallback','planRows'].includes(window.__mockScenario))){type='report-continuation';content='';}
+      if(type==='agent')window.__lastAgentPayload=JSON.stringify(payload.messages);
       window.__mockRequests.push({type,url:url.href,model:payload.model});
       return new Response(JSON.stringify({choices:[{message:{role:'assistant',content},finish_reason:finish}]}),{status:200,headers:{'Content-Type':'application/json'}});
     }
@@ -162,7 +164,7 @@ try{
   await ev(`(()=>{window.__mockScenario='bodySummaryEmpty';const p=document.getElementById('agentRoundPrompt');p.value='继续观察营地周边。';p.dispatchEvent(new Event('input',{bubbles:true}));document.getElementById('runAgentRound').click();return true;})()`);
   let bodyRecovered=null;for(let i=0;i<120;i++){bodyRecovered=await ev(`(()=>{const a=SurvivalAgent.getExperimentArchive();return {round:Number(document.getElementById('agentRoundCount').textContent),reports:document.querySelectorAll('#eventReportList .eventReportCard').length,hour:IslandApp.getWorldState().hour,pending:Boolean(a?.current.pending_report),card:document.querySelector('#eventReportList .eventReportCard')?.textContent||''};})()`);if(bodyRecovered.round===4&&bodyRecovered.reports===4&&!bodyRecovered.pending)break;await sleep(100);}
   ok(bodyRecovered?.reports===4&&Math.abs(bodyRecovered.hour-2)<1e-9&&!bodyRecovered.pending,'人体感受模型无文本时仍整理报告并完成一次结算');
-  ok(bodyRecovered?.card.includes('人体 Agent 感受')&&bodyRecovered.card.includes('报告整理'),'人体感受自动补全文字且标注整理情况');
+  ok(bodyRecovered?.card.includes('身体感受（身体模型计算）')&&bodyRecovered.card.includes('身体数值（仅研究者可见）')&&!bodyRecovered.card.includes('身体感受（身体模型计算）身体数值'),'身体感受由身体模型给出，不会为空，并附研究者可见数值');
 
   await ev(`(()=>{window.__mockScenario='planFailOnce';window.__mockPlanFailed=false;const p=document.getElementById('agentRoundPrompt');p.value='再检查一次营地。';p.dispatchEvent(new Event('input',{bubbles:true}));document.getElementById('runAgentRound').click();return true;})()`);
   let planRetried=null;for(let i=0;i<120;i++){planRetried=await ev(`(()=>{const a=SurvivalAgent.getExperimentArchive();return {round:Number(document.getElementById('agentRoundCount').textContent),reports:document.querySelectorAll('#eventReportList .eventReportCard').length,hour:IslandApp.getWorldState().hour,pending:Boolean(a?.current.pending_report),requests:window.__mockRequests.filter(request=>request.type.startsWith('plan')) .map(request=>request.type),card:document.querySelector('#eventReportList .eventReportCard')?.textContent||''};})()`);if(planRetried.round===5&&planRetried.reports===5&&!planRetried.pending)break;await sleep(100);}
@@ -172,11 +174,28 @@ try{
   await ev(`(()=>{window.__mockScenario='planFallback';const p=document.getElementById('agentRoundPrompt');p.value='再检查一次营地并描述周边。';p.dispatchEvent(new Event('input',{bubbles:true}));document.getElementById('runAgentRound').click();return true;})()`);
   const inspectPlan = `(()=>{const a=SurvivalAgent.getExperimentArchive();return {round:Number(document.getElementById('agentRoundCount').textContent),reports:document.querySelectorAll('#eventReportList .eventReportCard').length,hour:IslandApp.getWorldState().hour,pending:Boolean(a?.current.pending_report),points:document.querySelectorAll('#eventMarkers .eventMarker').length,retry:!document.getElementById('retryEventReport').hidden,agentRequests:window.__mockRequests.filter(request=>request.type==='agent').length};})()`;
   let blocked;for(let i=0;i<140;i++){blocked=await ev(inspectPlan);if(blocked.round===6&&blocked.pending&&blocked.retry)break;await sleep(100);}
-  ok(blocked?.reports===5&&Math.abs(blocked.hour-2.5)<1e-9&&blocked.pending&&blocked.points===0,'三种计划均不完整时保留本轮，时钟与地图不提交');
+  ok(blocked?.reports===5&&Math.abs(blocked.hour-2.5)<1e-9&&blocked.pending&&blocked.points===1,'三种计划均不完整时保留本轮，时钟不推进，地图继续显示上一轮已结算点位');
 
   await ev(`(()=>{window.__mockScenario='planRows';document.getElementById('retryEventReport').click();return true;})()`);
   let planRecovered;for(let i=0;i<140;i++){planRecovered=await ev(inspectPlan);if(planRecovered.reports===6&&!planRecovered.pending)break;await sleep(100);}
   ok(planRecovered?.reports===6&&Math.abs(planRecovered.hour-3)<1e-9&&!planRecovered.pending&&planRecovered.points===1&&planRecovered.agentRequests===blocked.agentRequests,'重试同轮只结算一次，并恢复地图点位，无需重跑 Agent');
+
+  await ev(`(()=>{window.__mockScenario='walkFar';const p=document.getElementById('agentRoundPrompt');p.value='07:00 去岸边采集贝类，然后原地休息。';p.dispatchEvent(new Event('input',{bubbles:true}));document.getElementById('runAgentRound').click();return true;})()`);
+  const inspectWalk=`(()=>{const a=SurvivalAgent.getExperimentArchive();const card=document.querySelector('#eventReportList .eventReportCard')?.textContent||'';return {reports:document.querySelectorAll('#eventReportList .eventReportCard').length,pending:Boolean(a?.current.pending_report),card,polylines:document.querySelectorAll('#eventMarkers polyline').length,status:[...document.querySelectorAll('.monitorStatus')].map(n=>n.textContent),progress:document.getElementById('agentModelCallCount').textContent};})()`;
+  let walked;for(let i=0;i<140;i++){walked=await ev(inspectWalk);if(walked.reports===7&&!walked.pending)break;await sleep(100);}
+  const walkMeters=Number((/步行 (\d+) 米/.exec(walked?.card||'')||[])[1]||0);
+  ok(walked?.reports===7&&walkMeters>30&&walked.polylines>=2,'去远处的点位先按地形步行（'+walkMeters+' 米），地图画出每15分钟的路线');
+  ok(/计划 07:00/.test(walked?.card||'')&&/晚了 \d+ 分钟/.test(walked?.card||''),'时间线显示实际岛上时刻、计划时刻，路上耗时让后面的活动顺延');
+  ok((walked?.card||'').includes('岛上时间')&&!(walked?.card||'').includes('UTC'),'报告统一使用岛上时间，不再混用 UTC');
+  ok((walked?.card||'').includes('后果：')&&(walked?.card||'').includes('白花了'),'失败有后果：时间和体力照花，并写明');
+  ok((walked?.card||'').includes('这段结束时身体：')&&(walked?.card||'').includes('身体数值（仅研究者可见）'),'每个时段都有身体模型给出的身体感受');
+  ok(walked?.status.length>0&&walked.status.every(text=>!text.includes('正在推理')),'结束后状态卡不再停在“正在推理”（'+(walked?.status||[]).join('/')+'）');
+  ok(walked?.progress==='模型请求 '+(await ev(`document.getElementById('modelCallCount').textContent`)),'进度提示在结束后恢复为请求计数');
+  await ev(`(()=>{window.__mockScenario='';const p=document.getElementById('agentRoundPrompt');p.value='继续。';p.dispatchEvent(new Event('input',{bubbles:true}));document.getElementById('runAgentRound').click();return true;})()`);
+  let history;for(let i=0;i<140;i++){history=await ev(`(()=>({reports:document.querySelectorAll('#eventReportList .eventReportCard').length,payload:window.__lastAgentPayload||''}))()`);if(history.reports===8)break;await sleep(100);}
+  ok(history?.payload.includes('实际结算结果')&&history.payload.includes('计划不代表已经发生'),'下一轮 Agent 收到上一轮实际结算结果，并被告知计划不等于已发生');
+  const noKey=await ev(`(async()=>{const set=(id,value)=>{const item=document.getElementById(id);item.value=value;item.dispatchEvent(new Event('input',{bubbles:true}));};set('aiApiKey','');await new Promise(r=>setTimeout(r,200));const b=document.getElementById('runAgentRound');b.disabled=false;b.click();await new Promise(r=>setTimeout(r,100));const e=document.getElementById('agentRunError');const out={visible:!e.hidden,text:e.textContent,nearButton:e.previousElementSibling?.classList.contains('agentChatActions')};set('aiApiKey','browser-check-only-secret');return out;})()`);
+  ok(noKey?.visible&&noKey.nearButton&&noKey.text.length>0,'没填 Key 时错误提示出现在运行按钮旁边（'+(noKey?.text||'')+'）');
 
   const downloaded=await ev(`(async()=>{
     const click=HTMLAnchorElement.prototype.click;

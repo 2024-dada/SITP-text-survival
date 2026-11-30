@@ -308,3 +308,13 @@ body .eventReportCard{background:var(--white)}
 .reportSecondaryFold > .eventReportField:first-of-type {
   border-top: 0;
 }
+/* v5.3：运行失败或缺少连接时，错误提示紧挨“运行”按钮。 */
+.agentRunError {
+  margin: 6px 0 0;
+  padding: 6px 10px;
+  border-left: 3px solid #c52232;
+  background: rgba(197, 34, 50, 0.08);
+  color: #8f1622;
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}

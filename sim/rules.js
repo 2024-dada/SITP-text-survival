@@ -110,6 +110,7 @@
     move_surface: { value: { shore: 0.85, scrub: 0.8, woodland: 0.7, open: 0.9 }, unit: '1', kind: '模拟设定', note: '地表/植被对步速的系数' },
     fall_prob_per_100m: P(0.003, '1/100m', '模拟设定', '平地白天干燥时每100米摔倒概率；湿滑×3，夜间×3'),
     fall_injury: P(25, '点', '模拟设定', '一次摔倒的伤情'),
+    shore_fail_wet: P(0.3, '1', '模拟设定', '单人页：礁岸采集失手时全身湿润度增加量'),
     collector_wood_kg: P(3, 'kg', '模拟设定', '搭集雨器所需枯木'),
     collector_fiber_kg: P(2, 'kg', '模拟设定', '搭集雨器所需纤维'),
     collector_hours: P(3, 'h', '模拟设定', '搭集雨器耗时'),

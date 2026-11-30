@@ -141,7 +141,7 @@ drawBase();render();updateMapCursor();
 
 $('nextRain').onclick=()=>{pause();let target=null;for(let i=1;i<=24*60*4;i++){let h=state.hour+i*.25;if(M.weather(h,state.seed).rain>0&&M.weather(h-.25,state.seed).rain===0){target=Math.max(state.hour,h-.25);break;}}if(target!==null){if(target>state.hour)step(target-state.hour);toast('已到下一场雨进入东岸前；按+15分钟观察雨带向西推进。');}else toast('未来60天未找到新的降雨起点。');};
 
-function setEventMarkers(markers=[]){
+function setEventMarkers(markers=[],track=null){
  const layer=$('eventMarkers'),controls=$('eventPointControls'),valid=markers.filter(item=>Number.isFinite(Number(item.east_m))&&Number.isFinite(Number(item.north_m)));
  layer.replaceChildren();controls.replaceChildren();
  const locate=$('locateEvent');
@@ -175,8 +175,9 @@ function setEventMarkers(markers=[]){
   }
   $('map').scrollIntoView({block:'nearest'});
  };
- if(distinct>1){
-  const coordinates=points.map(point=>point.join(',')).join(' ');
+ const trackPoints=Array.isArray(track)?track.filter(p=>Array.isArray(p)&&Number.isFinite(+p[0])&&Number.isFinite(+p[1])).map(p=>[+p[0],-+p[1]]):[];
+ if(distinct>1||trackPoints.length>1){
+  const coordinates=(trackPoints.length>1?trackPoints:points).map(point=>point.join(',')).join(' ');
   layer.append(
    svg('polyline',{points:coordinates,fill:'none',stroke:'#fff8eb','stroke-width':6,'vector-effect':'non-scaling-stroke','stroke-linejoin':'round'}),
    svg('polyline',{points:coordinates,fill:'none',stroke:'#c52232','stroke-width':3,'vector-effect':'non-scaling-stroke','stroke-linejoin':'round'})

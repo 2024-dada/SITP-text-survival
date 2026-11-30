@@ -203,7 +203,10 @@
     const title = element('div', 'monitorAgentTitle');
     title.append(element('h3', '', system.displayName), element('code', '', system.systemId));
     const result = snapshot.lastResults.find(item => item.systemId === system.systemId);
-    const statusText = snapshot.run.running ? '正在推理' : snapshot.run.pendingRetry ? '本轮失败 · 等待重试' : result ? '最近一轮已参与' : system.waitingForStart ? '首轮启动时接入' : '等待首次运行';
+    const waiting = snapshot.run.waitingBySystem ? snapshot.run.waitingBySystem[system.systemId] || 0 : 0;
+    const statusText = snapshot.run.running ? (waiting ? '正在推理 · 等待回复' : '本 Agent 已答完，等其他 Agent')
+      : snapshot.run.settling ? '本轮已提交 · 正在结算'
+      : snapshot.run.pendingRetry ? '本轮失败 · 等待重试' : result ? '最近一轮已参与' : system.waitingForStart ? '首轮启动时接入' : '等待首次运行';
     const badge = element('span', 'monitorStatus', statusText);
     heading.append(title, badge);
     card.append(heading);

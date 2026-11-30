@@ -152,12 +152,16 @@
   /* ---------- 动作结算（确定性） ---------- */
   function fail(verb, reason, hours = STEP, met = R.MET.rest.value) { return { ok: false, verb, reason, hours: q4(hours), met, mode: 'active' }; }
 
-  function planPath(world, s, target, maxHours) {
-    const from = s.pos.slice(), total = dist(from, target);
-    if (total < 1) return { to: from, d: 0, hours: STEP, met: R.MET.rest.value, ascent: 0, descent: 0, stopped: null, fell: false };
-    const n = Math.max(1, Math.ceil(total / 5)), w0 = weatherAt(world, from);
-    const cap = Body.capacity(s.body), surf = R.ACTION.move_surface.value;
-    let t = 0, d = 0, asc = 0, desc = 0, p = from, z = M.terrain(from), stopped = null;
+  /* 纯函数步行计算：按地形坡度、地表、昼夜、降雨和身体能力算步速（同一套规则供多人页和单人页共用）。
+     返回终点、距离、耗时、强度，以及每 15 分钟所在位置 track（第 i 项是出发后 (i+1)×15 分钟的位置）。 */
+  function walkPath(opts) {
+    const { hour, seed, from, target, cap = 1, maxHours = A('move_max_hours'), fallKey } = opts;
+    const total = dist(from, target);
+    if (total < 1) return { to: from.slice(), d: 0, hours: 0, rawHours: 0, met: R.MET.rest.value, ascent: 0, descent: 0, stopped: null, fell: false, track: [] };
+    const n = Math.max(1, Math.ceil(total / 5)), w0 = M.weather(hour, seed, from), surf = R.ACTION.move_surface.value;
+    let t = 0, d = 0, asc = 0, desc = 0, p = from.slice(), z = M.terrain(from), stopped = null;
+    const track = [];
+    let nextMark = STEP;
     for (let i = 1; i <= n; i++) {
       const q = [from[0] + (target[0] - from[0]) * i / n, from[1] + (target[1] - from[1]) * i / n];
       if (!M.inside(q)) { stopped = '走到水边，前面是海，只能停下'; break; }
@@ -169,11 +173,20 @@
       const dtH = seg / 1000 / Math.max(0.3, kmh);
       if (t + dtH > maxHours) { stopped = '走了很久，停下来喘口气'; break; }
       t += dtH; d += seg; if (zq > z) asc += zq - z; else desc += z - zq; p = q; z = zq;
+      while (t >= nextMark - 1e-9) { track.push([Math.round(p[0] * 10) / 10, Math.round(p[1] * 10) / 10]); nextMark += STEP; }
     }
+    const hours = q4(t);
+    while (track.length < Math.round(hours / STEP)) track.push([Math.round(p[0] * 10) / 10, Math.round(p[1] * 10) / 10]);
     const factor = (w0.rain > 0 ? 3 : 1) * (w0.daylight ? 1 : 3) * (1 + Math.min(2, asc / 20));
-    const fell = rng(world, `fall:${s.id}:${s.decisions}`) < A('fall_prob_per_100m') * factor * d / 100;
+    const fell = fallKey ? M.rnd(seed, fallKey) < A('fall_prob_per_100m') * factor * d / 100 : false;
     const met = R.MET.walk_base.value + R.MET.walk_slope.value * (d > 0 ? asc / d : 0);
-    return { to: p, d, hours: q4(t), met, ascent: asc, descent: desc, stopped, fell };
+    return { to: p, d, hours, rawHours: t, met, ascent: asc, descent: desc, stopped, fell, track };
+  }
+
+  function planPath(world, s, target, maxHours) {
+    const plan = walkPath({ hour: world.island.hour, seed: world.seed, from: s.pos.slice(), target, cap: Body.capacity(s.body), maxHours, fallKey: `fall:${s.id}:${s.decisions}` });
+    if (plan.d < 1) plan.hours = STEP;
+    return plan;
   }
 
   function moveTo(world, s, target, verb) {
@@ -454,5 +467,5 @@
     return '﻿' + [cols.join(','), ...rows.map(r => cols.map(c => esc(r[c])).join(','))].join('\n');
   }
 
-  G.SimEngine = { VERSION, STEP, create, step, runUntil, perceive, resolve, serialize, restore, survivorSummary, toCSV, relDir, dayIndex, clockWords };
+  G.SimEngine = { VERSION, STEP, walkPath, create, step, runUntil, perceive, resolve, serialize, restore, survivorSummary, toCSV, relDir, dayIndex, clockWords };
 })(globalThis);

@@ -46,6 +46,23 @@
   let visibleLines = 0;
   let roundActive = false;
   let roundCalls = 0;
+  // 进度提示：当前阶段、各请求方正在等待的回复数。
+  let roundPhase = '';
+  const pendingReplies = new Map();
+  const PHASE_LABELS = { agents: 'Agent 并行推理', plan: '整理行动时间线', report: '撰写事件报告' };
+  function updateProgress() {
+    const waiting = [...pendingReplies.values()].reduce((sum, count) => sum + count, 0);
+    const node = el('agentModelCallCount');
+    if (node) node.textContent = roundPhase
+      ? `${PHASE_LABELS[roundPhase] || roundPhase} · 已发 ${modelCalls} 次请求${waiting ? ` · ${waiting} 个在等回复` : ''}`
+      : '模型请求 ' + modelCalls;
+  }
+  function setRoundPhase(phase) {
+    roundPhase = phase;
+    if (!phase) pendingReplies.clear();
+    updateProgress();
+    emitMonitorUpdate();
+  }
   let roundResponseLedger = new Map();
   let agentToolDialogueTurns = 0;
   const agentToolDialogueBySystem = new Map();
@@ -163,6 +180,8 @@
 
   function setBusy(value) {
     busy = value;
+    // 状态卡依赖这个事件刷新；以前结束时不发，卡片会一直停在“正在推理”。
+    queueMicrotask(emitMonitorUpdate);
     el('runAction').disabled = true;
     el('retryAction').disabled = true;
     el('retryAction').hidden = true;
@@ -292,6 +311,14 @@
       updateFrameworkControls();
       updateAgentInteractionControls();
     }
+  }
+
+  // 错误就显示在“运行”按钮旁边，不再只出现在页面顶部。
+  function showRunError(text) {
+    const node = el('agentRunError');
+    if (!node) return;
+    node.textContent = text || '';
+    node.hidden = !text;
   }
 
   function setAgentStatus(text, kind) {
@@ -485,8 +512,13 @@
       if (roundActive) roundCalls += 1;
       modelCalls += 1;
       el('modelCallCount').textContent = String(modelCalls);
-      el('agentModelCallCount').textContent = '模型请求 ' + modelCalls;
+      if (roundPhase && roundPhase !== 'agents' && /^event_plan|^event_report_plan/.test(systemId || '')) roundPhase = 'plan';
+      if (roundPhase && /^event_report_summary|^event_body/.test(systemId || '')) roundPhase = 'report';
+      const replyKey = systemId || 'other';
+      pendingReplies.set(replyKey, (pendingReplies.get(replyKey) || 0) + 1);
+      updateProgress();
       emitMonitorUpdate();
+      try {
       const payload = {
         model: settings.model, messages: requestMessages, max_tokens: maxTokens, stream: false
       };
@@ -508,6 +540,11 @@
       const message = data && data.choices && data.choices[0] && data.choices[0].message;
       if (!message || typeof message !== 'object') throw new Error('模型响应中没有 choices[0].message，无法完成本轮。');
       return { message, finishReason: data.choices[0].finish_reason || '' };
+      } finally {
+        pendingReplies.set(replyKey, Math.max(0, (pendingReplies.get(replyKey) || 1) - 1));
+        updateProgress();
+        emitMonitorUpdate();
+      }
     }
 
     // v5.2：推理型模型可能把整个输出上限花在思考上，返回 finish_reason=length 且正文和工具调用都为空。
@@ -971,36 +1008,16 @@
     return { ...action, met: expected.exercise_intensity_met, summary: args.summary.trim() };
   }
 
+  // 步速与多人模拟共用 SimEngine.walkPath：按坡度、地表、昼夜、降雨计算，不再用固定 0.42 m/s。
   function terrainMovement(start, direction, durationMin, weatherSamples, world) {
     const vector = { north: [0, 1], east: [1, 0], south: [0, -1], west: [-1, 0] }[direction];
-    const requested = 0.42 * durationMin * 60;
-    const count = Math.max(1, Math.floor(requested / 10));
-    let heightGain = 0, previousHeight = M.terrain(start), lastDistance = 0;
-    for (let i = 1; i <= count; i++) {
-      const distance = requested * i / count;
-      const point = [start[0] + vector[0] * distance, start[1] + vector[1] * distance];
-      if (!M.inside(point)) break;
-      const height = M.terrain(point);
-      heightGain += Math.max(0, height - previousHeight);
-      previousHeight = height;
-      lastDistance = distance;
-    }
-    const gradeFactor = Math.max(0.45, Math.min(1, 1 - heightGain / Math.max(1, lastDistance) * 1.4));
-    const rain = weatherSamples.reduce((sum, item) => sum + item.rain, 0) / weatherSamples.length;
-    const observation = M.observe(world, start);
-    const wet = Number.isFinite(observation.local.wet) ? observation.local.wet : 0;
-    const rainFactor = rain > 0 ? 0.82 : 1;
-    const wetFactor = 1 - 0.12 * wet;
-    const distanceLimit = requested * gradeFactor * rainFactor * wetFactor;
-    let moved = 0;
-    for (let distance = 1; distance <= distanceLimit; distance++) {
-      const point = [start[0] + vector[0] * distance, start[1] + vector[1] * distance];
-      if (!M.inside(point)) break;
-      moved = distance;
-    }
+    const far = 2000;
+    const target = [start[0] + vector[0] * far, start[1] + vector[1] * far];
+    const walk = G.SimEngine.walkPath({ hour: world.hour, seed: world.seed, from: start, target, maxHours: durationMin / 60 });
+    const moved = Math.round(walk.d);
     return {
-      position: [start[0] + vector[0] * moved, start[1] + vector[1] * moved],
-      distance_m: moved, distanceLimit, gradeFactor, rainFactor, wetFactor
+      position: walk.to.slice(), distance_m: moved, stoppedAtShore: /海/.test(walk.stopped || ''),
+      speed_m_s: walk.rawHours > 0 ? walk.d / (walk.rawHours * 3600) : 0, ascent_m: walk.ascent, track: walk.track
     };
   }
 
@@ -1121,7 +1138,7 @@
     const endDate = M.weather(world.hour, world.seed).date.toISOString();
     const elevation = M.terrain(outcome.endPosition);
     const movement = outcome.movement
-      ? '实际移动' + outcome.movement.distance_m + '米（演示速度0.42米/秒；坡度因子' + outcome.movement.gradeFactor.toFixed(2) + '；降雨因子' + outcome.movement.rainFactor.toFixed(2) + '；地表湿润因子' + outcome.movement.wetFactor.toFixed(2) + '）'
+      ? '实际移动' + outcome.movement.distance_m + '米（按地形计算的平均步速 ' + outcome.movement.speed_m_s.toFixed(2) + ' 米/秒，爬升约 ' + Math.round(outcome.movement.ascent_m) + ' 米）'
       : '本轮未发生位置移动';
     const item = outcome.collected
       ? '采集' + outcome.collected.name + ' ' + outcome.collected.amount + ' ' + outcome.collected.unit + '并加入物品；未直接摄入'
@@ -1143,7 +1160,7 @@
 
   function outcomeText(action, outcome) {
     const lines = [action.summary, '岛屿规则结算：' + actionText(action) + '。'];
-    if (outcome.movement) lines.push('实际移动 ' + outcome.movement.distance_m + ' 米；' + (outcome.movement.distance_m < outcome.movement.distanceLimit ? '到达海岸或岛界后停止。' : '本轮未碰到岛界。'));
+    if (outcome.movement) lines.push('实际移动 ' + outcome.movement.distance_m + ' 米；' + (outcome.movement.stoppedAtShore ? '到达海岸或岛界后停止。' : '本轮未碰到岛界。'));
     if (outcome.collected) lines.push('物品变化：' + outcome.collected.name + ' +' + outcome.collected.amount + ' ' + outcome.collected.unit + '；没有自动吃喝。');
     lines.push('地点：东 ' + outcome.endPosition[0].toFixed(1) + ' 米、北 ' + outcome.endPosition[1].toFixed(1) + ' 米；海拔插值 ' + M.terrain(outcome.endPosition).toFixed(1) + ' 米。');
     lines.push('岛屿文字观察：\n' + outcome.obs.role);
@@ -1326,7 +1343,7 @@
   }
 
   function messagesForNextRound(researcherPrompt, researcherRecipients, inference) {
-    const messages = [];
+    const messages = [{ kind: 'context_note', sender: '网页', text: '下面是上一轮的研究者任务和各 Agent 的发言、计划。计划不代表已经发生；实际发生了什么只看最后一条“上一轮实际结果”。如果没有这一条，说明上一轮没有结算任何行动，时间和位置都没变。' }];
     if (researcherPrompt) messages.push({ kind: 'researcher', sender: '研究者', recipients: researcherRecipients, text: researcherPrompt });
     for (const result of inference.results) {
       if (result.finalText) messages.push({ kind: 'speech', sender: result.systemId, text: result.finalText });
@@ -1560,36 +1577,141 @@
       return '随身物品没有已入账的鱼。';
     }
     if (/(烹饪|做饭|烧烤|烤鱼|烤肉|煮水|烧水|煮鱼|蒸鱼|做熟|加热食物)/.test(text)) return '没有已确认的火源，无法结算烹饪。';
-    if (/(饮用|饮水|喝水|喝.{0,4}水|进食|食用|吃下|吃.{0,5}(鱼|椰|食物))/.test(text)) return '当前结算未接入物品到摄入的状态转换。';
+    if (intakeKind(text) && !intakeItem(text, inventory)) return '随身物品里没有能吃或能喝的东西。';
     if (/(处理|清理|清洗|剖).{0,8}(鱼|渔获)/.test(text)) return '当前结算没有渔获加工状态。';
     if (!hasFishTarget && /(捕鱼|钓鱼|投钓|垂钓|下钩|抛竿)/.test(text)) return '捕鱼需要对应的鱼类库存点位。';
     return '';
+  }
+
+  const SIM_STEP_MIN = 15;
+  const clockLabel = date => date.toISOString().slice(11, 16);
+  const distanceBetween = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+
+  function intakeKind(text) {
+    const value = String(text || '');
+    if (/(吃|食用|进食|吃下)/.test(value)) return 'eat';
+    if (/(饮用|饮水|喝)/.test(value)) return 'drink';
+    return '';
+  }
+
+  // 找出本次吃喝要用的随身物品；喝水优先用集雨器的水，其次岩池原水，再次椰果。
+  function intakeItem(text, inventory) {
+    const kind = intakeKind(text);
+    const has = id => Number(inventory?.[id]?.amount) > 0;
+    if (kind === 'drink') return ['W02', 'W01', 'R03'].find(has) || '';
+    if (kind === 'eat') {
+      const wanted = /鱼/.test(text) ? ['R05'] : /贝/.test(text) ? ['R06'] : /蟹|甲壳/.test(text) ? ['R07'] : /椰/.test(text) ? ['R03'] : ['R03', 'R05', 'R06', 'R07'];
+      return wanted.find(has) || '';
+    }
+    return '';
+  }
+
+  // 活动强度：只按动作种类取 sim/rules.js 里的 MET，不让模型自报。
+  function activityLoad(step) {
+    const MET = G.SimRules.MET;
+    const text = String(step.activity || '');
+    if (/睡/.test(text)) return { mode: 'sleep', met: MET.sleep.value, label: '睡觉' };
+    if (step.resource_id && ['R05', 'R06', 'R07'].includes(step.resource_id)) return { mode: 'active', met: MET.forage_shore.value, label: '礁岸采集' };
+    if (step.resource_id && !['W01', 'W02'].includes(step.resource_id)) return { mode: 'active', met: MET.forage_land.value, label: '拾取搬运' };
+    if (/(休息|歇|坐|躺|等待|观察|眺望|讨论|商量|吃|喝|饮)/.test(text)) return { mode: 'rest', met: MET.rest.value, label: '休息或轻活动' };
+    return { mode: 'active', met: MET.craft.value, label: '手上活' };
+  }
+
+  function bodyEnv(world, point) {
+    const weather = M.weather(world.hour, world.seed, point);
+    const zone = M.zone(point);
+    return { temperature: weather.temperature, rain: weather.rain, sheltered: zone?.biome === 'woodland' };
+  }
+
+  // 推进一个 15 分钟子步：岛屿时钟、天气、身体一起走。
+  function advanceQuarter(world, body, point, load) {
+    if (body.alive) G.SimBody.step(body, SIM_STEP_MIN / 60, bodyEnv(world, point), load, world.hour);
+    M.tick(world, SIM_STEP_MIN / 60);
+  }
+
+  function bodyNumbers(body) {
+    return {
+      alive: body.alive, death_cause: body.death_cause,
+      hunger: G.SimBody.hunger(body), thirst: G.SimBody.thirst(body),
+      water_deficit_L: Number(body.water_deficit_L.toFixed(2)), fatigue: Math.round(body.fatigue),
+      core_temp_c: Number(body.core_temp_c.toFixed(2)), wetness: Number(body.wetness.toFixed(2)),
+      injury: Math.round(body.injury), capacity: Number(G.SimBody.capacity(body).toFixed(2))
+    };
+  }
+
+  function bodyNumbersText(n) {
+    return `失水 ${n.water_deficit_L} L · 饥饿 ${n.hunger}/100 · 疲劳 ${n.fatigue}/100 · 核心体温 ${n.core_temp_c} ℃ · 湿润 ${Math.round(n.wetness * 100)}% · 伤情 ${n.injury}/100 · 行动能力 ${Math.round(n.capacity * 100)}%`;
   }
 
   function prepareTimelineSettlement(active, pending) {
     if (pending.settlement) return pending.settlement;
     const world = cloneJson(pending.worldSnapshot);
     const inventory = cloneJson(active.inventory || {});
+    const body = cloneJson(active.body || G.SimBody.create());
+    const bodyBefore = bodyNumbers(body);
     const candidates = new Map(pending.context.event_candidates.map(candidate => [candidate.id, candidate]));
     const initialPosition = pending.context.world.selected_position_m.slice();
     let position = initialPosition.slice();
-    let elapsed = 0;
+    let clock = 0;
     let collectedTotal = 0;
     const actualSteps = [];
+    const track = [{ minute: 0, position: position.slice() }];
+    const REST = { mode: 'rest', met: G.SimRules.MET.rest.value };
+    const collapseAt = G.SimRules.BODY.fatigue_collapse.value;
 
     for (const [index, step] of pending.plan.steps.entries()) {
-      const idleMinutes = step.start_offset_minutes - elapsed;
-      if (idleMinutes > 0) M.tick(world, idleMinutes / 60);
+      // 计划里的空档：原地休息，时间和身体照样推进。
+      while (clock < step.start_offset_minutes) {
+        advanceQuarter(world, body, position, REST);
+        clock += SIM_STEP_MIN;
+        track.push({ minute: clock, position: position.slice() });
+      }
+      const delayMinutes = clock - step.start_offset_minutes;
+      const startClock = clock;
       const positionBefore = position.slice();
+      const startWeather = M.weather(world.hour, world.seed, position);
+      const sceneBefore = M.observe ? M.observe(world, position) : null;
       const plannedCandidate = step.point_id ? candidates.get(step.point_id) : null;
       const hasFishTarget = step.resource_id === 'R05' && plannedCandidate?.siteId && plannedCandidate.resources.some(item => item.resource === 'R05');
-      const blockReason = actionBlockReason(step.activity, inventory, hasFishTarget);
+      let blockReason = actionBlockReason(step.activity, inventory, hasFishTarget);
+      if (!blockReason && !body.alive) blockReason = '求生者已经死亡，行动没有发生。';
+      if (!blockReason && body.fatigue >= collapseAt) blockReason = '累得站不起来，只能原地瘫坐休息。';
       const candidate = blockReason ? null : plannedCandidate;
-      const point = candidate ? [candidate.east_m, candidate.north_m] : position.slice();
-      position = point.slice();
-      world.selected = point.slice();
-      const startWeather = M.weather(world.hour, world.seed, point);
-      const sceneBefore = M.observe ? M.observe(world, point) : null;
+      const target = candidate && candidate.id !== 'observer' ? [candidate.east_m, candidate.north_m] : null;
+
+      // 1) 先走过去：位置每 15 分钟更新一次，步速按地形规则计算。
+      let walk = null;
+      let arrived = true;
+      const walkNotes = [];
+      if (target && distanceBetween(position, target) > 3) {
+        const plan = G.SimEngine.walkPath({
+          hour: world.hour, seed: world.seed, from: position, target,
+          cap: G.SimBody.capacity(body), maxHours: 3,
+          fallKey: `timeline-fall:${pending.context.round}:${index}`
+        });
+        const load = { mode: 'active', met: plan.met };
+        for (const point of plan.track) {
+          advanceQuarter(world, body, point, load);
+          clock += SIM_STEP_MIN;
+          position = point.slice();
+          track.push({ minute: clock, position: position.slice() });
+        }
+        position = plan.to.slice();
+        arrived = distanceBetween(position, target) <= 5;
+        if (plan.fell) {
+          G.SimBody.injure(body, G.SimRules.ACTION.fall_injury.value);
+          walkNotes.push('路上滑倒摔伤');
+        }
+        if (!arrived) walkNotes.push(plan.stopped || '没走到目的地');
+        walk = {
+          distance_m: Math.round(plan.d), minutes: plan.track.length * SIM_STEP_MIN,
+          speed_m_s: plan.rawHours > 0 ? Number((plan.d / (plan.rawHours * 3600)).toFixed(2)) : 0,
+          ascent_m: Math.round(plan.ascent), fell: plan.fell, arrived
+        };
+      }
+      world.selected = position.slice();
+
+      // 2) 再做事：成功率按身体行动能力折减，再用种子抽样。
       const resourceBefore = step.resource_id ? {
         id: step.resource_id,
         carried: inventory[step.resource_id]?.amount ?? 0,
@@ -1598,15 +1720,56 @@
           : world.sites.find(site => site.id === candidate?.siteId)?.pools.find(pool => pool.resource === step.resource_id)?.amount ?? null,
         unit: candidate?.resources.find(item => item.resource === step.resource_id)?.unit ?? null
       } : null;
-      const draw = blockReason ? null : M.rnd(world.seed, `timeline:${pending.context.round}:${index}:${step.time_label}:${step.activity}`);
+      const capacity = G.SimBody.capacity(body);
+      const effectiveProbability = Math.round(step.probability_percent * capacity);
+      const canAct = !blockReason && arrived && body.alive;
+      const draw = canAct ? M.rnd(world.seed, `timeline:${pending.context.round}:${index}:${step.time_label}:${step.activity}`) : null;
       const randomDraw = draw === null ? null : Math.floor(draw * 10000) / 100;
-      const sampledSuccess = draw === null ? null : draw * 100 < step.probability_percent;
+      const sampledSuccess = draw === null ? null : draw * 100 < effectiveProbability;
       let success = sampledSuccess === true;
-      let resultText = blockReason || String(success ? step.success_result : step.failure_result).trim();
-      let settlementText = blockReason ? '行动未执行，该时段按原地等待推进。' : '模拟估计，仅推进时间；未改变岛屿资源库存。';
+      let resultText = blockReason
+        || (!arrived ? `没能到达${candidate?.name || '目的地'}：${walkNotes.join('；')}。` : String(success ? step.success_result : step.failure_result).trim());
+      let settlementText = blockReason ? '行动未执行，该时段按原地休息推进。'
+        : !arrived ? '时间花在了路上，计划的活动没有开始。' : '模拟估计，仅推进时间；未改变岛屿资源库存。';
       let collected = null;
+      let intake = null;
+      const consequences = [];
 
-      if (success && step.resource_id) {
+      if (canAct && intakeKind(step.activity)) {
+        // 吃喝：从随身物品扣除，按 sim/rules.js 的 EAT 规则进身体。开椰果没有石块时可能失败。
+        const id = intakeItem(step.activity, inventory);
+        const item = inventory[id];
+        if (['W01', 'W02'].includes(id)) {
+          const amount = Math.min(item.amount, G.SimRules.ACTION.drink_L_per_15min.value * Math.max(1, step.duration_minutes / SIM_STEP_MIN));
+          item.amount = Number((item.amount - amount).toFixed(3));
+          G.SimBody.drink(body, amount);
+          intake = { resource: id, used: amount, unit: 'L', water_L: amount, kcal: 0 };
+          success = true;
+          resultText = `喝下随身带的${item.name} ${formatQuantity(amount)} L。`;
+        } else {
+          const ruleKey = G.SimRules.RESOURCE_ITEM[id];
+          const rule = G.SimRules.EAT[ruleKey];
+          const needStone = ruleKey === 'coconut' && !(Number(inventory.R09?.amount) > 0);
+          const opened = !needStone || M.rnd(world.seed, `timeline-open:${pending.context.round}:${index}`) < G.SimRules.ACTION.open_coconut_no_stone_success.value;
+          if (!rule || item.amount < rule.per - 1e-9) {
+            success = false;
+            resultText = `随身的${item?.name || '食物'}不够一份。`;
+          } else if (!opened) {
+            success = false;
+            resultText = '手边没有石块，砸了半天椰果也没打开。';
+            consequences.push('白费力气，椰果还在');
+          } else {
+            const kcal = rule.meat_kg * G.SimRules.FOOD[rule.kcal_key].value + (rule.water_L || 0) * G.SimRules.FOOD.coconut_water_kcal_L.value;
+            item.amount = Number((item.amount - rule.per).toFixed(3));
+            G.SimBody.eat(body, kcal);
+            if (rule.water_L) G.SimBody.drink(body, rule.water_L);
+            intake = { resource: id, used: rule.per, unit: item.unit, water_L: rule.water_L || 0, kcal: Math.round(kcal) };
+            success = true;
+            resultText = `吃了 ${rule.per} ${item.unit}${item.name}${rule.water_L ? `，喝到约 ${rule.water_L} L 椰子水` : ''}${ruleKey !== 'coconut' ? '（生食）' : ''}。`;
+          }
+        }
+        settlementText = intake ? `随身物品扣除 ${item.name} ${formatQuantity(intake.used)} ${intake.unit}，进入身体：水 ${formatQuantity(intake.water_L)} L、热量约 ${intake.kcal} kcal。` : '没有吃喝到东西，随身物品不变。';
+      } else if (success && step.resource_id) {
         const resource = candidate?.resources.find(item => item.resource === step.resource_id);
         if (!candidate || !resource || !candidate.siteId) {
           success = false;
@@ -1617,7 +1780,7 @@
         } else if (['W01', 'W02'].includes(step.resource_id)) {
           if (!candidate.waterSource || !hasCarriedContainer(inventory)) {
             success = false;
-            resultText = '到达了水源位置，但随身物品里没有可用容器，无法把水带回营地。';
+            resultText = '到达了水源位置，但随身物品里没有可用容器，无法把水带走。';
             settlementText = '没有容器，未从水源库存取水；岛屿水量保持不变。';
           } else {
             const amount = Math.min(Number(world.water[step.resource_id] || 0), 0.5);
@@ -1650,31 +1813,49 @@
             settlementText = `按岛屿规则采集 ${formatQuantity(amount)} ${resource.unit}，加入随身物品；未直接摄入。`;
           } catch (error) {
             success = false;
-            resultText = `模拟抽样原本成功，但执行时受到岛屿规则限制：${error.message}。`;
+            resultText = `抽样原本成功，但执行时受到岛屿规则限制：${error.message}。`;
             settlementText = `采集未落账，库存保持不变：${error.message}。`;
           }
         }
       }
-
       if (collected) resultText = `随身物品增加 ${collected.name} ${formatQuantity(collected.amount)} ${collected.unit}。`;
-      M.tick(world, step.duration_minutes / 60);
-      elapsed = step.start_offset_minutes + step.duration_minutes;
-      const endWeather = M.weather(world.hour, world.seed, point);
-      const sceneAfter = M.observe ? M.observe(world, point) : null;
+
+      // 3) 失败的后果：时间和体力照花；在礁岸失手会被浪打湿。
+      if (canAct && !success && ['R05', 'R06', 'R07'].includes(step.resource_id)) {
+        body.wetness = Math.min(1, body.wetness + G.SimRules.ACTION.shore_fail_wet.value);
+        consequences.push('在礁岸上失手，被浪打湿');
+      }
+      const load = canAct ? activityLoad(step) : REST;
+      const activityMinutes = arrived ? step.duration_minutes : 0;
+      for (let minute = 0; minute < activityMinutes; minute += SIM_STEP_MIN) {
+        advanceQuarter(world, body, position, load);
+        clock += SIM_STEP_MIN;
+        track.push({ minute: clock, position: position.slice() });
+      }
+      if (canAct && !success) consequences.push(`白花了 ${activityMinutes} 分钟和体力，没有收获`);
+      if (walk) consequences.unshift(...walkNotes.filter(note => /摔/.test(note)));
+
+      const endWeather = M.weather(world.hour, world.seed, position);
+      const sceneAfter = M.observe ? M.observe(world, position) : null;
+      const startDate = M.weather(pending.worldSnapshot.hour + startClock / 60, world.seed, positionBefore).date;
       actualSteps.push({
-        index: index + 1, timeLabel: step.time_label, activity: step.activity,
-        durationMinutes: step.duration_minutes,
+        index: index + 1, timeLabel: clockLabel(startDate), plannedTimeLabel: step.time_label, delayMinutes,
+        activity: step.activity,
+        durationMinutes: clock - startClock, activityMinutes, walk,
         assumption: step.assumption, pointReason: step.point_reason,
-        probability: step.probability_percent, randomDraw,
-        sampledSuccess, success, blocked: Boolean(blockReason), resultText, settlementText, collected,
+        probability: step.probability_percent, effectiveProbability, capacity: Number(capacity.toFixed(2)), randomDraw,
+        sampledSuccess, success, blocked: Boolean(blockReason), arrived, resultText, settlementText, collected, intake,
+        consequences,
         positionBefore, positionAfter: position.slice(),
         resourceBefore,
         resourceCarriedAfter: resourceBefore ? inventory[resourceBefore.id]?.amount ?? 0 : null,
         ruleEvidence: ['R05', 'R06', 'R07'].includes(step.resource_id) && sampledSuccess
           ? '岸边采集要求白昼且模拟潮位不高于 0 m。' : '',
         point: candidate ? { id: candidate.id, name: candidate.name, zone: candidate.zone, east_m: candidate.east_m, north_m: candidate.north_m } : null,
-        startTime: worldTimeText(startWeather.date), endTime: worldTimeText(endWeather.date),
+        startTime: worldTimeText(startDate), endTime: worldTimeText(endWeather.date),
         weatherStart: weatherText(startWeather), weatherEnd: weatherText(endWeather),
+        bodyFeelingAfter: G.SimBody.feelings(body),
+        bodyAfter: bodyNumbers(body),
         sceneBefore: sceneBefore?.valid ? String(sceneBefore.role || '').slice(0, 500) : '',
         sceneAfter: sceneAfter?.valid ? String(sceneAfter.role || '').slice(0, 500) : ''
       });
@@ -1686,9 +1867,13 @@
     const startTime = worldTimeText(M.weather(pending.worldSnapshot.hour, world.seed, initialPosition).date);
     const endTime = worldTimeText(M.weather(world.hour, world.seed, position).date);
     const harvested = actualSteps.filter(step => step.collected).map(step => `${step.collected.name} +${formatQuantity(step.collected.amount)} ${step.collected.unit}`);
-    const summary = `本轮按时间线结算 ${actualSteps.length} 个时段，岛屿时钟推进 ${elapsed} 分钟（${startTime}—${endTime}）。${harvested.length ? `实际加入随身物品：${harvested.join('、')}。` : '本轮没有资源进入随身物品。'}当前随身物品：${carriedItemsText(inventory)}。未对应到岛屿库存的步骤只作为明确标注的模拟估计，不改写岛屿资源账本。`;
+    const walked = actualSteps.filter(step => step.walk).reduce((sum, step) => sum + step.walk.distance_m, 0);
+    const late = actualSteps.filter(step => step.delayMinutes > 0);
+    const bodyAfter = bodyNumbers(body);
+    const summary = `本轮按时间线结算 ${actualSteps.length} 个时段，岛屿时钟推进 ${clock} 分钟（${startTime}—${endTime}）。步行合计约 ${walked} 米${late.length ? `，路上耗时让 ${late.length} 项活动比计划晚开始` : ''}。${harvested.length ? `实际加入随身物品：${harvested.join('、')}。` : '本轮没有资源进入随身物品。'}当前随身物品：${carriedItemsText(inventory)}。${body.alive ? '' : `求生者已死亡（${body.death_cause}）。`}`;
     pending.settlement = {
-      world, inventory, position, durationMinutes: elapsed, summary,
+      world, inventory, position, durationMinutes: clock, summary, track,
+      body, bodyBefore, bodyAfter, bodyFeeling: G.SimBody.feelings(body),
       steps: actualSteps, collectedTotal, frame: null, commands: [], committed: false, reportAdded: false
     };
     return pending.settlement;
@@ -1749,7 +1934,9 @@
         time_label: step.timeLabel,
         start_time: step.startTime,
         end_time: step.endTime,
-        duration_minutes: pending.plan.steps[step.index - 1].duration_minutes,
+        duration_minutes: step.durationMinutes,
+        walk_m: step.walk?.distance_m || 0,
+        arrived: step.arrived !== false,
         activity: step.activity,
         success_probability_percent: step.probability,
         sampled_success: step.sampledSuccess,
@@ -1830,7 +2017,8 @@
   }
 
   function worldTimeText(date) {
-    return `${date.toISOString().slice(0, 16).replace('T', ' ')} UTC`;
+    // 岛屿模型的时钟就是当地太阳时（太阳高度按这个时刻计算），所以不标 UTC，统一称“岛上时间”。
+    return `${date.toISOString().slice(0, 16).replace('T', ' ')} 岛上时间`;
   }
 
   function weatherText(weather) {
@@ -1900,17 +2088,32 @@
           const resultText = document.createElement('p');
           const assumption = document.createElement('p');
           const settlement = document.createElement('p');
-          title.textContent = `${step.timeLabel} · ${step.activity}`;
+          const planned = step.plannedTimeLabel && step.plannedTimeLabel !== step.timeLabel ? `（计划 ${step.plannedTimeLabel}${step.delayMinutes > 0 ? `，晚了 ${step.delayMinutes} 分钟` : ''}）` : '';
+          title.textContent = `${step.timeLabel}${planned} · ${step.activity}`;
           resultText.className = 'eventTimelineResult';
+          const walkText = step.walk
+            ? `步行 ${step.walk.distance_m} 米、${step.walk.minutes} 分钟（平均 ${step.walk.speed_m_s} 米/秒，爬升 ${step.walk.ascent_m} 米${step.walk.arrived ? '' : '，没走到'}）· `
+            : '';
+          const probabilityText = step.effectiveProbability !== undefined && step.effectiveProbability !== step.probability
+            ? `成功率推算 ${step.probability}%，按身体行动能力折算 ${step.effectiveProbability}%`
+            : `成功率推算 ${step.probability}%`;
           resultText.textContent = step.blocked
-            ? `未执行 · 原地等待 ${step.durationMinutes} 分钟 · 未抽样：${step.resultText}`
-            : `耗时 ${step.durationMinutes} 分钟 · 成功率推算 ${step.probability}% · 种子抽样 ${step.randomDraw.toFixed(2)}%（${step.sampledSuccess ? '抽样成功' : '抽样未中'}）${step.sampledSuccess !== step.success ? ' · 实际规则复核后未完成' : ''}：${step.resultText}`;
+            ? `未执行 · 原地休息 ${step.durationMinutes} 分钟 · 未抽样：${step.resultText}`
+            : step.randomDraw === null || step.randomDraw === undefined
+              ? `${walkText}共 ${step.durationMinutes} 分钟 · 未抽样：${step.resultText}`
+              : `${walkText}活动 ${step.activityMinutes ?? step.durationMinutes} 分钟 · ${probabilityText} · 种子抽样 ${step.randomDraw.toFixed(2)}%（${step.sampledSuccess ? '抽样成功' : '抽样未中'}）${step.sampledSuccess !== step.success ? ' · 实际规则复核后未完成' : ''}：${step.resultText}`;
           assumption.className = 'eventTimelineAssumption';
           assumption.textContent = `推算依据：${step.assumption}`;
           settlement.className = 'eventTimelineSettlement';
           const locationText = step.point ? `点位：${step.point.name} · ${step.point.zone}。` : '';
           settlement.textContent = `${locationText}${step.startTime}—${step.endTime}；${step.weatherStart} → ${step.weatherEnd}。状态落账：${step.settlementText}`;
           item.append(title, resultText, assumption, settlement);
+          if (step.consequences?.length || step.bodyFeelingAfter) {
+            const effect = document.createElement('p');
+            effect.className = 'eventTimelineSettlement';
+            effect.textContent = [step.consequences?.length ? `后果：${step.consequences.join('；')}。` : '', step.bodyFeelingAfter ? `这段结束时身体：${step.bodyFeelingAfter}` : ''].filter(Boolean).join(' ');
+            item.append(effect);
+          }
           if (step.sceneBefore || step.sceneAfter) {
             const scenes = document.createElement('details');
             const summary = document.createElement('summary');
@@ -1929,7 +2132,8 @@
       }
       reportField(card, '点位依据', report.pointReason);
       reportField(card, 'AI 事件报告', report.humanSummary);
-      reportField(card, '人体 Agent 感受', report.bodySummary);
+      reportField(card, '身体感受（身体模型计算）', report.bodySummary);
+      reportField(card, '身体数值（仅研究者可见）', report.bodyNumbersText);
       reportField(card, '报告整理', report.recoveryNote);
       reportField(card, '本轮状态结算', report.settlementSummary);
       reportField(card, '事件前看到的景象', report.beforeScene);
@@ -1953,8 +2157,17 @@
       return point ? [{ ...point, round: active.pendingEventReport.context.round, title: `待结算 · ${step.time_label} ${step.activity}` }] : [];
     });
     const mapRound = active?.mapRound ?? active?.round;
-    const markers = [...(active?.eventMarkers || []), ...previewMarkers].filter(marker => marker.round === mapRound);
-    G.IslandApp?.setEventMarkers(markers);
+    let markers = [...(active?.eventMarkers || []), ...previewMarkers].filter(marker => marker.round === mapRound);
+    let trackRound = mapRound;
+    if (!markers.length && active?.eventMarkers?.length) {
+      // 本轮还没有点位（推理中或失败）时，保留上一轮已结算的点位，不让地图变空。
+      trackRound = Math.max(...active.eventMarkers.map(marker => marker.round));
+      markers = active.eventMarkers.filter(marker => marker.round === trackRound);
+    }
+    const trackReport = reports.find(report => report.round === trackRound);
+    const trackPoints = trackReport?.track?.map(item => item.position) || [];
+    const trackMoves = new Set(trackPoints.map(point => point.join(','))).size > 1;
+    G.IslandApp?.setEventMarkers(markers, trackMoves ? trackPoints : null);
     el('eventMapCount').textContent = `${markers.length} 个点位${previewMarkers.length ? '（含待结算）' : ''}`;
     el('eventReportStatus').textContent = statusText || (active?.pendingEventReport?.error
       ? '等待重试本轮报告与结算。'
@@ -1974,6 +2187,35 @@
     el('retryEventReport').hidden = true;
   }
 
+  function bodyReportText(settlement) {
+    const n = settlement.bodyAfter;
+    const efforts = settlement.steps.filter(step => !step.blocked).map(step => step.walk ? `走了约 ${step.walk.distance_m} 米` : '').filter(Boolean);
+    const intake = settlement.steps.filter(step => step.intake).map(step => step.resultText.replace(/。$/, ''));
+    return [
+      n.alive ? `我现在${settlement.bodyFeeling.replace(/^身体状况尚可。$/, '身体状况还行。')}` : `求生者已死亡（${n.death_cause}）。`,
+      efforts.length ? `这一轮${efforts.join('、')}。` : '',
+      intake.length ? `吃喝：${intake.join('；')}。` : '这一轮没有吃喝东西。'
+    ].filter(Boolean).join('');
+  }
+
+  // 给下一轮所有 Agent 的“实际发生了什么”：计划不等于结果，以这条为准。
+  function roundOutcomeText(round, settlement) {
+    const lines = settlement.steps.map(step => {
+      const head = `${step.timeLabel} ${step.activity}`;
+      if (step.blocked) return `${head}：没有执行（${step.resultText}）`;
+      if (step.walk && !step.walk.arrived) return `${head}：没走到（${step.resultText}）`;
+      return `${head}：${step.success ? '完成' : '没成功'}，${step.resultText}${step.consequences?.length ? '；' + step.consequences.join('；') : ''}`;
+    });
+    const here = M.zone(settlement.position);
+    return [
+      `第 ${round} 轮实际结算结果（以此为准，上一轮各 Agent 的计划和发言不代表已经发生）：`,
+      ...lines,
+      `结束时间：${settlement.steps[settlement.steps.length - 1].endTime}；所在位置：${here?.name || '岛上'}（东 ${Math.round(settlement.position[0])} m，北 ${Math.round(settlement.position[1])} m）。`,
+      `随身物品：${carriedItemsText(settlement.inventory)}。`,
+      `求生者身体感受：${settlement.bodyFeeling}`
+    ].join('\n');
+  }
+
   async function continueEventReport(settings, active) {
     const pending = active.pendingEventReport;
     pending.error = '';
@@ -1984,7 +2226,7 @@
         let firstPlanError;
         try {
           const response = await requestCompletion(settings, [
-          { role: 'system', content: '你是本轮行动时间线模拟器与报告规划器。必须结合研究者输入、全部 Agent 本轮输出、现有地图资源、天气、潮位、当前时刻、已提交参数变化和随身物品，生成完整、连贯、具体的行动时间线。只输出 JSON：{"title":"...","summary":"...","steps":[{"time_label":"06:00","start_offset_minutes":0,"duration_minutes":30,"activity":"...","point_id":"site:191或null","resource_id":"R05或null","probability_percent":35,"success_result":"...","failure_result":"...","assumption":"...","point_reason":"..."}]}。用户给出时间表时，每项都必须出现在 steps 中，不能只挑一个代表事件；未给出的时长、地点、成功概率和细节按已知数据作合理模拟估计，并写明依据/假设。数据不足时仍给出最合理的情境估计，不得因此把活动删掉或说整轮未开始；不要把估计说成实测。成功率为0至100整数，网页会用实验种子逐项抽样。每步 duration_minutes 是正的15分钟整数倍；start_offset_minutes 是相对当前模拟时刻的分钟偏移，所有步骤顺序排列且不得重叠，时间间隔也会计入总耗时。用户给出明确时刻时，应按当前世界时钟把 start_offset_minutes 换算到对应时刻，跨午夜按顺序进入下一日；time_label 保留输入中的时刻。每项都写清成功与未成功会发生什么。point_id 必须来自 event_candidates，也可为null；只有要采集某个已列入点位的资源时才填对应 resource_id，且点位必须有该资源。W01/W02 只在 water_sources 对应候选中出现，取水必须检查随身物品是否有容器，W01 是原水；R08 鸟类只观察不捕猎，R04 山羊活动区仅用于观察而非直接采集。对于生火、休息、观察等不改变库存的活动，照样给出耗时、场景和概率，resource_id 设null。对不能由岛屿规则直接落账的结果，仍报告模拟抽样结果，并明确该估计不改写岛屿库存。除了没有任何活动任务的纯讨论外，steps 不得为空。不要输出 Markdown。' },
+          { role: 'system', content: '你是本轮行动时间线模拟器与报告规划器。必须结合研究者输入、全部 Agent 本轮输出、现有地图资源、天气、潮位、当前时刻、已提交参数变化和随身物品，生成完整、连贯、具体的行动时间线。只输出 JSON：{"title":"...","summary":"...","steps":[{"time_label":"06:00","start_offset_minutes":0,"duration_minutes":30,"activity":"...","point_id":"site:191或null","resource_id":"R05或null","probability_percent":35,"success_result":"...","failure_result":"...","assumption":"...","point_reason":"..."}]}。用户给出时间表时，每项都必须出现在 steps 中，不能只挑一个代表事件；未给出的时长、地点、成功概率和细节按已知数据作合理模拟估计，并写明依据/假设。数据不足时仍给出最合理的情境估计，不得因此把活动删掉或说整轮未开始；不要把估计说成实测。成功率为0至100整数，网页会用实验种子逐项抽样。移动耗时由网页按地形、坡度、昼夜和降雨计算，并会自动顺延后面的活动，所以 duration_minutes 只写到达点位后的活动时长，不要把路上时间算进去。每步 duration_minutes 是正的15分钟整数倍；start_offset_minutes 是相对当前模拟时刻的分钟偏移，所有步骤顺序排列且不得重叠，时间间隔也会计入总耗时。用户给出明确时刻时，应按当前世界时钟把 start_offset_minutes 换算到对应时刻，跨午夜按顺序进入下一日；time_label 保留输入中的时刻。每项都写清成功与未成功会发生什么。point_id 必须来自 event_candidates，也可为null；只有要采集某个已列入点位的资源时才填对应 resource_id，且点位必须有该资源。W01/W02 只在 water_sources 对应候选中出现，取水必须检查随身物品是否有容器，W01 是原水；R08 鸟类只观察不捕猎，R04 山羊活动区仅用于观察而非直接采集。对于生火、休息、观察等不改变库存的活动，照样给出耗时、场景和概率，resource_id 设null。对不能由岛屿规则直接落账的结果，仍报告模拟抽样结果，并明确该估计不改写岛屿库存。除了没有任何活动任务的纯讨论外，steps 不得为空。不要输出 Markdown。' },
           { role: 'user', content: JSON.stringify(pending.context) }
           ], null, null, 'event_report_plan');
           plan = parseModelJson(response.content, '点位判断');
@@ -1994,7 +2236,7 @@
           firstPlanError = error.message || String(error);
           try {
             const response = await requestCompletion(settings, [
-              { role: 'system', content: '将研究者要求和求生者的行动方案转成可以立即执行的岛屿模拟时间线。只输出 JSON 对象 {"steps":[["时段",开始偏移分钟,耗时分钟,"动作","候选点位ID或null","资源ID或null",成功率整数,"成功结果","失败结果","推算依据"]]}，缺省 ID 写 JSON null。不输出解释或 Markdown，结果和依据各用一句短语。保留明确给出的全部时段。偏移和耗时按15分钟步长，按序且不重叠。未给时长或环境数据时使用世界快照作合理估计。地点只选候选，原地用 observer；资源仅限该点已有且可实际采集的库存。无容器不可取水，鸟与山羊只观察。无库存规则的动作也应安排时长和地点，但资源填 null。明确行动任务不得返回空步骤；纯讨论时返回空 steps，并写 no_action_reason 解释为何无需行动。' },
+              { role: 'system', content: '将研究者要求和求生者的行动方案转成可以立即执行的岛屿模拟时间线。只输出 JSON 对象 {"steps":[["时段",开始偏移分钟,耗时分钟,"动作","候选点位ID或null","资源ID或null",成功率整数,"成功结果","失败结果","推算依据"]]}，缺省 ID 写 JSON null。不输出解释或 Markdown，结果和依据各用一句短语。保留明确给出的全部时段。偏移和耗时按15分钟步长，按序且不重叠；耗时只写到达后的活动时长，路程由网页按地形另算。未给时长或环境数据时使用世界快照作合理估计。地点只选候选，原地用 observer；资源仅限该点已有且可实际采集的库存。无容器不可取水，鸟与山羊只观察。无库存规则的动作也应安排时长和地点，但资源填 null。明确行动任务不得返回空步骤；纯讨论时返回空 steps，并写 no_action_reason 解释为何无需行动。' },
               { role: 'user', content: JSON.stringify(compactEventPlanContext(pending.context)) }
             ], null, null, 'event_plan_compact', { singleResponse: true });
             const compact = parseModelJson(response.content, '精简行动计划');
@@ -2039,6 +2281,8 @@
         }
         for (const [index, step] of plan.steps.entries()) {
           const requested = step.point_id ? candidates.get(step.point_id) : null;
+          // 原地活动就留在原地，不再换成同区的别的点位（否则会凭空多走一段路）。
+          if (step.point_id === 'observer' && !step.resource_id) continue;
           let suitable = [...candidates.values()].filter(candidate => {
             if (candidate.id === 'observer') return false;
             if (step.resource_id) return candidate.resources.some(resource => resource.resource === step.resource_id);
@@ -2098,17 +2342,8 @@
         }
       }
 
-      let bodySummary = String(pending.narrative.body_summary || '').trim();
-      if (!bodySummary && !settings) bodySummary = fallbackBodySummary(pending, settlement);
-      if (!bodySummary && settings) {
-        try {
-          bodySummary = await generateBodySummary(settings, pending, settlement?.summary || noActivitySettlement);
-        } catch (error) {
-          bodySummary = fallbackBodySummary(pending, settlement);
-          pending.narrativeRecoveryNote ||= '人体感受简报没有完整返回，已依据求生者状态和本轮行动记录整理。';
-          pending.narrativeRecoveryError ||= error.message || String(error);
-        }
-      }
+      // 身体感受由身体模型按实际行动、天气和吃喝算出，不再依赖模型生成，所以不会空着。
+      const bodySummary = settlement ? bodyReportText(settlement) : (String(pending.narrative.body_summary || '').trim() || fallbackBodySummary(pending, settlement));
       if (settlement) prepareEventFrameworkSettlement(active, pending);
       const firstPointStep = settlement?.steps.find(step => step.point) || null;
       const firstCandidate = firstPointStep ? pending.context.event_candidates.find(candidate => candidate.id === firstPointStep.point.id) : null;
@@ -2127,10 +2362,15 @@
         durationMinutes: settlement?.durationMinutes || 0,
         humanSummary: String(pending.narrative.human_summary || plan.summary || ''),
         bodySummary,
+        bodyNumbersText: settlement ? `开始：${bodyNumbersText(settlement.bodyBefore)}\n结束：${bodyNumbersText(settlement.bodyAfter)}` : '',
+        track: settlement?.track || null,
         recoveryNote: [pending.planRecoveryNote, pending.narrativeRecoveryNote].filter(Boolean).join('\n'),
         steps: settlement?.steps || [],
-        beforeScene: String(pending.narrative.before_scene || settlement?.steps?.[0]?.sceneBefore || pending.context.current_scene || ''),
-        afterScene: String(pending.narrative.after_scene || settlement?.steps?.[settlement.steps.length - 1]?.sceneAfter || settlement?.steps?.[0]?.sceneBefore || pending.context.current_scene || ''),
+        // 前后景象直接取观测算法在出发点（行动前）和最终位置（行动后）的文字，不用模型改写。
+        beforeScene: String(settlement?.steps?.[0]?.sceneBefore || pending.narrative.before_scene || pending.context.current_scene || ''),
+        afterScene: settlement
+          ? `${distanceBetween(settlement.steps[0].positionBefore, settlement.position) < 3 ? '（位置没有变化，只是时间过去了）' : ''}${settlement.steps[settlement.steps.length - 1].sceneAfter}`
+          : String(pending.narrative.after_scene || pending.context.current_scene || ''),
         islandSummary: [
           String(pending.narrative.island_summary || settlement?.summary || noActivitySettlement),
           settlement ? `整轮模拟时段 ${settlement.durationMinutes} 分钟（${startTime}—${endTime}）；每项活动的局地天气变化列在时间线中。` : ''
@@ -2144,9 +2384,11 @@
         active.frame = settlement.frame;
         active.frameworkCommandLog = [...active.frameworkCommandLog, ...settlement.commands.map(cloneJson)];
         active.inventory = settlement.inventory;
+        active.body = settlement.body;
         active.previousRoundMessages = [
-          ...active.previousRoundMessages,
-          { kind: 'settlement_parameters', sender: '岛屿状态参数', text: settlementMessage }
+          ...active.previousRoundMessages.filter(message => message.kind !== 'round_outcome'),
+          { kind: 'settlement_parameters', sender: '岛屿状态参数', text: settlementMessage },
+          { kind: 'round_outcome', sender: '网页（上一轮实际结果）', text: roundOutcomeText(pending.context.round, settlement) }
         ];
       }
       if (settlement && !settlement.reportAdded) {
@@ -2183,7 +2425,7 @@
   async function recoverEventPlanRows(settings, context) {
     const evidence = compactEventPlanContext(context);
     const response = await requestCompletion(settings, [
-      { role: 'system', content: '把整个任务转为岛屿行动。每步只写一行，以 | 分隔：起始时刻HH:mm|距当前分钟|耗时分钟|动作|候选地点ID|采集资源ID或-|成功率整数|成功结果|失败结果|推算依据。所有明确时段都保留，按15分钟步长且不重叠。原地用 observer；仅能采集地点已有且允许采集的资源，缺条件或无法落账时资源写 -；无容器不可取水，鸟和山羊只能观察。未指定细节按当前世界作合理估计。最后独占一行写 END，别写其他说明。纯讨论才只写 NONE 和 END 两行。' },
+      { role: 'system', content: '把整个任务转为岛屿行动。每步只写一行，以 | 分隔：起始时刻HH:mm|距当前分钟|耗时分钟|动作|候选地点ID|采集资源ID或-|成功率整数|成功结果|失败结果|推算依据。所有明确时段都保留，按15分钟步长且不重叠；耗时只写到达后的活动时长，路程由网页另算。原地用 observer；仅能采集地点已有且允许采集的资源，缺条件或无法落账时资源写 -；无容器不可取水，鸟和山羊只能观察。未指定细节按当前世界作合理估计。最后独占一行写 END，别写其他说明。纯讨论才只写 NONE 和 END 两行。' },
       { role: 'user', content: JSON.stringify({
         task: context.researcher_prompt, world: context.world, inventory: context.carried_items,
         evidence: evidence.agent_outputs, candidates: evidence.event_candidates
@@ -2272,10 +2514,13 @@
     if (busy || !interactionSession?.pendingEventReport) return;
     let settings;
     try { settings = getSettings(); }
-    catch (error) { renderEventReportPanel(interactionSession, '请先检查 API Key 和模型连接：' + error.message); return; }
+    catch (error) { renderEventReportPanel(interactionSession, '请先检查 API Key 和模型连接：' + error.message); showRunError('还不能重试结算：' + error.message); return; }
+    showRunError('');
     setBusy(true);
+    setRoundPhase('plan');
     renderEventReportPanel(interactionSession, '正在重试事件报告……');
     await continueEventReport(settings, interactionSession);
+    setRoundPhase('');
     setBusy(false);
     updateFrameworkControls();
     updateAgentInteractionControls();
@@ -2294,7 +2539,8 @@
     if (busy || session || interactionSession?.pendingEventReport) return;
     let settings;
     try { settings = getSettings(); }
-    catch (error) { status(error.message, 'error'); setAgentStatus('先检查模型连接设置', 'error'); return; }
+    catch (error) { status(error.message, 'error'); setAgentStatus('先检查模型连接设置', 'error'); showRunError('还不能运行：' + error.message + '（在页面最上方“模型连接”里填写）'); return; }
+    showRunError('');
     const existing = interactionSession;
     const researcherPrompt = retry && existing ? existing.retryPrompt : el('agentRoundPrompt').value.trim();
     try {
@@ -2335,11 +2581,11 @@
     roundCalls = 0;
     if (!retry) roundResponseLedger = new Map();
     const roundNumber = active.round + 1;
+    // 不在开始时清空地图：本轮没结算前继续显示上一轮的点位和路线。
     active.mapRound = roundNumber;
-    G.IslandApp?.setEventMarkers([]);
-    el('eventMapCount').textContent = '0 个点位';
     lastAgentRoundState = '第 ' + roundNumber + ' 轮并行推理中';
     lastAgentRoundError = '';
+    setRoundPhase('agents');
     setAgentStatus('第 ' + roundNumber + ' 轮并行推理中', '');
     el('agentFailurePanel').hidden = true;
     try {
@@ -2380,21 +2626,25 @@
       el('agentRoundCount').textContent = String(active.round);
       refreshBalance();
       renderFramework();
-      setAgentStatus('第 ' + roundNumber + ' 轮已提交 · 等待事件状态结算', 'ok');
+      setRoundPhase('plan');
+      setAgentStatus('第 ' + roundNumber + ' 轮已提交 · 正在结算行动', 'ok');
       status('Agent 第 ' + roundNumber + ' 轮已完成。所有状态变化均限于所属 system，并记录了理由。', 'ok');
       await continueEventReport(settings, active);
     } catch (error) {
       active.retryPrompt = researcherPrompt;
       active.retryRecipients = researcherRecipients;
+      active.mapRound = active.round;
       lastAgentRoundState = '第 ' + roundNumber + ' 轮失败 · 等待重试';
       lastAgentRoundError = error.message || String(error);
       lastAgentRoundResults = [];
       el('agentFailureText').textContent = (error.message || String(error)) + formatResponseLedger() + '\n\n本轮未提交任何 agent 状态；岛屿演示时钟也未推进。可以重试相同任务，或结束会话后重新开始。';
       el('agentFailurePanel').hidden = false;
+      showRunError('第 ' + roundNumber + ' 轮失败：' + (error.message || String(error)) + ' 展开下方“查看本轮失败原因”看详情。');
       setAgentStatus('第 ' + roundNumber + ' 轮失败 · 状态未提交', 'error');
       status(error.message || String(error), 'error');
     } finally {
       roundActive = false;
+      setRoundPhase('');
       setBusy(false);
       updateFrameworkControls();
       updateAgentInteractionControls();
@@ -2612,7 +2862,9 @@
       systems,
       lastResults: lastAgentRoundResults.map(result => ({ systemId: result.systemId })),
       run: {
-        running: busy && roundActive,
+        running: busy && roundActive && roundPhase === 'agents',
+        settling: busy && Boolean(roundPhase) && roundPhase !== 'agents',
+        waitingBySystem: Object.fromEntries(pendingReplies),
         pendingRetry: Boolean(interactionSession && interactionSession.retryPrompt !== null),
         timeDelta: frame ? frame.framework_param.time_delta : '未载入'
       }
