@@ -52,6 +52,7 @@
       if (!M.inside(pos)) throw Error('起点不在岛上：' + (c.name || i));
       return {
         id: 'S' + (i + 1), name: c.name || ('求生者' + (i + 1)), strategy: c.strategy || 'forager', persona: c.persona || '', ai: !!c.ai,
+        lessons: c.ai && c.lessons ? String(c.lessons).slice(0, 1200) : '',
         pos, start: pos.slice(), body: Body.create(), inventory: {},
         memory: { events: [], places: [{ name: '上岸处', pos: pos.slice() }], heard: [], notes: [] },
         current: null, busy_until: 0, decisions: 0,
@@ -69,6 +70,20 @@
     for (const s of survivors) learnPlaces(world, s);
     snapshot(world);
     return world;
+  }
+
+  /* 研究者对求生者说话（岛外的声音）：下一次感知时出现在【听到】里，并记进世界日志与 instructions。
+     to 为求生者名字；不填则对所有活着的人。 */
+  function instruct(world, to, text) {
+    const t = String(text || '').trim().slice(0, 300);
+    if (!t) throw Error('研究者的话不能为空');
+    const targets = world.survivors.filter(s => s.body.alive && (!to || s.name === to));
+    if (!targets.length) throw Error('没有找到这个求生者（或已死亡）');
+    for (const s of targets) s.memory.heard.push({ from: '研究者（岛外传来的声音）', text: t });
+    if (!world.instructions) world.instructions = [];
+    world.instructions.push({ hour: world.island.hour, to: to || '全体', text: t });
+    addLog(world, null, `研究者对${to || '全体'}说：“${t}”`);
+    return targets.length;
   }
 
   function addLog(world, s, text) {
@@ -136,7 +151,11 @@
     lines.push(`【时间】上岛第${day}天，${clockWords(world.island.hour)}。`);
     lines.push(`【身体】${Body.feelings(s.body)}`);
     lines.push(`【眼前】\n${obs.role || '（看不清周围）'}`);
-    if (hereKinds.length || nearPool || nearCamp) lines.push(`【脚边可动手】${[...hereKinds, nearPool ? (world.island.water.W01 > 0.01 ? '岩池（低处有积水）' : '岩池（干了）') : '', nearCamp ? (world.island.collector ? (world.island.water.W02 > 0.01 ? '集雨器（里面有水）' : '集雨器（空的）') : '开阔空地（可搭集雨器）') : ''].filter(Boolean).join('、')}`);
+    // v5.3.3：礁岸的鱼贝蟹天黑或涨潮时标明“现在采不了”，免得摸黑、涨潮时一遍遍白试。
+    const shoreNow = !w.daylight ? '天黑看不清礁岸' : w.tide > 0 ? '潮水盖着礁岸' : '';
+    const shoreLabels = new Set(Object.values(R.HARVEST).filter(r => r.shore).map(r => r.label));
+    const hereText = hereKinds.map(k => shoreNow && shoreLabels.has(k) ? `${k}（${shoreNow}，现在采不了）` : k);
+    if (hereKinds.length || nearPool || nearCamp) lines.push(`【脚边可动手】${[...hereText, nearPool ? (world.island.water.W01 > 0.01 ? '岩池（低处有积水）' : '岩池（干了）') : '', nearCamp ? (world.island.collector ? (world.island.water.W02 > 0.01 ? '集雨器（里面有水）' : '集雨器（空的）') : '开阔空地（可搭集雨器）') : ''].filter(Boolean).join('、')}`);
     lines.push(`【看到的人】${people.length ? people.map(p => `${p.name}在${p.dir}约${p.d}米，${p.alive ? p.doing : '一动不动地倒在地上'}`).join('；') : '没有看到别人'}`);
     if (heard.length) lines.push(`【听到】${heard.map(h => `${h.from}：“${h.text}”`).join(' ')}`);
     lines.push(`【随身物品】${inv.length ? inv.join('、') : '空手'}`);
@@ -235,7 +254,16 @@
         if (!o || o === s || !visiblePeople(world, s).some(p => p.name === o.name)) return fail('走近', '看不到这个人');
         const d = dist(o.pos, s.pos);
         if (d <= 2) return fail('走近', '已经在身边了');
-        const t = [o.pos[0] + (s.pos[0] - o.pos[0]) * 2 / d, o.pos[1] + (s.pos[1] - o.pos[1]) * 2 / d];
+        // v5.3.3：两人同时互相走近时在中间会合（以前会各自走到对方原来的位置，交换位置后越追越远）；
+        // 对方正在走路时，朝他要去的地方走（看得见他往哪走）。
+        const theirs = world._chosen && world._chosen.get(o.id);
+        const mutual = (theirs && theirs[1] && theirs[1].type === 'approach' && String(theirs[1].person || '').trim() === s.name)
+          || (o.current && o.current.verb === '走向' + s.name && o.busy_until > world.island.hour + 1e-9);
+        const goal = mutual ? [(o.pos[0] + s.pos[0]) / 2, (o.pos[1] + s.pos[1]) / 2]
+          : (o.current && o.current.res && o.current.res.moveTo && o.busy_until > world.island.hour + 1e-9) ? o.current.res.moveTo : o.pos;
+        const gd = dist(goal, s.pos);
+        if (gd <= 2) return fail('走近', '已经在身边了');
+        const t = mutual ? goal : [goal[0] + (s.pos[0] - goal[0]) * 2 / gd, goal[1] + (s.pos[1] - goal[1]) * 2 / gd];
         return moveTo(world, s, t, '走向' + o.name);
       }
       case 'forage': {
@@ -396,6 +424,7 @@
       return [s.id, action || { type: 'wait' }, meta];
     }));
     const chosen = new Map(choices.map(c => [c[0], c]));
+    Object.defineProperty(world, '_chosen', { value: chosen, configurable: true, enumerable: false, writable: true }); // 只在本步结算时用，不进存档
     // 2) 按种子决定的顺序逐个结算，先到先得。
     for (const s of orderFor(world)) {
       if (!chosen.has(s.id)) continue;
@@ -476,5 +505,5 @@
     return '﻿' + [cols.join(','), ...rows.map(r => cols.map(c => esc(r[c])).join(','))].join('\n');
   }
 
-  G.SimEngine = { VERSION, STEP, walkPath, create, step, runUntil, perceive, resolve, serialize, restore, survivorSummary, toCSV, relDir, dayIndex, clockWords };
+  G.SimEngine = { VERSION, STEP, walkPath, instruct, create, step, runUntil, perceive, resolve, serialize, restore, survivorSummary, toCSV, relDir, dayIndex, clockWords };
 })(globalThis);

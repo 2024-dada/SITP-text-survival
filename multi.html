@@ -1,9 +1,9 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SITP · 多人共享岛屿实验</title>
-<link rel="stylesheet" href="sim/multi.css?v=5.3.2">
+<link rel="stylesheet" href="sim/multi.css?v=5.4.0">
 <script defer src="data.js?v=3.3.2"></script><script defer src="model.js?v=4.0.0"></script><script defer src="observation.js?v=3.3.2"></script>
-<script defer src="sim/rules.js?v=5.3.0"></script><script defer src="sim/body.js?v=5.3.0"></script><script defer src="sim/engine.js?v=5.3.2"></script><script defer src="sim/policies.js?v=5.3.2"></script><script defer src="sim/experiment.js?v=5.3.0"></script><script defer src="cost-meter.js?v=5.3.2"></script><script defer src="sim/ui.js?v=5.3.2"></script>
+<script defer src="sim/rules.js?v=5.3.0"></script><script defer src="sim/body.js?v=5.3.0"></script><script defer src="sim/engine.js?v=5.4.0"></script><script defer src="sim/policies.js?v=5.4.0"></script><script defer src="sim/experiment.js?v=5.3.0"></script><script defer src="sim/review.js?v=5.4.0"></script><script defer src="cost-meter.js?v=5.3.2"></script><script defer src="sim/ui.js?v=5.4.0"></script>
 </head><body>
-<header><a class="brand" href="./">◈ OLORUA <small>多人共享岛屿实验 v5.1</small></a><nav><a href="./">← 返回 Agent 逐轮交互页</a><a href="#batch">批量实验</a><a href="#rules">规则参数</a></nav></header>
+<header><a class="brand" href="./">◈ OLORUA <small>多人共享岛屿实验 v5.4</small></a><nav><a href="./">← 返回 Agent 逐轮交互页</a><a href="#review">复盘与反思</a><a href="#compare">多局对比</a><a href="#batch">批量实验</a><a href="#rules">规则参数</a></nav></header>
 <main>
 <section class="card" id="setup">
   <h2>1 设置一局</h2>
@@ -15,6 +15,8 @@
     <div class="row"><label>Base URL <input id="baseUrl" type="text" placeholder="如 https://api.deepseek.com/v1"></label><label>模型 <input id="modelName" type="text" placeholder="模型名"></label><label>API Key <input id="apiKey" type="password" autocomplete="off"></label><button id="testConn" type="button">测试连接</button><span id="connMsg" class="hint"></span></div>
     <p class="hint">每个 AI 求生者是独立的 Agent：只在“空闲、需要决定下一步”时调用一次模型（约每人每模拟日 40 次），输入是自己的感知文字、最近 4 轮自己的经历和自己记下的笔记。多个 AI 同一时刻需要决定时会并行请求；遇到 429/5xx 会自动等待重试。</p>
   </details>
+  <div class="row"><label title="每个 AI 求生者按名字带上自己上一局写下的反思经验"><input id="useLessons" type="checkbox" checked> AI 带上自己上一局的反思</label><span id="lessonsInfo" class="hint"></span><button id="viewLessons" type="button">查看/清空已存的经验</button></div>
+  <pre id="lessonsView" class="lessons" hidden></pre>
   <div class="row"><button id="newWorld" class="primary" type="button">新建这一局</button><span id="setupMsg" class="hint"></span></div>
 </section>
 
@@ -24,6 +26,7 @@
   <div class="row"><span id="clock" class="clock">尚未开始</span><span id="status" class="hint"></span></div>
   <div class="row"><span id="usage" class="hint">模型调用 0 次</span><span id="balance" class="hint" aria-live="polite">Key 余额：填好 DeepSeek Key 后自动显示</span><button id="refreshBalance" type="button">刷新余额</button></div>
   <div id="costMeter" class="costMeter" aria-live="polite"></div>
+  <div class="row say"><label>研究者对 <select id="sayTo"><option value="">全体</option></select> 说</label><input id="sayText" type="text" maxlength="300" placeholder="例如：注意，椰子水是最可靠的水源。（下一次感知时出现在【听到】里）"><button id="sayBtn" type="button">说出去</button></div>
   <div class="split">
     <div><canvas id="map" width="560" height="760" aria-label="研究者地图：岛屿轮廓、资源点与求生者位置"></canvas><p class="hint">研究者地图（角色看不到）：灰点为资源点，蓝圈为岩池，彩色点为求生者，细线为走过的路径。</p></div>
     <div id="cards" class="cards"></div>
@@ -33,8 +36,24 @@
   <details><summary>世界事件日志</summary><ol id="worldLog" class="log"></ol></details>
 </section>
 
+<section class="card" id="review">
+  <h2>3 复盘与反思</h2>
+  <p class="hint">随时可看（跑完或暂停后最完整）：每人的结局、喝到多少水、失败原因、身体曲线和逐步决策。“让 AI 写反思”会请每个 AI 回顾自己这一局，写 3–6 条经验；下一局勾选“AI 带上自己上一局的反思”就会带进去（每个 AI 调用 1 次模型）。</p>
+  <div class="row"><button id="reviewRefresh" type="button">刷新复盘</button><button id="reflectBtn" type="button">让 AI 写反思</button><button id="saveRun" type="button">记入多局对比</button><button id="reportHtml" type="button">导出复盘报告（可打印成 PDF）</button><span id="reviewMsg" class="hint"></span></div>
+  <div id="reviewSummary"></div>
+  <div class="row"><label>看谁 <select id="reviewWho"></select></label><label><input id="onlyFails" type="checkbox"> 只看失败的步骤</label></div>
+  <div id="reviewDetail"></div>
+</section>
+
+<section class="card" id="compare">
+  <h2>4 多局对比</h2>
+  <p class="hint">点“记入多局对比”后，这一局每个人的结果会存进本机浏览器，方便比较不同种子、带不带经验、有没有研究者干预的效果。</p>
+  <div class="row"><button id="compareCsv" type="button">导出对比 CSV</button><button id="compareClear" type="button">清空对比表</button></div>
+  <div id="compareTable"></div>
+</section>
+
 <section class="card" id="batch">
-  <h2>3 批量实验（只用规则策略，免费、可复现）</h2>
+  <h2>5 批量实验（只用规则策略，免费、可复现）</h2>
   <p class="hint">研究问题草案：<b>不同求生者策略能在岛上存活多久？</b>每行一个分组，用 + 连接表示同岛多人。可用策略：<span id="strategyList"></span>。</p>
   <div class="row"><label>种子 <input id="batchSeeds" type="text" value="1-10" title="如 1-10 或 1,5,9"></label><label>每局最长 <input id="batchDays" type="number" value="10" min="1" max="60">天</label></div>
   <textarea id="batchGroups" rows="5">passive
@@ -47,7 +66,7 @@ forager+cooperative+builder</textarea>
 </section>
 
 <section class="card" id="rules">
-  <h2>4 规则参数与来源</h2>
+  <h2>6 规则参数与来源</h2>
   <p class="hint">“岛屿数据”取自岛屿组已有数据；“一般参考”是一般生理/营养/步行规律，不是本岛测量；“模拟设定”是为让实验跑起来设的值，待组内和身体组确认。</p>
   <div id="ruleTable"></div>
 </section>

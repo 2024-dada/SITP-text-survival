@@ -168,6 +168,7 @@
     '- {"type":"say","text":"说的话"}  附近的人能听到',
     '- {"type":"give","person":"名字","item":"物品名","amount":数字}  对方要在5米内',
     '常识（任何人都知道的，不是攻略）：开一个椰果能喝到约半升椰子水，是岛上最稳的水源；集雨器只有下过雨才会有水；岛上只能搭一个集雨器。',
+    '贝类、螃蟹、鱼能充饥，但几乎不解渴；口渴要靠椰子水或淡水。',
     '“记得的地点”是你上次亲眼看到的样子；标着“已采光”的东西那里已经没有了。附近找不到，就得自己往没去过的方向走远些去找，别人不一定知道。',
     '能否成功、花多久、消耗多少由世界规则决定，你无法决定结果，也不要假设结果。'
   ].join('\n');
@@ -182,8 +183,9 @@
   }
   function buildMessages(s, p, opts = {}) {
     const persona = s.persona ? `\n你的性格与做事倾向：${s.persona}` : '';
+    const lessons = s.lessons ? `\n\n你在之前几局之后自己总结的经验（这是一座新的岛上的新一局，地点和资源分布可能不同）：\n${s.lessons}` : '';
     return [
-      { role: 'system', content: `你是荒岛上的求生者“${s.name}”。你只知道描述里写到的东西：没有地图、没有罗盘、没有精确数字，别人的情况只能靠看和听。你的目标是尽量活下去。${persona}\n\n${ACTION_GUIDE}` },
+      { role: 'system', content: `你是荒岛上的求生者“${s.name}”。你只知道描述里写到的东西：没有地图、没有罗盘、没有精确数字，别人的情况只能靠看和听。你的目标是尽量活下去。${persona}${lessons}\n\n${ACTION_GUIDE}` },
       ...historyMessages(s, opts.historyTurns ?? 4),
       { role: 'user', content: p.text + '\n\n现在你要做什么？' }
     ];
@@ -204,7 +206,8 @@
   const sumUsage = (a, b) => ({ prompt_tokens: ((a && a.prompt_tokens) || 0) + ((b && b.prompt_tokens) || 0), completion_tokens: ((a && a.completion_tokens) || 0) + ((b && b.completion_tokens) || 0) });
 
   /* conn: {endpoint, apiKey, model, maxTokens, historyTurns, fetchImpl, onCall, onStart}。 */
-  function llmPolicy(conn, fallbackStrategy = 'forager') {
+  /* 通用模型请求（AI 求生者决策、复盘反思共用）。 */
+  function makeCaller(conn) {
     const fx = conn.fetchImpl || G.fetch.bind(G);
     const isDeepSeek = (() => { try { return new URL(conn.endpoint).hostname === 'api.deepseek.com'; } catch { return false; } })();
     async function call(messages, opts = {}) {
@@ -225,6 +228,11 @@
         throw Error('HTTP ' + r.status + (r.status === 401 ? '（Key 无效）' : r.status === 402 ? '（余额不足）' : r.status === 404 ? '（地址或模型名不对）' : ''));
       }
     }
+    return call;
+  }
+
+  function llmPolicy(conn, fallbackStrategy = 'forager') {
+    const call = makeCaller(conn);
     return async (s, p, ctx) => {
       if (!s.ai) return { action: (RULES[s.strategy] || RULES.forager).decide(s, p, ctx), meta: { source: 'rule:' + s.strategy } };
       if (conn.onStart) conn.onStart(s);
@@ -252,5 +260,5 @@
     };
   }
 
-  G.SimPolicies = { RULES, rulePolicy, replayPolicy, llmPolicy, buildMessages, parseAction, ACTION_GUIDE };
+  G.SimPolicies = { RULES, rulePolicy, replayPolicy, llmPolicy, makeCaller, buildMessages, parseAction, ACTION_GUIDE };
 })(globalThis);

@@ -75,6 +75,22 @@ const strip = w => { const j = JSON.parse(E.serialize(w)); return JSON.stringify
     ok(/A在.+约\d+米/.test(pB.text), '能看到附近的人和相对方位');
   }
 
+  section('4b 互相走近与礁岸提示');
+  {
+    const c = M.D.sites.find(x => x.id === '01'), a = [c.east_m, c.north_m], b = [c.east_m + 60, c.north_m];
+    const w = E.create({ seed: 4, survivors: [{ name: 'A', pos: a }, { name: 'B', pos: b }] });
+    const d0 = Math.hypot(a[0] - b[0], a[1] - b[1]);
+    const meet = s => ({ action: { type: 'approach', person: s.name === 'A' ? 'B' : 'A' } });
+    for (let i = 0; i < 4; i++) await E.step(w, meet);
+    const [A, Bv] = w.survivors, d1 = Math.hypot(A.pos[0] - Bv.pos[0], A.pos[1] - Bv.pos[1]);
+    ok(d1 < d0 / 3, `两人同时互相走近会在中间会合（${Math.round(d0)}→${Math.round(d1)} 米），不再交换位置`);
+    const shore = M.D.sites.find(x => x.stocks && x.stocks.some(k => k.resource === 'R06') && M.inside([x.east_m, x.north_m]));
+    const ws = E.create({ seed: 4, survivors: [{ name: 'C', pos: [shore.east_m, shore.north_m] }] });
+    let found = null;
+    for (let i = 0; i < 96 && !found; i++) { const t = E.perceive(ws, ws.survivors[0]).text; if (/贝类（(天黑看不清礁岸|潮水盖着礁岸)，现在采不了）/.test(t)) found = t; await E.step(ws, () => ({ action: { type: 'rest', hours: 0.25 } })); }
+    ok(!!found, '天黑或涨潮时，脚边的贝类标明“现在采不了”');
+  }
+
   section('5 感知边界');
   {
     const w = E.create({ seed: 5, survivors: [{ name: 'A' }] });
@@ -122,6 +138,26 @@ const strip = w => { const j = JSON.parse(E.serialize(w)); return JSON.stringify
     await E.runUntil(r, P.replayPolicy(w.decisions), 6);
     const sig = x => JSON.stringify([x.island, x.survivors.map(s => [s.pos, s.body, s.inventory])]);
     ok(sig(r) === sig(w), '用记录的决策回放，不再调用模型也能得到完全相同的结果');
+  }
+
+  section('6c 研究者喊话、反思经验与复盘');
+  {
+    const w = E.create({ seed: 8, survivors: [{ name: 'A', ai: true, lessons: '- 渴了先找椰果' }, { name: 'B', strategy: 'forager' }] });
+    ok(w.survivors[0].lessons.includes('椰果') && !w.survivors[1].lessons, 'AI 求生者可以带上一局的经验（规则求生者不带）');
+    const msgs = P.buildMessages(w.survivors[0], E.perceive(w, w.survivors[0]));
+    ok(/之前几局之后自己总结的经验[\s\S]*渴了先找椰果/.test(msgs[0].content), '经验写进 AI 的系统说明');
+    E.instruct(w, '', '注意找水');
+    ok(/研究者（岛外传来的声音）：“注意找水”/.test(E.perceive(w, w.survivors[1]).text) && w.instructions.length === 1, '研究者的话出现在每个人的【听到】里，并记下时刻');
+    await E.runUntil(w, P.rulePolicy(w), 24);
+    const V = ctx.SimReview, rows = V.summaryRows(w);
+    ok(rows.length === 2 && rows.every(r => typeof r.water_in_L === 'number'), '复盘汇总每人一行');
+    const dr = V.decisionRows(w, 'S2');
+    ok(dr.length === w.decisions.filter(d => d.sid === 'S2').length && dr.some(r => r.result), '决策时间线逐步对应结果');
+    ok(/<svg[\s\S]*polyline/.test(V.chartSVG(w, 'S2')), '身体曲线可画出');
+    ok(/多人岛屿实验复盘/.test(V.reportHTML(w, { A: '- 测试' })) && V.reportHTML(w).includes('注意找水'), '复盘报告含汇总、研究者的话');
+    ok(V.cleanLessons('好的：\n1. 先找椰果\n- 别在涨潮时去礁岸\n总结完毕') === '- 先找椰果\n- 别在涨潮时去礁岸', '反思只保留经验条目');
+    const msg = V.reflectionMessages(w, w.survivors[0]);
+    ok(msg.length === 2 && /第一人称/.test(msg[0].content) && /结局/.test(msg[1].content), '反思请求包含这一局的结局与经过');
   }
 
   section('7 批量实验与导出');

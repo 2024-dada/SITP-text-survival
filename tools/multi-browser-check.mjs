@@ -66,6 +66,28 @@ try{
   ok(keyless,'花费记录里不存 Key');
   await ev("(()=>{window.confirm=()=>true;[...document.querySelectorAll('#costMeter button')].find(b=>b.textContent.includes('清零')).click();return true;})()");
   ok(await ev("/累计：¥0.0000/.test(document.querySelector('#costMeter').textContent)"),'累计可以清零');
+  console.log('## 复盘与对比');
+  await ev("document.getElementById('reviewRefresh').click();true");
+  ok(await ev("document.querySelectorAll('#reviewSummary tbody tr').length===3&&!!document.querySelector('#reviewDetail svg polyline')&&document.querySelectorAll('#reviewDetail table.tl tbody tr').length>5"),'复盘：汇总表每人一行，身体曲线和逐步决策时间线都显示');
+  await ev("document.getElementById('onlyFails').click();true");
+  ok(await ev("[...document.querySelectorAll('#reviewDetail table.tl tbody tr')].every(tr=>tr.classList.contains('f'))"),'“只看失败的步骤”只留下失败行');
+  await ev("document.getElementById('onlyFails').click();document.getElementById('sayText').value='注意找椰果';document.getElementById('sayBtn').click();true");
+  ok(await ev("/研究者对全体说/.test(document.getElementById('worldLog').textContent)&&/已传给 3 人/.test(document.getElementById('status').textContent)"),'研究者可以对全体说话，记入世界日志');
+  await ev("document.getElementById('saveRun').click();true");
+  ok(await ev("document.querySelectorAll('#compareTable tbody tr').length===3"),'记入多局对比后，对比表出现这一局 3 人');
+  const rep=await ev("(()=>{let html='';const orig=URL.createObjectURL;URL.createObjectURL=b=>{b.text().then(t=>window.__rep=t);return 'blob:x';};const click=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){};document.getElementById('reportHtml').click();HTMLAnchorElement.prototype.click=click;URL.createObjectURL=orig;return true;})()");
+  ok(await waitFor("(window.__rep||'').includes('多人岛屿实验复盘')&&window.__rep.includes('注意找椰果')",5000),'导出复盘报告（含研究者的话），可打印成 PDF');
+  console.log('## AI 反思带入下一局');
+  await ev(`(()=>{window.__realFetch2=window.fetch;window.fetch=async(u,o)=>{if(String(u).startsWith('https://mock.invalid/')){return new Response(JSON.stringify({choices:[{message:{content:'- 渴了先找椰果，不在一个地方打转\\n- 涨潮和天黑别去礁岸'},finish_reason:'stop'}],usage:{prompt_tokens:50,completion_tokens:20}}),{status:200});}return window.__realFetch2(u,o);};
+    const set=(id,v)=>{const e=document.getElementById(id);e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}));};set('baseUrl','https://mock.invalid/v1');set('modelName','mock');set('apiKey','reflect-check-key');
+    document.getElementById('survivorRows').innerHTML='';document.getElementById('presetAI').click();document.getElementById('newWorld').click();return true;})()`);
+  await waitFor("/已新建：5 人/.test(document.getElementById('setupMsg').textContent)");
+  await ev("document.getElementById('reflectBtn').click();true");
+  ok(await waitFor("/反思完成：阿岩、小林、海生/.test(document.getElementById('reviewMsg').textContent)",10000),'让 AI 写反思：每个 AI 一次调用，结果显示在复盘里');
+  await ev("document.getElementById('newWorld').click();true");
+  ok(await waitFor("/带上了上一局反思：阿岩、小林、海生/.test(document.getElementById('setupMsg').textContent)",5000),'新一局的 AI 带上自己上一局的反思');
+  ok(!(await ev("JSON.stringify(localStorage).includes('reflect-check-key')")),'反思与对比记录不保存 Key');
+  await ev("(()=>{const k=document.getElementById('apiKey');k.value='';k.dispatchEvent(new Event('input',{bubbles:true}));window.fetch=window.__realFetch2;return true;})()");
   ok(errors.length===0,'页面没有脚本错误'+(errors.length?'：'+errors.join(' | '):''));
 }catch(e){fail++;console.log('  FAIL '+e.message);}
 ws.close();child.kill();await sleep(300);try{rmSync(profile,{recursive:true,force:true});}catch{}

@@ -35,3 +35,14 @@ table.agg,table.rules{width:100%;border-collapse:collapse;font-size:.9rem}table.
 .costMeter { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: 8px 0; padding: 8px 10px; border: 1px solid rgba(127, 127, 127, 0.35); border-radius: 6px; font-variant-numeric: tabular-nums; }
 .costMeter > span { white-space: nowrap; }
 .costMeter > small { flex-basis: 100%; opacity: 0.75; }
+/* v5.4 复盘与反思、多局对比、研究者喊话 */
+.row.say input[type=text] { flex: 1; min-width: 240px; }
+table.review { width: 100%; border-collapse: collapse; font-size: 13px; margin: 8px 0; }
+table.review th, table.review td { border: 1px solid rgba(255,255,255,.12); padding: 4px 6px; text-align: left; vertical-align: top; }
+table.review tr.f td { background: rgba(230, 57, 70, .12); }
+.tlWrap { max-height: 520px; overflow: auto; }
+.reviewCols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 760px) { .reviewCols { grid-template-columns: 1fr; } }
+pre.lessons { white-space: pre-wrap; background: rgba(255,255,255,.05); padding: 8px; border-radius: 6px; margin: 4px 0; }
+.chart svg { background: #12212c; border-radius: 6px; }
+.err { color: #f4a261; }

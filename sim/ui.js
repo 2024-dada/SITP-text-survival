@@ -1,7 +1,10 @@
 /* 多人共享岛屿实验台页面逻辑。所有结算都在 SimEngine 里；这里只负责界面、存档和调用。 */
 (function (G) {
   'use strict';
-  const E = G.SimEngine, P = G.SimPolicies, X = G.SimExperiment, R = G.SimRules, M = G.IslandModel, D = M.D;
+  const E = G.SimEngine, P = G.SimPolicies, X = G.SimExperiment, R = G.SimRules, M = G.IslandModel, D = M.D, V = G.SimReview;
+  const LESSONS_KEY = 'olorua.multi.lessons.v1', RUNS_KEY = 'olorua.multi.runs.v1';
+  const readJSON = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || 'null') || d; } catch { return d; } };
+  const writeJSON = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { } };
   const $ = id => document.getElementById(id);
   const SAVE_KEY = 'olorua.multi.world.v1';
   const SETUP_KEY = 'olorua.multi.setup.v1';
@@ -95,7 +98,7 @@
       else status(world.finished ? (world.survivors.every(s => !s.body.alive) ? '所有求生者都已死亡，本局结束。' : '已到最长模拟时长，本局结束。') : '');
     } catch (e) { status('运行出错：' + e.message); }
     if (!paused && (world.finished || world.island.hour >= target - 1e-9)) setResumeTarget(0);
-    autosave(); render(); running = false; pauseRequested = false; setBusy(false); updatePauseControls();
+    autosave(); render(); renderReview(); running = false; pauseRequested = false; setBusy(false); updatePauseControls();
     if (world.survivors.some(s => s.ai)) refreshBalance(true);
     if (aiRun) G.CostMeter?.endRun();
   }
@@ -192,7 +195,58 @@
     const w = M.weather(world.island.hour, world.seed, world.survivors[0].pos);
     $('clock').textContent = `${hourLabel(world.island.hour)} · ${w.label} · ${w.temperature.toFixed(1)}℃ · 岩池 ${world.island.water.W01.toFixed(2)} L${world.island.collector ? ` · 集雨器 ${world.island.water.W02.toFixed(2)} L` : ''} · 种子 ${world.seed}`;
     renderCards();
+    const opts = '<option value="">全体</option>' + world.survivors.filter(s => s.body.alive).map(s => `<option>${esc(s.name)}</option>`).join('');
+    if ($('sayTo').dataset.opts !== opts) { const keep = $('sayTo').value; $('sayTo').innerHTML = opts; $('sayTo').dataset.opts = opts; $('sayTo').value = keep; }
     $('worldLog').innerHTML = world.log.slice(-60).reverse().map(e => `<li><time>${hourLabel(e.hour)}</time>${esc(world.survivors.find(s => s.id === e.sid)?.name || '')}：${esc(e.text)}</li>`).join('');
+  }
+
+  /* ---------- 复盘与反思 ---------- */
+  function renderReview() {
+    if (!world) { $('reviewSummary').innerHTML = '<p class="hint">还没有实验。</p>'; $('reviewDetail').innerHTML = ''; return; }
+    const rows = V.summaryRows(world);
+    $('reviewSummary').innerHTML = `<table class="review"><thead><tr><th>求生者</th><th>类型</th><th>结局</th><th>喝到水</th><th>吃进</th><th>口渴/饥饿</th><th>走了</th><th>动作/失败</th><th>最常见失败</th><th>模型调用</th></tr></thead><tbody>${rows.map(r => `<tr><td>${esc(r.name)}</td><td>${esc(r.kind)}${r.lessons ? ' · 带经验' : ''}</td><td>${r.alive ? `存活（${r.survived_h}h）` : '✝ ' + esc(r.death)}</td><td>${r.water_in_L} L</td><td>${r.kcal_in} kcal</td><td>${r.thirst}/${r.hunger}</td><td>${r.distance_m} m</td><td>${r.decisions}/${r.failed}</td><td>${esc(r.top_failure)}</td><td>${r.calls}</td></tr>`).join('')}</tbody></table>`;
+    const who = $('reviewWho'), opts = world.survivors.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('');
+    if (who.dataset.opts !== opts) { const keep = who.value; who.innerHTML = opts; who.dataset.opts = opts; if (keep && world.survivors.some(s => s.id === keep)) who.value = keep; }
+    const s = world.survivors.find(x => x.id === who.value) || world.survivors[0];
+    const fails = V.failures(world, s.id), refl = (world.reflections || {})[s.name];
+    let dr = V.decisionRows(world, s.id);
+    if ($('onlyFails').checked) dr = dr.filter(r => r.failed);
+    $('reviewDetail').innerHTML = `<div class="chart">${V.chartSVG(world, s.id)}</div>
+      <div class="reviewCols"><div><h3>失败原因</h3><ul>${fails.map(f => `<li>${esc(f.verb)}：${esc(f.reason)} <b>×${f.n}</b></li>`).join('') || '<li>没有失败</li>'}</ul></div>
+      <div>${s.lessons ? `<h3>开局带着的经验</h3><pre class="lessons">${esc(s.lessons)}</pre>` : ''}${refl ? `<h3>这一局后的反思</h3><pre class="lessons">${esc(refl)}</pre>` : s.ai ? '<p class="hint">还没写反思。</p>' : ''}</div></div>
+      <h3>决策时间线（${dr.length} 步）</h3><div class="tlWrap"><table class="review tl"><thead><tr><th>时间</th><th>动作</th><th>想法</th><th>结果</th></tr></thead><tbody>${dr.map(r => `<tr class="${r.failed ? 'f' : ''}"><td>${r.time}</td><td>${esc(V.actionText(r.action))}<br><small>${esc(r.source)}</small></td><td>${esc(r.thought)}${r.note ? `<br><small>记下：${esc(r.note)}</small>` : ''}${r.error ? `<br><small class="err">${esc(r.error)}</small>` : ''}</td><td>${esc(r.result)}</td></tr>`).join('')}</tbody></table></div>`;
+  }
+  async function reflectAll() {
+    if (!world) return;
+    const ais = world.survivors.filter(s => s.ai);
+    if (!ais.length) { $('reviewMsg').textContent = '这一局没有 AI 求生者。'; return; }
+    const c = conn(); if (!c) { $('reviewMsg').textContent = '请先在“AI 模型连接”里填好 Base URL、模型和 Key。'; return; }
+    const call = P.makeCaller(c), store = readJSON(LESSONS_KEY, {});
+    world.reflections = world.reflections || {};
+    $('reflectBtn').disabled = true; $('reviewMsg').textContent = `正在请 ${ais.length} 个 AI 写反思……`;
+    const done = await Promise.all(ais.map(async s => {
+      try {
+        const r = await call(V.reflectionMessages(world, s), { maxTokens: 600 });
+        G.CostMeter?.addUsage(r.usage ? { ...r.usage, calls: r.retried ? 2 : 1 } : null);
+        const text = V.cleanLessons(r.text);
+        if (!text) throw Error('没有返回可用的经验条目');
+        world.reflections[s.name] = text;
+        store[s.name] = { text, seed: world.seed, hour: world.island.hour, date: new Date().toLocaleString() };
+        return s.name;
+      } catch (e) { return `${s.name}失败（${e.message}）`; }
+    }));
+    writeJSON(LESSONS_KEY, store); autosave(); renderLessonsInfo(); renderReview(); refreshBalance(true);
+    $('reflectBtn').disabled = false; $('reviewMsg').textContent = `反思完成：${done.join('、')}。下一局勾选“AI 带上自己上一局的反思”即可带入。`;
+  }
+  function renderLessonsInfo() {
+    const store = readJSON(LESSONS_KEY, {}), names = Object.keys(store);
+    $('lessonsInfo').textContent = names.length ? `已存经验：${names.join('、')}` : '还没有存下的经验（跑完一局后在“复盘与反思”里让 AI 写）';
+    if (!$('lessonsView').hidden) $('lessonsView').textContent = names.map(n => `【${n}】（种子 ${store[n].seed}，${store[n].date}）\n${store[n].text}`).join('\n\n') || '（空）';
+  }
+  function renderCompare() {
+    const runs = readJSON(RUNS_KEY, []), rows = V.compareRows(runs);
+    $('compareTable').innerHTML = rows.length ? `<table class="review"><thead><tr><th>记录时间</th><th>种子</th><th>模拟到</th><th>求生者</th><th>类型</th><th>带经验</th><th>结局</th><th>存活小时</th><th>喝到水</th><th>吃进</th><th>走了</th><th>动作/失败</th><th>模型调用</th><th></th></tr></thead><tbody>${rows.map(r => `<tr><td>${esc(r.date)}</td><td>${r.seed}</td><td>${r.hours}h</td><td>${esc(r.name)}</td><td>${esc(r.kind)}</td><td>${r.lessons ? '是' : ''}</td><td>${r.alive ? '存活' : '✝ ' + esc(r.death)}</td><td>${r.survived_h}</td><td>${r.water_in_L} L</td><td>${r.kcal_in}</td><td>${r.distance_m} m</td><td>${r.decisions}/${r.failed}</td><td>${r.calls}</td><td><button type="button" data-del="${r.run}" title="删除这一局的记录">×</button></td></tr>`).join('')}</tbody></table>` : '<p class="hint">还没有记录。</p>';
+    $('compareTable').querySelectorAll('[data-del]').forEach(b => b.onclick = () => { writeJSON(RUNS_KEY, readJSON(RUNS_KEY, []).filter(r => r.id !== b.dataset.del)); renderCompare(); });
   }
 
   /* ---------- 批量 ---------- */
@@ -246,11 +300,14 @@
       const cfg = readSetup();
       try {
         if (!Number.isInteger(cfg.seed)) throw Error('种子需要是整数');
-        world = E.create({ seed: cfg.seed, maxHours: cfg.maxDays * 24, survivors: cfg.survivors });
+        const lessons = readJSON(LESSONS_KEY, {});
+        const withLessons = $('useLessons').checked ? cfg.survivors.map(x => x.ai && lessons[x.name] ? { ...x, lessons: lessons[x.name].text } : x) : cfg.survivors;
+        world = E.create({ seed: cfg.seed, maxHours: cfg.maxDays * 24, survivors: withLessons });
         if (cfg.survivors.some(x => x.ai) && !conn()) throw Error('有 AI 求生者，请先展开“AI 模型连接”填写 Base URL、模型和 Key（也可以先在主页面勾选“记住 Key”）');
         localStorage.setItem(SETUP_KEY, JSON.stringify(cfg)); lastPercepts = {};
         setResumeTarget(0); updatePauseControls();
-        $('setupMsg').textContent = `已新建：${world.survivors.length} 人，种子 ${world.seed}。`; autosave(); render();
+        const carried = world.survivors.filter(s => s.lessons).map(s => s.name);
+        $('setupMsg').textContent = `已新建：${world.survivors.length} 人，种子 ${world.seed}。${carried.length ? `带上了上一局反思：${carried.join('、')}。` : ''}`; autosave(); render(); renderReview();
       } catch (e) { $('setupMsg').textContent = '无法新建：' + e.message; }
     };
     $('pause').onclick = () => { if (running) { pauseRequested = true; updatePauseControls(); status('收到暂停：等这 15 分钟算完就停……'); } };
@@ -264,10 +321,10 @@
       delete $('auto').dataset.on; $('auto').textContent = '连续运行';
     };
     $('saveFile').onclick = () => world && download(`olorua-multi-seed${world.seed}-h${world.island.hour}.json`, E.serialize(world), 'application/json');
-    $('loadFile').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { world = E.restore(await f.text()); autosave(); render(); status('存档已载入。'); } catch (err) { status('载入失败：' + err.message); } e.target.value = ''; };
+    $('loadFile').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { world = E.restore(await f.text()); autosave(); render(); renderReview(); status('存档已载入。'); } catch (err) { status('载入失败：' + err.message); } e.target.value = ''; };
     $('csvSummary').onclick = () => world && download(`olorua-multi-summary-seed${world.seed}.csv`, E.toCSV(world.survivors.map(s => ({ seed: world.seed, rules_version: R.version, ...E.survivorSummary(world, s), ai: s.ai }))), 'text/csv');
     $('csvTimeline').onclick = () => world && download(`olorua-multi-timeline-seed${world.seed}.csv`, E.toCSV(world.timeline.map(t => ({ seed: world.seed, name: world.survivors.find(s => s.id === t.sid).name, ...t }))), 'text/csv');
-    $('jsonDecisions').onclick = () => world && download(`olorua-multi-decisions-seed${world.seed}.json`, JSON.stringify({ kind: 'olorua-multi-decisions', seed: world.seed, maxHours: world.config.maxHours, rules_version: R.version, survivors: world.survivors.map(s => ({ id: s.id, name: s.name, strategy: s.strategy, ai: s.ai, persona: s.persona })), decisions: world.decisions }, null, 1), 'application/json');
+    $('jsonDecisions').onclick = () => world && download(`olorua-multi-decisions-seed${world.seed}.json`, JSON.stringify({ kind: 'olorua-multi-decisions', seed: world.seed, maxHours: world.config.maxHours, rules_version: R.version, survivors: world.survivors.map(s => ({ id: s.id, name: s.name, strategy: s.strategy, ai: s.ai, persona: s.persona, lessons: s.lessons || '' })), instructions: world.instructions || [], reflections: world.reflections || {}, decisions: world.decisions }, null, 1), 'application/json');
     $('replayFile').onchange = async e => {
       const f = e.target.files[0]; if (!f) return; e.target.value = '';
       try {
@@ -276,12 +333,35 @@
         if (j.rules_version !== R.version) status(`提醒：记录的规则版本 ${j.rules_version} 与当前 ${R.version} 不同，结果可能不一致。`);
         world = E.create({ seed: j.seed, maxHours: j.maxHours, survivors: j.survivors });
         const until = Math.max(0, ...j.decisions.map(d => d.hour)) + 0.25;
-        setBusy(true); await E.runUntil(world, P.replayPolicy(j.decisions, P.rulePolicy(world)), until); setBusy(false);
-        lastPercepts = {}; autosave(); render(); status(`已按记录回放到第 ${world.island.hour} 小时（没有调用模型）。`);
+        // 研究者的话按原来的时刻重新说出，回放才与原局一致。
+        const said = (j.instructions || []).slice().sort((a, b) => a.hour - b.hour);
+        const sayDue = () => { while (said.length && said[0].hour <= world.island.hour + 1e-9) { const i = said.shift(); try { E.instruct(world, i.to === '全体' ? '' : i.to, i.text); } catch { } } };
+        sayDue();
+        if (j.reflections) world.reflections = j.reflections;
+        setBusy(true); await E.runUntil(world, P.replayPolicy(j.decisions, P.rulePolicy(world)), until, () => { sayDue(); return true; }); setBusy(false);
+        lastPercepts = {}; autosave(); render(); renderReview(); status(`已按记录回放到第 ${world.island.hour} 小时（没有调用模型）。`);
       } catch (err) { setBusy(false); status('回放失败：' + err.message); }
     };
     $('clearSave').onclick = () => { localStorage.removeItem(SAVE_KEY); $('saveMsg').textContent = '已清除本机自动存档（当前页面中的实验仍在，刷新后消失）。'; };
     $('runBatch').onclick = runBatch;
+    $('sayBtn').onclick = () => {
+      if (!world) { status('请先新建一局。'); return; }
+      try { const n = E.instruct(world, $('sayTo').value, $('sayText').value); $('sayText').value = ''; autosave(); render(); status(`研究者的话已传给 ${n} 人，他们下一次决定时会在【听到】里看到。`); }
+      catch (e) { status(e.message); }
+    };
+    $('reviewRefresh').onclick = renderReview; $('reviewWho').onchange = renderReview; $('onlyFails').onchange = renderReview;
+    $('reflectBtn').onclick = reflectAll;
+    $('saveRun').onclick = () => { if (!world) return; const runs = readJSON(RUNS_KEY, []); runs.push(V.runRecord(world)); writeJSON(RUNS_KEY, runs.slice(-200)); renderCompare(); $('reviewMsg').textContent = '已记入多局对比。'; };
+    $('reportHtml').onclick = () => world && download(`olorua-multi-review-seed${world.seed}-h${world.island.hour}.html`, V.reportHTML(world, world.reflections || {}), 'text/html');
+    $('compareCsv').onclick = () => download('olorua-multi-compare.csv', E.toCSV(V.compareRows(readJSON(RUNS_KEY, []))), 'text/csv');
+    $('compareClear').onclick = () => { if (confirm('清空多局对比表？')) { writeJSON(RUNS_KEY, []); renderCompare(); } };
+    $('viewLessons').onclick = () => {
+      const v = $('lessonsView');
+      if (v.hidden) { v.hidden = false; renderLessonsInfo(); $('viewLessons').textContent = '清空已存的经验'; return; }
+      if (confirm('清空所有 AI 已存的反思经验？')) { writeJSON(LESSONS_KEY, {}); }
+      v.hidden = true; $('viewLessons').textContent = '查看/清空已存的经验'; renderLessonsInfo();
+    };
+    renderLessonsInfo(); renderCompare(); renderReview();
     $('batchCsv').onclick = () => batchOut && download('olorua-batch-results.csv', E.toCSV(batchOut.rows), 'text/csv');
     $('batchTimeline').onclick = () => batchOut && download('olorua-batch-timeline.csv', E.toCSV(batchOut.timelines), 'text/csv');
     render();
