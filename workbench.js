@@ -236,6 +236,117 @@
   button.addEventListener('click', () => downloadArchive('pdf'));
   rawArchiveButton.addEventListener('click', () => downloadArchive('json'));
   const nav = document.querySelector('.workspaceNav');
+  nav.querySelectorAll('a').forEach((link, idx) => {
+    const num = document.createElement('span');
+    num.className = 'navIndex';
+    num.setAttribute('aria-hidden', 'true');
+    num.textContent = String(idx + 1).padStart(2, '0');
+    link.prepend(num);
+  });
+
+  // Fold Stage-1 legacy local observation panel below the map so the map & report stay clean, while keeping all IDs intact.
+  const localPanel = document.querySelector('.eventMapPane .localPanel');
+  if (localPanel && !localPanel.closest('details')) {
+    const fold = document.createElement('details');
+    fold.className = 'legacyLocalFold';
+    const sum = document.createElement('summary');
+    sum.innerHTML = '<span>此处与附近 · 一阶段局部观测参考</span><small>点击展开</small>';
+    localPanel.before(fold);
+    fold.append(sum, localPanel);
+  }
+
+  // Quick filter for the 158 simulation parameters in #parameterMonitorCards
+  const monitorHead = document.querySelector('.parameterMonitor > .panelHead');
+  const monitorCards = document.getElementById('parameterMonitorCards');
+  if (monitorHead && monitorCards) {
+    const filterInput = document.createElement('input');
+    filterInput.type = 'search';
+    filterInput.className = 'monitorFilterInput';
+    filterInput.placeholder = '搜索参数名或代码…';
+    filterInput.setAttribute('aria-label', '搜索实验模拟参数');
+    const applyMonitorFilter = () => {
+      const q = filterInput.value.trim().toLowerCase();
+      monitorCards.querySelectorAll('.monitorAgentCard').forEach(card => {
+        const details = card.querySelector('.monitorDetails');
+        const rows = [...card.querySelectorAll('.monitorFieldList .monitorFieldRow')];
+        if (!rows.length) return;
+        let matches = 0;
+        rows.forEach(row => {
+          const hit = !q || row.textContent.toLowerCase().includes(q);
+          row.hidden = !hit;
+          if (hit) matches++;
+        });
+        if (q && details) details.open = matches > 0;
+      });
+    };
+    filterInput.addEventListener('input', applyMonitorFilter);
+    new MutationObserver(() => { if (filterInput.value.trim()) applyMonitorFilter(); }).observe(monitorCards, { childList: true });
+    const statusBadge = document.getElementById('monitorUpdated');
+    if (statusBadge) {
+      const wrap = document.createElement('div');
+      wrap.className = 'monitorHeadTools';
+      statusBadge.before(wrap);
+      wrap.append(filterInput, statusBadge);
+    }
+  }
+
+  // Promote the human-readable AI Event Report, Body Sensation & Settlement above multi-step timelines,
+  // while keeping every DOM node & textContent inside .eventReportCard intact for export and checks.
+  const reportList = document.getElementById('eventReportList');
+  function organizeReportCards() {
+    if (!reportList) return;
+    reportList.querySelectorAll('.eventReportCard:not([data-organized])').forEach(card => {
+      card.dataset.organized = '1';
+      const fields = [...card.querySelectorAll(':scope > .eventReportField')];
+      const byTitle = new Map(fields.map(el => [el.querySelector('strong')?.textContent?.trim() || '', el]));
+      const coreLabels = ['AI 事件报告', '人体 Agent 感受', '本轮状态结算', '报告整理'];
+      const secondaryLabels = ['点位依据', '岛屿变化', '事件前看到的景象', '事件后看到的景象'];
+
+      const coreBox = document.createElement('div');
+      coreBox.className = 'reportCoreSection';
+      for (const lbl of coreLabels) {
+        const node = byTitle.get(lbl);
+        if (!node) continue;
+        if (lbl === 'AI 事件报告') node.classList.add('reportFieldPrimary');
+        if (lbl === '人体 Agent 感受') node.classList.add('reportFieldBody');
+        if (lbl === '本轮状态结算') node.classList.add('reportFieldSettlement');
+        coreBox.append(node);
+      }
+
+      const timeline = card.querySelector(':scope > .eventTimeline');
+      if (coreBox.childElementCount && timeline) {
+        timeline.before(coreBox);
+      } else if (coreBox.childElementCount) {
+        card.append(coreBox);
+      }
+
+      if (timeline && !timeline.parentElement.matches('.reportTimelineFold')) {
+        const stepCount = timeline.children.length;
+        const fold = document.createElement('details');
+        fold.className = 'reportTimelineFold';
+        fold.open = stepCount <= 3;
+        const sum = document.createElement('summary');
+        sum.innerHTML = `<span>逐时段行动推演与抽样明细</span><em>共 ${stepCount} 个时段</em>`;
+        timeline.before(fold);
+        fold.append(sum, timeline);
+      }
+
+      const secNodes = secondaryLabels.map(lbl => byTitle.get(lbl)).filter(Boolean);
+      if (secNodes.length) {
+        const secFold = document.createElement('details');
+        secFold.className = 'reportSecondaryFold';
+        const secSum = document.createElement('summary');
+        secSum.textContent = '查看点位依据、岛屿变化与事件前后完整景象';
+        secFold.append(secSum, ...secNodes);
+        card.append(secFold);
+      }
+    });
+  }
+  if (reportList) {
+    organizeReportCards();
+    new MutationObserver(organizeReportCards).observe(reportList, { childList: true });
+  }
+
   nav.addEventListener('click', event => {
     const link = event.target.closest('a');
     if (!link) return;

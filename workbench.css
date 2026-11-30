@@ -145,3 +145,166 @@ body .eventReportCard{background:var(--white)}
 .experimentHistory select{width:100%;min-width:0;min-height:40px;padding:6px 10px;border:1px solid var(--line);border-radius:8px}
 .experimentHistory small{grid-column:2;overflow-wrap:anywhere}
 @media(max-width:480px){.experimentHistory{grid-template-columns:minmax(0,1fr)}.experimentHistory small{grid-column:1}}
+
+
+/* ===== 2026-11 Console Polish: Report Hierarchy, Parameter Monitor & Navigation ===== */
+.workspaceNav a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.workspaceNav .navIndex {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 20px;
+  height: 19px;
+  border-radius: 5px;
+  font-size: 10.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface2));
+  color: var(--accent);
+}
+.workspaceNav a[aria-current] .navIndex {
+  background: var(--accent);
+  color: var(--paper);
+}
+
+/* Fix awkward mid-word code wrapping in Parameter Monitor (e.g. framework_param.time_delta) */
+.monitorHeadTools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.monitorFieldRow {
+  grid-template-columns: minmax(84px, .85fr) minmax(0, 1.35fr) auto !important;
+  align-items: center !important;
+  gap: 8px !important;
+  padding: 7px 10px !important;
+}
+.monitorFieldCode {
+  word-break: normal !important;
+  overflow-wrap: break-word !important;
+  font-size: .72em !important;
+  opacity: .88;
+}
+.monitorFieldValueGroup {
+  white-space: nowrap;
+}
+.monitorFieldUnit {
+  white-space: normal;
+  max-width: 150px;
+}
+
+/* Stage-1 legacy local observation neatly folded below the action map */
+.legacyLocalFold {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface2);
+  overflow: hidden;
+}
+.legacyLocalFold > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  cursor: pointer;
+  list-style: none;
+  font-size: .84em;
+  font-weight: 600;
+  color: var(--muted);
+}
+.legacyLocalFold > summary::-webkit-details-marker { display: none; }
+.legacyLocalFold > summary small {
+  font-weight: 500;
+  color: var(--accent);
+}
+.legacyLocalFold[open] > summary {
+  border-bottom: 1px solid var(--line);
+}
+.legacyLocalFold > .localPanel {
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+
+/* Event Report Card: Promote human-readable report, body sensation & settlement first */
+.reportCoreSection {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 10px 0 12px;
+}
+.reportCoreSection > .eventReportField {
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--surface2) 72%, var(--white));
+}
+.reportCoreSection > .reportFieldPrimary {
+  border-left: 3px solid var(--accent);
+}
+.reportCoreSection > .reportFieldBody {
+  border-left: 3px solid #d2ac74;
+}
+.reportCoreSection > .reportFieldSettlement {
+  border-left: 3px solid #7ec699;
+  background: color-mix(in srgb, var(--surface2), var(--accent) 8%);
+}
+.reportCoreSection > .eventReportField strong {
+  font-size: .82em;
+  letter-spacing: .04em;
+  margin-bottom: 6px;
+}
+
+/* Collapsible multi-step timeline & raw before/after scene disclosures */
+.reportTimelineFold,
+.reportSecondaryFold {
+  margin-top: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--surface2) 55%, var(--white));
+  overflow: hidden;
+}
+.reportTimelineFold > summary,
+.reportSecondaryFold > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  cursor: pointer;
+  list-style: none;
+  font-size: .85em;
+  font-weight: 650;
+  color: var(--ink);
+}
+.reportTimelineFold > summary::-webkit-details-marker,
+.reportSecondaryFold > summary::-webkit-details-marker { display: none; }
+.reportTimelineFold > summary em {
+  font-style: normal;
+  font-size: .88em;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 15%, var(--surface2));
+  color: var(--accent);
+}
+.reportTimelineFold[open] > summary,
+.reportSecondaryFold[open] > summary {
+  border-bottom: 1px solid var(--line);
+}
+.reportTimelineFold > .eventTimeline {
+  margin: 0;
+  padding: 10px 12px 12px;
+}
+.reportSecondaryFold > .eventReportField {
+  margin: 0;
+  padding: 10px 14px;
+  border-top: 1px solid var(--line);
+}
+.reportSecondaryFold > .eventReportField:first-of-type {
+  border-top: 0;
+}
