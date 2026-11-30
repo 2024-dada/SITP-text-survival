@@ -1,0 +1,226 @@
+/* 多人共享岛屿实验台页面逻辑。所有结算都在 SimEngine 里；这里只负责界面、存档和调用。 */
+(function (G) {
+  'use strict';
+  const E = G.SimEngine, P = G.SimPolicies, X = G.SimExperiment, R = G.SimRules, M = G.IslandModel, D = M.D;
+  const $ = id => document.getElementById(id);
+  const SAVE_KEY = 'olorua.multi.world.v1';
+  const SETUP_KEY = 'olorua.multi.setup.v1';
+  const COLORS = ['#ff6b6b', '#ffd166', '#06d6a0', '#4cc9f0', '#c77dff', '#f78c6b', '#90be6d', '#f15bb5'];
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  let world = null, running = false, lastPercepts = {}, batchOut = null;
+  const usage = { calls: 0, prompt: 0, completion: 0, errors: 0, thinking: new Set() };
+
+  /* ---------- 设置表 ---------- */
+  const strategyOptions = () => Object.entries(P.RULES).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('') + '<option value="ai">AI（模型决策）</option>';
+  function addRow(c = {}) {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td><input class="sName" type="text" maxlength="12" value="${esc(c.name || '求生者' + ($('survivorRows').children.length + 1))}"></td><td><select class="sStrat">${strategyOptions()}</select></td><td><input class="sPersona" type="text" maxlength="120" value="${esc(c.persona || '')}" placeholder="例如：谨慎，优先找水，愿意分享"></td><td><button type="button" class="del">删除</button></td>`;
+    tr.querySelector('.sStrat').value = c.ai ? 'ai' : (c.strategy || 'forager');
+    tr.querySelector('.del').onclick = () => { tr.remove(); };
+    $('survivorRows').appendChild(tr);
+  }
+  function readSetup() {
+    return {
+      seed: parseInt($('seed').value, 10), maxDays: Math.max(1, Math.min(60, Number($('maxDays').value) || 14)),
+      survivors: [...$('survivorRows').children].map(tr => {
+        const st = tr.querySelector('.sStrat').value;
+        return { name: tr.querySelector('.sName').value.trim(), strategy: st === 'ai' ? 'forager' : st, ai: st === 'ai', persona: tr.querySelector('.sPersona').value.trim() };
+      })
+    };
+  }
+  function loadConn() {
+    const g = k => { try { return localStorage.getItem(k) || ''; } catch { return ''; } };
+    $('baseUrl').value = g('olorua.multi.base') || g('olorua.sitp.model-api-base-url');
+    $('modelName').value = g('olorua.multi.model') || g('olorua.sitp.model-api-model');
+    $('apiKey').value = g('olorua.sitp.model-api-key');
+  }
+  function conn() {
+    const base = $('baseUrl').value.trim().replace(/\/+$/, ''), model = $('modelName').value.trim(), key = $('apiKey').value.trim();
+    try { localStorage.setItem('olorua.multi.base', base); localStorage.setItem('olorua.multi.model', model); } catch { }
+    if (!base || !model || !key) return null;
+    return { endpoint: /\/chat\/completions$/.test(base) ? base : base + '/chat/completions', model, apiKey: key, maxTokens: 500, historyTurns: 4,
+      onStart: sv => { usage.thinking.add(sv.name); showUsage(); },
+      onCall: (sv, u, err) => { usage.thinking.delete(sv.name); usage.calls += u.calls; usage.prompt += u.prompt_tokens; usage.completion += u.completion_tokens; if (err) usage.errors++; showUsage(); } };
+  }
+
+  /* ---------- 决策器 ---------- */
+  function decider() {
+    const anyAI = world.survivors.some(s => s.ai && s.body.alive);
+    const rule = P.rulePolicy(world);
+    let llm = null;
+    if (anyAI) { const c = conn(); if (!c) throw Error('有 AI 求生者，请先在“AI 模型连接”里填写 Base URL、模型和 Key。'); llm = P.llmPolicy(c); }
+    return (s, p, ctx) => { lastPercepts[s.id] = p.text; return s.ai && llm ? llm(s, p, ctx) : rule(s, p, ctx); };
+  }
+
+  /* ---------- 存档 ---------- */
+  function autosave() {
+    try { localStorage.setItem(SAVE_KEY, E.serialize(world)); $('saveMsg').textContent = `已自动存档（模拟第 ${world.island.hour} 小时）。刷新页面不会丢。`; }
+    catch (e) { $('saveMsg').textContent = '自动存档失败（浏览器存储已满或被禁用）：请用“导出存档 JSON”手动保存。'; }
+  }
+  function download(name, text, type = 'text/plain') {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+
+  /* ---------- 运行 ---------- */
+  async function advance(hours) {
+    if (!world) { status('请先新建一局。'); return; }
+    if (running) return;
+    let decide; try { decide = decider(); } catch (e) { status(e.message); return; }
+    running = true; setBusy(true);
+    const target = world.island.hour + hours;
+    try {
+      await E.runUntil(world, decide, target, async w => { if (Math.abs(w.island.hour % 1) < 1e-9 || hours <= 0.25) { render(); await new Promise(r => setTimeout(r, 0)); } return running; });
+      status(world.finished ? (world.survivors.every(s => !s.body.alive) ? '所有求生者都已死亡，本局结束。' : '已到最长模拟时长，本局结束。') : '');
+    } catch (e) { status('运行出错：' + e.message); }
+    autosave(); render(); running = false; setBusy(false);
+  }
+  function showUsage() {
+    $('usage').textContent = `模型调用 ${usage.calls} 次 · 输入 ${usage.prompt} tokens · 输出 ${usage.completion} tokens${usage.errors ? ` · 失败后改用规则 ${usage.errors} 次` : ''}${usage.thinking.size ? ` · 正在思考：${[...usage.thinking].join('、')}` : ''}`;
+  }
+  async function testConn() {
+    const c = conn(); if (!c) { $('connMsg').textContent = '请填写 Base URL、模型和 Key。'; return; }
+    $('connMsg').textContent = '测试中……';
+    try {
+      const r = await fetch(c.endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + c.apiKey }, body: JSON.stringify({ model: c.model, messages: [{ role: 'user', content: '只回复 JSON：{"ok":true}' }], max_tokens: 20, temperature: 0 }) });
+      $('connMsg').textContent = r.ok ? '连接正常，可以运行 AI 求生者。' : `连接失败：HTTP ${r.status}（401 多为 Key 无效，404 多为地址或模型名不对，402 为余额不足）`;
+    } catch (e) { $('connMsg').textContent = '连接失败：' + e.message + '（可能是网络或跨域 CORS 限制）'; }
+  }
+  function setBusy(b) { for (const id of ['step', 'hour', 'day', 'newWorld', 'runBatch']) $(id).disabled = b; }
+  function status(t) { $('status').textContent = t; }
+
+  /* ---------- 绘制 ---------- */
+  function project(cv) {
+    const [x0, y0, x1, y1] = D.bounds, pad = 16, s = Math.min((cv.width - 2 * pad) / (x1 - x0), (cv.height - 2 * pad) / (y1 - y0));
+    return p => [pad + (p[0] - x0) * s, cv.height - pad - (p[1] - y0) * s];
+  }
+  function drawMap() {
+    const cv = $('map'), g = cv.getContext('2d'), T = project(cv);
+    g.clearRect(0, 0, cv.width, cv.height); g.fillStyle = '#0b2233'; g.fillRect(0, 0, cv.width, cv.height);
+    g.beginPath(); D.ring.forEach((p, i) => { const q = T(p); i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]); }); g.closePath(); g.fillStyle = '#2e4a32'; g.fill(); g.strokeStyle = '#e9d8a6'; g.lineWidth = 1.5; g.stroke();
+    for (const site of D.sites) {
+      const q = T([site.east_m, site.north_m]);
+      if (site.id === '08') { g.strokeStyle = '#4cc9f0'; g.lineWidth = 2; g.beginPath(); g.arc(q[0], q[1], 6, 0, 7); g.stroke(); continue; }
+      if (site.id === '01') { g.strokeStyle = world && world.island.collector ? '#4cc9f0' : '#bbb'; g.strokeRect(q[0] - 5, q[1] - 5, 10, 10); continue; }
+      g.fillStyle = 'rgba(220,220,220,.35)'; g.fillRect(q[0] - 1, q[1] - 1, 2, 2);
+    }
+    if (!world) return;
+    world.survivors.forEach((s, i) => {
+      const col = COLORS[i % COLORS.length], pts = world.timeline.filter(t => t.sid === s.id);
+      g.strokeStyle = col; g.globalAlpha = .55; g.lineWidth = 1; g.beginPath(); pts.forEach((t, k) => { const q = T([t.e, t.n]); k ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]); }); g.stroke(); g.globalAlpha = 1;
+      const q = T(s.pos); g.fillStyle = s.body.alive ? col : '#666'; g.beginPath(); g.arc(q[0], q[1], 5, 0, 7); g.fill(); g.strokeStyle = '#000'; g.stroke();
+      g.fillStyle = '#fff'; g.font = '12px sans-serif'; g.fillText(s.name + (s.body.alive ? '' : '✝'), q[0] + 7, q[1] - 6);
+    });
+  }
+  const bar = (label, v, max, warn, unit = '') => { const pct = Math.max(0, Math.min(100, v / max * 100)); return `<div class="bar ${v >= warn ? 'warn' : ''}"><span>${label}</span><i style="width:${pct}%"></i><b>${unit ? v.toFixed(unit === '℃' ? 1 : 2) + unit : Math.round(v)}</b></div>`; };
+  function renderCards() {
+    $('cards').innerHTML = world.survivors.map((s, i) => {
+      const b = s.body, H = G.SimBody;
+      const inv = Object.entries(s.inventory).map(([k, v]) => `${R.ITEMS[k].name}${Math.round(v * 10) / 10}${R.ITEMS[k].unit}`).join('、') || '空手';
+      const evts = s.memory.events.slice(-8).reverse().map(e => `<li><time>${hourLabel(e.hour)}</time>${esc(e.text)}</li>`).join('');
+      const dec = world.decisions.filter(d => d.sid === s.id).slice(-1)[0];
+      return `<article class="sv" style="--c:${COLORS[i % COLORS.length]}"><h3>${esc(s.name)} <small>${s.ai ? 'AI' : (P.RULES[s.strategy] || {}).label || s.strategy}</small> ${b.alive ? '' : `<em>✝ ${esc(b.death_cause)}（第${b.death_hour}小时）</em>`}</h3>
+        <p class="now">${b.alive ? (s.current ? `正在：${esc(s.current.verb)}（到第${s.current.end}小时）` : '等待决策') : '已死亡'}</p>
+        ${bar('饥饿', H.hunger(b), 100, 70)}${bar('口渴', H.thirst(b), 100, 50)}${bar('疲劳', b.fatigue, 100, 80)}${bar('核心体温', b.core_temp_c, 42, 39.5, '℃')}${bar('伤情', b.injury, 100, 50)}
+        <p class="meta">失水 ${b.water_deficit_L.toFixed(2)} L · 糖原 ${Math.round(b.glycogen_kcal)} kcal · 储备 ${Math.round(b.reserve_kcal)} kcal · 湿润 ${Math.round(b.wetness * 100)}% · 已走 ${Math.round(s.stats.distance_m)} m</p>
+        <p class="meta">物品：${esc(inv)}</p>
+        ${dec && dec.thought ? `<p class="meta">最近想法：${esc(dec.thought)}</p>` : ''}${dec && dec.error ? `<p class="meta err">模型调用问题：${esc(dec.error)}（本步改用规则策略）</p>` : ''}
+        ${(s.memory.notes || []).length ? `<details><summary>自己记下的笔记（${s.memory.notes.length}）</summary><ol class="log">${s.memory.notes.map(n => `<li>第${n.day}天：${esc(n.text)}</li>`).join('')}</ol></details>` : ''}
+        <details><summary>角色收到的文字（最近一次决策）</summary><pre>${esc(lastPercepts[s.id] || E.perceive(JSON.parse(JSON.stringify(world)), JSON.parse(JSON.stringify(s))).text)}</pre></details>
+        <details><summary>最近经历</summary><ol class="log">${evts}</ol></details></article>`;
+    }).join('');
+  }
+  function hourLabel(h) { const d = E.dayIndex(h) - E.dayIndex(0) + 1, hh = ((h + 9) % 24 + 24) % 24; return `第${d}天 ${String(Math.floor(hh)).padStart(2, '0')}:${String(Math.round(hh % 1 * 60)).padStart(2, '0')}`; }
+  function render() {
+    drawMap();
+    if (!world) { $('cards').innerHTML = '<p class="hint">还没有实验。先在上方设置并点“新建这一局”。</p>'; return; }
+    const w = M.weather(world.island.hour, world.seed, world.survivors[0].pos);
+    $('clock').textContent = `${hourLabel(world.island.hour)} · ${w.label} · ${w.temperature.toFixed(1)}℃ · 岩池 ${world.island.water.W01.toFixed(2)} L${world.island.collector ? ` · 集雨器 ${world.island.water.W02.toFixed(2)} L` : ''} · 种子 ${world.seed}`;
+    renderCards();
+    $('worldLog').innerHTML = world.log.slice(-60).reverse().map(e => `<li><time>${hourLabel(e.hour)}</time>${esc(world.survivors.find(s => s.id === e.sid)?.name || '')}：${esc(e.text)}</li>`).join('');
+  }
+
+  /* ---------- 批量 ---------- */
+  function parseSeeds(t) {
+    const out = [];
+    for (const part of String(t).split(/[,，\s]+/).filter(Boolean)) {
+      const m = part.match(/^(-?\d+)-(-?\d+)$/);
+      if (m) { const a = +m[1], b = +m[2]; for (let i = Math.min(a, b); i <= Math.max(a, b) && out.length < 200; i++) out.push(i); }
+      else if (/^-?\d+$/.test(part)) out.push(+part);
+    }
+    return [...new Set(out)];
+  }
+  async function runBatch() {
+    const seeds = parseSeeds($('batchSeeds').value), hours = Math.max(1, Math.min(60, +$('batchDays').value || 10)) * 24;
+    const groups = $('batchGroups').value.split('\n').map(l => l.trim()).filter(Boolean).map(l => l.split('+').map(x => x.trim()));
+    const bad = groups.flat().filter(g => !P.RULES[g]);
+    if (bad.length) { $('batchMsg').textContent = '不认识的策略：' + bad.join('、'); return; }
+    if (!seeds.length || !groups.length) { $('batchMsg').textContent = '请填写种子和分组。'; return; }
+    setBusy(true); const total = seeds.length * groups.length;
+    batchOut = await X.runBatch({ seeds, groups, hours }, async n => { $('batchMsg').textContent = `进行中 ${n}/${total} 局……`; await new Promise(r => setTimeout(r, 0)); });
+    setBusy(false); $('batchCsv').disabled = $('batchTimeline').disabled = false;
+    const agg = X.aggregate(batchOut.rows);
+    $('batchMsg').textContent = `完成 ${total} 局、${batchOut.rows.length} 人次（规则版本 ${R.version}）。`;
+    $('batchResult').innerHTML = `<table class="agg"><thead><tr><th>策略｜单/多人</th><th>人次</th><th>结束时仍存活</th><th>平均存活(小时)</th><th>中位数(小时)</th><th>死因</th><th>平均摄入热量</th><th>平均摄入水(L)</th></tr></thead><tbody>${agg.map(a => `<tr><td>${esc((P.RULES[a.strategy.split('｜')[0]] || {}).label || a.strategy)}｜${a.strategy.split('｜')[1]}</td><td>${a.n}</td><td>${Math.round(a.alive_rate * 100)}%</td><td>${a.mean_survived_h}</td><td>${a.median_survived_h}</td><td>${esc(a.death_causes)}</td><td>${a.mean_kcal_in}</td><td>${a.mean_water_in_L}</td></tr>`).join('')}</tbody></table>`;
+  }
+
+  function renderRules() {
+    const groups = [['身体', R.BODY], ['活动强度', R.MET], ['食物热量', R.FOOD], ['行动', R.ACTION]];
+    let html = '';
+    for (const [name, tab] of groups) html += `<h3>${name}</h3><table class="rules"><thead><tr><th>参数</th><th>值</th><th>单位</th><th>来源类别</th><th>依据/限制</th></tr></thead><tbody>${Object.entries(tab).map(([k, p]) => `<tr><td><code>${k}</code></td><td>${typeof p.value === 'object' ? esc(JSON.stringify(p.value)) : p.value}</td><td>${esc(p.unit)}</td><td class="k-${esc(p.kind)}">${esc(p.kind)}</td><td>${esc(p.note)}</td></tr>`).join('')}</tbody></table>`;
+    html += `<h3>采集</h3><table class="rules"><thead><tr><th>资源</th><th>每次产量</th><th>每人每日上限</th><th>成功率</th><th>耗时</th><th>说明</th></tr></thead><tbody>${Object.entries(R.HARVEST).map(([k, h]) => `<tr><td>${k} ${h.label}</td><td>${h.yield}（${h.yieldKind}）</td><td>${h.dayCap ?? '—'}</td><td>${h.success}（${esc(h.successKind)}）</td><td>${h.minutes} 分钟（模拟设定）</td><td>${h.shore ? '需白天且低潮' : ''}</td></tr>`).join('')}</tbody></table><p class="hint">山羊、陆鸟当前不开放猎取（没有工具和火）。生食的疾病风险尚未建模，结果偏乐观。</p>`;
+    $('ruleTable').innerHTML = html;
+    $('strategyList').textContent = Object.entries(P.RULES).map(([k, v]) => `${k}=${v.label}`).join('，');
+  }
+
+  /* ---------- 绑定 ---------- */
+  function init() {
+    let setup = null; try { setup = JSON.parse(localStorage.getItem(SETUP_KEY) || 'null'); } catch { }
+    (setup && setup.survivors && setup.survivors.length ? setup.survivors : [{ name: '阿岩', strategy: 'forager' }, { name: '小林', strategy: 'builder' }, { name: '海生', strategy: 'cooperative' }]).forEach(addRow);
+    if (setup) { $('seed').value = setup.seed; $('maxDays').value = setup.maxDays; }
+    loadConn(); renderRules();
+    try { const saved = localStorage.getItem(SAVE_KEY); if (saved) { world = E.restore(saved); $('saveMsg').textContent = `已从本机自动存档恢复（模拟第 ${world.island.hour} 小时）。`; } } catch (e) { $('saveMsg').textContent = '自动存档无法读取，已忽略：' + e.message; }
+    $('testConn').onclick = testConn;
+    $('presetAI').onclick = () => { $('survivorRows').innerHTML = ''; [['阿岩', 'ai', '谨慎，先找水源和遮蔽，再考虑食物'], ['小林', 'ai', '外向，喜欢和别人合作、分享发现'], ['海生', 'ai', '大胆，愿意走远探索'], ['对照-觅食', 'forager', ''], ['对照-原地', 'passive', '']].forEach(([name, st, persona]) => addRow({ name, strategy: st === 'ai' ? 'forager' : st, ai: st === 'ai', persona })); };
+    $('addSurvivor').onclick = () => { if ($('survivorRows').children.length < 8) addRow(); };
+    $('newWorld').onclick = () => {
+      const cfg = readSetup();
+      try {
+        if (!Number.isInteger(cfg.seed)) throw Error('种子需要是整数');
+        world = E.create({ seed: cfg.seed, maxHours: cfg.maxDays * 24, survivors: cfg.survivors });
+        if (cfg.survivors.some(x => x.ai) && !conn()) throw Error('有 AI 求生者，请先展开“AI 模型连接”填写 Base URL、模型和 Key（也可以先在主页面勾选“记住 Key”）');
+        localStorage.setItem(SETUP_KEY, JSON.stringify(cfg)); lastPercepts = {};
+        $('setupMsg').textContent = `已新建：${world.survivors.length} 人，种子 ${world.seed}。`; autosave(); render();
+      } catch (e) { $('setupMsg').textContent = '无法新建：' + e.message; }
+    };
+    $('step').onclick = () => advance(0.25); $('hour').onclick = () => advance(1); $('day').onclick = () => advance(24);
+    $('auto').onclick = async () => {
+      if ($('auto').dataset.on) { delete $('auto').dataset.on; running = false; $('auto').textContent = '连续运行'; return; }
+      $('auto').dataset.on = '1'; $('auto').textContent = '暂停';
+      while (world && !world.finished && $('auto').dataset.on) { await advance(1); await new Promise(r => setTimeout(r, 150)); }
+      delete $('auto').dataset.on; $('auto').textContent = '连续运行';
+    };
+    $('saveFile').onclick = () => world && download(`olorua-multi-seed${world.seed}-h${world.island.hour}.json`, E.serialize(world), 'application/json');
+    $('loadFile').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { world = E.restore(await f.text()); autosave(); render(); status('存档已载入。'); } catch (err) { status('载入失败：' + err.message); } e.target.value = ''; };
+    $('csvSummary').onclick = () => world && download(`olorua-multi-summary-seed${world.seed}.csv`, E.toCSV(world.survivors.map(s => ({ seed: world.seed, rules_version: R.version, ...E.survivorSummary(world, s), ai: s.ai }))), 'text/csv');
+    $('csvTimeline').onclick = () => world && download(`olorua-multi-timeline-seed${world.seed}.csv`, E.toCSV(world.timeline.map(t => ({ seed: world.seed, name: world.survivors.find(s => s.id === t.sid).name, ...t }))), 'text/csv');
+    $('jsonDecisions').onclick = () => world && download(`olorua-multi-decisions-seed${world.seed}.json`, JSON.stringify({ kind: 'olorua-multi-decisions', seed: world.seed, maxHours: world.config.maxHours, rules_version: R.version, survivors: world.survivors.map(s => ({ id: s.id, name: s.name, strategy: s.strategy, ai: s.ai, persona: s.persona })), decisions: world.decisions }, null, 1), 'application/json');
+    $('replayFile').onchange = async e => {
+      const f = e.target.files[0]; if (!f) return; e.target.value = '';
+      try {
+        const j = JSON.parse(await f.text());
+        if (j.kind !== 'olorua-multi-decisions') throw Error('不是决策记录文件');
+        if (j.rules_version !== R.version) status(`提醒：记录的规则版本 ${j.rules_version} 与当前 ${R.version} 不同，结果可能不一致。`);
+        world = E.create({ seed: j.seed, maxHours: j.maxHours, survivors: j.survivors });
+        const until = Math.max(0, ...j.decisions.map(d => d.hour)) + 0.25;
+        setBusy(true); await E.runUntil(world, P.replayPolicy(j.decisions, P.rulePolicy(world)), until); setBusy(false);
+        lastPercepts = {}; autosave(); render(); status(`已按记录回放到第 ${world.island.hour} 小时（没有调用模型）。`);
+      } catch (err) { setBusy(false); status('回放失败：' + err.message); }
+    };
+    $('clearSave').onclick = () => { localStorage.removeItem(SAVE_KEY); $('saveMsg').textContent = '已清除本机自动存档（当前页面中的实验仍在，刷新后消失）。'; };
+    $('runBatch').onclick = runBatch;
+    $('batchCsv').onclick = () => batchOut && download('olorua-batch-results.csv', E.toCSV(batchOut.rows), 'text/csv');
+    $('batchTimeline').onclick = () => batchOut && download('olorua-batch-timeline.csv', E.toCSV(batchOut.timelines), 'text/csv');
+    render();
+  }
+  document.addEventListener('DOMContentLoaded', init);
+})(globalThis);

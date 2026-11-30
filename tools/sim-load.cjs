@@ -1,0 +1,10 @@
+/* 在 Node 里载入岛屿模型与多人模拟（供检查脚本和命令行批量实验使用）。 */
+'use strict';
+const fs = require('fs'), path = require('path'), vm = require('vm');
+module.exports = function load() {
+  const ROOT = path.resolve(__dirname, '..');
+  const ctx = { console, fetch: globalThis.fetch }; vm.createContext(ctx); ctx.window = ctx; ctx.globalThis = ctx;
+  for (const f of ['data.js', 'model.js', 'observation.js', 'sim/rules.js', 'sim/body.js', 'sim/engine.js', 'sim/policies.js', 'sim/experiment.js'])
+    vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), ctx, { filename: f });
+  return ctx;
+};

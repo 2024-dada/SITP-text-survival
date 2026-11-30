@@ -1,0 +1,33 @@
+:root{--bg:#0e1a22;--card:#152733;--ink:#e8f1f2;--mute:#9db4bd;--line:#2b4352;--acc:#3fc1c9;--warn:#ff8c69;font-size:16px}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,"PingFang SC","Microsoft YaHei",sans-serif;line-height:1.55}
+header{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;padding:12px 20px;border-bottom:1px solid var(--line)}
+.brand{color:var(--ink);text-decoration:none;font-weight:700;letter-spacing:.05em}.brand small{color:var(--mute);font-weight:400;margin-left:8px}
+nav a{color:var(--acc);margin-left:14px;text-decoration:none}
+main{max-width:1400px;margin:0 auto;padding:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin-bottom:18px}
+h2{margin:0 0 8px;font-size:1.25rem}h3{margin:14px 0 6px;font-size:1.05rem}
+.hint{color:var(--mute);font-size:.92rem}.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:10px 0}
+label{display:inline-flex;gap:6px;align-items:center}
+input,select,textarea{background:#0b1720;color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font:inherit}
+input[type=number]{width:90px}textarea{width:100%;font-family:ui-monospace,Consolas,monospace}
+button,.filebtn{background:#1f3a4a;color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:7px 12px;font:inherit;cursor:pointer}
+button:hover,.filebtn:hover{border-color:var(--acc)}button:disabled{opacity:.45;cursor:not-allowed}
+button.primary{background:var(--acc);color:#05232a;border-color:var(--acc);font-weight:600}
+.filebtn input{display:none}
+.survivorTable{width:100%;border-collapse:collapse}.survivorTable td,.survivorTable th{padding:4px 6px;text-align:left;border-bottom:1px solid var(--line)}.survivorTable .sPersona{width:100%}
+details{margin:8px 0}summary{cursor:pointer;color:var(--acc)}
+.clock{font-weight:600}
+.split{display:grid;grid-template-columns:minmax(280px,560px) 1fr;gap:16px;align-items:start}
+canvas{width:100%;height:auto;border-radius:8px;border:1px solid var(--line)}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.sv{border:1px solid var(--line);border-left:5px solid var(--c);border-radius:8px;padding:10px 12px;background:#10202a}
+.sv h3{margin:0 0 4px}.sv h3 small{color:var(--mute);font-weight:400}.sv em{color:var(--warn);font-style:normal}
+.now{margin:2px 0 8px;color:var(--mute)}.meta{margin:4px 0;font-size:.9rem;color:var(--mute)}.err{color:var(--warn)}
+.bar{display:grid;grid-template-columns:64px 1fr 64px;align-items:center;gap:6px;font-size:.88rem;margin:3px 0}
+.bar i{display:block;height:8px;border-radius:4px;background:var(--acc)}.bar.warn i{background:var(--warn)}.bar b{text-align:right;font-weight:500}
+.bar:before{content:none}
+pre{white-space:pre-wrap;background:#0b1720;border-radius:6px;padding:8px;font-size:.88rem;max-height:340px;overflow:auto}
+.log{margin:4px 0;padding-left:20px;font-size:.88rem;max-height:300px;overflow:auto}.log time{color:var(--mute);margin-right:6px}
+table.agg,table.rules{width:100%;border-collapse:collapse;font-size:.9rem}table.agg td,table.agg th,table.rules td,table.rules th{border-bottom:1px solid var(--line);padding:5px 6px;text-align:left;vertical-align:top}
+.k-模拟设定{color:#ffd166}.k-一般参考{color:#90be6d}.k-岛屿数据{color:#4cc9f0}
+@media(max-width:900px){.split{grid-template-columns:1fr}}

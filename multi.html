@@ -1,0 +1,54 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SITP · 多人共享岛屿实验</title>
+<link rel="stylesheet" href="sim/multi.css?v=5.1.0">
+<script defer src="data.js?v=3.3.2"></script><script defer src="model.js?v=4.0.0"></script><script defer src="observation.js?v=3.3.2"></script>
+<script defer src="sim/rules.js?v=5.1.0"></script><script defer src="sim/body.js?v=5.1.0"></script><script defer src="sim/engine.js?v=5.1.0"></script><script defer src="sim/policies.js?v=5.1.0"></script><script defer src="sim/experiment.js?v=5.1.0"></script><script defer src="sim/ui.js?v=5.1.0"></script>
+</head><body>
+<header><a class="brand" href="./">◈ OLORUA <small>多人共享岛屿实验 v5.1</small></a><nav><a href="./">← 返回 Agent 逐轮交互页</a><a href="#batch">批量实验</a><a href="#rules">规则参数</a></nav></header>
+<main>
+<section class="card" id="setup">
+  <h2>1 设置一局</h2>
+  <p class="hint">多个求生者生活在同一座岛、同一个时钟、同一份资源里。每人只收到“站在那里能感知到”的文字；动作能否成功、花多久、消耗多少全部由规则按种子计算。选“AI”的求生者由模型把文字翻译成标准动作，其余用规则策略（免费）。</p>
+  <div class="row"><label>实验种子 <input id="seed" type="number" value="42" step="1"></label><label>最长模拟 <input id="maxDays" type="number" value="14" min="1" max="60">天</label><button id="addSurvivor" type="button">＋ 加一名求生者</button><button id="presetAI" type="button" title="3 个性格不同的 AI 求生者 + 2 个规则对照组">预设：3 AI + 2 对照</button></div>
+  <table class="survivorTable"><thead><tr><th>名字</th><th>决策方式</th><th>AI 性格/策略提示（可选）</th><th></th></tr></thead><tbody id="survivorRows"></tbody></table>
+  <details id="conn"><summary>AI 模型连接（只在有“AI”求生者时需要）</summary>
+    <p class="hint">与主页面使用同一种 OpenAI 兼容接口。若在主页面勾选过“记住 Key”，这里会自动带出。Key 只保存在本机浏览器，不进存档和导出。</p>
+    <div class="row"><label>Base URL <input id="baseUrl" type="text" placeholder="如 https://api.deepseek.com/v1"></label><label>模型 <input id="modelName" type="text" placeholder="模型名"></label><label>API Key <input id="apiKey" type="password" autocomplete="off"></label><button id="testConn" type="button">测试连接</button><span id="connMsg" class="hint"></span></div>
+    <p class="hint">每个 AI 求生者是独立的 Agent：只在“空闲、需要决定下一步”时调用一次模型（约每人每模拟日 40 次），输入是自己的感知文字、最近 4 轮自己的经历和自己记下的笔记。多个 AI 同一时刻需要决定时会并行请求；遇到 429/5xx 会自动等待重试。</p>
+  </details>
+  <div class="row"><button id="newWorld" class="primary" type="button">新建这一局</button><span id="setupMsg" class="hint"></span></div>
+</section>
+
+<section class="card" id="run">
+  <h2>2 运行</h2>
+  <div class="row controls"><button id="step" type="button">走 15 分钟</button><button id="hour" type="button">跑 1 小时</button><button id="day" type="button" class="primary">跑完 1 个模拟日</button><button id="auto" type="button">连续运行</button><label class="filebtn" title="载入导出的决策记录，从头按同一种子重放，不调用模型">用决策记录回放 <input id="replayFile" type="file" accept=".json,application/json"></label></div>
+  <div class="row"><span id="clock" class="clock">尚未开始</span><span id="status" class="hint"></span></div>
+  <div class="row"><span id="usage" class="hint">模型调用 0 次</span></div>
+  <div class="split">
+    <div><canvas id="map" width="560" height="760" aria-label="研究者地图：岛屿轮廓、资源点与求生者位置"></canvas><p class="hint">研究者地图（角色看不到）：灰点为资源点，蓝圈为岩池，彩色点为求生者，细线为走过的路径。</p></div>
+    <div id="cards" class="cards"></div>
+  </div>
+  <div class="row"><button id="saveFile" type="button">导出存档 JSON</button><label class="filebtn">载入存档 <input id="loadFile" type="file" accept=".json,application/json"></label><button id="csvSummary" type="button">导出本局结果 CSV</button><button id="csvTimeline" type="button">导出逐小时时间线 CSV</button><button id="jsonDecisions" type="button">导出决策记录 JSON</button><button id="clearSave" type="button">清除自动存档</button></div>
+  <p class="hint" id="saveMsg">每推进一次都会自动存进本机浏览器，刷新页面不会丢。</p>
+  <details><summary>世界事件日志</summary><ol id="worldLog" class="log"></ol></details>
+</section>
+
+<section class="card" id="batch">
+  <h2>3 批量实验（只用规则策略，免费、可复现）</h2>
+  <p class="hint">研究问题草案：<b>不同求生者策略能在岛上存活多久？</b>每行一个分组，用 + 连接表示同岛多人。可用策略：<span id="strategyList"></span>。</p>
+  <div class="row"><label>种子 <input id="batchSeeds" type="text" value="1-10" title="如 1-10 或 1,5,9"></label><label>每局最长 <input id="batchDays" type="number" value="10" min="1" max="60">天</label></div>
+  <textarea id="batchGroups" rows="5">passive
+wanderer
+forager
+builder
+forager+cooperative+builder</textarea>
+  <div class="row"><button id="runBatch" class="primary" type="button">开始批量实验</button><button id="batchCsv" type="button" disabled>导出每人结果 CSV</button><button id="batchTimeline" type="button" disabled>导出时间线 CSV</button><span id="batchMsg" class="hint"></span></div>
+  <div id="batchResult"></div>
+</section>
+
+<section class="card" id="rules">
+  <h2>4 规则参数与来源</h2>
+  <p class="hint">“岛屿数据”取自岛屿组已有数据；“一般参考”是一般生理/营养/步行规律，不是本岛测量；“模拟设定”是为让实验跑起来设的值，待组内和身体组确认。</p>
+  <div id="ruleTable"></div>
+</section>
+</main>
+</body></html>
