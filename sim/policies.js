@@ -198,15 +198,26 @@
     return text.split('\n【').filter(x => /^(【)?(时间|身体|脚边可动手|看到的人|听到|最近经历)/.test(x)).map((x, i) => (i ? '【' : '') + x).join('\n').slice(0, 600);
   }
   const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const sumUsage = (a, b) => ({ prompt_tokens: ((a && a.prompt_tokens) || 0) + ((b && b.prompt_tokens) || 0), completion_tokens: ((a && a.completion_tokens) || 0) + ((b && b.completion_tokens) || 0) });
 
   /* conn: {endpoint, apiKey, model, maxTokens, historyTurns, fetchImpl, onCall, onStart}。 */
   function llmPolicy(conn, fallbackStrategy = 'forager') {
     const fx = conn.fetchImpl || G.fetch.bind(G);
-    async function call(messages) {
-      const body = { model: conn.model, messages, temperature: 0, max_tokens: conn.maxTokens || 500 };
+    const isDeepSeek = (() => { try { return new URL(conn.endpoint).hostname === 'api.deepseek.com'; } catch { return false; } })();
+    async function call(messages, opts = {}) {
+      const body = { model: conn.model, messages, temperature: 0, max_tokens: opts.maxTokens || conn.maxTokens || 800 };
+      if (opts.noThinking && isDeepSeek) body.thinking = { type: 'disabled' };
       for (let attempt = 0; ; attempt++) {
         const r = await fx(conn.endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + conn.apiKey }, body: JSON.stringify(body) });
-        if (r.ok) { const j = await r.json(); return { text: (j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || '', usage: j.usage || null }; }
+        if (r.ok) {
+          const j = await r.json(), c = j.choices && j.choices[0], text = (c && c.message && c.message.content) || '';
+          // 推理型模型把输出上限全花在思考上时：关闭思考、提高上限再请求一次。
+          if (!text.trim() && c && c.finish_reason === 'length' && !opts.noThinking) {
+            const again = await call(messages, { noThinking: true, maxTokens: Math.min(8192, body.max_tokens * 3) });
+            return { text: again.text, usage: sumUsage(j.usage, again.usage), retried: true };
+          }
+          return { text, usage: j.usage || null };
+        }
         if ((r.status === 429 || r.status >= 500) && attempt < 3) { await sleep(1500 * (attempt + 1) * (attempt + 1)); continue; }
         throw Error('HTTP ' + r.status + (r.status === 401 ? '（Key 无效）' : r.status === 402 ? '（余额不足）' : r.status === 404 ? '（地址或模型名不对）' : ''));
       }
@@ -216,14 +227,14 @@
       if (conn.onStart) conn.onStart(s);
       const messages = buildMessages(s, p, conn);
       let usage = { prompt_tokens: 0, completion_tokens: 0, calls: 0 };
-      const add = u => { usage.calls++; if (u) { usage.prompt_tokens += u.prompt_tokens || 0; usage.completion_tokens += u.completion_tokens || 0; } };
+      const add = (u, extra = 0) => { usage.calls += 1 + extra; if (u) { usage.prompt_tokens += u.prompt_tokens || 0; usage.completion_tokens += u.completion_tokens || 0; } };
       try {
-        let res = await call(messages); add(res.usage);
+        let res = await call(messages); add(res.usage, res.retried ? 1 : 0);
         let out;
         try { out = parseAction(res.text); }
         catch (e1) {
           res = await call([...messages, { role: 'assistant', content: res.text.slice(0, 800) }, { role: 'user', content: `上面的回答无法使用（${e1.message}）。请只返回一个符合格式的 JSON。` }]);
-          add(res.usage); out = parseAction(res.text);
+          add(res.usage, res.retried ? 1 : 0); out = parseAction(res.text);
         }
         if (!s.agentLog) s.agentLog = [];
         s.agentLog.push({ p: compactPercept(p.text), a: JSON.stringify({ 想法: out.thought, action: out.action }) });

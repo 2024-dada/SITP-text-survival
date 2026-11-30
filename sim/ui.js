@@ -38,7 +38,7 @@
     const base = $('baseUrl').value.trim().replace(/\/+$/, ''), model = $('modelName').value.trim(), key = $('apiKey').value.trim();
     try { localStorage.setItem('olorua.multi.base', base); localStorage.setItem('olorua.multi.model', model); } catch { }
     if (!base || !model || !key) return null;
-    return { endpoint: /\/chat\/completions$/.test(base) ? base : base + '/chat/completions', model, apiKey: key, maxTokens: 500, historyTurns: 4,
+    return { endpoint: /\/chat\/completions$/.test(base) ? base : base + '/chat/completions', model, apiKey: key, maxTokens: 800, historyTurns: 4,
       onStart: sv => { usage.thinking.add(sv.name); showUsage(); },
       onCall: (sv, u, err) => { usage.thinking.delete(sv.name); usage.calls += u.calls; usage.prompt += u.prompt_tokens; usage.completion += u.completion_tokens; if (err) usage.errors++; showUsage(); } };
   }

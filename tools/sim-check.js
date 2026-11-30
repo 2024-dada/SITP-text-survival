@@ -101,6 +101,17 @@ const strip = w => { const j = JSON.parse(E.serialize(w)); return JSON.stringify
     ok(sawHistory, 'AI 求生者能看到自己前几轮的经历（对话记忆）');
     ok(sawNote && w.survivors[0].memory.notes.length > 0, 'AI 写下的笔记存进自己的长期记忆，以后每轮都能看到');
     ok(w.decisions.filter(d => d.sid === 'S1').every(d => d.usage), '每次 AI 决策都记录 token 用量');
+    {
+      let n = 0, sawDisabled = false, secondMax = 0;
+      const f2 = async (url, opt) => { n++; const b = JSON.parse(opt.body);
+        if (n === 1) return { ok: true, json: async () => ({ choices: [{ message: { content: '', reasoning_content: '想了很久……' }, finish_reason: 'length' }], usage: { prompt_tokens: 10, completion_tokens: 800 } }) };
+        sawDisabled = !!(b.thinking && b.thinking.type === 'disabled'); secondMax = b.max_tokens;
+        return { ok: true, json: async () => ({ choices: [{ message: { content: '{"想法":"喝水","action":{"type":"rest","hours":1}}' }, finish_reason: 'stop' }], usage: { prompt_tokens: 10, completion_tokens: 20 } }) }; };
+      const w2 = E.create({ seed: 4, survivors: [{ name: 'AI', ai: true }] });
+      await E.step(w2, P.llmPolicy({ endpoint: 'https://api.deepseek.com/v1/chat/completions', apiKey: 'x', model: 'deepseek-chat', maxTokens: 800, fetchImpl: f2 }));
+      const d = w2.decisions[0];
+      ok(d.source === 'llm:deepseek-chat' && sawDisabled && secondMax >= 2400 && d.usage.calls === 2, '输出上限被思考用光、正文为空时：自动关闭思考并提高上限重发，不再作废这一步');
+    }
     const r = E.create({ seed: 9, survivors: [{ name: 'AI', ai: true }, { name: '规则', strategy: 'passive' }] });
     await E.runUntil(r, P.replayPolicy(w.decisions), 6);
     const sig = x => JSON.stringify([x.island, x.survivors.map(s => [s.pos, s.body, s.inventory])]);

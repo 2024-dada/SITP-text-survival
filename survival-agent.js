@@ -481,7 +481,7 @@
     let reportRecoveryUsed = false;
     let accumulated = '';
 
-    async function send(requestMessages, requestTools, requestChoice, maxTokens) {
+    async function send(requestMessages, requestTools, requestChoice, maxTokens, sendOptions = {}) {
       if (roundActive) roundCalls += 1;
       modelCalls += 1;
       el('modelCallCount').textContent = String(modelCalls);
@@ -491,7 +491,7 @@
         model: settings.model, messages: requestMessages, max_tokens: maxTokens, stream: false
       };
       if (new URL(settings.endpoint).hostname === 'api.deepseek.com' &&
-          /^(?:event_|reviewer_reflection_)/.test(systemId || '')) {
+          (sendOptions.noThinking || /^(?:event_|reviewer_reflection_)/.test(systemId || ''))) {
         payload.thinking = { type: 'disabled' };
         if (systemId === 'event_plan_compact' || (systemId === 'event_report_plan' && continuationCount === 0)) {
           payload.response_format = { type: 'json_object' };
@@ -510,7 +510,21 @@
       return { message, finishReason: data.choices[0].finish_reason || '' };
     }
 
-    let current = await send(messages, tools, choice, requestMaxTokens);
+    // v5.2：推理型模型可能把整个输出上限花在思考上，返回 finish_reason=length 且正文和工具调用都为空。
+    // 这种情况不再直接作废整轮：先关闭思考（DeepSeek）并把上限提高到原来的 3 倍（最多 8192）重发同一请求一次。
+    const EMPTY_LENGTH_RETRY_MAX = 8192;
+    const isEmptyLength = r => r.finishReason === 'length'
+      && !(typeof r.message.content === 'string' && r.message.content.trim())
+      && !(Array.isArray(r.message.tool_calls) && r.message.tool_calls.length);
+    async function sendRobust(requestMessages, requestTools, requestChoice, maxTokens) {
+      const first = await send(requestMessages, requestTools, requestChoice, maxTokens);
+      if (!isEmptyLength(first)) return first;
+      const thoughtChars = typeof first.message.reasoning_content === 'string' ? first.message.reasoning_content.length : 0;
+      recordAgentResponse(systemId, `（输出上限 ${maxTokens} tokens 被${thoughtChars ? '约 ' + thoughtChars + ' 字的思考过程' : '思考或空白内容'}用完，正文为空；已自动关闭思考并提高上限重发一次）`, first.finishReason, '空正文自动重发');
+      return send(requestMessages, requestTools, requestChoice, Math.min(EMPTY_LENGTH_RETRY_MAX, Math.max(maxTokens * 3, 3000)), { noThinking: true });
+    }
+
+    let current = await sendRobust(messages, tools, choice, requestMaxTokens);
     const firstToolCalls = Array.isArray(current.message.tool_calls) ? current.message.tool_calls : [];
     const firstOutput = [
       typeof current.message.content === 'string' ? current.message.content : '',
@@ -536,7 +550,7 @@
         role: 'user',
         content: '上一条回复在工具调用参数中达到单次输出上限。网页已保存原始片段；这条未完整的工具调用没有执行。请不要重发工具调用或声称它已成功；只根据已经完整收到的信息，简洁给出可支持的结论。依赖未执行计算的信息请明确标注未知/待核。'
       });
-      current = await send(recoveryMessages, null, null, continuationMaxTokens);
+      current = await sendRobust(recoveryMessages, null, null, continuationMaxTokens);
       const recoveryText = typeof current.message.content === 'string' ? current.message.content : '';
       recordAgentResponse(systemId, recoveryText, current.finishReason, '工具调用截断后的安全总结');
       if (Array.isArray(current.message.tool_calls) && current.message.tool_calls.length) {
@@ -568,7 +582,7 @@
             '请直接从截断处继续；不要重新开头或复述。'
           ].filter(Boolean).join('\n\n') }
         ];
-        current = await send(continuationMessages, null, null, continuationMaxTokens);
+        current = await sendRobust(continuationMessages, null, null, continuationMaxTokens);
         const next = typeof current.message.content === 'string' ? current.message.content : '';
         recordAgentResponse(systemId, next, current.finishReason, '续写 ' + continuationCount);
         if (next) {
@@ -590,7 +604,7 @@
               ? '上次行动计划被截断且续写为空。请重新检查输入，只返回完整紧凑 JSON；保留所有明确安排的时段及结算所需字段。'
               : '上次报告续写为空。请重新依据原始输入直接写一份完整、精炼的中文报告；可自由组织段落或小标题，不输出 JSON，不套固定栏目。';
             reportRecoveryUsed = true;
-            const recovered = await send(messages.concat({ role: 'user', content: recoveryInstruction }), null, null, requestMaxTokens);
+            const recovered = await sendRobust(messages.concat({ role: 'user', content: recoveryInstruction }), null, null, requestMaxTokens);
             const recoveredText = typeof recovered.message.content === 'string' ? recovered.message.content : '';
             recordAgentResponse(systemId, recoveredText, recovered.finishReason, reportMode === 'json' ? '行动计划紧凑重建' : '自由体报告重写');
             if (recoveredText.trim()) {
