@@ -62,17 +62,39 @@
   }
 
   /* ---------- 运行 ---------- */
-  async function advance(hours) {
+  /* 暂停：点了以后等当前这 15 分钟算完（正在等的模型回复也会等回来）再停，世界状态完整存档；
+     “继续”接着跑到原来的目标时刻。目标时刻也存在本机，刷新页面后仍可继续。 */
+  let pauseRequested = false;
+  const RESUME_KEY = 'olorua.multi.resume.v1';
+  function resumeTarget() { try { const t = Number(localStorage.getItem(RESUME_KEY)); return world && t > world.island.hour + 1e-9 && !world.finished ? t : 0; } catch { return 0; } }
+  function setResumeTarget(t) { try { if (t) localStorage.setItem(RESUME_KEY, String(t)); else localStorage.removeItem(RESUME_KEY); } catch { } }
+  function updatePauseControls() {
+    $('pause').disabled = !running || pauseRequested;
+    $('pause').textContent = pauseRequested ? '正在停下…' : '暂停';
+    const t = !running && resumeTarget();
+    $('resume').hidden = !t;
+    if (t) $('resume').textContent = `继续（跑到 ${hourLabel(t)}）`;
+  }
+  async function advance(hours, absoluteTarget) {
     if (!world) { status('请先新建一局。'); return; }
     if (running) return;
     let decide; try { decide = decider(); } catch (e) { status(e.message); return; }
-    running = true; setBusy(true);
-    const target = world.island.hour + hours;
+    running = true; pauseRequested = false; setBusy(true);
+    const target = absoluteTarget || world.island.hour + hours;
+    setResumeTarget(target); updatePauseControls();
+    let paused = false;
     try {
-      await E.runUntil(world, decide, target, async w => { if (Math.abs(w.island.hour % 1) < 1e-9 || hours <= 0.25) { render(); await new Promise(r => setTimeout(r, 0)); } return running; });
-      status(world.finished ? (world.survivors.every(s => !s.body.alive) ? '所有求生者都已死亡，本局结束。' : '已到最长模拟时长，本局结束。') : '');
+      await E.runUntil(world, decide, target, async w => {
+        if (Math.abs(w.island.hour % 1) < 1e-9 || hours <= 0.25) { render(); if (world.survivors.some(s => s.ai)) refreshBalance(false); await new Promise(r => setTimeout(r, 0)); }
+        if (pauseRequested) { paused = true; return false; }
+        return running;
+      });
+      if (paused) status(`已暂停在 ${hourLabel(world.island.hour)}，进度已存档。点“继续”接着跑。`);
+      else status(world.finished ? (world.survivors.every(s => !s.body.alive) ? '所有求生者都已死亡，本局结束。' : '已到最长模拟时长，本局结束。') : '');
     } catch (e) { status('运行出错：' + e.message); }
-    autosave(); render(); running = false; setBusy(false);
+    if (!paused && (world.finished || world.island.hour >= target - 1e-9)) setResumeTarget(0);
+    autosave(); render(); running = false; pauseRequested = false; setBusy(false); updatePauseControls();
+    if (world.survivors.some(s => s.ai)) refreshBalance(true);
   }
   function showUsage() {
     $('usage').textContent = `模型调用 ${usage.calls} 次 · 输入 ${usage.prompt} tokens · 输出 ${usage.completion} tokens${usage.errors ? ` · 失败后改用规则 ${usage.errors} 次` : ''}${usage.thinking.size ? ` · 正在思考：${[...usage.thinking].join('、')}` : ''}`;
@@ -82,9 +104,39 @@
     $('connMsg').textContent = '测试中……';
     try {
       const r = await fetch(c.endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + c.apiKey }, body: JSON.stringify({ model: c.model, messages: [{ role: 'user', content: '只回复 JSON：{"ok":true}' }], max_tokens: 20, temperature: 0 }) });
+      refreshBalance(true);
       $('connMsg').textContent = r.ok ? '连接正常，可以运行 AI 求生者。' : `连接失败：HTTP ${r.status}（401 多为 Key 无效，404 多为地址或模型名不对，402 为余额不足）`;
     } catch (e) { $('connMsg').textContent = '连接失败：' + e.message + '（可能是网络或跨域 CORS 限制）'; }
   }
+  /* ---------- Key 余额（仅 DeepSeek 官方地址支持查询）----------
+     自动刷新：改 Key/地址后、测试连接后、运行中每个模拟小时（最快每 30 秒一次）、运行结束时。
+     只显示在本页，不写进存档或导出。 */
+  const bal = { first: null, last: 0, timer: 0, seq: 0 };
+  function balanceEndpoint() {
+    const base = $('baseUrl').value.trim().replace(/\/+$/, '');
+    try { const u = new URL(base); return u.hostname === 'api.deepseek.com' ? u.origin + '/user/balance' : ''; } catch { return ''; }
+  }
+  async function refreshBalance(force) {
+    const key = $('apiKey').value.trim(), url = balanceEndpoint(), out = $('balance');
+    if (!key) { out.textContent = 'Key 余额：还没填 Key'; return; }
+    if (!url) { out.textContent = 'Key 余额：当前地址不支持查询（只支持 DeepSeek 官方 API）'; return; }
+    if (!force && Date.now() - bal.last < 30000) return;
+    bal.last = Date.now();
+    const seq = ++bal.seq;
+    try {
+      const r = await fetch(url, { headers: { Authorization: 'Bearer ' + key } });
+      if (!r.ok) throw Error(r.status === 401 ? 'Key 无效（HTTP 401）' : 'HTTP ' + r.status);
+      const j = await r.json(), info = (j.balance_infos || [])[0];
+      if (!info) throw Error('服务没有返回余额');
+      if (seq !== bal.seq) return;
+      const total = Number(info.total_balance);
+      if (bal.first === null || bal.firstKey !== key) { bal.first = total; bal.firstKey = key; }
+      const spent = bal.first - total;
+      out.textContent = `Key 余额：${info.currency} ${info.total_balance}${j.is_available ? '' : '（不足，无法调用）'}${spent > 0.00001 ? ` · 本页打开后已花 ${spent.toFixed(4)}` : ''} · ${new Date().toLocaleTimeString()}`;
+    } catch (e) { if (seq === bal.seq) out.textContent = 'Key 余额查询失败：' + e.message; }
+  }
+  function scheduleBalance() { clearTimeout(bal.timer); bal.timer = setTimeout(() => refreshBalance(true), 600); }
+
   function setBusy(b) { for (const id of ['step', 'hour', 'day', 'newWorld', 'runBatch']) $(id).disabled = b; }
   function status(t) { $('status').textContent = t; }
 
@@ -180,6 +232,9 @@
     loadConn(); renderRules();
     try { const saved = localStorage.getItem(SAVE_KEY); if (saved) { world = E.restore(saved); $('saveMsg').textContent = `已从本机自动存档恢复（模拟第 ${world.island.hour} 小时）。`; } } catch (e) { $('saveMsg').textContent = '自动存档无法读取，已忽略：' + e.message; }
     $('testConn').onclick = testConn;
+    $('refreshBalance').onclick = () => refreshBalance(true);
+    for (const id of ['apiKey', 'baseUrl']) $(id).addEventListener('input', scheduleBalance);
+    scheduleBalance();
     $('presetAI').onclick = () => { $('survivorRows').innerHTML = ''; [['阿岩', 'ai', '谨慎，先找水源和遮蔽，再考虑食物'], ['小林', 'ai', '外向，喜欢和别人合作、分享发现'], ['海生', 'ai', '大胆，愿意走远探索'], ['对照-觅食', 'forager', ''], ['对照-原地', 'passive', '']].forEach(([name, st, persona]) => addRow({ name, strategy: st === 'ai' ? 'forager' : st, ai: st === 'ai', persona })); };
     $('addSurvivor').onclick = () => { if ($('survivorRows').children.length < 8) addRow(); };
     $('newWorld').onclick = () => {
@@ -189,9 +244,13 @@
         world = E.create({ seed: cfg.seed, maxHours: cfg.maxDays * 24, survivors: cfg.survivors });
         if (cfg.survivors.some(x => x.ai) && !conn()) throw Error('有 AI 求生者，请先展开“AI 模型连接”填写 Base URL、模型和 Key（也可以先在主页面勾选“记住 Key”）');
         localStorage.setItem(SETUP_KEY, JSON.stringify(cfg)); lastPercepts = {};
+        setResumeTarget(0); updatePauseControls();
         $('setupMsg').textContent = `已新建：${world.survivors.length} 人，种子 ${world.seed}。`; autosave(); render();
       } catch (e) { $('setupMsg').textContent = '无法新建：' + e.message; }
     };
+    $('pause').onclick = () => { if (running) { pauseRequested = true; updatePauseControls(); status('收到暂停：等这 15 分钟算完就停……'); } };
+    $('resume').onclick = () => { const t = resumeTarget(); if (t) advance(t - world.island.hour, t); };
+    updatePauseControls();
     $('step').onclick = () => advance(0.25); $('hour').onclick = () => advance(1); $('day').onclick = () => advance(24);
     $('auto').onclick = async () => {
       if ($('auto').dataset.on) { delete $('auto').dataset.on; running = false; $('auto').textContent = '连续运行'; return; }

@@ -42,6 +42,25 @@ try{
   ok(await waitFor("document.querySelectorAll('#batchResult tbody tr').length===2",120000),'小批量实验完成并显示按策略汇总表');
   ok(await ev("!document.getElementById('batchCsv').disabled"),'批量结果可导出 CSV');
   ok(await ev("document.querySelectorAll('#ruleTable tr').length>40"),'规则参数表显示所有参数和来源');
+  console.log('## 暂停与继续');
+  await ev("localStorage.removeItem('olorua.multi.world.v1');document.getElementById('newWorld').click();true");
+  await waitFor("/已新建/.test(document.getElementById('setupMsg').textContent)");
+  const h0=await ev("SimEngine&&JSON.parse(localStorage.getItem('olorua.multi.world.v1')).island.hour");
+  await ev("document.getElementById('day').click();true");
+  await waitFor("!document.getElementById('pause').disabled",5000);
+  await ev("document.getElementById('pause').click();true");
+  ok(await waitFor("/已暂停/.test(document.getElementById('status').textContent)",60000),'跑模拟日时点“暂停”会停下');
+  const paused=await ev("(()=>{const w=JSON.parse(localStorage.getItem('olorua.multi.world.v1'));return {hour:w.island.hour,resume:!document.getElementById('resume').hidden,step:!document.getElementById('day').disabled};})()");
+  ok(paused.hour>h0&&paused.hour<h0+24&&paused.hour%0.25===0&&paused.resume&&paused.step,'暂停停在整 15 分钟、进度已存档，出现“继续”按钮（停在第 '+paused.hour+' 小时）');
+  await ev("document.getElementById('resume').click();true");
+  ok(await waitFor("JSON.parse(localStorage.getItem('olorua.multi.world.v1')).island.hour===" + (h0+24) + "&&document.getElementById('resume').hidden",120000),'点“继续”接着跑到原来的目标时刻，“继续”按钮随之消失');
+  console.log('## Key 余额');
+  await ev(`(()=>{window.__bal=10;window.__realFetch=window.__realFetch||window.fetch;window.fetch=async(u,o)=>{if(String(u)==='https://api.deepseek.com/user/balance'){if(!/Bearer balance-check-key/.test(o?.headers?.Authorization||''))return new Response('{}',{status:401});return new Response(JSON.stringify({is_available:true,balance_infos:[{currency:'CNY',total_balance:String(window.__bal),granted_balance:'0',topped_up_balance:String(window.__bal)}]}),{status:200});}return window.__realFetch(u,o);};const set=(id,v)=>{const e=document.getElementById(id);e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}));};set('baseUrl','https://api.deepseek.com/v1');set('apiKey','balance-check-key');return true;})()`);
+  ok(await waitFor("/CNY 10/.test(document.getElementById('balance').textContent)",5000),'填好 DeepSeek Key 后自动显示余额');
+  await ev("window.__bal=9.5;document.getElementById('refreshBalance').click();true");
+  ok(await waitFor("/CNY 9.5.*已花 0.5000/.test(document.getElementById('balance').textContent)",5000),'刷新后显示新余额和本页打开后已花的金额');
+  await ev("(()=>{const e=document.getElementById('baseUrl');e.value='https://example.invalid/v1';e.dispatchEvent(new Event('input',{bubbles:true}));const k=document.getElementById('apiKey');k.value='';k.dispatchEvent(new Event('input',{bubbles:true}));return true;})()");
+  ok(!(await ev("JSON.stringify(localStorage).includes('balance-check-key')")),'余额查询不把 Key 写进本机存档');
   ok(errors.length===0,'页面没有脚本错误'+(errors.length?'：'+errors.join(' | '):''));
 }catch(e){fail++;console.log('  FAIL '+e.message);}
 ws.close();child.kill();await sleep(300);try{rmSync(profile,{recursive:true,force:true});}catch{}
