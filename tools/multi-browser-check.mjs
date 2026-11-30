@@ -61,6 +61,11 @@ try{
   ok(await waitFor("/CNY 9.5.*已花 0.5000/.test(document.getElementById('balance').textContent)",5000),'刷新后显示新余额和本页打开后已花的金额');
   await ev("(()=>{const e=document.getElementById('baseUrl');e.value='https://example.invalid/v1';e.dispatchEvent(new Event('input',{bubbles:true}));const k=document.getElementById('apiKey');k.value='';k.dispatchEvent(new Event('input',{bubbles:true}));return true;})()");
   ok(!(await ev("JSON.stringify(localStorage).includes('balance-check-key')")),'余额查询不把 Key 写进本机存档');
+  ok(await ev("/累计：¥0.5000/.test(document.querySelector('#costMeter').textContent)"),'花费框按余额下降记下累计花费（10→9.5 记 ¥0.5000）');
+  const keyless=await ev("!localStorage.getItem('olorua.cost-meter.v1').includes('balance-check-key')");
+  ok(keyless,'花费记录里不存 Key');
+  await ev("(()=>{window.confirm=()=>true;[...document.querySelectorAll('#costMeter button')].find(b=>b.textContent.includes('清零')).click();return true;})()");
+  ok(await ev("/累计：¥0.0000/.test(document.querySelector('#costMeter').textContent)"),'累计可以清零');
   ok(errors.length===0,'页面没有脚本错误'+(errors.length?'：'+errors.join(' | '):''));
 }catch(e){fail++;console.log('  FAIL '+e.message);}
 ws.close();child.kill();await sleep(300);try{rmSync(profile,{recursive:true,force:true});}catch{}

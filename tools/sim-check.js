@@ -61,6 +61,12 @@ const strip = w => { const j = JSON.parse(E.serialize(w)); return JSON.stringify
     ok(got > 0 && got <= before + 1, `两人在同一椰果点共采 ${got} 个，没有超过存量+再生`);
     ok(Math.abs(w.island.ledger.harvest.R03 - got) < 1e-9, '岛屿采集账本与两人物品增量一致（一份库存）');
     ok(w.survivors.some(s => s.memory.events.some(e => /采光|没有收获/.test(e.text))), '库存不足时有人采不到（先到先得）');
+    const pA = w.survivors[0].memory.places.find(x => x.site === '02');
+    const emptyNow = pool.amount <= 1e-9;
+    ok(pA && (emptyNow ? /椰果已采光/.test(pA.name) && !/^地点\d+：[^（]*椰果/.test(pA.name) : /椰果/.test(pA.name)), `记得的地点按亲眼所见更新：${pA && pA.name}`);
+    const num = pA.name.match(/^地点\d+/)[0];
+    const goRes = E.resolve(w, w.survivors[0], { type: 'goto', place: num + '：枯木、草叶纤维、椰果地带' });
+    ok(!/不记得/.test(goRes.reason || ''), '地点标签改了以后，用旧名字或编号仍能前往');
     const w0 = E.create({ seed: 3, survivors: [{ name: 'A' }, { name: 'B' }] });
     const say = (s) => ({ action: s.name === 'A' ? { type: 'say', text: '这边有椰果' } : { type: 'rest', hours: 0.25 } });
     await E.step(w0, say);

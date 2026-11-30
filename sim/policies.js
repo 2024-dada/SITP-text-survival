@@ -15,7 +15,8 @@
     return { type: 'move', direction: dirs[i], distance_m: 60 + Math.round(ctx.rnd('len') * 90) };
   }
   function seenWith(p, rid) { return p.facts.seen.filter(x => x.kinds.includes(rid)).sort((a, b) => a.d - b.d)[0]; }
-  function placeWith(p, re) { return p.facts.places.filter(x => re.test(x.name) && x.d > 5).sort((a, b) => a.d - b.d)[0]; }
+  // 只看“地带”前面列的现存资源，不把“（…已采光）”里的名字当成还有。
+  function placeWith(p, re) { return p.facts.places.filter(x => re.test(x.name.replace(/（[^）]*已采光）/, '')) && x.d > 5).sort((a, b) => a.d - b.d)[0]; }
   const night = p => !p.facts.daylight;
 
   function drinkPlan(s, p, ctx) {
@@ -166,6 +167,8 @@
     '- {"type":"rest","hours":数字} / {"type":"sleep","hours":数字}  0.25–8小时',
     '- {"type":"say","text":"说的话"}  附近的人能听到',
     '- {"type":"give","person":"名字","item":"物品名","amount":数字}  对方要在5米内',
+    '常识（任何人都知道的，不是攻略）：开一个椰果能喝到约半升椰子水，是岛上最稳的水源；集雨器只有下过雨才会有水；岛上只能搭一个集雨器。',
+    '“记得的地点”是你上次亲眼看到的样子；标着“已采光”的东西那里已经没有了。附近找不到，就得自己往没去过的方向走远些去找，别人不一定知道。',
     '能否成功、花多久、消耗多少由世界规则决定，你无法决定结果，也不要假设结果。'
   ].join('\n');
 

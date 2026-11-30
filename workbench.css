@@ -318,3 +318,7 @@ body .eventReportCard{background:var(--white)}
   font-size: 0.9rem;
   overflow-wrap: anywhere;
 }
+/* Key 花费框：本次 / 累计 */
+.costMeter { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: 8px 0; padding: 8px 10px; border: 1px solid rgba(127, 127, 127, 0.35); border-radius: 6px; font-variant-numeric: tabular-nums; }
+.costMeter > span { white-space: nowrap; }
+.costMeter > small { flex-basis: 100%; opacity: 0.75; }

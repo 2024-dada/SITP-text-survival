@@ -40,7 +40,7 @@
     if (!base || !model || !key) return null;
     return { endpoint: /\/chat\/completions$/.test(base) ? base : base + '/chat/completions', model, apiKey: key, maxTokens: 800, historyTurns: 4,
       onStart: sv => { usage.thinking.add(sv.name); showUsage(); },
-      onCall: (sv, u, err) => { usage.thinking.delete(sv.name); usage.calls += u.calls; usage.prompt += u.prompt_tokens; usage.completion += u.completion_tokens; if (err) usage.errors++; showUsage(); } };
+      onCall: (sv, u, err) => { G.CostMeter?.addUsage(u); usage.thinking.delete(sv.name); usage.calls += u.calls; usage.prompt += u.prompt_tokens; usage.completion += u.completion_tokens; if (err) usage.errors++; showUsage(); } };
   }
 
   /* ---------- 决策器 ---------- */
@@ -82,6 +82,8 @@
     running = true; pauseRequested = false; setBusy(true);
     const target = absoluteTarget || world.island.hour + hours;
     setResumeTarget(target); updatePauseControls();
+    const aiRun = world.survivors.some(s => s.ai && s.body.alive);
+    if (aiRun) { G.CostMeter?.startRun('本次运行'); refreshBalance(true); }
     let paused = false;
     try {
       await E.runUntil(world, decide, target, async w => {
@@ -95,6 +97,7 @@
     if (!paused && (world.finished || world.island.hour >= target - 1e-9)) setResumeTarget(0);
     autosave(); render(); running = false; pauseRequested = false; setBusy(false); updatePauseControls();
     if (world.survivors.some(s => s.ai)) refreshBalance(true);
+    if (aiRun) G.CostMeter?.endRun();
   }
   function showUsage() {
     $('usage').textContent = `模型调用 ${usage.calls} 次 · 输入 ${usage.prompt} tokens · 输出 ${usage.completion} tokens${usage.errors ? ` · 失败后改用规则 ${usage.errors} 次` : ''}${usage.thinking.size ? ` · 正在思考：${[...usage.thinking].join('、')}` : ''}`;
@@ -128,6 +131,7 @@
       if (!r.ok) throw Error(r.status === 401 ? 'Key 无效（HTTP 401）' : 'HTTP ' + r.status);
       const j = await r.json(), info = (j.balance_infos || [])[0];
       if (!info) throw Error('服务没有返回余额');
+      G.CostMeter?.observeBalance(info.total_balance, info.currency, key);
       if (seq !== bal.seq) return;
       const total = Number(info.total_balance);
       if (bal.first === null || bal.firstKey !== key) { bal.first = total; bal.firstKey = key; }
@@ -233,6 +237,7 @@
     try { const saved = localStorage.getItem(SAVE_KEY); if (saved) { world = E.restore(saved); $('saveMsg').textContent = `已从本机自动存档恢复（模拟第 ${world.island.hour} 小时）。`; } } catch (e) { $('saveMsg').textContent = '自动存档无法读取，已忽略：' + e.message; }
     $('testConn').onclick = testConn;
     $('refreshBalance').onclick = () => refreshBalance(true);
+    G.CostMeter?.mount($('costMeter'));
     for (const id of ['apiKey', 'baseUrl']) $(id).addEventListener('input', scheduleBalance);
     scheduleBalance();
     $('presetAI').onclick = () => { $('survivorRows').innerHTML = ''; [['阿岩', 'ai', '谨慎，先找水源和遮蔽，再考虑食物'], ['小林', 'ai', '外向，喜欢和别人合作、分享发现'], ['海生', 'ai', '大胆，愿意走远探索'], ['对照-觅食', 'forager', ''], ['对照-原地', 'passive', '']].forEach(([name, st, persona]) => addRow({ name, strategy: st === 'ai' ? 'forager' : st, ai: st === 'ai', persona })); };

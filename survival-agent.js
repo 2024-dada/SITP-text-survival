@@ -313,6 +313,22 @@
     }
   }
 
+  // Key 花费：一轮开始时清“本轮”，运行中每 30 秒查一次余额（只在 DeepSeek 官方地址时有金额）。
+  let costTimer = 0;
+  function balanceSupported() {
+    try { return normalizeBaseUrl(el('aiBaseUrl').value.trim()).hostname.toLowerCase() === 'api.deepseek.com'; } catch { return false; }
+  }
+  function startCostRun(label) {
+    G.CostMeter?.startRun(label);
+    clearInterval(costTimer);
+    if (balanceSupported()) { refreshBalance(); costTimer = setInterval(() => { if (busy) refreshBalance(); }, 30000); }
+  }
+  function stopCostRun() {
+    clearInterval(costTimer); costTimer = 0;
+    G.CostMeter?.endRun();
+    if (balanceSupported()) refreshBalance();
+  }
+
   // 错误就显示在“运行”按钮旁边，不再只出现在页面顶部。
   function showRunError(text) {
     const node = el('agentRunError');
@@ -537,6 +553,7 @@
         body: JSON.stringify(payload)
       }, '模型调用');
       const data = await responseJson(response, settings.apiKey, '模型调用');
+      G.CostMeter?.addUsage(data && data.usage);
       const message = data && data.choices && data.choices[0] && data.choices[0].message;
       if (!message || typeof message !== 'object') throw new Error('模型响应中没有 choices[0].message，无法完成本轮。');
       return { message, finishReason: data.choices[0].finish_reason || '' };
@@ -823,6 +840,7 @@
       }, '余额查询');
       const data = await responseJson(response, settings.apiKey, '余额查询');
       if (!Array.isArray(data.balance_infos) || !data.balance_infos.length) throw new Error('服务未返回余额信息。');
+      G.CostMeter?.observeBalance(data.balance_infos[0].total_balance, data.balance_infos[0].currency, settings.apiKey);
       if (query !== balanceQuery) return;
       output.textContent = data.balance_infos.map(item => item.currency + ' ' + item.total_balance + '（赠送 ' + item.granted_balance + '，充值 ' + item.topped_up_balance + '）').join('；') + (data.is_available ? ' · 可用' : ' · 余额不足') + ' · ' + new Date().toLocaleTimeString();
     } catch (error) {
@@ -2586,6 +2604,7 @@
     lastAgentRoundState = '第 ' + roundNumber + ' 轮并行推理中';
     lastAgentRoundError = '';
     setRoundPhase('agents');
+    startCostRun('第 ' + roundNumber + ' 轮');
     setAgentStatus('第 ' + roundNumber + ' 轮并行推理中', '');
     el('agentFailurePanel').hidden = true;
     try {
@@ -2645,6 +2664,7 @@
     } finally {
       roundActive = false;
       setRoundPhase('');
+      stopCostRun();
       setBusy(false);
       updateFrameworkControls();
       updateAgentInteractionControls();
@@ -3005,6 +3025,7 @@
   });
   el('aiBaseUrl').addEventListener('input', () => { el('tongjiProvider').checked = false; el('aiProvider').value = 'custom'; el('aiModelName').value = ''; saveRememberedConnection(); updateConnectionStatus(); });
   el('aiBaseUrl').addEventListener('change', updateConnectionStatus);
+  G.CostMeter?.mount(el('costMeter'));
   el('rememberApiKey').addEventListener('change', () => { handleRememberKeyChange(); emitMonitorUpdate(); });
   el('aiModelChoices').addEventListener('change', event => {
     if (event.target.value) {

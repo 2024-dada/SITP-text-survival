@@ -80,7 +80,7 @@ const mockSource=`(()=>{
       }else if(system.includes('你正在续写')&&(window.__mockScenario==='summaryLengthRecovered'||window.__mockScenario==='summaryAlwaysEmpty'||['planFallback','planRows'].includes(window.__mockScenario))){type='report-continuation';content='';}
       if(type==='agent')window.__lastAgentPayload=JSON.stringify(payload.messages);
       window.__mockRequests.push({type,url:url.href,model:payload.model});
-      return new Response(JSON.stringify({choices:[{message:{role:'assistant',content},finish_reason:finish}]}),{status:200,headers:{'Content-Type':'application/json'}});
+      return new Response(JSON.stringify({choices:[{message:{role:'assistant',content},finish_reason:finish}],usage:{prompt_tokens:100,completion_tokens:20}}),{status:200,headers:{'Content-Type':'application/json'}});
     }
     if(url.protocol==='blob:'||url.protocol==='file:'||url.hostname==='127.0.0.1')return nativeFetch(input,init);
     throw new Error('browser-check blocked a non-mock network request: '+url.host);
@@ -196,6 +196,8 @@ try{
   ok(history?.payload.includes('实际结算结果')&&history.payload.includes('计划不代表已经发生'),'下一轮 Agent 收到上一轮实际结算结果，并被告知计划不等于已发生');
   const noKey=await ev(`(async()=>{const set=(id,value)=>{const item=document.getElementById(id);item.value=value;item.dispatchEvent(new Event('input',{bubbles:true}));};set('aiApiKey','');await new Promise(r=>setTimeout(r,200));const b=document.getElementById('runAgentRound');b.disabled=false;b.click();await new Promise(r=>setTimeout(r,100));const e=document.getElementById('agentRunError');const out={visible:!e.hidden,text:e.textContent,nearButton:e.previousElementSibling?.classList.contains('agentChatActions')};set('aiApiKey','browser-check-only-secret');return out;})()`);
   ok(noKey?.visible&&noKey.nearButton&&noKey.text.length>0,'没填 Key 时错误提示出现在运行按钮旁边（'+(noKey?.text||'')+'）');
+  const cost=await ev(`(()=>{const t=document.getElementById('costMeter').textContent;const snap=CostMeter.snapshot();return {t,run:snap.run.calls,total:snap.cumulative.calls,tokens:snap.cumulative.prompt};})()`);
+  ok(/本轮|第 \d+ 轮/.test(cost.t)&&/累计/.test(cost.t)&&cost.total>=cost.run&&cost.run>0&&cost.tokens>0,'花费框显示本轮和累计（累计 '+cost.total+' 次请求，本轮 '+cost.run+' 次）');
 
   const downloaded=await ev(`(async()=>{
     const click=HTMLAnchorElement.prototype.click;

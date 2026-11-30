@@ -31,3 +31,7 @@ pre{white-space:pre-wrap;background:#0b1720;border-radius:6px;padding:8px;font-s
 table.agg,table.rules{width:100%;border-collapse:collapse;font-size:.9rem}table.agg td,table.agg th,table.rules td,table.rules th{border-bottom:1px solid var(--line);padding:5px 6px;text-align:left;vertical-align:top}
 .k-模拟设定{color:#ffd166}.k-一般参考{color:#90be6d}.k-岛屿数据{color:#4cc9f0}
 @media(max-width:900px){.split{grid-template-columns:1fr}}
+/* Key 花费框：本次 / 累计 */
+.costMeter { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: 8px 0; padding: 8px 10px; border: 1px solid rgba(127, 127, 127, 0.35); border-radius: 6px; font-variant-numeric: tabular-nums; }
+.costMeter > span { white-space: nowrap; }
+.costMeter > small { flex-basis: 100%; opacity: 0.75; }

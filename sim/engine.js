@@ -77,21 +77,28 @@
     if (s) { s.memory.events.push({ hour: e.hour, text }); if (s.memory.events.length > 200) s.memory.events.shift(); }
   }
 
-  /* 记住走到过的资源点/水源（只在亲自到过附近时学到）。 */
+  /* 记住走到过的资源点/水源（只在亲自到过附近时学到）。
+     每次走到记得的地点附近，都按“现在亲眼看到的”更新标签：采光了的资源会标成“已采光”，
+     不再一直显示当初的“椰果地带”误导自己（v5.3 修：AI 反复回到被采空的“椰果地带”找不到椰果）。 */
+  function placeLabel(world, site) {
+    if (site.id === '08') return '岩池';
+    if (site.id === '01') return '开阔空地（候选营地）';
+    const st = world.island.sites.find(x => x.id === site.id);
+    const pools = st.pools.filter(a => R.HARVEST[a.resource]);
+    const have = pools.filter(a => a.amount > 1e-9).map(a => R.HARVEST[a.resource].label);
+    const gone = pools.filter(a => a.amount <= 1e-9).map(a => R.HARVEST[a.resource].label);
+    if (!have.length && !gone.length) return null;
+    const day = dayIndex(world.island.hour) - dayIndex(0) + 1;
+    return (have.length ? have.join('、') + '地带' : '空地') + (gone.length ? `（第${day}天来看时${gone.join('、')}已采光）` : '');
+  }
   function learnPlaces(world, s) {
     for (const site of D.sites) {
       const q = [site.east_m, site.north_m];
       if (dist(q, s.pos) > (site.radius_m || 24) + 5) continue;
-      let label = null;
-      if (site.id === '08') label = '岩池';
-      else if (site.id === '01') label = '开阔空地（候选营地）';
-      else {
-        const st = world.island.sites.find(x => x.id === site.id);
-        const kinds = st.pools.filter(a => R.HARVEST[a.resource]).map(a => R.HARVEST[a.resource].label);
-        if (kinds.length) label = kinds.join('、') + '地带';
-      }
+      const label = placeLabel(world, site);
       if (!label) continue;
-      if (s.memory.places.some(p => p.site === site.id)) continue;
+      const known = s.memory.places.find(p => p.site === site.id);
+      if (known) { known.name = known.name.replace(/：.*$/, '：' + label); continue; }
       const n = s.memory.places.length;
       s.memory.places.push({ name: `地点${n}：${label}`, site: site.id, pos: q });
       if (s.memory.places.length > 40) s.memory.places.splice(1, 1);
@@ -217,7 +224,9 @@
       }
       case 'goto': {
         const key = String(action.place || '').trim();
-        const p = s.memory.places.find(x => x.name === key) || s.memory.places.find(x => key && (x.name.startsWith(key + '：') || x.name.includes(key)));
+        const num = (key.match(/^(地点\d+)/) || [])[1];
+        const p = s.memory.places.find(x => x.name === key) || s.memory.places.find(x => key && (x.name.startsWith(key + '：') || x.name.includes(key)))
+          || (num && s.memory.places.find(x => x.name.startsWith(num + '：'))); // 地点标签会随亲眼所见更新，按编号也能认出
         if (!p) return fail('前往', `不记得“${key}”这个地方`);
         return moveTo(world, s, p.pos, `前往${p.name.replace(/^地点\d+：/, '')}`);
       }

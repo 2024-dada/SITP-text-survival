@@ -1,0 +1,72 @@
+/* Key 花费显示（主页面与多人页共用）。
+   - 金额以 DeepSeek 官方余额的下降为准：每次查到余额，比上次低多少就记为花了多少；余额变多（充值）只更新基准，不算花费。
+   - “本次”从点运行开始算，“累计”存在本机浏览器（localStorage），可以清零。
+   - 同时累计 tokens 数，作为参考。不记录 Key 本身，只存一个 8 位校验码，用来分辨换了 Key（换 Key 时只重设基准，不把差额算成花费）。
+   - 不支持余额查询的服务只显示 tokens。 */
+(function (G) {
+  'use strict';
+  const STORE = 'olorua.cost-meter.v1';
+  const fresh = () => ({ spent: 0, prompt: 0, completion: 0, calls: 0, currency: '' });
+  let store = { cumulative: fresh(), lastBalance: null, keyTag: '', since: '' };
+  try { const j = JSON.parse(localStorage.getItem(STORE) || 'null'); if (j && j.cumulative) store = Object.assign(store, j); } catch { }
+  let run = fresh(), runActive = false, runLabel = '本次';
+  const boxes = [];
+
+  function tag(key) {
+    let h = 2166136261;
+    for (const c of String(key || '')) { h ^= c.codePointAt(0); h = Math.imul(h, 16777619) >>> 0; }
+    return h.toString(16).padStart(8, '0');
+  }
+  function save() { try { localStorage.setItem(STORE, JSON.stringify(store)); } catch { } }
+  const money = (v, cur) => `${cur === 'CNY' ? '¥' : cur === 'USD' ? '$' : (cur ? cur + ' ' : '')}${v.toFixed(4)}`;
+  const tokens = r => `${r.calls} 次请求 · 输入 ${r.prompt.toLocaleString()} / 输出 ${r.completion.toLocaleString()} tokens`;
+
+  function render() {
+    const cur = store.cumulative.currency || run.currency;
+    for (const box of boxes) {
+      box.run.textContent = `${runLabel}：${cur ? money(run.spent, cur) : '—'} · ${tokens(run)}${runActive ? ' · 进行中' : ''}`;
+      box.total.textContent = `累计：${cur ? money(store.cumulative.spent, cur) : '—'} · ${tokens(store.cumulative)}${store.since ? ` · 自 ${store.since} 起` : ''}`;
+    }
+  }
+
+  function mount(container) {
+    if (!container) return;
+    container.classList.add('costMeter');
+    container.innerHTML = '';
+    const title = document.createElement('strong'); title.textContent = 'Key 花费';
+    const runEl = document.createElement('span'), totalEl = document.createElement('span');
+    const reset = document.createElement('button'); reset.type = 'button'; reset.textContent = '累计清零';
+    const note = document.createElement('small');
+    note.textContent = '金额按 DeepSeek 余额下降计算（其他服务只显示 tokens），运行中约每 30 秒更新一次。';
+    reset.onclick = () => { if (confirm('把累计花费清零？“本次”不受影响。')) { store.cumulative = fresh(); store.since = new Date().toLocaleString(); save(); render(); } };
+    container.append(title, runEl, totalEl, reset, note);
+    boxes.push({ run: runEl, total: totalEl });
+    render();
+  }
+
+  function startRun(label) { run = fresh(); runActive = true; runLabel = label || '本次'; render(); }
+  function endRun() { runActive = false; render(); }
+  function addUsage(u) {
+    if (!u) return;
+    const p = Number(u.prompt_tokens) || 0, c = Number(u.completion_tokens) || 0;
+    const n = Number.isFinite(Number(u.calls)) ? Number(u.calls) : 1;
+    run.prompt += p; run.completion += c; run.calls += n;
+    store.cumulative.prompt += p; store.cumulative.completion += c; store.cumulative.calls += n;
+    if (!store.since) store.since = new Date().toLocaleString();
+    save(); render();
+  }
+  function observeBalance(total, currency, key) {
+    const value = Number(total);
+    if (!Number.isFinite(value)) return;
+    const t = tag(key);
+    if (store.lastBalance !== null && store.keyTag === t && value < store.lastBalance - 1e-9) {
+      const d = store.lastBalance - value;
+      store.cumulative.spent += d; run.spent += d;
+    }
+    store.lastBalance = value; store.keyTag = t;
+    if (currency) { store.cumulative.currency = currency; run.currency = currency; }
+    if (!store.since) store.since = new Date().toLocaleString();
+    save(); render();
+  }
+  G.CostMeter = { mount, startRun, endRun, addUsage, observeBalance, snapshot: () => ({ run: { ...run }, cumulative: { ...store.cumulative } }) };
+})(globalThis);
