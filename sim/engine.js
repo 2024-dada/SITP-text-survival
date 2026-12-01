@@ -34,7 +34,8 @@
   Object.assign(ITEM_NAMES, { 嫩椰果: 'coconut', 嫩椰: 'coconut', 嫩椰子: 'coconut', 老椰果: 'coconut', 老椰: 'coconut', 老椰子: 'coconut', 成熟椰果: 'coconut' });
   /* v5.7：椰果分嫩椰（水多肉少）和老椰（水少肉多）。每个椰果地点的嫩椰比例按种子抽取；
      身上的椰果总数在 inventory.coconut，其中嫩椰个数记在 s.coconut_young。 */
-  function youngFrac(world, siteId) { const [a, b] = A('coconut_young_frac'); return a + (b - a) * M.rnd(world.seed, 'coconut-young:' + siteId); }
+  const PX = (world, k, d) => (world.params && world.params[k] != null ? world.params[k] : d);   // v5.9 按局覆盖参数（默认无覆盖）
+  function youngFrac(world, siteId) { const [a, b] = PX(world, 'young_frac', A('coconut_young_frac')); return a + (b - a) * M.rnd(world.seed, 'coconut-young:' + siteId); }
   function maturityWords(f) { return f >= 0.6 ? '这一片多是嫩椰，水多肉少' : f <= 0.4 ? '这一片多是老椰，水少肉多' : '嫩椰老椰都有'; }
   function youngOf(s) { return Math.min(s.coconut_young || 0, Math.floor((s.inventory.coconut || 0) + 1e-9)); }
 
@@ -73,6 +74,7 @@
       config: { maxHours: config.maxHours || 24 * 14, label: config.label || '' },
       decisions: [], timeline: [], log: [], finished: false
     };
+    if (config.params) world.params = JSON.parse(JSON.stringify(config.params));
     for (const s of survivors) learnPlaces(world, s);
     snapshot(world);
     return world;
@@ -193,6 +195,7 @@
     const lines = [];
     lines.push(`【时间】上岛第${day}天，${clockWords(world.island.hour)}。`);
     lines.push(`【身体】${Body.feelings(s.body)}`);
+    if (world.params && world.params.hints && G.SimParams) lines.push(`【估计】${G.SimParams.hintText(world, s, w.temperature)}`);
     if (stuck) {
       const canHere = hereKinds.filter(k => !(shoreNowEarly(w) && [...shoreLabelSet].includes(k)));
       lines.push(`【注意】过去两小时你做了${stuck.n}件事（${stuck.what}），离两小时前的位置只有约${stuck.net}米，什么都没采到、没吃没喝。照这样下去会渴死、饿死。${canHere.length ? `脚边现在就能采：${canHere.join('、')}，不用再走。` : ''}${s.inventory.coconut > 0 ? '身上有椰果，渴了就直接吃（开椰果能喝到椰子水）。' : ''}别再重复刚才的做法。`);
@@ -345,7 +348,7 @@
         const met = R.MET[rule.met].value, hours = rule.minutes / 60;
         if (!st) return fail('采集' + rule.label, '这里的' + rule.label + '已经被采光了', hours, met);
         const roll = rng(world, `forage:${s.id}:${s.decisions}:${rid}`);
-        if (roll >= rule.success * Body.capacity(s.body)) return { ok: false, verb: '采集' + rule.label, reason: '找了一阵没有收获', hours: q4(hours), met, mode: 'active' };
+        if (roll >= Math.min(1, rule.success * PX(world, 'harvest_success_mult', 1)) * Body.capacity(s.body)) return { ok: false, verb: '采集' + rule.label, reason: '找了一阵没有收获', hours: q4(hours), met, mode: 'active' };
         const pool = st.pools.find(a => a.resource === rid), qty = Math.min(pool.amount, rule.yield);
         const harvest = { site: st.id, rid, qty };
         let what = `${R.HARVEST[rid].label}${round1(qty)}${pool.unit}`;
@@ -386,7 +389,8 @@
           const wantOld = /老|成熟/.test(String(action.item || '')), y = youngOf(s), o = Math.round(have) - y;
           const nOld = wantOld ? Math.min(units, o) : Math.max(0, units - y), nYoung = units - nOld;
           const RY = R.EAT.coconut_young, RO = R.EAT.coconut, kw = R.FOOD.coconut_water_kcal_L.value;
-          const water = nYoung * RY.water_L + nOld * RO.water_L, kcal = nYoung * (RY.meat_kg * R.FOOD[RY.kcal_key].value + RY.water_L * kw) + nOld * (RO.meat_kg * R.FOOD[RO.kcal_key].value + RO.water_L * kw);
+          const wm = PX(world, 'coconut_water_mult', 1), wy = RY.water_L * wm, wo = RO.water_L * wm;
+          const water = nYoung * wy + nOld * wo, kcal = nYoung * (RY.meat_kg * R.FOOD[RY.kcal_key].value + wy * kw) + nOld * (RO.meat_kg * R.FOOD[RO.kcal_key].value + wo * kw);
           return { ok: true, verb: '开椰果吃喝', hours: q4(units * rule.minutes / 60), met: R.MET.eat.value, mode: 'active',
             eat: { item, used: units, young: nYoung, kcal, water }, text: `开了${[nYoung ? `嫩椰${nYoung}个` : '', nOld ? `老椰${nOld}个` : ''].filter(Boolean).join('、')}，喝到约${water.toFixed(2)}升椰子水，吃了椰肉` };
         }
@@ -553,7 +557,7 @@
       if (!s.body.alive) continue;
       const w = weatherAt(world, s.pos, h + STEP / 2);
       const act = s.current || { met: R.MET.rest.value, mode: 'rest' };
-      Body.step(s.body, STEP, { temperature: w.temperature, rain: w.rain, daylight: w.daylight, sheltered: sheltered(s.pos) }, act, h + STEP);
+      Body.step(s.body, STEP, { temperature: w.temperature, rain: w.rain, daylight: w.daylight, sheltered: sheltered(s.pos), params: world.params || null }, act, h + STEP);
       if (!s.body.alive) { releaseOnDeath(world, s); addLog(world, s, `${s.name}死亡（${s.body.death_cause}）`); M.event(I, `${s.name}死亡：${s.body.death_cause}`); s.current = null; }
     }
     // 4) 岛屿共享时钟推进（天气、水、资源再生、生态）。

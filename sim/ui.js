@@ -40,9 +40,36 @@
   /* 本地 Ollama：地址 127.0.0.1/localhost，不需要 Key、不花钱。 */
   const OLLAMA_BASE = 'http://127.0.0.1:11434/v1', OLLAMA_MODEL = 'qwen3:8b';
   function isLocalBase() { return P.isLocalEndpoint($('baseUrl').value.trim()); }
+  /* 模型来源：在线 API（DeepSeek 等）、同济大学 AGI、本地 Ollama。各自记住上一次用的地址和模型（不含 Key）。 */
+  const TONGJI_BASE = 'https://agi.tongji.edu.cn/v1', TONGJI_MODEL = 'DeepSeek-V4.1-Flash';
+  const providerOf = base => P.isLocalEndpoint(base) ? 'ollama' : /(^|\/\/)agi\.tongji\.edu\.cn/i.test(base) ? 'tongji' : 'remote';
+  const PROVIDER_DEFAULT = { remote: ['https://api.deepseek.com/v1', 'deepseek-chat'], tongji: [TONGJI_BASE, TONGJI_MODEL], ollama: [OLLAMA_BASE, OLLAMA_MODEL] };
+  const PROVIDER_KEY = { remote: 'olorua.multi.remote', tongji: 'olorua.multi.tongji', ollama: 'olorua.multi.local' };
+  function switchProvider() {
+    const cur = { base: $('baseUrl').value.trim(), model: $('modelName').value.trim() }, was = providerOf(cur.base), want = $('provider').value;
+    try { if (cur.base) localStorage.setItem(PROVIDER_KEY[was], JSON.stringify(cur)); } catch { }
+    let prev = null; try { prev = JSON.parse(localStorage.getItem(PROVIDER_KEY[want]) || 'null'); } catch { }
+    if (prev && providerOf(prev.base || '') !== want) prev = null;
+    $('baseUrl').value = (prev && prev.base) || PROVIDER_DEFAULT[want][0]; $('modelName').value = (prev && prev.model) || PROVIDER_DEFAULT[want][1];
+  }
+  /* 读取模型列表（OpenAI 兼容 /models；同济 AGI、DeepSeek、Ollama 都支持）。只把 Key 放在请求头里。 */
+  async function listModels() {
+    const base = $('baseUrl').value.trim().replace(/\/+$/, ''), local = P.isLocalEndpoint(base), key = local ? '' : $('apiKey').value.trim();
+    if (!base) { $('connMsg').textContent = '请先填 Base URL。'; return; }
+    if (!key && !local) { $('connMsg').textContent = '请先填 Key 再获取模型列表。'; return; }
+    $('connMsg').textContent = '正在读取模型列表……';
+    try {
+      const r = await fetch(base.replace(/\/chat\/completions$/, '') + '/models', { headers: key ? { Authorization: 'Bearer ' + key } : {} });
+      if (!r.ok) throw Error(r.status === 401 ? 'Key 无效（HTTP 401）' : 'HTTP ' + r.status);
+      const j = await r.json(), ids = (j.data || j.models || []).map(m => m.id || m.name).filter(Boolean).sort();
+      $('modelList').innerHTML = ids.map(id => `<option value="${String(id).replace(/"/g, '&quot;')}"></option>`).join('');
+      $('connMsg').textContent = ids.length ? `读到 ${ids.length} 个模型：${ids.slice(0, 8).join('、')}${ids.length > 8 ? '……' : ''}（点模型框可选）` : '服务没有返回模型。';
+    } catch (e) { $('connMsg').textContent = '读取模型列表失败：' + e.message + (/HTTP/.test(e.message) ? '' : '（可能是网络、校园 VPN 或跨域 CORS 限制）'); }
+  }
+
   function syncProvider() {
     const local = isLocalBase();
-    $('provider').value = local ? 'ollama' : 'remote';
+    $('provider').value = providerOf($('baseUrl').value.trim());
     $('apiKey').disabled = local; $('apiKey').placeholder = local ? '本地模型不需要 Key' : '';
     $('ollamaHelp').hidden = !local;
   }
@@ -149,7 +176,7 @@
     const key = $('apiKey').value.trim(), url = balanceEndpoint(), out = $('balance');
     if (isLocalBase()) { out.textContent = '本地模型：不花钱，不需要 Key'; return; }
     if (!key) { out.textContent = 'Key 余额：还没填 Key'; return; }
-    if (!url) { out.textContent = 'Key 余额：当前地址不支持查询（只支持 DeepSeek 官方 API）'; return; }
+    if (!url) { out.textContent = providerOf($('baseUrl').value.trim()) === 'tongji' ? '同济 AGI 没有余额查询：花费框只显示 tokens' : 'Key 余额：当前地址不支持查询（只支持 DeepSeek 官方 API）'; return; }
     if (!force && Date.now() - bal.last < 30000) return;
     bal.last = Date.now();
     const seq = ++bal.seq;
@@ -330,20 +357,11 @@
     loadConn(); renderRules();
     try { const saved = localStorage.getItem(SAVE_KEY); if (saved) { world = E.restore(saved); $('saveMsg').textContent = `已从本机自动存档恢复（模拟第 ${world.island.hour} 小时）。`; } } catch (e) { $('saveMsg').textContent = '自动存档无法读取，已忽略：' + e.message; }
     $('testConn').onclick = testConn;
+    $('listModels').onclick = listModels;
     syncProvider();
     // 切换来源时各自记住上一次用的地址和模型（不含 Key）。
     $('provider').onchange = () => {
-      const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { } };
-      const cur = { base: $('baseUrl').value.trim(), model: $('modelName').value.trim() };
-      if ($('provider').value === 'ollama') {
-        if (!isLocalBase()) save('olorua.multi.remote', cur);
-        const prev = readJSON('olorua.multi.local', null);
-        $('baseUrl').value = (prev && prev.base) || OLLAMA_BASE; $('modelName').value = (prev && prev.model) || OLLAMA_MODEL;
-      } else {
-        if (isLocalBase()) save('olorua.multi.local', cur);
-        const prev = readJSON('olorua.multi.remote', null);
-        $('baseUrl').value = (prev && prev.base) || 'https://api.deepseek.com/v1'; $('modelName').value = (prev && prev.model) || 'deepseek-chat';
-      }
+      switchProvider();
       conn(); syncProvider(); refreshBalance(true); $('connMsg').textContent = '';
     };
     $('baseUrl').addEventListener('input', syncProvider);
@@ -424,5 +442,6 @@
     $('batchTimeline').onclick = () => batchOut && download('olorua-batch-timeline.csv', E.toCSV(batchOut.timelines), 'text/csv');
     render();
   }
+  G.MultiUI = { conn: () => conn(), download, isLocal: () => isLocalBase() };   // 供轮回实验（sim/lives.js）使用
   document.addEventListener('DOMContentLoaded', init);
 })(globalThis);

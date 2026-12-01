@@ -97,7 +97,7 @@ try{
   ok(await ev(`document.title.includes('Agent 交互实验')`),'页面标题加载');
   ok(await ev(`(()=>{const ids=[...document.querySelectorAll('[id]')].map(node=>node.id);return ids.length===new Set(ids).size;})()`),'页面元素 ID 没有重复');
   ok(await ev(`(()=>{const panel=document.querySelector('.visibleConnection');return Boolean(panel&&panel.compareDocumentPosition(document.getElementById('agentChatHeading'))&Node.DOCUMENT_POSITION_FOLLOWING);})()`),'模型连接面板位于实验交互之前');
-  ok(await ev(`document.querySelector('.tongjiProviderLabel')?.textContent.includes('目前不可用')`),'同济 AGI 状态明确标注目前不可用');
+  ok(await ev(`(()=>{const l=document.querySelector('.tongjiProviderLabel');return !!l&&!l.textContent.includes('不可用')&&!document.getElementById('tongjiProvider').disabled;})()`),'同济 AGI 重新开放，可以勾选');
   ok(await ev(`document.querySelectorAll('.viewCard').length===6`),'六张方向卡同时呈现');
   ok(await ev(`document.getElementById('background').textContent.includes('可辨上限')`),'公共背景出现在六向卡上方');
   ok(await ev(`Array.from(document.querySelectorAll('.viewCard p')).every(p=>p.textContent.trim().length>0)`),'六张卡都有文字');

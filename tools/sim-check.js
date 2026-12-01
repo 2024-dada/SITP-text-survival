@@ -313,6 +313,114 @@ const strip = w => { const j = JSON.parse(E.serialize(w)); return JSON.stringify
     ok(Math.abs(loss(0) - 0.09) < 1e-9 && Math.abs(loss(3) - 0.09 * 0.65) < 1e-9, '缺水后基础失水下降（0.09 → 0.0585 L/h）');
   }
 
+  section('6h 轮回实验：死后反思、经验库、对照');
+  {
+    const L = ctx.SimLives;
+    const cfg = L.config({ lives: 3, seed: 5, seedMode: 'vary', maxDays: 1, control: true, maxItems: 4, maxChars: 400 });
+    const jobs = L.plan(cfg);
+    ok(jobs.length === 9 && jobs[0].arm === 'reflect' && jobs[1].arm === 'plain' && jobs[2].arm === 'rule' && jobs[3].seed === 6 && L.plan(L.config({ lives: 2, seed: 5 }))[3].seed === 5, '任务按条数交错：每条命三组（反思/无反思/规则），换种子模式种子递增，同种子模式不变');
+    const est = L.estimate(cfg);
+    ok(est.aiLives === 6 && est.calls === 6 * 1 * 60 + 3 + 2, `预计调用次数上限可算（${est.calls} 次）`);
+    let lib = L.addLessons({ items: [] }, '- 渴了先开嫩椰\n- 天黑别去礁岸', 1, cfg);
+    lib = L.addLessons(lib, '- 渴了先开嫩椰。\n- 身上有椰果就别空着肚子走远路', 2, cfg);
+    ok(lib.items.length === 3 && lib.items[0].lives.join() === '1,2' && /（第1、2条命）/.test(L.libraryText(lib)), '经验库去重合并来源，每条标明来自第几条命');
+    lib = L.addLessons(lib, '- 甲\n- 乙乙乙乙乙\n- 丙丙丙丙丙丙', 3, cfg);
+    ok(lib.items.length <= 4 && L.libraryChars(lib) <= 400 && lib.items.some(x => x.lives.includes(3)), '超出条数/字数时删最旧的，不会越来越长');
+    const merged = L.parseMerged('好的：\n- 口渴就开嫩椰，别走远（第1、2条命）\n- 天黑不下礁岸（第1条命）\n说明文字', lib, cfg);
+    ok(merged && merged.items.length === 2 && merged.items[0].lives.join() === '1,2', 'AI 合并精简后的经验库能读回，保留来源');
+    // 用假模型跑完整的 2 条命（每条最多 1 天）
+    const fk = async (url, init) => { const b = JSON.parse(init.body); const last = b.messages[b.messages.length - 1].content; const sys = b.messages[0].content;
+      const content = /一局求生刚结束/.test(sys) ? '- 口渴就先开嫩椰\n- 天黑别乱走' : /经验清单/.test(sys) ? '- 口渴就先开嫩椰（第1、2条命）' : JSON.stringify({ 想法: '歇', action: /脚边可动手】[^\n]*椰果/.test(last) ? { type: 'forage', target: '椰果' } : { type: 'rest', hours: 1 } });
+      return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content }, finish_reason: 'stop' }], usage: { prompt_tokens: 10, completion_tokens: 5 } }) }; };
+    const conn = { endpoint: 'https://mock.invalid/v1/chat/completions', model: 'fake', apiKey: 'k', fetchImpl: fk };
+    const exp = L.newExperiment({ lives: 2, seed: 7, seedMode: 'same', maxDays: 1, control: true });
+    const store = new Map(); let pauseOnce = true, steps = 0;
+    const deps = { llm: P.llmPolicy(conn), call: P.makeCaller(conn), shouldPause: () => { steps++; if (pauseOnce && steps === 10) { pauseOnce = false; return true; } return false; },
+      saveWorld: (i, j) => store.set('cur', j), loadWorld: () => store.get('cur'), saveRecord: (k, v) => store.set(k, v) };
+    let r1 = await L.runNext(exp, deps);
+    ok(r1 === 'paused' && exp.current && exp.next === 0 && store.has('cur'), '可以在一条命中途暂停，世界存下来');
+    const saved = JSON.parse(JSON.stringify(exp));
+    let out; do { out = await L.runNext(saved, deps); } while (out === 'done');
+    ok(out === 'finished' && saved.rows.length === 6, '续跑到底：2 条命 × 3 组');
+    const rf = saved.rows.filter(r => r.arm === 'reflect'), pl = saved.rows.filter(r => r.arm === 'plain');
+    ok(rf[0].lessons_in === 0 && rf[1].lessons_in > 0 && pl.every(r => r.lessons_in === 0) && /口渴就先开嫩椰/.test(rf[0].lessons_after), '第 2 条命带着第 1 条命的经验；无反思对照组始终不带经验');
+    const recAi = store.get(`${saved.id}:reflect:2`), recRule = store.get(`${saved.id}:rule:1`);
+    ok(recAi && recAi.kind === 'olorua-multi-decisions' && /口渴就先开嫩椰/.test(recAi.survivors[0].lessons) && recRule && recRule.survivors[0].ai === false, '每条命的决策记录都保留（可回放，含开局经验）');
+    const ruleRows = saved.rows.filter(r => r.arm === 'rule');
+    ok(ruleRows[0].survived_h === ruleRows[1].survived_h && ruleRows[0].water_in_L === ruleRows[1].water_in_L, '同种子模式下规则参照两条命结果完全一样（世界确定、互不共享）');
+    const html = L.reportHTML(saved), csv = E.toCSV(L.csvRows(saved));
+    ok(/轮回实验报告/.test(html) && /<svg/.test(html) && /经验库的变化/.test(html) && /survived_h/.test(csv) && csv.split('\n').length >= 7, '学习曲线、复盘报告和 CSV 可导出');
+  }
+
+  section('6i 参数随机化（按局覆盖参数，默认不变）');
+  {
+    const PR = ctx.SimParams;
+    const a = PR.draw(5), a2 = PR.draw(5), b = PR.draw(5, 'b');
+    ok(JSON.stringify(a) === JSON.stringify(a2) && JSON.stringify(a) !== JSON.stringify(b), '同一种子抽到同一组参数，换 salt 换一组');
+    const inR = (x, [lo, hi]) => x >= lo - 1e-9 && x <= hi + 1e-9;
+    ok(Array.from({ length: 30 }, (_, i) => PR.draw(i + 1)).every(p => inR(p.sweat_mult, PR.KEYS.sweat_mult.range) && inR(p.base_loss_mult, PR.KEYS.base_loss_mult.range) && inR(p.coconut_water_mult, PR.KEYS.coconut_water_mult.range) && inR(p.harvest_success_mult, PR.KEYS.harvest_success_mult.range) && p.young_frac[0] >= 0.1 && p.young_frac[1] <= 0.8 + 1e-9), '抽到的参数都在设定范围内（30 个种子）');
+    const mk = params => E.create({ seed: 9, maxHours: 48, survivors: [{ name: '甲', strategy: 'forager' }], params });
+    const w0 = mk(null);
+    ok(!('params' in w0), '不给参数时世界里没有 params（主页面、多人页行为不变）');
+    const env = { temperature: 32, rain: 0, daylight: true, sheltered: false };
+    const b1 = B.create(), b2 = B.create(), b3 = B.create();
+    B.step(b1, 1, env, { met: 3, mode: 'active' }, 1); B.step(b2, 1, { ...env, params: { sweat_mult: 2 } }, { met: 3, mode: 'active' }, 1); B.step(b3, 1, { ...env, params: { base_loss_mult: 0.5 } }, { met: 3, mode: 'active' }, 1);
+    ok(b2.water_deficit_L > b1.water_deficit_L + 0.1 && b3.water_deficit_L < b1.water_deficit_L, '出汗系数、基础失水缩放生效');
+    const eatOne = async params => { const w = mk(params), s = w.survivors[0]; s.inventory.coconut = 1; s.coconut_young = 1; s.inventory.stone = 1; let first = true;
+      await E.runUntil(w, () => { const r = first ? { action: { type: 'eat', item: '椰果' } } : { action: { type: 'rest', hours: 1 } }; first = false; return r; }, 0.5); return s.body.totals.water_in_L; };
+    const wDef = await eatOne(null), wMore = await eatOne({ coconut_water_mult: 1.5 });
+    ok(Math.abs(wDef - 0.31) < 1e-6 && Math.abs(wMore - 0.465) < 1e-6, `椰水量缩放生效（嫩椰 ${wDef} → ${wMore} L）`);
+    const wh = mk({ hints: true, sweat_mult: 1.2 });
+    ok(/【估计】[^\n]*每小时大约失水/.test(E.perceive(wh, wh.survivors[0]).text) && !/【估计】/.test(E.perceive(w0, w0.survivors[0]).text), '可选：参数换成角色能感知的估计写进感知；默认不写');
+    const ws = mk({ harvest_success_mult: 0.0001 }), ss = ws.survivors[0]; let fails = 0;
+    for (let i = 0; i < 4; i++) { const r = E.resolve(ws, ss, { type: 'forage', target: '枯木' }); if (!r.ok) fails++; ss.decisions++; }
+    ok(fails === 4, '采集成功率缩放生效');
+    const r1 = E.restore(E.serialize(wh));
+    ok(r1.params && r1.params.hints === true, '参数随存档保存，续跑不丢');
+  }
+
+  section('6j 批量单人跑局器：种子、暂停续跑、训练数据导出');
+  {
+    const BR = ctx.SimBatchRun;
+    ok(JSON.stringify(BR.parseSeeds('1-3, 5，5 10~8')) === '[1,2,3,5,8,9,10]', '种子列表支持范围和去重');
+    ok(BR.heldOut(70) === '' && BR.heldOut(71) === '验证种子' && BR.heldOut(85) === '验证种子' && BR.heldOut(1001) === '测试种子' && BR.heldOut(1100) === '测试种子' && BR.heldOut(86) === '', '71–85 验证、1001–1100 测试种子能识别');
+    const e70 = BR.estimate(BR.config({ seeds: '1-70', maxDays: 5, concurrency: 4 }));
+    ok(e70.games === 70 && e70.calls === 21000 && e70.hours > 5 && e70.hours < 6, `70 个种子 × 5 天预计最多 ${e70.calls} 次调用、${e70.hours.toFixed(1)} 小时（4 并行）`);
+    let nCall = 0;
+    const fk = async (url, init) => { const bd = JSON.parse(init.body), last = bd.messages[bd.messages.length - 1].content; nCall++;
+      const act = /随身物品】[^\n]*椰果/.test(last) ? { type: 'eat', item: '椰果' } : /脚边可动手】[^\n]*椰果/.test(last) ? { type: 'forage', target: '椰果' } : nCall % 2 ? { type: 'rest', hours: 0.5 } : { type: 'forage', target: '椰果' };
+      return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: JSON.stringify({ 想法: '先弄水', action: act }) }, finish_reason: 'stop' }], usage: { prompt_tokens: 10, completion_tokens: 5 } }) }; };
+    const conn = { endpoint: 'https://mock.invalid/v1/chat/completions', model: 'fake-ds', apiKey: 'k', fetchImpl: fk };
+    const llm = P.llmPolicy(conn);
+    const exp = BR.newBatch({ seeds: '3, 72, 4', maxDays: 1, concurrency: 2, randomize: true, hints: true });
+    ok(exp.jobs.every(j => j.params && j.params.hints && j.params.sweat_mult), '勾选随机化后每局带一组参数');
+    const store = new Map(); let steps = 0, pauseNow = true;
+    const deps = { llm, llm_settings: llm.settings(), shouldPause: () => { steps++; return pauseNow && steps >= 30; },
+      saveWorld: (i, j) => store.set('cur:' + i, j), loadWorld: async i => { const j = store.get('cur:' + i); store.delete('cur:' + i); return j; }, saveRecord: (k, v) => store.set(k, v) };
+    const o1 = await BR.runPool(exp, deps);
+    ok(o1 === 'paused' && exp.status.includes('paused') && [...store.keys()].some(k => k.startsWith('cur:')), '并行跑局可以暂停，正在跑的局存档');
+    pauseNow = false;
+    const saved = JSON.parse(JSON.stringify(exp));
+    const o2 = await BR.runPool(saved, deps);
+    ok(o2 === 'finished' && saved.rows.length === 3 && saved.status.every(s => s === 'done'), '续跑到底：3 个种子各一局');
+    const r72 = saved.rows.find(r => r.seed === 72);
+    ok(r72.held_out === '验证种子' && saved.rows.every(r => r.model === 'fake-ds' && r.rules_version === R.version && /出汗系数/.test(r.params)), '汇总行带模型、规则版本、参数，验证种子标出');
+    const sm = BR.summary(saved);
+    ok(sm.n === 3 && typeof sm.mean_water_L === 'number' && sm.deaths, '汇总：存活、死因、平均喝水和热量');
+    const get = seed => store.get(`${saved.id}:${seed}`);
+    ok(get(3) && get(3).params && get(3).params.sweat_mult === exp.jobs[0].params.sweat_mult, '决策记录里存着这一局的参数');
+    const all = await BR.trainingExport(saved, get, { mode: 'all', skipFailed: true });
+    const raw = await BR.trainingExport(saved, get, { mode: 'all', skipFailed: false });
+    ok(all.examples.length > 0 && all.blockedSeeds.join() === '72' && all.examples.every(x => x.meta.seed !== 72), '验证种子 72 不会进训练数据');
+    ok(all.examples.every(x => x.meta.seed && x.meta.rules_version === R.version && x.meta.model === 'fake-ds' && /全部局/.test(x.meta.filter) && x.meta.params && x.meta.params.sweat_mult), '每条样本带种子、规则版本、模型、参数和筛选原因');
+    ok(raw.examples.length === all.examples.length + all.droppedFailed && all.droppedFailed > 0, `失败/不合法的动作被去掉（${all.droppedFailed} 条）`);
+    ok(all.examples.some(x => /【估计】/.test(x.messages[x.messages.length - 2].content)), '回放出的感知和当时一样（带参数估计）');
+    const top = await BR.trainingExport(saved, get, { mode: 'top', topPct: 50 });
+    ok(top.games === 1 && /存活时间前 50%/.test(top.examples[0]?.meta.filter || '存活时间前 50%'), '“存活时间前 X%”只选最好的局');
+    const sel = BR.selectGames({ rows: [{ seed: 1, survived_h: 120, alive_at_end: true }, { seed: 2, survived_h: 50, alive_at_end: false }, { seed: 1005, survived_h: 120, alive_at_end: true }] }, { mode: 'survived' });
+    ok(sel.chosen.length === 1 && sel.chosen[0].row.seed === 1 && sel.blocked[0].seed === 1005, '“只要活到上限”只选活下来的训练种子，测试种子 1005 排除');
+  }
+
   section('7 批量实验与导出');
   {
     const out = await X.runBatch({ seeds: [1, 2], groups: [['passive'], ['forager'], ['forager', 'cooperative']], hours: 24 * 6 });

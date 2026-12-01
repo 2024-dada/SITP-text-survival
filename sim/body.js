@@ -50,10 +50,10 @@
     b.glycogen_kcal = g;
     b.totals.kcal_out += burn;
     // 水：基础失水 + 出汗。
-    const sweat = v('sweat_coeff_L_h') * Math.max(0, env.temperature - v('sweat_ref_c')) * Math.max(1, met) * dt;
+    const pm = env.params || {}, sweat = (pm.sweat_mult ?? 1) * v('sweat_coeff_L_h') * Math.max(0, env.temperature - v('sweat_ref_c')) * Math.max(1, met) * dt;
     // v5.7：缺水后尿量下降——基础失水随失水量线性降到 water_base_min_frac。
     const baseFrac = 1 - (1 - v('water_base_min_frac')) * clamp(b.water_deficit_L / v('water_impair_L'), 0, 1);
-    const loss = v('water_base_loss_L_h') * baseFrac * dt + sweat;
+    const loss = (pm.base_loss_mult ?? 1) * v('water_base_loss_L_h') * baseFrac * dt + sweat;
     b.water_deficit_L += loss;
     b.totals.water_out_L += loss;
     // 湿润度。

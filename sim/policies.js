@@ -348,7 +348,7 @@
      只取来源为 llm 的决定（规则兜底、回放、规则对照组都不算）。 */
   async function trainingExamples(rec, opts = {}) {
     const E = G.SimEngine;
-    const world = E.create({ seed: rec.seed, maxHours: rec.maxHours, survivors: rec.survivors });
+    const world = E.create({ seed: rec.seed, maxHours: rec.maxHours, survivors: rec.survivors, params: rec.params || null });
     const decisions = rec.decisions || [];
     const byKey = new Map(decisions.map(d => [d.sid + ':' + d.n, d]));
     const until = Math.max(0, ...decisions.map(d => d.hour)) + 0.25;
@@ -362,7 +362,7 @@
       if (s.ai && /^llm:/.test(d.source || '')) {
         const msgs = buildMessages({ ...s, agentLog: logs[s.id] || [] }, p, { historyTurns: turns });
         const answer = { 想法: d.thought || '', 记下: d.note || '', action: d.action };
-        out.push({ messages: [...msgs, { role: 'assistant', content: JSON.stringify(answer) }], meta: { seed: rec.seed, sid: s.id, name: s.name, hour: d.hour, model: String(d.source).slice(4) } });
+        out.push({ messages: [...msgs, { role: 'assistant', content: JSON.stringify(answer) }], meta: { seed: rec.seed, sid: s.id, name: s.name, hour: d.hour, n: d.n, model: String(d.source).slice(4) } });
         (logs[s.id] = logs[s.id] || []).push({ p: compactPercept(p.text), a: JSON.stringify({ 想法: d.thought || '', action: d.action }) });
         if (logs[s.id].length > 8) logs[s.id].shift();
       }
@@ -370,6 +370,14 @@
     };
     await E.runUntil(world, decide, until, () => { sayDue(); return true; });
     const alive = new Set(world.survivors.filter(s => s.body.alive).map(s => s.id));
+    if (opts.markFailed && G.SimReview) {   // 标出结果失败的动作（按决策顺序对齐复盘行）
+      const failed = new Set();
+      for (const s of world.survivors) {
+        const ds = world.decisions.filter(d => d.sid === s.id), rows = G.SimReview.decisionRows(world, s.id);
+        rows.forEach((r, i) => { if (r.failed && ds[i]) failed.add(s.id + ':' + ds[i].n); });
+      }
+      for (const x of out) x.meta.failed = failed.has(x.meta.sid + ':' + x.meta.n);
+    }
     return out.filter(x => (!opts.onlySurvivors || alive.has(x.meta.sid)));
   }
   function toJSONL(examples, withMeta = false) {
