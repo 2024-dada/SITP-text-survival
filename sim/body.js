@@ -18,13 +18,16 @@
 
   /* 0–100 的“感觉”指标，供文字描述与导出。 */
   function hunger(b) { return Math.round(100 * (1 - clamp(b.glycogen_kcal / v('glycogen_max_kcal'), 0, 1))); }
-  function thirst(b) { return Math.round(100 * clamp(b.water_deficit_L / v('water_lethal_L'), 0, 1)); }
+  // 口渴 0–100：100 = 严重脱水（失水约体重10%）。再往上到致死线之间都显示 100。
+  function thirst(b) { return Math.round(100 * clamp(b.water_deficit_L / v('water_severe_L'), 0, 1)); }
 
   /* 行动能力系数（0.2–1）：失水、疲劳、体温、伤情、饥饿都会拖慢速度、降低成功率。 */
   function capacity(b) {
     let c = 1;
     const imp = v('water_impair_L');
-    if (b.water_deficit_L > imp) c *= 1 - 0.6 * clamp((b.water_deficit_L - imp) / (v('water_lethal_L') - imp), 0, 1);
+    // 失水 2%→10%：能力从 1 降到 0.5；10%（严重脱水）→15%（致死设定）：再从 0.5 降到 0.2。
+    const sev = v('water_severe_L'), dl = b.water_deficit_L;
+    if (dl > imp) c *= dl <= sev ? 1 - 0.5 * (dl - imp) / (sev - imp) : 0.5 - 0.3 * clamp((dl - sev) / (v('water_lethal_L') - sev), 0, 1);
     if (b.fatigue > 60) c *= 1 - 0.5 * clamp((b.fatigue - 60) / 40, 0, 1);
     if (b.core_temp_c < v('core_hypo_impair_c')) c *= 0.6;
     if (b.core_temp_c > v('core_hyper_impair_c')) c *= 0.6;
@@ -48,7 +51,9 @@
     b.totals.kcal_out += burn;
     // 水：基础失水 + 出汗。
     const sweat = v('sweat_coeff_L_h') * Math.max(0, env.temperature - v('sweat_ref_c')) * Math.max(1, met) * dt;
-    const loss = v('water_base_loss_L_h') * dt + sweat;
+    // v5.7：缺水后尿量下降——基础失水随失水量线性降到 water_base_min_frac。
+    const baseFrac = 1 - (1 - v('water_base_min_frac')) * clamp(b.water_deficit_L / v('water_impair_L'), 0, 1);
+    const loss = v('water_base_loss_L_h') * baseFrac * dt + sweat;
     b.water_deficit_L += loss;
     b.totals.water_out_L += loss;
     // 湿润度。
@@ -101,7 +106,8 @@
     if (b.glycogen_kcal <= 0) out.push('饿得发虚，手脚没力气');
     else if (h > 70) out.push('非常饿');
     else if (h > 40) out.push('有些饿');
-    if (t > 70) out.push('渴得厉害，头晕、嘴唇干裂');
+    if (b.water_deficit_L >= v('water_severe_L')) out.push('严重脱水：头晕眼花、几乎迈不动腿、尿不出来');
+    else if (t > 70) out.push('渴得厉害，头晕、嘴唇干裂');
     else if (t > 35) out.push('明显口渴');
     else if (t > 15) out.push('有点口渴');
     if (b.fatigue > 85) out.push('累得快撑不住了');

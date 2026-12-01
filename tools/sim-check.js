@@ -203,7 +203,8 @@ const strip = w => { const j = JSON.parse(E.serialize(w)); return JSON.stringify
       const g = E.resolve(w2, s2, { type: 'goto', place: lab });
       ok(!g.ok && /已经在/.test(g.reason), '前往脚下这个地点时说明“已经在这里”');
       s2.memory.events.push({ hour: 1, text: '向右前走失败：走到水边，前面是海，只能停下。' }, { hour: 1.25, text: '向右前走失败：走到水边，前面是海，只能停下。' }, { hour: 1.5, text: '向右前走失败：走到水边，前面是海，只能停下。' });
-      ok(/【注意】刚才同样的做法已经连续3次都失败了/.test(E.perceive(w2, s2).text), '同一件事接连失败时感知里有提醒');
+      const pf = E.perceive(w2, s2);
+      ok(/【注意】刚才同样的做法已经连续3次都失败了/.test(pf.text) && pf.text.split('\n')[2].startsWith('【注意】') && pf.facts.stuck, '同一件事连续失败 3 次：提醒放在感知最上面，并可触发规则接管');
     }
     // 训练数据：用一个“假模型”跑一小局，再按决策记录重放导出
     const mk = () => async (url, init) => { const b = JSON.parse(init.body); const t = b.messages[b.messages.length - 1].content; const thirsty = /口渴|渴/.test(t); const content = JSON.stringify({ 想法: thirsty ? '去找水' : '歇一下', 记下: '', action: { type: 'rest', hours: 0.5 } }); return { ok: true, json: async () => (/api\/chat/.test(url) ? { message: { content }, prompt_eval_count: 1, eval_count: 1 } : { choices: [{ message: { content }, finish_reason: 'stop' }], usage: { prompt_tokens: 1, completion_tokens: 1 } }) }; };
@@ -239,7 +240,7 @@ const strip = w => { const j = JSON.parse(E.serialize(w)); return JSON.stringify
       const site = D.sites.find(x => w2.island.sites.find(y => y.id === x.id).pools.some(p => p.resource === 'R03' && p.amount > 2) && M.inside([x.east_m, x.north_m]));
       sv.pos = [site.east_m, site.north_m];
       const pool = () => w2.island.sites.find(y => y.id === site.id).pools.find(p => p.resource === 'R03').amount;
-      const before = pool(); sv.body.water_deficit_L = 6.965;
+      const before = pool(); sv.body.water_deficit_L = R.BODY.water_lethal_L.value - 0.035;
       await E.runUntil(w2, () => ({ type: 'forage', target: '椰果' }), 1);
       tried++; if (!sv.body.alive && pool() === before && !(sv.inventory.coconut > 0)) returned++;
     }
@@ -275,6 +276,41 @@ const strip = w => { const j = JSON.parse(E.serialize(w)); return JSON.stringify
     const s5 = w5.survivors[0]; s5.pos = [site.east_m + 8, site.north_m]; E.resolve(w5, s5, { type: 'rest', hours: 0.25 });
     s5.memory.places.push({ name: '地点9：测试地带', site: site.id, pos: [site.east_m, site.north_m] });
     ok(/地点9：测试地带（就在这一带/.test(E.perceive(w5, s5).text), '人在某地点范围内时说“就在这一带”，不再报 5–10 米的方位');
+  }
+
+  section('6g 参数校准 v5.7：椰果成熟度、脱水分级、缺水后尿量下降');
+  {
+    const RE = R.EAT;
+    ok(RE.coconut_young.water_L === 0.31 && RE.coconut_young.meat_kg === 0.14 && RE.coconut.water_L === 0.12 && RE.coconut.meat_kg === 0.33, '嫩椰 0.31 L+0.14 kg、老椰 0.12 L+0.33 kg（同一研究成对取值）');
+    ok(R.FOOD.coconut_young_meat_kcal_kg.value < R.FOOD.coconut_meat_kcal_kg.value, '嫩椰肉热量密度低于老椰肉');
+    // 采椰：每个椰果是嫩是老按地点比例决定；开椰时先开嫩椰
+    const w = E.create({ seed: 11, maxHours: 200, survivors: [{ name: '甲', strategy: 'forager' }] });
+    const sv = w.survivors[0];
+    const sites = D.sites.filter(x => M.inside([x.east_m, x.north_m]) && w.island.sites.find(y => y.id === x.id).pools.some(p => p.resource === 'R03' && p.amount >= 4));
+    let young = 0, total = 0, saw = false;
+    for (const site of sites.slice(0, 6)) {
+      sv.pos = [site.east_m, site.north_m];
+      saw = saw || /椰果（(这一片多是嫩椰|这一片多是老椰|嫩椰老椰都有)/.test(E.perceive(w, sv).text);
+      for (let i = 0; i < 4; i++) { const r = E.resolve(w, sv, { type: 'forage', target: '椰果' }); sv.decisions++; if (r.ok) { total += Math.round(r.harvest.qty); young += r.harvest.young; } }
+    }
+    ok(saw && total > 5 && young > 0 && young < total, `脚边写明这一片多是嫩椰还是老椰；采到的椰果有嫩有老（${young}/${total} 个嫩椰）`);
+    sv.inventory = { coconut: 3, stone: 1 }; sv.coconut_young = 1;
+    ok(/嫩椰1个、老椰2个/.test(E.perceive(w, sv).text), '随身物品分别写嫩椰、老椰个数');
+    const e1 = E.resolve(w, sv, { type: 'eat', item: '椰果', amount: 2 });
+    ok(e1.ok && e1.eat.young === 1 && Math.abs(e1.eat.water - 0.43) < 1e-9 && /嫩椰1个、老椰1个/.test(e1.text), '只说“椰果”时先开嫩椰（0.31+0.12 L）');
+    const e2 = E.resolve(w, sv, { type: 'eat', item: '老椰果' });
+    ok(e2.ok && e2.eat.young === 0 && Math.abs(e2.eat.water - 0.12) < 1e-9, '说“老椰果”就开老椰');
+    // 脱水分级
+    const b = B.create(); b.water_deficit_L = 7.2;
+    ok(b.alive && B.thirst(b) === 100 && /严重脱水/.test(B.feelings(b)) && B.capacity(b) < 0.5 && B.capacity(b) > 0.2, '失水 10%：严重脱水、能力降到一半以下，但还没死');
+    B.step(b, 0.25, { temperature: 27, rain: 0, daylight: true }, { met: 1.3, mode: 'rest' }, 1);
+    ok(b.alive, '严重脱水不会当场判死');
+    const b2 = B.create(); b2.water_deficit_L = R.BODY.water_lethal_L.value - 0.001;
+    B.step(b2, 0.25, { temperature: 27, rain: 0, daylight: true }, { met: 1.3, mode: 'rest' }, 1);
+    ok(!b2.alive && b2.death_cause === '脱水', '失水到 15%（设定）判定死亡');
+    // 尿量下降
+    const loss = d => { const x = B.create(); x.water_deficit_L = d; B.step(x, 1, { temperature: 20, rain: 0, daylight: true }, { met: 1, mode: 'rest' }, 1); return x.water_deficit_L - d; };
+    ok(Math.abs(loss(0) - 0.09) < 1e-9 && Math.abs(loss(3) - 0.09 * 0.65) < 1e-9, '缺水后基础失水下降（0.09 → 0.0585 L/h）');
   }
 
   section('7 批量实验与导出');

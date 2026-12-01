@@ -1766,7 +1766,7 @@
           resultText = `喝下随身带的${item.name} ${formatQuantity(amount)} L。`;
         } else {
           const ruleKey = G.SimRules.RESOURCE_ITEM[id];
-          const rule = G.SimRules.EAT[ruleKey];
+          const rule = G.SimRules.EAT[ruleKey === 'coconut' ? 'coconut_mixed' : ruleKey];   // 单人页不区分成熟度，取嫩/老平均
           const needStone = ruleKey === 'coconut' && !(Number(inventory.R09?.amount) > 0);
           const opened = !needStone || M.rnd(world.seed, `timeline-open:${pending.context.round}:${index}`) < G.SimRules.ACTION.open_coconut_no_stone_success.value;
           if (!rule || item.amount < rule.per - 1e-9) {

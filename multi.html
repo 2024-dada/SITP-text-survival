@@ -1,7 +1,7 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SITP · 多人共享岛屿实验</title>
 <link rel="stylesheet" href="sim/multi.css?v=5.6.0">
 <script defer src="data.js?v=3.3.2"></script><script defer src="model.js?v=4.0.0"></script><script defer src="observation.js?v=3.3.2"></script>
-<script defer src="sim/rules.js?v=5.6.0"></script><script defer src="sim/body.js?v=5.3.0"></script><script defer src="sim/engine.js?v=5.6.1"></script><script defer src="sim/policies.js?v=5.6.1"></script><script defer src="sim/experiment.js?v=5.3.0"></script><script defer src="sim/review.js?v=5.6.0"></script><script defer src="cost-meter.js?v=5.5.0"></script><script defer src="sim/ui.js?v=5.6.1"></script>
+<script defer src="sim/rules.js?v=5.7.0"></script><script defer src="sim/body.js?v=5.7.0"></script><script defer src="sim/engine.js?v=5.7.0"></script><script defer src="sim/policies.js?v=5.7.0"></script><script defer src="sim/experiment.js?v=5.3.0"></script><script defer src="sim/review.js?v=5.6.0"></script><script defer src="cost-meter.js?v=5.5.0"></script><script defer src="sim/ui.js?v=5.7.0"></script>
 </head><body>
 <header><a class="brand" href="./">◈ OLORUA <small>多人共享岛屿实验 v5.4</small></a><nav><a href="./">← 返回 Agent 逐轮交互页</a><a href="#review">复盘与反思</a><a href="#compare">多局对比</a><a href="#batch">批量实验</a><a href="#rules">规则参数</a></nav></header>
 <main>
@@ -30,7 +30,7 @@
     <div class="row"><label>Base URL <input id="baseUrl" type="text" placeholder="如 https://api.deepseek.com/v1"></label><label>模型 <input id="modelName" type="text" placeholder="模型名"></label><label>API Key <input id="apiKey" type="password" autocomplete="off"></label><button id="testConn" type="button">测试连接</button><span id="connMsg" class="hint"></span></div>
     <p class="hint">每个 AI 求生者是独立的 Agent：只在“空闲、需要决定下一步”时调用一次模型（约每人每模拟日 40 次），输入是自己的感知文字、最近 4 轮自己的经历和自己记下的笔记。多个 AI 同一时刻需要决定时会并行请求；遇到 429/5xx 会自动等待重试。</p>
   </details>
-  <div class="row"><label title="每个 AI 求生者按名字带上自己上一局写下的反思经验"><input id="useLessons" type="checkbox" checked> AI 带上自己上一局的反思</label><label title="AI 两小时内做了 6 件以上的事、没有任何收获、离两小时前的位置不到 60 米时，这一步改由规则策略走（记为 guard，不进训练数据）。默认关，研究 AI 本身的行为时别开。"><input id="guardStuck" type="checkbox"> AI 原地打转时由规则接管一步</label><span id="lessonsInfo" class="hint"></span><button id="viewLessons" type="button">查看/清空已存的经验</button></div>
+  <div class="row"><label title="每个 AI 求生者按名字带上自己上一局写下的反思经验"><input id="useLessons" type="checkbox" checked> AI 带上自己上一局的反思</label><label title="AI 两小时内做了 6 件以上的事、没有任何收获、离两小时前的位置不到 60 米，或同一个动作连续失败 3 次时，这一步改由规则策略走（记为 guard，不进训练数据）。默认关，研究 AI 本身的行为时别开。"><input id="guardStuck" type="checkbox"> AI 原地打转时由规则接管一步</label><span id="lessonsInfo" class="hint"></span><button id="viewLessons" type="button">查看/清空已存的经验</button></div>
   <pre id="lessonsView" class="lessons" hidden></pre>
   <div class="row"><button id="newWorld" class="primary" type="button">新建这一局</button><span id="setupMsg" class="hint"></span></div>
 </section>

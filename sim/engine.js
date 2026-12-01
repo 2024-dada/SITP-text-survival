@@ -31,6 +31,12 @@
   const ITEM_NAMES = Object.fromEntries(Object.entries(R.ITEMS).flatMap(([k, v]) => [[v.name, k], [k, k]]));
   Object.assign(ITEM_NAMES, { 椰子: 'coconut', 鱼: 'raw_fish', 贝: 'shellfish', 蟹: 'crab', 螃蟹: 'crab', 甲壳类: 'crab', 木头: 'wood', 纤维: 'fiber', 石头: 'stone' });
   const siteById = new Map(D.sites.map(s => [s.id, s]));
+  Object.assign(ITEM_NAMES, { 嫩椰果: 'coconut', 嫩椰: 'coconut', 嫩椰子: 'coconut', 老椰果: 'coconut', 老椰: 'coconut', 老椰子: 'coconut', 成熟椰果: 'coconut' });
+  /* v5.7：椰果分嫩椰（水多肉少）和老椰（水少肉多）。每个椰果地点的嫩椰比例按种子抽取；
+     身上的椰果总数在 inventory.coconut，其中嫩椰个数记在 s.coconut_young。 */
+  function youngFrac(world, siteId) { const [a, b] = A('coconut_young_frac'); return a + (b - a) * M.rnd(world.seed, 'coconut-young:' + siteId); }
+  function maturityWords(f) { return f >= 0.6 ? '这一片多是嫩椰，水多肉少' : f <= 0.4 ? '这一片多是老椰，水少肉多' : '嫩椰老椰都有'; }
+  function youngOf(s) { return Math.min(s.coconut_young || 0, Math.floor((s.inventory.coconut || 0) + 1e-9)); }
 
   function rng(world, key) { return M.rnd(world.seed, key); }
   function weatherAt(world, p, h = world.island.hour) { return M.weather(h, world.seed, p); }
@@ -179,7 +185,9 @@
     // v5.6.1：人已经在某个地点的范围里（与【脚边可动手】同一个范围）就说“就在这一带”，免得小模型对着 5 米外的中心点来回挪。
     const places = s.memory.places.map(p => { const st = p.site && siteById.get(p.site); return { name: p.name, dir: relDir(s.pos, p.pos), d: Math.round(dist(p.pos, s.pos) / 5) * 5, inside: !!st && dist(p.pos, s.pos) <= (st.radius_m || 24) + 5 }; });
     const stuck = stuckInfo(world, s);
-    const inv = Object.entries(s.inventory).filter(([, v]) => v > 1e-9).map(([k, v]) => `${R.ITEMS[k].name}${round1(v)}${R.ITEMS[k].unit}`);
+    const evs = s.memory.events, failText = evs.length ? evs[evs.length - 1].text : '';
+    let failRep = 0; if (/失败/.test(failText)) for (let i = evs.length - 1; i >= 0 && evs[i].text === failText; i--) failRep++;
+    const inv = Object.entries(s.inventory).filter(([, v]) => v > 1e-9).map(([k, v]) => `${R.ITEMS[k].name}${round1(v)}${R.ITEMS[k].unit}${k === 'coconut' ? `（嫩椰${youngOf(s)}个、老椰${Math.round(v) - youngOf(s)}个）` : ''}`);
     const heard = s.memory.heard.splice(0);
     const last = s.memory.events.slice(-6).map(e => e.text);
     const lines = [];
@@ -193,7 +201,8 @@
     // v5.3.3：礁岸的鱼贝蟹天黑或涨潮时标明“现在采不了”，免得摸黑、涨潮时一遍遍白试。
     const shoreNow = !w.daylight ? '天黑看不清礁岸' : w.tide > 0 ? '潮水盖着礁岸' : '';
     const shoreLabels = new Set(Object.values(R.HARVEST).filter(r => r.shore).map(r => r.label));
-    const hereText = hereKinds.map(k => shoreNow && shoreLabels.has(k) ? `${k}（${shoreNow}，现在采不了）` : k);
+    const coSite = here.find(site => (world.island.sites.find(x => x.id === site.id).pools || []).some(a => a.resource === 'R03' && a.amount > 1e-9));
+    const hereText = hereKinds.map(k => shoreNow && shoreLabels.has(k) ? `${k}（${shoreNow}，现在采不了）` : k === '椰果' && coSite ? `椰果（${maturityWords(youngFrac(world, coSite.id))}）` : k);
     if (hereKinds.length || nearPool || nearCamp) lines.push(`【脚边可动手】${[...hereText, nearPool ? (world.island.water.W01 > 0.01 ? '岩池（低处有积水）' : '岩池（干了）') : '', nearCamp ? (world.island.collector ? (world.island.water.W02 > 0.01 ? '集雨器（里面有水）' : '集雨器（空的）') : '开阔空地（可搭集雨器）') : ''].filter(Boolean).join('、')}`);
     lines.push(`【看到的人】${people.length ? people.map(p => `${p.name}在${p.dir}约${p.d}米，${p.alive ? p.doing : '一动不动地倒在地上'}`).join('；') : '没有看到别人'}`);
     if (heard.length) lines.push(`【听到】${heard.map(h => `${h.from}：“${h.text}”`).join(' ')}`);
@@ -203,16 +212,16 @@
     lines.push(`【记得的地点】${places.map(p => `${p.name}（${p.d < 5 ? '就在这里' : p.inside ? '就在这一带，这里的东西脚边就能采' : p.dir + '约' + p.d + '米'}）`).join('；')}`);
     if (last.length) lines.push(`【最近经历】\n- ${last.join('\n- ')}`);
     // v5.5.1：同一件事接连失败时，求生者自己会意识到（小模型容易一遍遍重复同一个动作）。
-    const ev = s.memory.events, lastText = ev.length ? ev[ev.length - 1].text : '';
-    let rep = 0; for (let i = ev.length - 1; i >= 0 && ev[i].text === lastText; i--) rep++;
-    if (rep >= 2 && /失败/.test(lastText)) lines.push(`【注意】刚才同样的做法已经连续${rep}次都失败了（${lastText.replace(/。$/, '')}）。再照做还会一样失败，要换个方向、换个地方或换件事做。`);
+    // v5.7：提醒放到感知最上面（第三局里放在末尾时小模型照样连续失败几十次）。
+    if (failRep >= 2) lines.splice(2, 0, `【注意】刚才同样的做法已经连续${failRep}次都失败了（${failText.replace(/。$/, '')}）。再照做还会一样失败，要换个方向、换个地方或换件事做。`);
     return {
       text: lines.join('\n'),
       facts: {
         day, daylight: w.daylight, raining: w.rain > 0, hunger: Body.hunger(s.body), thirst: Body.thirst(s.body), fatigue: Math.round(s.body.fatigue),
         cold: s.body.core_temp_c < 36.3, wet: s.body.wetness, seen, here: hereKinds, nearPool, nearCamp, collector: world.island.collector,
         poolWater: nearPool && world.island.water.W01 > 0.01, collectorWater: nearCamp && world.island.collector && world.island.water.W02 > 0.01,
-        stuck: !!stuck,
+        stuck: !!stuck || failRep >= 3,   // 原地打转两小时没收获，或同一个失败连续 3 次
+        failRepeat: failRep,
         lastFailed: /失败/.test((s.memory.events[s.memory.events.length - 1] || {}).text || ''),
         places: s.memory.places.map(p => ({ name: p.name, site: p.site || null, d: dist(p.pos, s.pos) })), people, inventory: { ...s.inventory }, heard
       }
@@ -338,7 +347,15 @@
         const roll = rng(world, `forage:${s.id}:${s.decisions}:${rid}`);
         if (roll >= rule.success * Body.capacity(s.body)) return { ok: false, verb: '采集' + rule.label, reason: '找了一阵没有收获', hours: q4(hours), met, mode: 'active' };
         const pool = st.pools.find(a => a.resource === rid), qty = Math.min(pool.amount, rule.yield);
-        return { ok: true, verb: '采集' + rule.label, hours: q4(hours), met, mode: 'active', harvest: { site: st.id, rid, qty }, text: `采到${R.HARVEST[rid].label}${round1(qty)}${pool.unit}` };
+        const harvest = { site: st.id, rid, qty };
+        let what = `${R.HARVEST[rid].label}${round1(qty)}${pool.unit}`;
+        if (rid === 'R03') {   // 采到的每个椰果按该地点的嫩椰比例决定是嫩是老（结算时确定，可复现）
+          const f = youngFrac(world, st.id);
+          harvest.young = Array.from({ length: Math.round(qty) }, (_, i) => rng(world, `young:${s.id}:${s.decisions}:${i}`) < f).filter(Boolean).length;
+          const old = Math.round(qty) - harvest.young;
+          what = `椰果${Math.round(qty)}个（${[harvest.young ? `嫩椰${harvest.young}个` : '', old ? `老椰${old}个` : ''].filter(Boolean).join('、')}）`;
+        }
+        return { ok: true, verb: '采集' + rule.label, hours: q4(hours), met, mode: 'active', harvest, text: `采到${what}` };
       }
       case 'drink': {
         const src = String(action.source || '').trim();
@@ -364,10 +381,19 @@
         const units = Math.max(1, Math.min(Math.floor(have / rule.per + 1e-9), Math.floor((Number(action.amount) || rule.per) / rule.per + 1e-9) || 1, 4));
         if (item === 'coconut' && !(s.inventory.stone > 0) && rng(world, `open:${s.id}:${s.decisions}`) >= A('open_coconut_no_stone_success'))
           return { ok: false, verb: '开椰果', reason: '没有石块，砸了半天没打开', hours: STEP, met: R.MET.craft.value, mode: 'active' };
+        if (item === 'coconut') {
+          // 说了“老椰”就先开老椰，否则先开嫩椰（水多）。
+          const wantOld = /老|成熟/.test(String(action.item || '')), y = youngOf(s), o = Math.round(have) - y;
+          const nOld = wantOld ? Math.min(units, o) : Math.max(0, units - y), nYoung = units - nOld;
+          const RY = R.EAT.coconut_young, RO = R.EAT.coconut, kw = R.FOOD.coconut_water_kcal_L.value;
+          const water = nYoung * RY.water_L + nOld * RO.water_L, kcal = nYoung * (RY.meat_kg * R.FOOD[RY.kcal_key].value + RY.water_L * kw) + nOld * (RO.meat_kg * R.FOOD[RO.kcal_key].value + RO.water_L * kw);
+          return { ok: true, verb: '开椰果吃喝', hours: q4(units * rule.minutes / 60), met: R.MET.eat.value, mode: 'active',
+            eat: { item, used: units, young: nYoung, kcal, water }, text: `开了${[nYoung ? `嫩椰${nYoung}个` : '', nOld ? `老椰${nOld}个` : ''].filter(Boolean).join('、')}，喝到约${water.toFixed(2)}升椰子水，吃了椰肉` };
+        }
         const kcal = units * (rule.meat_kg * R.FOOD[rule.kcal_key].value + (rule.water_L || 0) * R.FOOD.coconut_water_kcal_L.value);
         const water = units * (rule.water_L || 0);
-        return { ok: true, verb: item === 'coconut' ? '开椰果吃喝' : '吃' + R.ITEMS[item].name, hours: q4(units * rule.minutes / 60), met: R.MET.eat.value, mode: 'active',
-          eat: { item, used: units * rule.per, kcal, water }, text: `吃了${units * rule.per}${R.ITEMS[item].unit}${R.ITEMS[item].name}${water ? `，喝到约${water.toFixed(2)}升椰子水` : ''}${item !== 'coconut' ? '（生食）' : ''}` };
+        return { ok: true, verb: '吃' + R.ITEMS[item].name, hours: q4(units * rule.minutes / 60), met: R.MET.eat.value, mode: 'active',
+          eat: { item, used: units * rule.per, kcal, water }, text: `吃了${units * rule.per}${R.ITEMS[item].unit}${R.ITEMS[item].name}${water ? `，喝到约${water.toFixed(2)}升椰子水` : ''}（生食）` };
       }
       case 'build_collector': {
         const x = siteById.get('01');
@@ -436,12 +462,14 @@
     if (res.harvest) {
       const item = R.RESOURCE_ITEM[res.harvest.rid];
       s.inventory[item] = (s.inventory[item] || 0) + res.harvest.qty;
+      if (res.harvest.young) s.coconut_young = (s.coconut_young || 0) + res.harvest.young;
       s.stats.harvested[res.harvest.rid] = (s.stats.harvested[res.harvest.rid] || 0) + res.harvest.qty;
       dailyCount(s, res.harvest.rid, world.island.hour); s.daily.counts[res.harvest.rid] = (s.daily.counts[res.harvest.rid] || 0) + res.harvest.qty;
     }
     if (res.drink) { Body.drink(b, res.drink.L); s.stats.drunk_L += res.drink.L; }
     if (res.eat) {
       s.inventory[res.eat.item] -= res.eat.used;
+      if (res.eat.young) s.coconut_young = Math.max(0, (s.coconut_young || 0) - res.eat.young);
       Body.eat(b, res.eat.kcal); if (res.eat.water) Body.drink(b, res.eat.water);
       s.stats.eaten_kcal += res.eat.kcal; s.stats.drunk_L += res.eat.water;
       if (res.eat.item === 'coconut') { s.inventory.fiber = (s.inventory.fiber || 0) + 1.05; }
@@ -457,9 +485,11 @@
       const o = world.survivors.find(x => x.id === res.give.to);
       const amt = Math.min(res.give.amt, s.inventory[res.give.item] || 0);
       s.inventory[res.give.item] -= amt; o.inventory[res.give.item] = (o.inventory[res.give.item] || 0) + amt;
+      if (res.give.item === 'coconut') { const yg = Math.min(youngOf(s), Math.round(amt)); s.coconut_young = (s.coconut_young || 0) - yg; o.coconut_young = (o.coconut_young || 0) + yg; }
       addLog(world, o, `${s.name}递给你${round1(amt)}${R.ITEMS[res.give.item].unit}${R.ITEMS[res.give.item].name}`);
     }
     for (const k of Object.keys(s.inventory)) if (s.inventory[k] < 1e-9) delete s.inventory[k];
+    if (s.coconut_young) s.coconut_young = youngOf(s);
     learnPlaces(world, s);
   }
 

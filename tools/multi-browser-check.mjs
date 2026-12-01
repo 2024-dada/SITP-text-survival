@@ -110,7 +110,7 @@ try{
   await ev("window.fetch=window.__realFetch3;true");
   console.log('## 模型假设');
   ok(await ev("!!document.getElementById('guardStuck')&&!document.getElementById('guardStuck').checked"),'“原地打转时由规则接管”开关存在，默认关');
-  ok(await ev("/模型假设与版本/.test(document.getElementById('ruleTable').textContent)&&/sim-rules-1.2/.test(document.getElementById('ruleTable').textContent)&&/当地太阳时/.test(document.getElementById('ruleTable').textContent)&&/未模拟/.test(document.getElementById('ruleTable').textContent)"),'规则页列出模型假设、版本、时钟口径和未模拟的风险');
+  ok(await ev("/模型假设与版本/.test(document.getElementById('ruleTable').textContent)&&/sim-rules-1.3/.test(document.getElementById('ruleTable').textContent)&&/当地太阳时/.test(document.getElementById('ruleTable').textContent)&&/未模拟/.test(document.getElementById('ruleTable').textContent)"),'规则页列出模型假设、版本、时钟口径和未模拟的风险');
   ok(errors.length===0,'页面没有脚本错误'+(errors.length?'：'+errors.join(' | '):''));
 }catch(e){fail++;console.log('  FAIL '+e.message);}
 ws.close();child.kill();await sleep(300);try{rmSync(profile,{recursive:true,force:true});}catch{}

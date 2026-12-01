@@ -68,7 +68,7 @@
       // 兜底（可选）：AI 原地打转两小时没有任何收获时，这一步由规则策略接管，记为 guard，不算模型的决定、不进训练数据。
       if (s.ai && llm && guard && p.facts && p.facts.stuck) {
         const r = rule(s, p, ctx);
-        return { action: r.action, meta: { source: 'guard:' + s.strategy, thought: '（原地打转两小时没有收获，这一步由规则策略接管）' } };
+        return { action: r.action, meta: { source: 'guard:' + s.strategy, thought: '（原地打转没有收获，或同一个动作连续失败 3 次，这一步由规则策略接管）' } };
       }
       return s.ai && llm ? llm(s, p, ctx) : rule(s, p, ctx);
     };
@@ -316,6 +316,7 @@
     const A = R.ASSUMPTIONS;
     let html = `<h3>模型假设与版本</h3><p class="hint">规则版本 <code>${esc(R.version)}</code> · 引擎 <code>${esc(E.VERSION)}</code> · 每步 ${E.STEP * 60} 分钟</p><ul class="assume">${[['时钟', A.clock], ['潮汐', A.tide], ['走路', A.movement], ['信息边界', A.info], ['身体', A.body], ['校准', A.calibration]].map(([k, v]) => `<li><b>${k}：</b>${esc(v)}</li>`).join('')}<li><b>未模拟：</b>${A.not_modelled.map(esc).join('；')}。</li></ul>`;
     for (const [name, tab] of groups) html += `<h3>${name}</h3><table class="rules"><thead><tr><th>参数</th><th>值</th><th>单位</th><th>来源类别</th><th>依据/限制</th></tr></thead><tbody>${Object.entries(tab).map(([k, p]) => `<tr><td><code>${k}</code></td><td>${typeof p.value === 'object' ? esc(JSON.stringify(p.value)) : p.value}</td><td>${esc(p.unit)}</td><td class="k-${esc(p.kind)}">${esc(p.kind)}</td><td>${esc(p.note)}</td></tr>`).join('')}</tbody></table>`;
+    html += `<h3>进食（每份）</h3><table class="rules"><thead><tr><th>食物</th><th>每份</th><th>椰子水</th><th>可食肉</th><th>肉的热量</th><th>说明</th></tr></thead><tbody>${Object.entries(R.EAT).map(([k, e]) => `<tr><td><code>${k}</code></td><td>${e.per}</td><td>${e.water_L ? e.water_L + ' L' : '—'}</td><td>${e.meat_kg} kg</td><td>${R.FOOD[e.kcal_key].value} kcal/kg</td><td>${esc(e.note || '')}</td></tr>`).join('')}</tbody></table><p class="hint">椰果数值来自外地样本（Appaiah 等 2014，印度；嫩椰未注明月龄），不是本岛实测；每个地点嫩椰占比在 ${R.ACTION.coconut_young_frac.value.join('–')} 之间按种子抽取，属情景设定。</p>`;
     html += `<h3>采集</h3><table class="rules"><thead><tr><th>资源</th><th>每次产量</th><th>每人每日上限</th><th>成功率</th><th>耗时</th><th>说明</th></tr></thead><tbody>${Object.entries(R.HARVEST).map(([k, h]) => `<tr><td>${k} ${h.label}</td><td>${h.yield}（${h.yieldKind}）</td><td>${h.dayCap ?? '—'}</td><td>${h.success}（${esc(h.successKind)}）</td><td>${h.minutes} 分钟（模拟设定）</td><td>${h.shore ? '需白天且低潮' : ''}</td></tr>`).join('')}</tbody></table><p class="hint">山羊、陆鸟当前不开放猎取（没有工具和火）。生食和原水的致病风险未模拟（不代表安全），结果偏乐观。</p>`;
     $('ruleTable').innerHTML = html;
     $('strategyList').textContent = Object.entries(P.RULES).map(([k, v]) => `${k}=${v.label}`).join('，');
