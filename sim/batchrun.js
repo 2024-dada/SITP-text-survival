@@ -38,9 +38,20 @@
       jobs: cfg.seeds.map((seed, i) => ({ arm: 'plain', life: i + 1, seed, params: paramsFor(cfg, seed) })), status: cfg.seeds.map(() => 'todo'), rows: [], lib: { items: [] } };
   }
   function estimate(cfg, opts = {}) {
-    const perDay = opts.callsPerDay || 60, sec = opts.secPerCall || 4, tok = opts.tokensPerCall || 2700, outTok = opts.outPerCall || 80;
+    const perDay = opts.callsPerDay || 60, sec = opts.secPerCall || 4, tok = opts.tokensPerCall || 2800, outTok = opts.outPerCall || 320;   // 2026-12-01 同济 DeepSeek-V4.1-Flash seed 86：每次约 2800 输入 / 310 输出 tokens、每天约 42 次
     const calls = Math.round(cfg.seeds.length * cfg.maxDays * perDay);
     return { games: cfg.seeds.length, calls, inTok: calls * tok, outTok: calls * outTok, hours: calls * sec / 3600 / cfg.concurrency, perDay, sec };
+  }
+
+  /* 并发闸门：同时在路上的模型请求最多 max 个；服务返回 429（限流）时减半（最少 1），连续 20 次成功后加回 1。 */
+  function makeLimiter(max) {
+    const L = { max, limit: max, inflight: 0, ok: 0, drops: 0, q: [] };
+    const next = () => { while (L.inflight < L.limit && L.q.length) { L.inflight++; L.q.shift()(); } };
+    L.acquire = () => new Promise(r => { L.q.push(r); next(); });
+    L.release = () => { L.inflight = Math.max(0, L.inflight - 1); next(); };
+    L.onRateLimit = () => { L.ok = 0; L.drops++; L.limit = Math.max(1, Math.floor(L.limit / 2)); };
+    L.onSuccess = () => { if (++L.ok >= 20 && L.limit < L.max) { L.limit++; L.ok = 0; next(); } };
+    return L;
   }
 
   /* 并行跑：最多 concurrency 个种子同时跑；暂停时各自在当前 15 分钟结束后停下并存档。
@@ -112,7 +123,7 @@
       deaths: Object.entries(deaths).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k}×${v}`).join('、') };
   }
 
-  G.SimBatchRun = { HELD_OUT, heldOut, parseSeeds, config, paramsFor, newBatch, estimate, runPool, selectGames, trainingExport, summary };
+  G.SimBatchRun = { HELD_OUT, heldOut, parseSeeds, config, paramsFor, newBatch, estimate, makeLimiter, runPool, selectGames, trainingExport, summary };
 
   /* ---------- 页面（train.html“2 批量单人跑局”） ---------- */
   if (typeof document === 'undefined') return;
@@ -150,6 +161,8 @@
     if (running || !exp) return;
     const c = G.MultiUI.conn();
     if (!c) { $('brStatus').textContent = '请先在上面“1 模型连接”里填好模型（本地 Ollama 不用 Key）。'; return; }
+    const limiter = makeLimiter(exp.cfg.concurrency);
+    c.limiter = limiter;
     const llm = P.llmPolicy(c), settings = llm.settings ? llm.settings() : { model: c.model };
     running = true; pauseReq = false; render();
     if (!c.local) G.CostMeter?.startRun('批量跑局');
@@ -158,7 +171,7 @@
     try {
       out = await runPool(exp, {
         llm, llm_settings: settings, shouldPause: () => pauseReq,
-        onStep: async (w, job) => { live[job.seed] = w.island.hour; if (Date.now() - lastPaint > 500) { lastPaint = Date.now(); $('brStatus').textContent = `批次 ${exp.id}：已完成 ${exp.status.filter(st => st === 'done').length}/${exp.jobs.length} 局；正在跑 ${Object.entries(live).map(([sd, h]) => `种子${sd}@${h}h`).join('、')}`; await new Promise(r => setTimeout(r, 0)); } },
+        onStep: async (w, job) => { live[job.seed] = w.island.hour; if (Date.now() - lastPaint > 500) { lastPaint = Date.now(); $('brStatus').textContent = `批次 ${exp.id}：已完成 ${exp.status.filter(st => st === 'done').length}/${exp.jobs.length} 局；${limiter.drops ? `服务限流过 ${limiter.drops} 次，同时请求数现为 ${limiter.limit}/${limiter.max}；` : ''}正在跑 ${Object.entries(live).map(([sd, h]) => `种子${sd}@${h}h`).join('、')}`; await new Promise(r => setTimeout(r, 0)); } },
         saveWorld: (i, j) => idb().set(`${exp.id}:current:${i}`, j), loadWorld: async i => { const j = await idb().get(`${exp.id}:current:${i}`).catch(() => null); if (j) await idb().del(`${exp.id}:current:${i}`).catch(() => { }); return j; },
         saveRecord: (k, rec) => idb().set(k, rec),
         onDone: async row => { delete live[row.seed]; save(); render(); }

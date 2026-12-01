@@ -417,6 +417,17 @@ const strip = w => { const j = JSON.parse(E.serialize(w)); return JSON.stringify
     ok(all.examples.some(x => /【估计】/.test(x.messages[x.messages.length - 2].content)), '回放出的感知和当时一样（带参数估计）');
     const top = await BR.trainingExport(saved, get, { mode: 'top', topPct: 50 });
     ok(top.games === 1 && /存活时间前 50%/.test(top.examples[0]?.meta.filter || '存活时间前 50%'), '“存活时间前 X%”只选最好的局');
+    {
+      const lim = BR.makeLimiter(4); let n429 = 0, inflight = 0, peak = 0;
+      const f = async () => { inflight++; peak = Math.max(peak, inflight); await new Promise(r => setTimeout(r, 5)); inflight--;
+        if (n429 < 2) { n429++; return { ok: false, status: 429, headers: { get: k => k === 'retry-after' ? '0.01' : null } }; }
+        return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: '{"action":{"type":"rest","hours":1}}' }, finish_reason: 'stop' }], usage: { prompt_tokens: 1, completion_tokens: 1 } }) }; };
+      const call = P.makeCaller({ endpoint: 'https://mock.invalid/v1/chat/completions', model: 'm', apiKey: 'k', fetchImpl: f, limiter: lim });
+      const rs = await Promise.all(Array.from({ length: 6 }, () => call([{ role: 'user', content: 'x' }])));
+      ok(rs.every(r => /rest/.test(r.text)) && lim.drops === 2 && lim.limit === 1 && peak <= 4 && lim.inflight === 0, `服务限流（429）时自动重试，同时请求数从 4 降到 ${lim.limit}，请求都成功`);
+      for (let i = 0; i < 20; i++) { await lim.acquire(); lim.release(); lim.onSuccess(); }
+      ok(lim.limit === 2, '连续成功 20 次后同时请求数加回 1');
+    }
     const sel = BR.selectGames({ rows: [{ seed: 1, survived_h: 120, alive_at_end: true }, { seed: 2, survived_h: 50, alive_at_end: false }, { seed: 1005, survived_h: 120, alive_at_end: true }] }, { mode: 'survived' });
     ok(sel.chosen.length === 1 && sel.chosen[0].row.seed === 1 && sel.blocked[0].seed === 1005, '“只要活到上限”只选活下来的训练种子，测试种子 1005 排除');
   }

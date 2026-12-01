@@ -289,8 +289,11 @@
       if (conn.apiKey) headers.Authorization = 'Bearer ' + conn.apiKey;
       for (let attempt = 0; ; attempt++) {
         let r;
+        const lim = conn.limiter;   // 可选的并发闸门（批量跑局用）：同时在路上的请求数受它限制，遇到限流自动降低
+        if (lim) await lim.acquire();
         try { r = await fx(conn.endpoint, { method: 'POST', headers, body: JSON.stringify(body) }); }
-        catch (e) { throw Error(local ? '连不上本地模型（' + e.message + '）：确认 Ollama 正在运行，并已按说明设置 OLLAMA_ORIGINS' : e.message); }
+        catch (e) { if (lim) lim.release(); throw Error(local ? '连不上本地模型（' + e.message + '）：确认 Ollama 正在运行，并已按说明设置 OLLAMA_ORIGINS' : e.message); }
+        if (lim) { lim.release(); if (r.ok) lim.onSuccess(); else if (r.status === 429) lim.onRateLimit(); }
         if (r.ok) {
           const j = await r.json(), c = j.choices && j.choices[0], text = (c && c.message && c.message.content) || '';
           // 推理型模型把输出上限全花在思考上时：关闭思考、提高上限再请求一次。
@@ -301,7 +304,12 @@
           return { text, usage: j.usage || null, local };
         }
         if (r.status === 400 && local && localExtras) { localExtras = false; delete body.reasoning_effort; delete body.response_format; delete body.presence_penalty; delete body.top_p; continue; }
-        if ((r.status === 429 || r.status >= 500) && attempt < 3) { await sleep(1500 * (attempt + 1) * (attempt + 1)); continue; }
+        const maxTry = lim ? 6 : 3;
+        if ((r.status === 429 || r.status >= 500) && attempt < maxTry) {
+          const ra = Number(r.headers && r.headers.get && r.headers.get('retry-after'));
+          await sleep(Number.isFinite(ra) && ra > 0 ? Math.min(60, ra) * 1000 : Math.min(30000, 1500 * (attempt + 1) * (attempt + 1)));
+          continue;
+        }
         throw Error('HTTP ' + r.status + (r.status === 401 ? '（Key 无效）' : r.status === 402 ? '（余额不足）' : r.status === 404 ? (local ? '（模型名不对：先在命令行 ollama list 看看）' : '（地址或模型名不对）') : r.status === 403 && local ? '（Ollama 拒绝了这个网页：OLLAMA_ORIGINS 没设好）' : ''));
       }
     }
