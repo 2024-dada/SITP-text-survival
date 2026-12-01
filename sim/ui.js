@@ -61,8 +61,17 @@
     const anyAI = world.survivors.some(s => s.ai && s.body.alive);
     const rule = P.rulePolicy(world);
     let llm = null;
-    if (anyAI) { const c = conn(); if (!c) throw Error('有 AI 求生者，请先在“AI 模型连接”里填写 Base URL、模型和 Key（本地 Ollama 不用 Key）。'); llm = P.llmPolicy(c); }
-    return (s, p, ctx) => { lastPercepts[s.id] = p.text; return s.ai && llm ? llm(s, p, ctx) : rule(s, p, ctx); };
+    if (anyAI) { const c = conn(); if (!c) throw Error('有 AI 求生者，请先在“AI 模型连接”里填写 Base URL、模型和 Key（本地 Ollama 不用 Key）。'); llm = P.llmPolicy(c); world.llm_settings = llm.settings(); }
+    const guard = $('guardStuck').checked;
+    return (s, p, ctx) => {
+      lastPercepts[s.id] = p.text;
+      // 兜底（可选）：AI 原地打转两小时没有任何收获时，这一步由规则策略接管，记为 guard，不算模型的决定、不进训练数据。
+      if (s.ai && llm && guard && p.facts && p.facts.stuck) {
+        const r = rule(s, p, ctx);
+        return { action: r.action, meta: { source: 'guard:' + s.strategy, thought: '（原地打转两小时没有收获，这一步由规则策略接管）' } };
+      }
+      return s.ai && llm ? llm(s, p, ctx) : rule(s, p, ctx);
+    };
   }
 
   /* ---------- 存档 ---------- */
@@ -372,7 +381,7 @@
     $('loadFile').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { world = E.restore(await f.text()); autosave(); render(); renderReview(); status('存档已载入。'); } catch (err) { status('载入失败：' + err.message); } e.target.value = ''; };
     $('csvSummary').onclick = () => world && download(`olorua-multi-summary-seed${world.seed}.csv`, E.toCSV(world.survivors.map(s => ({ seed: world.seed, rules_version: R.version, ...E.survivorSummary(world, s), ai: s.ai }))), 'text/csv');
     $('csvTimeline').onclick = () => world && download(`olorua-multi-timeline-seed${world.seed}.csv`, E.toCSV(world.timeline.map(t => ({ seed: world.seed, name: world.survivors.find(s => s.id === t.sid).name, ...t }))), 'text/csv');
-    $('jsonDecisions').onclick = () => world && download(`olorua-multi-decisions-seed${world.seed}.json`, JSON.stringify({ kind: 'olorua-multi-decisions', seed: world.seed, maxHours: world.config.maxHours, rules_version: R.version, survivors: world.survivors.map(s => ({ id: s.id, name: s.name, strategy: s.strategy, ai: s.ai, persona: s.persona, lessons: s.lessons || '' })), instructions: world.instructions || [], reflections: world.reflections || {}, model_assumptions: R.ASSUMPTIONS, decisions: world.decisions }, null, 1), 'application/json');
+    $('jsonDecisions').onclick = () => world && download(`olorua-multi-decisions-seed${world.seed}.json`, JSON.stringify({ kind: 'olorua-multi-decisions', seed: world.seed, maxHours: world.config.maxHours, rules_version: R.version, survivors: world.survivors.map(s => ({ id: s.id, name: s.name, strategy: s.strategy, ai: s.ai, persona: s.persona, lessons: s.lessons || '' })), instructions: world.instructions || [], reflections: world.reflections || {}, llm_settings: world.llm_settings || null, model_assumptions: R.ASSUMPTIONS, decisions: world.decisions }, null, 1), 'application/json');
     $('replayFile').onchange = async e => {
       const f = e.target.files[0]; if (!f) return; e.target.value = '';
       try {

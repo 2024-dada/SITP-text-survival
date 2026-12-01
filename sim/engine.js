@@ -141,6 +141,26 @@
       return map ? line.replace(/正前方|右前方|左前方/g, w => map[w]) : line;
     }).join('\n');
   }
+  const shoreLabelSet = new Set(Object.values(R.HARVEST).filter(r => r.shore).map(r => r.label));
+  const shoreNowEarly = w => !w.daylight || w.tide > 0;
+  /* v5.6.1：原地打转检测。过去 2 小时做了至少 6 个决定，没有任何收获（采到、吃、喝、搭好），
+     而且离 2 小时前的位置不到 60 米——求生者自己会意识到在白费力气。 */
+  function stuckInfo(world, s) {
+    const h = world.island.hour, from = h - 2;
+    if (from < 0) return null;
+    const ds = world.decisions.filter(d => d.sid === s.id && d.hour > from - 1e-9);
+    if (ds.length < 6) return null;
+    if (s.memory.events.some(e => e.hour > from - 1e-9 && /采到|吃了|喝了|喝到|搭好/.test(e.text))) return null;
+    if (ds.some(d => ['rest', 'sleep'].includes(d.action && d.action.type))) return null;
+    let then = null;
+    for (const t of world.timeline) if (t.sid === s.id && t.hour <= from + 1e-9) then = t;
+    if (!then) return null;
+    const net = Math.round(dist([then.e, then.n], s.pos) / 5) * 5;
+    if (net >= 60) return null;
+    const cnt = {};
+    for (const d of ds) { const k = { move: '走动', goto: '前往', approach: '走近别人', forage: '采集', build_collector: '搭集雨器', say: '说话', give: '递东西', drink: '喝水', eat: '吃东西' }[d.action && d.action.type] || '其他'; cnt[k] = (cnt[k] || 0) + 1; }
+    return { n: ds.length, net, what: Object.entries(cnt).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k}${v}次`).join('、') };
+  }
   function perceive(world, s) {
     const obs = M.observe(world.island, s.pos);
     const w = weatherAt(world, s.pos);
@@ -156,13 +176,19 @@
     const here = D.sites.filter(site => dist([site.east_m, site.north_m], s.pos) <= (site.radius_m || 24) + 5);
     const hereKinds = [...new Set(here.flatMap(site => (world.island.sites.find(x => x.id === site.id).pools || []).filter(a => R.HARVEST[a.resource] && a.amount > 1e-9).map(a => R.HARVEST[a.resource].label)))];
     const nearPool = here.some(x => x.id === '08'), nearCamp = here.some(x => x.id === '01');
-    const places = s.memory.places.map(p => ({ name: p.name, dir: relDir(s.pos, p.pos), d: Math.round(dist(p.pos, s.pos) / 5) * 5 }));
+    // v5.6.1：人已经在某个地点的范围里（与【脚边可动手】同一个范围）就说“就在这一带”，免得小模型对着 5 米外的中心点来回挪。
+    const places = s.memory.places.map(p => { const st = p.site && siteById.get(p.site); return { name: p.name, dir: relDir(s.pos, p.pos), d: Math.round(dist(p.pos, s.pos) / 5) * 5, inside: !!st && dist(p.pos, s.pos) <= (st.radius_m || 24) + 5 }; });
+    const stuck = stuckInfo(world, s);
     const inv = Object.entries(s.inventory).filter(([, v]) => v > 1e-9).map(([k, v]) => `${R.ITEMS[k].name}${round1(v)}${R.ITEMS[k].unit}`);
     const heard = s.memory.heard.splice(0);
     const last = s.memory.events.slice(-6).map(e => e.text);
     const lines = [];
     lines.push(`【时间】上岛第${day}天，${clockWords(world.island.hour)}。`);
     lines.push(`【身体】${Body.feelings(s.body)}`);
+    if (stuck) {
+      const canHere = hereKinds.filter(k => !(shoreNowEarly(w) && [...shoreLabelSet].includes(k)));
+      lines.push(`【注意】过去两小时你做了${stuck.n}件事（${stuck.what}），离两小时前的位置只有约${stuck.net}米，什么都没采到、没吃没喝。照这样下去会渴死、饿死。${canHere.length ? `脚边现在就能采：${canHere.join('、')}，不用再走。` : ''}${s.inventory.coconut > 0 ? '身上有椰果，渴了就直接吃（开椰果能喝到椰子水）。' : ''}别再重复刚才的做法。`);
+    }
     lines.push(`【眼前】\n${bodyRelative(obs.role) || '（看不清周围）'}`);
     // v5.3.3：礁岸的鱼贝蟹天黑或涨潮时标明“现在采不了”，免得摸黑、涨潮时一遍遍白试。
     const shoreNow = !w.daylight ? '天黑看不清礁岸' : w.tide > 0 ? '潮水盖着礁岸' : '';
@@ -174,7 +200,7 @@
     lines.push(`【随身物品】${inv.length ? inv.join('、') : '空手'}`);
     const notes = s.memory.notes || [];
     if (notes.length) lines.push(`【我自己记下的笔记】\n- ${notes.map(n => `（第${n.day}天）${n.text}`).join('\n- ')}`);
-    lines.push(`【记得的地点】${places.map(p => `${p.name}（${p.d < 5 ? '就在这里' : p.dir + '约' + p.d + '米'}）`).join('；')}`);
+    lines.push(`【记得的地点】${places.map(p => `${p.name}（${p.d < 5 ? '就在这里' : p.inside ? '就在这一带，这里的东西脚边就能采' : p.dir + '约' + p.d + '米'}）`).join('；')}`);
     if (last.length) lines.push(`【最近经历】\n- ${last.join('\n- ')}`);
     // v5.5.1：同一件事接连失败时，求生者自己会意识到（小模型容易一遍遍重复同一个动作）。
     const ev = s.memory.events, lastText = ev.length ? ev[ev.length - 1].text : '';
@@ -186,6 +212,7 @@
         day, daylight: w.daylight, raining: w.rain > 0, hunger: Body.hunger(s.body), thirst: Body.thirst(s.body), fatigue: Math.round(s.body.fatigue),
         cold: s.body.core_temp_c < 36.3, wet: s.body.wetness, seen, here: hereKinds, nearPool, nearCamp, collector: world.island.collector,
         poolWater: nearPool && world.island.water.W01 > 0.01, collectorWater: nearCamp && world.island.collector && world.island.water.W02 > 0.01,
+        stuck: !!stuck,
         lastFailed: /失败/.test((s.memory.events[s.memory.events.length - 1] || {}).text || ''),
         places: s.memory.places.map(p => ({ name: p.name, site: p.site || null, d: dist(p.pos, s.pos) })), people, inventory: { ...s.inventory }, heard
       }
@@ -282,7 +309,13 @@
         const walking = o.current && o.current.res && o.current.res.moveTo && o.busy_until > world.island.hour + 1e-9;
         const mutual = (theirs && theirs[1] && theirs[1].type === 'approach' && String(theirs[1].person || '').trim() === s.name)
           || (walking && o.current.verb === '走向' + s.name);
-        const goal = mutual ? [(o.pos[0] + s.pos[0]) / 2, (o.pos[1] + s.pos[1]) / 2] : o.pos;
+        // 跟着走的时候一路看着他：目标是他 15 分钟后走到的地方（只看接下来这一段，不知道他最终去哪）。
+        let ahead = o.pos;
+        if (walking && !mutual) {
+          const tr = o.current.res.track || [], k = Math.round((world.island.hour - o.current.start) / STEP);
+          ahead = tr[k] || o.current.res.moveTo;
+        }
+        const goal = mutual ? [(o.pos[0] + s.pos[0]) / 2, (o.pos[1] + s.pos[1]) / 2] : ahead;
         const gd = dist(goal, s.pos);
         if (gd <= 2) return fail('走近', '已经在身边了');
         const t = mutual ? goal : [goal[0] + (s.pos[0] - goal[0]) * 2 / gd, goal[1] + (s.pos[1] - goal[1]) * 2 / gd];

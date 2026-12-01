@@ -172,6 +172,7 @@
     '“记得的地点”是你上次亲眼看到的样子；标着“已采光”的东西那里已经没有了。附近找不到，就得自己往没去过的方向走远些去找，别人不一定知道。',
     '走路一次最少也算15分钟，15分钟大约能走几百米，只挪二三十米很浪费；看到想去的东西，就按描述里的方向和距离一次走过去。【眼前】里各个方向（面前、右侧、身后、左侧）的距离都是相对你自己说的。',
     '如果【最近经历】里同一个动作接连失败，说明这样做行不通，必须换做法，不要重复。',
+    '【脚边可动手】里列出的东西就在你脚边，直接 forage 就能采，不用再走过去；身上有椰果又口渴，就直接 eat 椰果。',
     '能否成功、花多久、消耗多少由世界规则决定，你无法决定结果，也不要假设结果。'
   ].join('\n');
 
@@ -252,16 +253,36 @@
     const isDeepSeek = (() => { try { return new URL(conn.endpoint).hostname === 'api.deepseek.com'; } catch { return false; } })();
     const local = conn.local ?? isLocalEndpoint(conn.endpoint);
     let localExtras = true;
+    // v5.6.1：本机 Ollama（端口 11434）改走原生 /api/chat：采样参数放进 options（OpenAI 兼容接口会忽略 repeat_penalty、top_k、num_ctx），
+    // 用 think:false 关思考、format:"json" 要求 JSON、num_ctx 直接给够上下文。原生接口不可用（404）时退回 /v1。
+    const nativeUrl = (() => { try { const u = new URL(conn.endpoint); return local && u.port === '11434' && conn.native !== false ? u.origin + '/api/chat' : ''; } catch { return ''; } })();
+    let useNative = !!nativeUrl;
+    const sampling = local ? { temperature: conn.temperature ?? 0.7, top_p: 0.8, top_k: 20, repeat_penalty: 1.1, presence_penalty: 1.5, num_ctx: 8192 } : { temperature: conn.temperature ?? 0 };
+    async function callNative(messages, opts) {
+      const body = { model: conn.model, messages, stream: false, think: false, options: { ...sampling, num_predict: opts.maxTokens || conn.maxTokens || 800 } };
+      if (opts.json !== false) body.format = 'json';
+      let r;
+      try { r = await fx(nativeUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); }
+      catch (e) { throw Error('连不上本地模型（' + e.message + '）：确认 Ollama 正在运行，并已按说明设置 OLLAMA_ORIGINS'); }
+      if (r.status === 404 || r.status === 400 || r.status === 405) return null;   // 退回 OpenAI 兼容接口
+      if (!r.ok) throw Error('HTTP ' + r.status + (r.status === 403 ? '（Ollama 拒绝了这个网页：OLLAMA_ORIGINS 没设好）' : ''));
+      const j = await r.json();
+      return { text: (j.message && j.message.content) || '', usage: { prompt_tokens: j.prompt_eval_count || 0, completion_tokens: j.eval_count || 0 }, local: true, api: 'ollama-native' };
+    }
     async function call(messages, opts = {}) {
+      if (useNative) {
+        const out = await callNative(messages, opts);
+        if (out) return out;
+        useNative = false;
+      }
       let msgs = messages;
       if (local && /qwen3/i.test(conn.model) && msgs.length) {
         const last = msgs[msgs.length - 1];
         if (last.role === 'user' && !/\/no_think/.test(last.content)) msgs = [...msgs.slice(0, -1), { ...last, content: last.content + ' /no_think' }];
       }
       // 温度：在线大模型用 0；本地小模型（Qwen3 等）贪心解码容易陷入一字不差的复读，按 Qwen3 官方建议用 0.7 / top_p 0.8 并加重复惩罚。
-      const temperature = conn.temperature ?? (local ? 0.7 : 0);
-      const body = { model: conn.model, messages: msgs, temperature, max_tokens: opts.maxTokens || conn.maxTokens || 800 };
-      if (local) { body.top_p = 0.8; body.presence_penalty = 1.0; }
+      const body = { model: conn.model, messages: msgs, temperature: sampling.temperature, max_tokens: opts.maxTokens || conn.maxTokens || 800 };
+      if (local) { body.top_p = sampling.top_p; body.presence_penalty = sampling.presence_penalty; }
       if (opts.noThinking && isDeepSeek) body.thinking = { type: 'disabled' };
       if (local && localExtras) { body.reasoning_effort = 'none'; if (opts.json !== false) body.response_format = { type: 'json_object' }; }
       const headers = { 'Content-Type': 'application/json' };
@@ -285,12 +306,13 @@
       }
     }
     call.local = local;
+    call.settings = () => ({ model: conn.model, api: useNative ? 'ollama-native /api/chat' : 'openai /v1/chat/completions', local, ...sampling });
     return call;
   }
 
   function llmPolicy(conn, fallbackStrategy = 'forager') {
     const call = makeCaller(conn);
-    return async (s, p, ctx) => {
+    const policy = async (s, p, ctx) => {
       if (!s.ai) return { action: (RULES[s.strategy] || RULES.forager).decide(s, p, ctx), meta: { source: 'rule:' + s.strategy } };
       if (conn.onStart) conn.onStart(s);
       const messages = buildMessages(s, p, conn);
@@ -315,6 +337,8 @@
         return { action: r.decide(s, p, ctx), meta: { source: 'fallback:' + fallbackStrategy, error: String(e.message || e).slice(0, 200), usage } };
       }
     };
+    policy.settings = call.settings;
+    return policy;
   }
 
   /* ---------- 训练数据（感知→决策）----------

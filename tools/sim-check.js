@@ -172,13 +172,27 @@ const strip = w => { const j = JSON.parse(E.serialize(w)); return JSON.stringify
     ok(P.isLocalEndpoint('http://127.0.0.1:11434/v1/chat/completions') && P.isLocalEndpoint('http://localhost:11434/v1') && !P.isLocalEndpoint('https://api.deepseek.com/v1'), '识别本机地址');
     const seen = [];
     const fake = async (url, init) => { const b = JSON.parse(init.body); seen.push({ b, auth: init.headers.Authorization }); if (seen.length === 1) return { ok: false, status: 400 }; return { ok: true, json: async () => ({ choices: [{ message: { content: '<think></think>{"想法":"ok","action":{"type":"rest","hours":1}}' }, finish_reason: 'stop' }], usage: { prompt_tokens: 10, completion_tokens: 5 } }) }; };
-    const call = P.makeCaller({ endpoint: 'http://127.0.0.1:11434/v1/chat/completions', model: 'qwen3:8b', apiKey: '', fetchImpl: fake });
+    const call = P.makeCaller({ endpoint: 'http://127.0.0.1:11434/v1/chat/completions', model: 'qwen3:8b', apiKey: '', native: false, fetchImpl: fake });
     const r = await call([{ role: 'user', content: '现在你要做什么？' }]);
     ok(call.local && r.local && !seen[0].auth, '本地调用不带 Key、标记为本地');
     ok(seen[0].b.reasoning_effort === 'none' && seen[0].b.response_format && /\/no_think$/.test(seen[0].b.messages[0].content), 'Qwen3 本地调用关闭思考并要求 JSON');
     ok(seen.length === 2 && !('reasoning_effort' in seen[1].b), '服务不认识这些参数（400）时去掉参数重试');
     ok(P.parseAction(r.text).action.type === 'rest', '本地回复可解析');
     ok(seen[0].b.temperature === 0.7 && seen[0].b.top_p === 0.8, '本地小模型不用贪心解码（温度 0.7，防复读）');
+    {
+      const nat = [];
+      const fakeN = async (url, init) => { const b = JSON.parse(init.body); nat.push({ url, b }); return { ok: true, status: 200, json: async () => ({ message: { role: 'assistant', content: '{"想法":"渴","action":{"type":"forage","target":"椰果"}}' }, prompt_eval_count: 900, eval_count: 30, done_reason: 'stop' }) }; };
+      const cn = P.makeCaller({ endpoint: 'http://127.0.0.1:11434/v1/chat/completions', model: 'qwen3:8b', apiKey: '', fetchImpl: fakeN });
+      const rn = await cn([{ role: 'user', content: '现在你要做什么？' }]);
+      const o = nat[0].b.options || {};
+      ok(nat[0].url === 'http://127.0.0.1:11434/api/chat' && nat[0].b.think === false && nat[0].b.format === 'json' && nat[0].b.stream === false, '本机 Ollama 走原生 /api/chat：think:false、format:json');
+      ok(o.temperature === 0.7 && o.top_k === 20 && o.repeat_penalty === 1.1 && o.num_ctx === 8192, '采样参数放进 options（温度、top_k、repeat_penalty、num_ctx 真正生效）');
+      ok(rn.usage.prompt_tokens === 900 && P.parseAction(rn.text).action.target === '椰果' && /ollama-native/.test(cn.settings().api), '原生接口的回答和 tokens 能读出，设置可记入导出');
+      const fb = []; const fake404 = async (url, init) => { fb.push(url); if (/api\/chat/.test(url)) return { ok: false, status: 404 }; return { ok: true, json: async () => ({ choices: [{ message: { content: '{"action":{"type":"rest","hours":1}}' }, finish_reason: 'stop' }] }) }; };
+      const c404 = P.makeCaller({ endpoint: 'http://127.0.0.1:11434/v1/chat/completions', model: 'qwen3:8b', fetchImpl: fake404 });
+      await c404([{ role: 'user', content: 'x' }]);
+      ok(fb.length === 2 && /v1\/chat\/completions/.test(fb[1]), '原生接口不可用时退回 /v1');
+    }
     {
       const w2 = E.create({ seed: 86, maxHours: 48, survivors: [{ name: '甲', ai: true, strategy: 'forager' }] });
       const s2 = w2.survivors[0];
@@ -192,7 +206,7 @@ const strip = w => { const j = JSON.parse(E.serialize(w)); return JSON.stringify
       ok(/【注意】刚才同样的做法已经连续3次都失败了/.test(E.perceive(w2, s2).text), '同一件事接连失败时感知里有提醒');
     }
     // 训练数据：用一个“假模型”跑一小局，再按决策记录重放导出
-    const mk = () => async (url, init) => { const b = JSON.parse(init.body); const t = b.messages[b.messages.length - 1].content; const thirsty = /口渴|渴/.test(t); return { ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ 想法: thirsty ? '去找水' : '歇一下', 记下: '', action: { type: 'rest', hours: 0.5 } }) }, finish_reason: 'stop' }], usage: { prompt_tokens: 1, completion_tokens: 1 } }) }; };
+    const mk = () => async (url, init) => { const b = JSON.parse(init.body); const t = b.messages[b.messages.length - 1].content; const thirsty = /口渴|渴/.test(t); const content = JSON.stringify({ 想法: thirsty ? '去找水' : '歇一下', 记下: '', action: { type: 'rest', hours: 0.5 } }); return { ok: true, json: async () => (/api\/chat/.test(url) ? { message: { content }, prompt_eval_count: 1, eval_count: 1 } : { choices: [{ message: { content }, finish_reason: 'stop' }], usage: { prompt_tokens: 1, completion_tokens: 1 } }) }; };
     const w = E.create({ seed: 7, maxHours: 48, survivors: [{ name: '甲', ai: true, strategy: 'forager' }, { name: '乙', strategy: 'forager' }] });
     const llm = P.llmPolicy({ endpoint: 'http://127.0.0.1:11434/v1/chat/completions', model: 'qwen3:8b', apiKey: '', fetchImpl: mk() }), rule = P.rulePolicy(w);
     const livePercepts = [];
@@ -242,7 +256,25 @@ const strip = w => { const j = JSON.parse(E.serialize(w)); return JSON.stringify
     const back = [start[0] - a3.pos[0], start[1] - a3.pos[1]], bl = Math.hypot(...back);
     b3.pos = [a3.pos[0] + back[0] / bl * 40, a3.pos[1] + back[1] / bl * 40];   // 在他身后 40 米
     const r3 = E.resolve(w3, b3, { type: 'approach', person: '走' });
-    ok(r3.ok && /跟上/.test(r3.verb) && r3.hours <= 0.25 + 1e-9 && Math.hypot(r3.moveTo[0] - a3.pos[0], r3.moveTo[1] - a3.pos[1]) < 5, '跟着正在走的人：只朝他此刻的位置走 15 分钟，不会知道他要去哪');
+    const kk = Math.round((w3.island.hour - a3.current.start) / 0.25), ahead = a3.current.res.track[kk] || a3.current.res.moveTo;
+    ok(r3.ok && /跟上/.test(r3.verb) && r3.hours <= 0.25 + 1e-9 && Math.hypot(r3.moveTo[0] - ahead[0], r3.moveTo[1] - ahead[1]) < 5, '跟着正在走的人：一路看着他走 15 分钟（跟到他 15 分钟后的位置），不会知道他最终去哪');
+  }
+
+  section('6f 小模型原地打转：提醒与可选的规则接管');
+  {
+    const w = E.create({ seed: 86, maxHours: 48, survivors: [{ name: '甲', ai: true, strategy: 'forager' }] });
+    const sv = w.survivors[0]; let flip = false, last = null;
+    await E.runUntil(w, (x, p) => { last = p; flip = !flip; return { action: { type: 'move', direction: flip ? '左前' : '右后', distance_m: 15 }, meta: { source: 'llm:fake' } }; }, 2.5);
+    const p2 = E.perceive(w, sv);
+    ok(/【注意】过去两小时你做了\d+件事（走动\d+次），离两小时前的位置只有约\d+米/.test(p2.text) && p2.facts.stuck, '来回挪两小时没有收获：感知顶部出现【注意】，并标记 stuck');
+    const w4 = E.create({ seed: 86, maxHours: 48, survivors: [{ name: '乙', ai: true, strategy: 'forager' }] });
+    await E.runUntil(w4, () => ({ type: 'rest', hours: 0.25 }), 2.5);
+    ok(!E.perceive(w4, w4.survivors[0]).facts.stuck, '休息不算打转');
+    const site = D.sites.find(x => x.id !== '01' && x.id !== '08' && M.inside([x.east_m, x.north_m]) && (x.radius_m || 24) > 12);
+    const w5 = E.create({ seed: 86, maxHours: 48, survivors: [{ name: '丙', ai: true, strategy: 'forager' }] });
+    const s5 = w5.survivors[0]; s5.pos = [site.east_m + 8, site.north_m]; E.resolve(w5, s5, { type: 'rest', hours: 0.25 });
+    s5.memory.places.push({ name: '地点9：测试地带', site: site.id, pos: [site.east_m, site.north_m] });
+    ok(/地点9：测试地带（就在这一带/.test(E.perceive(w5, s5).text), '人在某地点范围内时说“就在这一带”，不再报 5–10 米的方位');
   }
 
   section('7 批量实验与导出');
