@@ -108,6 +108,8 @@ try{
   await ev("window.__restore();true");
   ok(await ev("(()=>{const ls=window.__train.trim().split('\\n').map(l=>JSON.parse(l));const m=ls[0].messages;return ls.length>3&&m[0].role==='system'&&m[m.length-1].role==='assistant'&&JSON.parse(m[m.length-1].content).action.type==='rest'&&/现在你要做什么/.test(m[m.length-2].content)&&!/no_think/.test(window.__train);})()"),'每行一条“感知→决策”对话，回答是干净的 JSON（不含思考段）');
   await ev("window.fetch=window.__realFetch3;true");
+  console.log('## 模型假设');
+  ok(await ev("/模型假设与版本/.test(document.getElementById('ruleTable').textContent)&&/sim-rules-1.2/.test(document.getElementById('ruleTable').textContent)&&/当地太阳时/.test(document.getElementById('ruleTable').textContent)&&/未模拟/.test(document.getElementById('ruleTable').textContent)"),'规则页列出模型假设、版本、时钟口径和未模拟的风险');
   ok(errors.length===0,'页面没有脚本错误'+(errors.length?'：'+errors.join(' | '):''));
 }catch(e){fail++;console.log('  FAIL '+e.message);}
 ws.close();child.kill();await sleep(300);try{rmSync(profile,{recursive:true,force:true});}catch{}

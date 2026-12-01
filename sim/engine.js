@@ -128,6 +128,19 @@
       .map(o => ({ name: o.name, dir: relDir(s.pos, o.pos), d: Math.round(dist(o.pos, s.pos) / 5) * 5, alive: o.body.alive, doing: o.current ? o.current.verb : '站着' }));
   }
 
+  /* 观察文字里，侧面和身后那几段的“正前方/右前方/左前方”是相对那个视线方向说的，
+     小模型常误以为是自己的前方。这里换成相对自己身体的方向（与动作的方向词一致）。 */
+  const SECTOR_DIRS = { 右侧: { 正前方: '右方', 右前方: '右后方', 左前方: '右前方' }, 身后: { 正前方: '正后方', 右前方: '左后方', 左前方: '右后方' }, 左侧: { 正前方: '左方', 右前方: '左前方', 左前方: '左后方' } };
+  function bodyRelative(text) {
+    if (!text) return text;
+    let sector = '';
+    return text.split('\n').map(line => {
+      const m = line.match(/^(面前|右侧|身后|左侧|上方|脚下)：/);
+      if (m) sector = m[1];
+      const map = SECTOR_DIRS[sector];
+      return map ? line.replace(/正前方|右前方|左前方/g, w => map[w]) : line;
+    }).join('\n');
+  }
   function perceive(world, s) {
     const obs = M.observe(world.island, s.pos);
     const w = weatherAt(world, s.pos);
@@ -150,7 +163,7 @@
     const lines = [];
     lines.push(`【时间】上岛第${day}天，${clockWords(world.island.hour)}。`);
     lines.push(`【身体】${Body.feelings(s.body)}`);
-    lines.push(`【眼前】\n${obs.role || '（看不清周围）'}`);
+    lines.push(`【眼前】\n${bodyRelative(obs.role) || '（看不清周围）'}`);
     // v5.3.3：礁岸的鱼贝蟹天黑或涨潮时标明“现在采不了”，免得摸黑、涨潮时一遍遍白试。
     const shoreNow = !w.daylight ? '天黑看不清礁岸' : w.tide > 0 ? '潮水盖着礁岸' : '';
     const shoreLabels = new Set(Object.values(R.HARVEST).filter(r => r.shore).map(r => r.label));
@@ -163,6 +176,10 @@
     if (notes.length) lines.push(`【我自己记下的笔记】\n- ${notes.map(n => `（第${n.day}天）${n.text}`).join('\n- ')}`);
     lines.push(`【记得的地点】${places.map(p => `${p.name}（${p.d < 5 ? '就在这里' : p.dir + '约' + p.d + '米'}）`).join('；')}`);
     if (last.length) lines.push(`【最近经历】\n- ${last.join('\n- ')}`);
+    // v5.5.1：同一件事接连失败时，求生者自己会意识到（小模型容易一遍遍重复同一个动作）。
+    const ev = s.memory.events, lastText = ev.length ? ev[ev.length - 1].text : '';
+    let rep = 0; for (let i = ev.length - 1; i >= 0 && ev[i].text === lastText; i--) rep++;
+    if (rep >= 2 && /失败/.test(lastText)) lines.push(`【注意】刚才同样的做法已经连续${rep}次都失败了（${lastText.replace(/。$/, '')}）。再照做还会一样失败，要换个方向、换个地方或换件事做。`);
     return {
       text: lines.join('\n'),
       facts: {
@@ -184,7 +201,9 @@
     const { hour, seed, from, target, cap = 1, maxHours = A('move_max_hours'), fallKey } = opts;
     const total = dist(from, target);
     if (total < 1) return { to: from.slice(), d: 0, hours: 0, rawHours: 0, met: R.MET.rest.value, ascent: 0, descent: 0, stopped: null, fell: false, track: [] };
-    const n = Math.max(1, Math.ceil(total / 5)), w0 = M.weather(hour, seed, from), surf = R.ACTION.move_surface.value;
+    // v5.6：每一小段都按“走到这里时、这个位置”的天气算步速和摔倒风险（以前整段都用出发时的天气）。
+    const n = Math.max(1, Math.ceil(total / 5)), surf = R.ACTION.move_surface.value;
+    let fallRisk = 0;
     let t = 0, d = 0, asc = 0, desc = 0, p = from.slice(), z = M.terrain(from), stopped = null;
     const track = [];
     let nextMark = STEP;
@@ -194,8 +213,10 @@
       const seg = dist(p, q), zq = M.terrain(q), grade = (zq - z) / (seg || 1);
       const biome = (M.zone(q) || {}).biome || 'open';
       let kmh = 6 * Math.exp(-3.5 * Math.abs(grade + 0.05)) * (surf[biome] || surf.open) * cap;
-      if (!w0.daylight) kmh *= A('move_night_factor');
-      if (w0.rain > 0) kmh *= A('move_rain_factor');
+      const wq = M.weather(hour + t, seed, p);
+      if (!wq.daylight) kmh *= A('move_night_factor');
+      if (wq.rain > 0) kmh *= A('move_rain_factor');
+      fallRisk += (wq.rain > 0 ? 3 : 1) * (wq.daylight ? 1 : 3) * seg / 100;
       const dtH = seg / 1000 / Math.max(0.3, kmh);
       if (t + dtH > maxHours) { stopped = '走了很久，停下来喘口气'; break; }
       t += dtH; d += seg; if (zq > z) asc += zq - z; else desc += z - zq; p = q; z = zq;
@@ -203,8 +224,7 @@
     }
     const hours = q4(t);
     while (track.length < Math.round(hours / STEP)) track.push([Math.round(p[0] * 10) / 10, Math.round(p[1] * 10) / 10]);
-    const factor = (w0.rain > 0 ? 3 : 1) * (w0.daylight ? 1 : 3) * (1 + Math.min(2, asc / 20));
-    const fell = fallKey ? M.rnd(seed, fallKey) < A('fall_prob_per_100m') * factor * d / 100 : false;
+    const fell = fallKey ? M.rnd(seed, fallKey) < A('fall_prob_per_100m') * fallRisk * (1 + Math.min(2, asc / 20)) : false;
     const met = R.MET.walk_base.value + R.MET.walk_slope.value * (d > 0 ? asc / d : 0);
     return { to: p, d, hours, rawHours: t, met, ascent: asc, descent: desc, stopped, fell, track };
   }
@@ -215,10 +235,10 @@
     return plan;
   }
 
-  function moveTo(world, s, target, verb) {
-    const plan = planPath(world, s, target, A('move_max_hours'));
+  function moveTo(world, s, target, verb, maxHours = A('move_max_hours')) {
+    const plan = planPath(world, s, target, maxHours);
     if (plan.d < 1) return fail(verb, plan.stopped || '没能往那个方向前进');
-    const res = { ok: true, verb, hours: plan.hours, met: plan.met, mode: 'active', moveTo: plan.to, distance: plan.d,
+    const res = { ok: true, verb, hours: plan.hours, met: plan.met, mode: 'active', moveTo: plan.to, distance: plan.d, track: plan.track,
       handoff: { action_type: 'move', distance_m: Math.round(plan.d), ascent_m: round1(plan.ascent), descent_m: round1(plan.descent), duration_min: plan.hours * 60, actual_speed_m_s: +(plan.d / (plan.hours * 3600)).toFixed(2) } };
     res.text = `走了约${Math.round(plan.d / 5) * 5}米，用时${plan.hours * 60}分钟${plan.stopped ? '；' + plan.stopped : ''}`;
     if (plan.fell) { res.injury = A('fall_injury'); res.text += '；途中滑倒摔伤'; }
@@ -247,6 +267,7 @@
         const p = s.memory.places.find(x => x.name === key) || s.memory.places.find(x => key && (x.name.startsWith(key + '：') || x.name.includes(key)))
           || (num && s.memory.places.find(x => x.name.startsWith(num + '：'))); // 地点标签会随亲眼所见更新，按编号也能认出
         if (!p) return fail('前往', `不记得“${key}”这个地方`);
+        if (dist(p.pos, s.pos) < 1) return fail('前往', `已经在${p.name.replace(/：.*/, '')}了，就在这里`);
         return moveTo(world, s, p.pos, `前往${p.name.replace(/^地点\d+：/, '')}`);
       }
       case 'approach': {
@@ -254,16 +275,18 @@
         if (!o || o === s || !visiblePeople(world, s).some(p => p.name === o.name)) return fail('走近', '看不到这个人');
         const d = dist(o.pos, s.pos);
         if (d <= 2) return fail('走近', '已经在身边了');
-        // v5.3.3：两人同时互相走近时在中间会合（以前会各自走到对方原来的位置，交换位置后越追越远）；
-        // 对方正在走路时，朝他要去的地方走（看得见他往哪走）。
+        // 两人在同一时刻互相走近：按物理结果在中间会合（这是结算，不是谁事先知道了对方的打算）。
+        // 对方正朝自己走来（看得见他在“走向我”）：也在中间会合。
+        // v5.6：对方正在往别处走时，只能看见他此刻的位置，不能知道他要去哪：朝他现在的位置跟上去，最多走 15 分钟再重新看。
         const theirs = world._chosen && world._chosen.get(o.id);
+        const walking = o.current && o.current.res && o.current.res.moveTo && o.busy_until > world.island.hour + 1e-9;
         const mutual = (theirs && theirs[1] && theirs[1].type === 'approach' && String(theirs[1].person || '').trim() === s.name)
-          || (o.current && o.current.verb === '走向' + s.name && o.busy_until > world.island.hour + 1e-9);
-        const goal = mutual ? [(o.pos[0] + s.pos[0]) / 2, (o.pos[1] + s.pos[1]) / 2]
-          : (o.current && o.current.res && o.current.res.moveTo && o.busy_until > world.island.hour + 1e-9) ? o.current.res.moveTo : o.pos;
+          || (walking && o.current.verb === '走向' + s.name);
+        const goal = mutual ? [(o.pos[0] + s.pos[0]) / 2, (o.pos[1] + s.pos[1]) / 2] : o.pos;
         const gd = dist(goal, s.pos);
         if (gd <= 2) return fail('走近', '已经在身边了');
         const t = mutual ? goal : [goal[0] + (s.pos[0] - goal[0]) * 2 / gd, goal[1] + (s.pos[1] - goal[1]) * 2 / gd];
+        if (walking && !mutual) return moveTo(world, s, t, '跟上' + o.name, STEP);
         return moveTo(world, s, t, '走向' + o.name);
       }
       case 'forage': {
@@ -317,6 +340,7 @@
         const x = siteById.get('01');
         if (dist([x.east_m, x.north_m], s.pos) > (x.radius_m || 24) + 5) return fail('搭集雨器', '这里不适合搭（需要在开阔空地）');
         if (world.island.collector) return fail('搭集雨器', '已经有集雨器了');
+        if (world.collectorBy && world.collectorBy !== s.id) return fail('搭集雨器', `${(world.survivors.find(x => x.id === world.collectorBy) || {}).name || '别人'}正在这里搭集雨器`);
         if ((s.inventory.wood || 0) < A('collector_wood_kg') || (s.inventory.fiber || 0) < A('collector_fiber_kg'))
           return fail('搭集雨器', `材料不够（需要枯木${A('collector_wood_kg')}kg、纤维${A('collector_fiber_kg')}kg）`);
         return { ok: true, verb: '搭集雨器', hours: q4(A('collector_hours')), met: R.MET.craft.value, mode: 'active', build: true, text: '用枯木和纤维搭好了一个简易集雨器' };
@@ -355,6 +379,21 @@
       M.event(I, `${s.name}在${st.id}采集${D.pools[res.harvest.rid].name} ${round1(qty)} ${pool.unit}`);
     }
     if (res.drink) { I.water[res.drink.key] = Math.max(0, I.water[res.drink.key] - res.drink.L); }
+    if (res.build) world.collectorBy = s.id;   // v5.6：占住建造资格，别人不能同时再搭一个
+  }
+  /* v5.6：动作做到一半人死了，开始时占用的共享资源要有去向：没到手的采集物放回原处、没喝到的水留在水源里、建造资格释放。 */
+  function releaseOnDeath(world, s) {
+    const res = s.current && s.current.res, I = world.island;
+    if (!res || !res.ok) return;
+    if (res.harvest && res.harvest.qty > 0) {
+      const st = I.sites.find(x => x.id === res.harvest.site), pool = st.pools.find(a => a.resource === res.harvest.rid);
+      pool.amount += res.harvest.qty;
+      I.ledger.harvest[res.harvest.rid] = (I.ledger.harvest[res.harvest.rid] || 0) - res.harvest.qty;
+      M.event(I, `${s.name}死时没采完的${D.pools[res.harvest.rid].name} ${round1(res.harvest.qty)} ${pool.unit}留在${st.id}`);
+      res.harvest.qty = 0;
+    }
+    if (res.drink) { I.water[res.drink.key] += res.drink.L; M.event(I, `${s.name}死时没喝到的 ${res.drink.L.toFixed(2)} L 水留在原处`); res.drink.L = 0; }
+    if (res.build && world.collectorBy === s.id) world.collectorBy = null;
   }
   /* 动作结束时生效的部分。 */
   function applyEnd(world, s, res) {
@@ -375,8 +414,11 @@
       if (res.eat.item === 'coconut') { s.inventory.fiber = (s.inventory.fiber || 0) + 1.05; }
     }
     if (res.build) {
-      s.inventory.wood -= A('collector_wood_kg'); s.inventory.fiber -= A('collector_fiber_kg');
-      world.island.collector = true; M.event(world.island, `${s.name}在营地搭起集雨器（W02启用）`);
+      world.collectorBy = null;
+      if (!world.island.collector) {
+        s.inventory.wood -= A('collector_wood_kg'); s.inventory.fiber -= A('collector_fiber_kg');
+        world.island.collector = true; M.event(world.island, `${s.name}在营地搭起集雨器（W02启用）`);
+      }
     }
     if (res.give) {
       const o = world.survivors.find(x => x.id === res.give.to);
@@ -449,10 +491,17 @@
       const w = weatherAt(world, s.pos, h + STEP / 2);
       const act = s.current || { met: R.MET.rest.value, mode: 'rest' };
       Body.step(s.body, STEP, { temperature: w.temperature, rain: w.rain, daylight: w.daylight, sheltered: sheltered(s.pos) }, act, h + STEP);
-      if (!s.body.alive) { addLog(world, s, `${s.name}死亡（${s.body.death_cause}）`); M.event(I, `${s.name}死亡：${s.body.death_cause}`); s.current = null; }
+      if (!s.body.alive) { releaseOnDeath(world, s); addLog(world, s, `${s.name}死亡（${s.body.death_cause}）`); M.event(I, `${s.name}死亡：${s.body.death_cause}`); s.current = null; }
     }
     // 4) 岛屿共享时钟推进（天气、水、资源再生、生态）。
     M.tick(I, STEP);
+    // 4b) v5.6：走路的人每 15 分钟更新到途中的位置（别人看到的、身体所处的天气都按这里算）；到达时由 applyEnd 放到终点。
+    for (const s of world.survivors) {
+      const res = s.current && s.current.res;
+      if (!s.body.alive || !res || !res.ok || !res.track || s.current.end <= I.hour + 1e-9) continue;
+      const k = Math.round((I.hour - s.current.start) / STEP) - 1;
+      if (k >= 0 && k < res.track.length) s.pos = res.track[k].slice();
+    }
     // 5) 结束到期的动作。
     for (const s of world.survivors) {
       if (!s.current || !s.body.alive || s.current.end > I.hour + 1e-9) continue;

@@ -304,9 +304,10 @@
 
   function renderRules() {
     const groups = [['身体', R.BODY], ['活动强度', R.MET], ['食物热量', R.FOOD], ['行动', R.ACTION]];
-    let html = '';
+    const A = R.ASSUMPTIONS;
+    let html = `<h3>模型假设与版本</h3><p class="hint">规则版本 <code>${esc(R.version)}</code> · 引擎 <code>${esc(E.VERSION)}</code> · 每步 ${E.STEP * 60} 分钟</p><ul class="assume">${[['时钟', A.clock], ['潮汐', A.tide], ['走路', A.movement], ['信息边界', A.info], ['身体', A.body], ['校准', A.calibration]].map(([k, v]) => `<li><b>${k}：</b>${esc(v)}</li>`).join('')}<li><b>未模拟：</b>${A.not_modelled.map(esc).join('；')}。</li></ul>`;
     for (const [name, tab] of groups) html += `<h3>${name}</h3><table class="rules"><thead><tr><th>参数</th><th>值</th><th>单位</th><th>来源类别</th><th>依据/限制</th></tr></thead><tbody>${Object.entries(tab).map(([k, p]) => `<tr><td><code>${k}</code></td><td>${typeof p.value === 'object' ? esc(JSON.stringify(p.value)) : p.value}</td><td>${esc(p.unit)}</td><td class="k-${esc(p.kind)}">${esc(p.kind)}</td><td>${esc(p.note)}</td></tr>`).join('')}</tbody></table>`;
-    html += `<h3>采集</h3><table class="rules"><thead><tr><th>资源</th><th>每次产量</th><th>每人每日上限</th><th>成功率</th><th>耗时</th><th>说明</th></tr></thead><tbody>${Object.entries(R.HARVEST).map(([k, h]) => `<tr><td>${k} ${h.label}</td><td>${h.yield}（${h.yieldKind}）</td><td>${h.dayCap ?? '—'}</td><td>${h.success}（${esc(h.successKind)}）</td><td>${h.minutes} 分钟（模拟设定）</td><td>${h.shore ? '需白天且低潮' : ''}</td></tr>`).join('')}</tbody></table><p class="hint">山羊、陆鸟当前不开放猎取（没有工具和火）。生食的疾病风险尚未建模，结果偏乐观。</p>`;
+    html += `<h3>采集</h3><table class="rules"><thead><tr><th>资源</th><th>每次产量</th><th>每人每日上限</th><th>成功率</th><th>耗时</th><th>说明</th></tr></thead><tbody>${Object.entries(R.HARVEST).map(([k, h]) => `<tr><td>${k} ${h.label}</td><td>${h.yield}（${h.yieldKind}）</td><td>${h.dayCap ?? '—'}</td><td>${h.success}（${esc(h.successKind)}）</td><td>${h.minutes} 分钟（模拟设定）</td><td>${h.shore ? '需白天且低潮' : ''}</td></tr>`).join('')}</tbody></table><p class="hint">山羊、陆鸟当前不开放猎取（没有工具和火）。生食和原水的致病风险未模拟（不代表安全），结果偏乐观。</p>`;
     $('ruleTable').innerHTML = html;
     $('strategyList').textContent = Object.entries(P.RULES).map(([k, v]) => `${k}=${v.label}`).join('，');
   }
@@ -371,7 +372,7 @@
     $('loadFile').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { world = E.restore(await f.text()); autosave(); render(); renderReview(); status('存档已载入。'); } catch (err) { status('载入失败：' + err.message); } e.target.value = ''; };
     $('csvSummary').onclick = () => world && download(`olorua-multi-summary-seed${world.seed}.csv`, E.toCSV(world.survivors.map(s => ({ seed: world.seed, rules_version: R.version, ...E.survivorSummary(world, s), ai: s.ai }))), 'text/csv');
     $('csvTimeline').onclick = () => world && download(`olorua-multi-timeline-seed${world.seed}.csv`, E.toCSV(world.timeline.map(t => ({ seed: world.seed, name: world.survivors.find(s => s.id === t.sid).name, ...t }))), 'text/csv');
-    $('jsonDecisions').onclick = () => world && download(`olorua-multi-decisions-seed${world.seed}.json`, JSON.stringify({ kind: 'olorua-multi-decisions', seed: world.seed, maxHours: world.config.maxHours, rules_version: R.version, survivors: world.survivors.map(s => ({ id: s.id, name: s.name, strategy: s.strategy, ai: s.ai, persona: s.persona, lessons: s.lessons || '' })), instructions: world.instructions || [], reflections: world.reflections || {}, decisions: world.decisions }, null, 1), 'application/json');
+    $('jsonDecisions').onclick = () => world && download(`olorua-multi-decisions-seed${world.seed}.json`, JSON.stringify({ kind: 'olorua-multi-decisions', seed: world.seed, maxHours: world.config.maxHours, rules_version: R.version, survivors: world.survivors.map(s => ({ id: s.id, name: s.name, strategy: s.strategy, ai: s.ai, persona: s.persona, lessons: s.lessons || '' })), instructions: world.instructions || [], reflections: world.reflections || {}, model_assumptions: R.ASSUMPTIONS, decisions: world.decisions }, null, 1), 'application/json');
     $('replayFile').onchange = async e => {
       const f = e.target.files[0]; if (!f) return; e.target.value = '';
       try {

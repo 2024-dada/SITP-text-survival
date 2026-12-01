@@ -170,6 +170,8 @@
     '常识（任何人都知道的，不是攻略）：开一个椰果能喝到约半升椰子水，是岛上最稳的水源；集雨器只有下过雨才会有水；岛上只能搭一个集雨器。',
     '贝类、螃蟹、鱼能充饥，但几乎不解渴；口渴要靠椰子水或淡水。',
     '“记得的地点”是你上次亲眼看到的样子；标着“已采光”的东西那里已经没有了。附近找不到，就得自己往没去过的方向走远些去找，别人不一定知道。',
+    '走路一次最少也算15分钟，15分钟大约能走几百米，只挪二三十米很浪费；看到想去的东西，就按描述里的方向和距离一次走过去。【眼前】里各个方向（面前、右侧、身后、左侧）的距离都是相对你自己说的。',
+    '如果【最近经历】里同一个动作接连失败，说明这样做行不通，必须换做法，不要重复。',
     '能否成功、花多久、消耗多少由世界规则决定，你无法决定结果，也不要假设结果。'
   ].join('\n');
 
@@ -256,7 +258,10 @@
         const last = msgs[msgs.length - 1];
         if (last.role === 'user' && !/\/no_think/.test(last.content)) msgs = [...msgs.slice(0, -1), { ...last, content: last.content + ' /no_think' }];
       }
-      const body = { model: conn.model, messages: msgs, temperature: 0, max_tokens: opts.maxTokens || conn.maxTokens || 800 };
+      // 温度：在线大模型用 0；本地小模型（Qwen3 等）贪心解码容易陷入一字不差的复读，按 Qwen3 官方建议用 0.7 / top_p 0.8 并加重复惩罚。
+      const temperature = conn.temperature ?? (local ? 0.7 : 0);
+      const body = { model: conn.model, messages: msgs, temperature, max_tokens: opts.maxTokens || conn.maxTokens || 800 };
+      if (local) { body.top_p = 0.8; body.presence_penalty = 1.0; }
       if (opts.noThinking && isDeepSeek) body.thinking = { type: 'disabled' };
       if (local && localExtras) { body.reasoning_effort = 'none'; if (opts.json !== false) body.response_format = { type: 'json_object' }; }
       const headers = { 'Content-Type': 'application/json' };
@@ -274,7 +279,7 @@
           }
           return { text, usage: j.usage || null, local };
         }
-        if (r.status === 400 && local && localExtras) { localExtras = false; delete body.reasoning_effort; delete body.response_format; continue; }
+        if (r.status === 400 && local && localExtras) { localExtras = false; delete body.reasoning_effort; delete body.response_format; delete body.presence_penalty; delete body.top_p; continue; }
         if ((r.status === 429 || r.status >= 500) && attempt < 3) { await sleep(1500 * (attempt + 1) * (attempt + 1)); continue; }
         throw Error('HTTP ' + r.status + (r.status === 401 ? '（Key 无效）' : r.status === 402 ? '（余额不足）' : r.status === 404 ? (local ? '（模型名不对：先在命令行 ollama list 看看）' : '（地址或模型名不对）') : r.status === 403 && local ? '（Ollama 拒绝了这个网页：OLLAMA_ORIGINS 没设好）' : ''));
       }

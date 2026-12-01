@@ -5,6 +5,7 @@
 const load = require('./sim-load.cjs');
 const ctx = load();
 const { SimEngine: E, SimPolicies: P, SimExperiment: X, SimBody: B, SimRules: R, IslandModel: M } = ctx;
+const D = ctx.ISLAND_DATA;
 let pass = 0, fail = 0; const failures = [];
 const ok = (c, m) => { if (c) { pass++; console.log('  ok  ' + m); } else { fail++; failures.push(m); console.log('  FAIL ' + m); } };
 const section = t => console.log('\n## ' + t);
@@ -177,6 +178,19 @@ const strip = w => { const j = JSON.parse(E.serialize(w)); return JSON.stringify
     ok(seen[0].b.reasoning_effort === 'none' && seen[0].b.response_format && /\/no_think$/.test(seen[0].b.messages[0].content), 'Qwen3 本地调用关闭思考并要求 JSON');
     ok(seen.length === 2 && !('reasoning_effort' in seen[1].b), '服务不认识这些参数（400）时去掉参数重试');
     ok(P.parseAction(r.text).action.type === 'rest', '本地回复可解析');
+    ok(seen[0].b.temperature === 0.7 && seen[0].b.top_p === 0.8, '本地小模型不用贪心解码（温度 0.7，防复读）');
+    {
+      const w2 = E.create({ seed: 86, maxHours: 48, survivors: [{ name: '甲', ai: true, strategy: 'forager' }] });
+      const s2 = w2.survivors[0];
+      const txt = E.perceive(w2, s2).text;
+      const back = (txt.match(/身后：[\s\S]*?(?=\n左侧：|$)/) || [''])[0];
+      ok(!/正前方|右前方|左前方/.test(back) && !/正前方|右前方|左前方/.test((txt.match(/右侧：[\s\S]*?(?=\n身后：)/) || [''])[0]), '侧面和身后那几段的方向换成相对自己身体的说法');
+      const lab = s2.memory.places[0].name;
+      const g = E.resolve(w2, s2, { type: 'goto', place: lab });
+      ok(!g.ok && /已经在/.test(g.reason), '前往脚下这个地点时说明“已经在这里”');
+      s2.memory.events.push({ hour: 1, text: '向右前走失败：走到水边，前面是海，只能停下。' }, { hour: 1.25, text: '向右前走失败：走到水边，前面是海，只能停下。' }, { hour: 1.5, text: '向右前走失败：走到水边，前面是海，只能停下。' });
+      ok(/【注意】刚才同样的做法已经连续3次都失败了/.test(E.perceive(w2, s2).text), '同一件事接连失败时感知里有提醒');
+    }
     // 训练数据：用一个“假模型”跑一小局，再按决策记录重放导出
     const mk = () => async (url, init) => { const b = JSON.parse(init.body); const t = b.messages[b.messages.length - 1].content; const thirsty = /口渴|渴/.test(t); return { ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ 想法: thirsty ? '去找水' : '歇一下', 记下: '', action: { type: 'rest', hours: 0.5 } }) }, finish_reason: 'stop' }], usage: { prompt_tokens: 1, completion_tokens: 1 } }) }; };
     const w = E.create({ seed: 7, maxHours: 48, survivors: [{ name: '甲', ai: true, strategy: 'forager' }, { name: '乙', strategy: 'forager' }] });
@@ -192,6 +206,43 @@ const strip = w => { const j = JSON.parse(E.serialize(w)); return JSON.stringify
     ok(ex.every((x, i) => x.messages[x.messages.length - 2].content === livePercepts[i]) && JSON.parse(m[m.length - 1].content).action.type === 'rest', '重放还原的感知与当时模型看到的一字不差，回答是当时的 JSON');
     const line = P.toJSONL(ex).split('\n')[0];
     ok(JSON.parse(line).messages && !('meta' in JSON.parse(line)), 'JSONL 每行一个 {"messages":[...]}');
+  }
+
+  section('6e 规则审查修正：并发建造、途中死亡、途中位置、信息边界');
+  {
+    const camp = D.sites.find(x => x.id === '01');
+    const w = E.create({ seed: 5, maxHours: 48, survivors: [{ name: '甲', strategy: 'forager' }, { name: '乙', strategy: 'forager' }] });
+    for (const sv of w.survivors) { sv.pos = [camp.east_m, camp.north_m]; sv.inventory = { wood: 3, fiber: 2 }; }
+    await E.runUntil(w, () => ({ type: 'build_collector' }), 3.25);
+    const used = w.survivors.filter(sv => !(sv.inventory.wood > 0));
+    ok(w.island.collector && used.length === 1, `两人同时搭集雨器：只建成一个、只扣一份材料（扣了 ${used.length} 份）`);
+    ok(w.survivors.some(sv => sv.memory.events.some(e => /正在这里搭集雨器/.test(e.text))), '后到的人被告知“别人正在这里搭”');
+
+    let returned = 0, tried = 0;
+    for (const sd of [5, 6, 7, 8, 9, 10]) {
+      const w2 = E.create({ seed: sd, maxHours: 48, survivors: [{ name: '丙', strategy: 'forager' }] });
+      const sv = w2.survivors[0];
+      const site = D.sites.find(x => w2.island.sites.find(y => y.id === x.id).pools.some(p => p.resource === 'R03' && p.amount > 2) && M.inside([x.east_m, x.north_m]));
+      sv.pos = [site.east_m, site.north_m];
+      const pool = () => w2.island.sites.find(y => y.id === site.id).pools.find(p => p.resource === 'R03').amount;
+      const before = pool(); sv.body.water_deficit_L = 6.965;
+      await E.runUntil(w2, () => ({ type: 'forage', target: '椰果' }), 1);
+      tried++; if (!sv.body.alive && pool() === before && !(sv.inventory.coconut > 0)) returned++;
+    }
+    ok(returned === tried, `采到一半死亡：占用的椰果放回原处，不会凭空消失（${returned}/${tried}）`);
+
+    const w3 = E.create({ seed: 3, maxHours: 48, survivors: [{ name: '走', strategy: 'forager' }, { name: '看', strategy: 'passive' }] });
+    const [a3, b3] = w3.survivors, start = a3.pos.slice();
+    let dir = null;
+    for (const d of ['前', '右', '后', '左', '右前', '左前', '右后', '左后']) { const r = E.resolve(w3, a3, { type: 'move', direction: d, distance_m: 1500 }); if (r.ok && r.hours >= 0.5) { dir = d; break; } }
+    let once = false;
+    await E.runUntil(w3, sv => sv === a3 && !once ? (once = true, { type: 'move', direction: dir, distance_m: 1500 }) : { type: 'rest', hours: 0.25 }, 0.25);
+    const mid = Math.hypot(a3.pos[0] - start[0], a3.pos[1] - start[1]);
+    ok(dir && a3.busy_until > 0.25 && mid > 50, `走长路时每 15 分钟更新到途中位置（还在路上，已离开出发点 ${Math.round(mid)} 米）`);
+    const back = [start[0] - a3.pos[0], start[1] - a3.pos[1]], bl = Math.hypot(...back);
+    b3.pos = [a3.pos[0] + back[0] / bl * 40, a3.pos[1] + back[1] / bl * 40];   // 在他身后 40 米
+    const r3 = E.resolve(w3, b3, { type: 'approach', person: '走' });
+    ok(r3.ok && /跟上/.test(r3.verb) && r3.hours <= 0.25 + 1e-9 && Math.hypot(r3.moveTo[0] - a3.pos[0], r3.moveTo[1] - a3.pos[1]) < 5, '跟着正在走的人：只朝他此刻的位置走 15 分钟，不会知道他要去哪');
   }
 
   section('7 批量实验与导出');

@@ -119,6 +119,11 @@
   }
 
   /* 可打印的复盘报告（自包含 HTML，浏览器里“打印→另存为 PDF”即可得到 PDF）。 */
+  function assumptionsHTML() {
+    const A = (G.SimRules || {}).ASSUMPTIONS;
+    if (!A) return '';
+    return `<h2>模型假设（读结果前请看）</h2><ul><li>${esc(A.clock)}</li><li>${esc(A.body)}</li><li>${esc(A.calibration)}</li><li>未模拟：${A.not_modelled.map(esc).join('；')}。</li></ul>`;
+  }
   function reportHTML(world, reflections = {}) {
     const rows = summaryRows(world);
     const tbl = `<table><tr><th>求生者</th><th>类型</th><th>结局</th><th>喝到水</th><th>吃进</th><th>走了</th><th>动作/失败</th><th>最常见失败</th><th>模型调用</th></tr>${rows.map(r => `<tr><td>${esc(r.name)}</td><td>${esc(r.kind)}${r.lessons ? '（带经验）' : ''}</td><td>${r.alive ? '存活' : '✝ ' + esc(r.death)}</td><td>${r.water_in_L} L</td><td>${r.kcal_in} kcal</td><td>${r.distance_m} m</td><td>${r.decisions}/${r.failed}</td><td>${esc(r.top_failure)}</td><td>${r.calls}</td></tr>`).join('')}</table>`;
@@ -134,6 +139,7 @@
     return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>多人岛屿实验复盘 · 种子 ${world.seed}</title><style>body{font:14px/1.6 system-ui,sans-serif;max-width:1000px;margin:24px auto;padding:0 16px;color:#222}table{border-collapse:collapse;width:100%;margin:8px 0}td,th{border:1px solid #ccc;padding:4px 6px;vertical-align:top;text-align:left}tr.f td{background:#fff3f0}pre{white-space:pre-wrap;background:#f6f6f6;padding:8px}svg{background:#1b2a35;border-radius:6px}section{page-break-inside:avoid;margin-top:28px}small{color:#777}</style></head><body>
       <h1>多人岛屿实验复盘</h1><p>种子 ${world.seed} · 规则版本 ${esc(world.rules_version)} · 模拟到 ${hourLabel(world.island.hour)}（第 ${world.island.hour} 小时）· 导出于 ${new Date().toLocaleString()}</p>
       ${tbl}${instr ? `<h2>研究者说过的话</h2><ul>${instr}</ul>` : ''}${per}
+      ${assumptionsHTML()}
       <p><small>说明：结果由规则按种子计算；AI 只决定动作。标为“模拟设定”的参数见网页“规则参数与来源”。</small></p></body></html>`;
   }
 
