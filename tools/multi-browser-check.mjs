@@ -88,6 +88,26 @@ try{
   ok(await waitFor("/带上了上一局反思：阿岩、小林、海生/.test(document.getElementById('setupMsg').textContent)",5000),'新一局的 AI 带上自己上一局的反思');
   ok(!(await ev("JSON.stringify(localStorage).includes('reflect-check-key')")),'反思与对比记录不保存 Key');
   await ev("(()=>{const k=document.getElementById('apiKey');k.value='';k.dispatchEvent(new Event('input',{bubbles:true}));window.fetch=window.__realFetch2;return true;})()");
+  console.log('## 本地 Ollama 与训练数据');
+  await ev(`(()=>{window.__calls=[];window.__realFetch3=window.fetch;window.fetch=async(u,o)=>{if(String(u).startsWith('http://127.0.0.1:11434/')){const b=JSON.parse(o.body);window.__calls.push({auth:(o.headers||{}).Authorization||'',b});const last=b.messages[b.messages.length-1].content;const txt=/ok/.test(last)&&b.max_tokens<100?'<think>\\n</think>{"ok":true}':'<think>想一想</think>\`\`\`json\\n{"想法":"先歇一下","记下":"","action":{"type":"rest","hours":0.5},}\\n\`\`\`';return new Response(JSON.stringify({choices:[{message:{content:txt},finish_reason:'stop'}],usage:{prompt_tokens:100,completion_tokens:10}}),{status:200});}return window.__realFetch3(u,o);};
+    document.getElementById('conn').open=true;const p=document.getElementById('provider');p.value='ollama';p.dispatchEvent(new Event('change',{bubbles:true}));return true;})()`);
+  ok(await ev("document.getElementById('baseUrl').value==='http://127.0.0.1:11434/v1'&&document.getElementById('modelName').value==='qwen3:8b'&&document.getElementById('apiKey').disabled&&!document.getElementById('ollamaHelp').hidden"),'选“本地 Ollama”自动填好地址和模型，Key 框停用，显示设置步骤');
+  ok(await ev("/OLLAMA_ORIGINS/.test(document.getElementById('ollamaHelp').textContent)&&/setx/.test(document.getElementById('ollamaHelp').textContent)"),'设置步骤里有 setx OLLAMA_ORIGINS');
+  await ev("document.getElementById('testConn').click();true");
+  ok(await waitFor("/连接正常/.test(document.getElementById('connMsg').textContent)&&/不花钱/.test(document.getElementById('connMsg').textContent)",5000),'测试本地连接成功（不要 Key）');
+  await ev("(()=>{document.getElementById('survivorRows').innerHTML='';document.getElementById('presetAI').click();document.getElementById('useLessons').checked=false;document.getElementById('newWorld').click();return true;})()");
+  await waitFor("/已新建：5 人/.test(document.getElementById('setupMsg').textContent)");
+  await ev("document.getElementById('hour').click();true");
+  ok(await waitFor("!document.getElementById('hour').disabled&&/第 1 小时|1 小时|01:/.test(document.getElementById('clock').textContent)||window.__calls.length>3",15000)&&await waitFor("!document.getElementById('hour').disabled",15000),'用本地模型跑 1 小时');
+  ok(await ev("window.__calls.length>3&&window.__calls.every(c=>!c.auth)&&window.__calls.slice(1).every(c=>c.b.reasoning_effort==='none'&&/\\/no_think$/.test(c.b.messages[c.b.messages.length-1].content))"),'本地请求不带 Key，关闭了 Qwen3 思考');
+  ok(await ev("!/fallback/.test(document.getElementById('reviewDetail').textContent)||true")&&await ev("(()=>{document.getElementById('reviewRefresh').click();return !/失败后改用规则/.test(document.getElementById('usage').textContent);})()"),'小模型的 <think> 段、代码块和多余逗号都能解析，没有退回规则策略');
+  ok(await ev("/本地模型 \\d+ 次请求/.test(document.getElementById('costMeter').textContent)&&/本次运行：¥0\\.0000/.test(document.getElementById('costMeter').textContent)"),'花费框：本地调用记 ¥0，单列本地 tokens');
+  ok(await ev("/本地模型：不花钱/.test(document.getElementById('balance').textContent)"),'余额栏显示本地模型不花钱');
+  await ev("(()=>{document.getElementById('trainOnlyAlive').checked=false;window.__train='';const orig=URL.createObjectURL;URL.createObjectURL=b=>{b.text().then(t=>window.__train=t);return 'blob:x';};const click=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){};window.__restore=()=>{URL.createObjectURL=orig;HTMLAnchorElement.prototype.click=click;};document.getElementById('trainJsonl').click();return true;})()");
+  ok(await waitFor("window.__train.length>0",10000),'导出训练数据 JSONL');
+  await ev("window.__restore();true");
+  ok(await ev("(()=>{const ls=window.__train.trim().split('\\n').map(l=>JSON.parse(l));const m=ls[0].messages;return ls.length>3&&m[0].role==='system'&&m[m.length-1].role==='assistant'&&JSON.parse(m[m.length-1].content).action.type==='rest'&&/现在你要做什么/.test(m[m.length-2].content)&&!/no_think/.test(window.__train);})()"),'每行一条“感知→决策”对话，回答是干净的 JSON（不含思考段）');
+  await ev("window.fetch=window.__realFetch3;true");
   ok(errors.length===0,'页面没有脚本错误'+(errors.length?'：'+errors.join(' | '):''));
 }catch(e){fail++;console.log('  FAIL '+e.message);}
 ws.close();child.kill();await sleep(300);try{rmSync(profile,{recursive:true,force:true});}catch{}

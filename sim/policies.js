@@ -190,12 +190,44 @@
       { role: 'user', content: p.text + '\n\n现在你要做什么？' }
     ];
   }
+  /* 解析模型回复。对小模型（如本地 Qwen3 8B）多做几层容错：
+     去掉 <think>…</think> 思考段和 ```json 代码块；取第一个括号配平的 JSON 对象；
+     解析失败时修正常见毛病（中文引号/冒号/逗号、单引号、结尾多余逗号）；动作字段名接受中英文别名。 */
+  function stripThinking(text) {
+    return String(text || '').replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/^[\s\S]*?<\/think>/i, '').replace(/```(?:json)?/gi, '').trim();
+  }
+  function firstObject(t) {
+    const i = t.indexOf('{'); if (i < 0) return '';
+    let depth = 0, inStr = false, esc = false;
+    for (let k = i; k < t.length; k++) {
+      const c = t[k];
+      if (inStr) { if (esc) esc = false; else if (c === '\\') esc = true; else if (c === '"') inStr = false; continue; }
+      if (c === '"') inStr = true; else if (c === '{') depth++; else if (c === '}' && --depth === 0) return t.slice(i, k + 1);
+    }
+    return t.slice(i) + '}'.repeat(Math.max(0, depth));   // 被截断：补齐括号再试
+  }
+  function looseJSON(raw) {
+    try { return JSON.parse(raw); } catch (e0) {
+      const fixes = [
+        x => x.replace(/,\s*([}\]])/g, '$1'),
+        x => x.replace(/[“”]/g, '"').replace(/：(?=\s*["{\[\d-])/g, ':').replace(/，(?=\s*")/g, ','),
+        x => /"/.test(x) ? x : x.replace(/'/g, '"')
+      ];
+      let t = raw;
+      for (const f of fixes) { t = f(t); try { return JSON.parse(t); } catch { } }
+      throw Error('JSON 格式不对：' + e0.message);
+    }
+  }
+  const TYPE_ALIAS = { 移动: 'move', 走: 'move', 前往: 'goto', 去: 'goto', 靠近: 'approach', 采集: 'forage', 喝: 'drink', 喝水: 'drink', 吃: 'eat', 搭集雨器: 'build_collector', 休息: 'rest', 睡觉: 'sleep', 说: 'say', 给: 'give', walk: 'move', go: 'goto', collect: 'forage', gather: 'forage' };
   function parseAction(text) {
-    const m = String(text || '').match(/\{[\s\S]*\}/);
-    if (!m) throw Error('模型没有返回 JSON');
-    const j = JSON.parse(m[0]);
-    const action = j.action || j.动作 || j;
+    const raw = firstObject(stripThinking(text));
+    if (!raw) throw Error('模型没有返回 JSON');
+    const j = looseJSON(raw);
+    let action = j.action || j.动作 || j.行动 || j;
+    if (typeof action === 'string') { try { action = looseJSON(firstObject(action)); } catch { action = { type: action }; } }
+    if (action && typeof action.type !== 'string' && typeof action.类型 === 'string') action.type = action.类型;
     if (!action || typeof action.type !== 'string') throw Error('JSON 里没有 action.type');
+    action.type = TYPE_ALIAS[action.type.trim()] || action.type.trim().toLowerCase();
     return { action, thought: String(j.想法 || j.thought || '').slice(0, 300), note: String(j.记下 || j.note || '').slice(0, 120) };
   }
   /* 压缩“上一轮”记入自己的对话记忆：感知只留时间、身体和最近经历，避免越来越长。 */
@@ -205,29 +237,49 @@
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const sumUsage = (a, b) => ({ prompt_tokens: ((a && a.prompt_tokens) || 0) + ((b && b.prompt_tokens) || 0), completion_tokens: ((a && a.completion_tokens) || 0) + ((b && b.completion_tokens) || 0) });
 
-  /* conn: {endpoint, apiKey, model, maxTokens, historyTurns, fetchImpl, onCall, onStart}。 */
-  /* 通用模型请求（AI 求生者决策、复盘反思共用）。 */
+  /* conn: {endpoint, apiKey, model, maxTokens, historyTurns, fetchImpl, onCall, onStart, local}。 */
+  /* 本机模型地址（Ollama、LM Studio 等）：不需要 Key、不花钱。 */
+  function isLocalEndpoint(url) {
+    try { const h = new URL(url).hostname.replace(/^\[|\]$/g, ''); return h === 'localhost' || h === '127.0.0.1' || h === '::1' || h.endsWith('.localhost'); } catch { return false; }
+  }
+  /* 通用模型请求（AI 求生者决策、复盘反思共用）。
+     本地 Ollama：要求只输出 JSON（response_format）、关闭 Qwen3 等模型的思考（reasoning_effort none + /no_think），
+     回复里若仍带 <think> 段由 parseAction 去掉；服务不认识这些参数（HTTP 400）时自动去掉参数重试。 */
   function makeCaller(conn) {
     const fx = conn.fetchImpl || G.fetch.bind(G);
     const isDeepSeek = (() => { try { return new URL(conn.endpoint).hostname === 'api.deepseek.com'; } catch { return false; } })();
+    const local = conn.local ?? isLocalEndpoint(conn.endpoint);
+    let localExtras = true;
     async function call(messages, opts = {}) {
-      const body = { model: conn.model, messages, temperature: 0, max_tokens: opts.maxTokens || conn.maxTokens || 800 };
+      let msgs = messages;
+      if (local && /qwen3/i.test(conn.model) && msgs.length) {
+        const last = msgs[msgs.length - 1];
+        if (last.role === 'user' && !/\/no_think/.test(last.content)) msgs = [...msgs.slice(0, -1), { ...last, content: last.content + ' /no_think' }];
+      }
+      const body = { model: conn.model, messages: msgs, temperature: 0, max_tokens: opts.maxTokens || conn.maxTokens || 800 };
       if (opts.noThinking && isDeepSeek) body.thinking = { type: 'disabled' };
+      if (local && localExtras) { body.reasoning_effort = 'none'; if (opts.json !== false) body.response_format = { type: 'json_object' }; }
+      const headers = { 'Content-Type': 'application/json' };
+      if (conn.apiKey) headers.Authorization = 'Bearer ' + conn.apiKey;
       for (let attempt = 0; ; attempt++) {
-        const r = await fx(conn.endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + conn.apiKey }, body: JSON.stringify(body) });
+        let r;
+        try { r = await fx(conn.endpoint, { method: 'POST', headers, body: JSON.stringify(body) }); }
+        catch (e) { throw Error(local ? '连不上本地模型（' + e.message + '）：确认 Ollama 正在运行，并已按说明设置 OLLAMA_ORIGINS' : e.message); }
         if (r.ok) {
           const j = await r.json(), c = j.choices && j.choices[0], text = (c && c.message && c.message.content) || '';
           // 推理型模型把输出上限全花在思考上时：关闭思考、提高上限再请求一次。
-          if (!text.trim() && c && c.finish_reason === 'length' && !opts.noThinking) {
-            const again = await call(messages, { noThinking: true, maxTokens: Math.min(8192, body.max_tokens * 3) });
-            return { text: again.text, usage: sumUsage(j.usage, again.usage), retried: true };
+          if (!stripThinking(text) && c && c.finish_reason === 'length' && !opts.noThinking) {
+            const again = await call(messages, { ...opts, noThinking: true, maxTokens: Math.min(8192, body.max_tokens * 3) });
+            return { text: again.text, usage: sumUsage(j.usage, again.usage), retried: true, local };
           }
-          return { text, usage: j.usage || null };
+          return { text, usage: j.usage || null, local };
         }
+        if (r.status === 400 && local && localExtras) { localExtras = false; delete body.reasoning_effort; delete body.response_format; continue; }
         if ((r.status === 429 || r.status >= 500) && attempt < 3) { await sleep(1500 * (attempt + 1) * (attempt + 1)); continue; }
-        throw Error('HTTP ' + r.status + (r.status === 401 ? '（Key 无效）' : r.status === 402 ? '（余额不足）' : r.status === 404 ? '（地址或模型名不对）' : ''));
+        throw Error('HTTP ' + r.status + (r.status === 401 ? '（Key 无效）' : r.status === 402 ? '（余额不足）' : r.status === 404 ? (local ? '（模型名不对：先在命令行 ollama list 看看）' : '（地址或模型名不对）') : r.status === 403 && local ? '（Ollama 拒绝了这个网页：OLLAMA_ORIGINS 没设好）' : ''));
       }
     }
+    call.local = local;
     return call;
   }
 
@@ -238,13 +290,13 @@
       if (conn.onStart) conn.onStart(s);
       const messages = buildMessages(s, p, conn);
       let usage = { prompt_tokens: 0, completion_tokens: 0, calls: 0 };
-      const add = (u, extra = 0) => { usage.calls += 1 + extra; if (u) { usage.prompt_tokens += u.prompt_tokens || 0; usage.completion_tokens += u.completion_tokens || 0; } };
+      const add = (u, extra = 0) => { usage.calls += 1 + extra; usage.local = !!call.local; if (u) { usage.prompt_tokens += u.prompt_tokens || 0; usage.completion_tokens += u.completion_tokens || 0; } };
       try {
         let res = await call(messages); add(res.usage, res.retried ? 1 : 0);
         let out;
         try { out = parseAction(res.text); }
         catch (e1) {
-          res = await call([...messages, { role: 'assistant', content: res.text.slice(0, 800) }, { role: 'user', content: `上面的回答无法使用（${e1.message}）。请只返回一个符合格式的 JSON。` }]);
+          res = await call([...messages, { role: 'assistant', content: stripThinking(res.text).slice(0, 800) }, { role: 'user', content: `上面的回答无法使用（${e1.message}）。请只返回一个 JSON，例如 {"想法":"口渴，去开椰果","记下":"","action":{"type":"forage","target":"椰果"}}` }]);
           add(res.usage, res.retried ? 1 : 0); out = parseAction(res.text);
         }
         if (!s.agentLog) s.agentLog = [];
@@ -260,5 +312,40 @@
     };
   }
 
-  G.SimPolicies = { RULES, rulePolicy, replayPolicy, llmPolicy, makeCaller, buildMessages, parseAction, ACTION_GUIDE };
+  /* ---------- 训练数据（感知→决策）----------
+     把一局的决策记录按同一种子重放（不调用模型），在每个模型亲自做的决定处，
+     还原当时发给模型的完整对话（系统设定+最近 4 轮自己的经历+此刻的感知），配上模型当时的回答。
+     输出 OpenAI/ChatML 风格的 {"messages":[...]} 每行一条，可直接给 Unsloth 等做 SFT（QLoRA）。
+     只取来源为 llm 的决定（规则兜底、回放、规则对照组都不算）。 */
+  async function trainingExamples(rec, opts = {}) {
+    const E = G.SimEngine;
+    const world = E.create({ seed: rec.seed, maxHours: rec.maxHours, survivors: rec.survivors });
+    const decisions = rec.decisions || [];
+    const byKey = new Map(decisions.map(d => [d.sid + ':' + d.n, d]));
+    const until = Math.max(0, ...decisions.map(d => d.hour)) + 0.25;
+    const said = (rec.instructions || []).slice().sort((a, b) => a.hour - b.hour);
+    const sayDue = () => { while (said.length && said[0].hour <= world.island.hour + 1e-9) { const i = said.shift(); try { E.instruct(world, i.to === '全体' ? '' : i.to, i.text); } catch { } } };
+    sayDue();
+    const logs = {}, out = [], fallback = rulePolicy(world), turns = opts.historyTurns ?? 4;
+    const decide = (s, p, ctx) => {
+      const d = byKey.get(s.id + ':' + s.decisions);
+      if (!d) return fallback(s, p, ctx);
+      if (s.ai && /^llm:/.test(d.source || '')) {
+        const msgs = buildMessages({ ...s, agentLog: logs[s.id] || [] }, p, { historyTurns: turns });
+        const answer = { 想法: d.thought || '', 记下: d.note || '', action: d.action };
+        out.push({ messages: [...msgs, { role: 'assistant', content: JSON.stringify(answer) }], meta: { seed: rec.seed, sid: s.id, name: s.name, hour: d.hour, model: String(d.source).slice(4) } });
+        (logs[s.id] = logs[s.id] || []).push({ p: compactPercept(p.text), a: JSON.stringify({ 想法: d.thought || '', action: d.action }) });
+        if (logs[s.id].length > 8) logs[s.id].shift();
+      }
+      return { action: d.action, meta: { source: 'replay:' + d.source, thought: d.thought, note: d.note } };
+    };
+    await E.runUntil(world, decide, until, () => { sayDue(); return true; });
+    const alive = new Set(world.survivors.filter(s => s.body.alive).map(s => s.id));
+    return out.filter(x => (!opts.onlySurvivors || alive.has(x.meta.sid)));
+  }
+  function toJSONL(examples, withMeta = false) {
+    return examples.map(x => JSON.stringify(withMeta ? x : { messages: x.messages })).join('\n') + (examples.length ? '\n' : '');
+  }
+
+  G.SimPolicies = { RULES, rulePolicy, replayPolicy, llmPolicy, makeCaller, buildMessages, parseAction, stripThinking, isLocalEndpoint, trainingExamples, toJSONL, ACTION_GUIDE };
 })(globalThis);

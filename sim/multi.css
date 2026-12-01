@@ -46,3 +46,6 @@ table.review tr.f td { background: rgba(230, 57, 70, .12); }
 pre.lessons { white-space: pre-wrap; background: rgba(255,255,255,.05); padding: 8px; border-radius: 6px; margin: 4px 0; }
 .chart svg { background: #12212c; border-radius: 6px; }
 .err { color: #f4a261; }
+
+.ollamaHelp{border-left:3px solid #6a9;padding:2px 10px;margin:6px 0}
+.ollamaHelp code{background:#0001;padding:0 3px;border-radius:3px;word-break:break-all}

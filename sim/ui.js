@@ -37,13 +37,23 @@
     $('modelName').value = g('olorua.multi.model') || g('olorua.sitp.model-api-model');
     $('apiKey').value = g('olorua.sitp.model-api-key');
   }
+  /* 本地 Ollama：地址 127.0.0.1/localhost，不需要 Key、不花钱。 */
+  const OLLAMA_BASE = 'http://127.0.0.1:11434/v1', OLLAMA_MODEL = 'qwen3:8b';
+  function isLocalBase() { return P.isLocalEndpoint($('baseUrl').value.trim()); }
+  function syncProvider() {
+    const local = isLocalBase();
+    $('provider').value = local ? 'ollama' : 'remote';
+    $('apiKey').disabled = local; $('apiKey').placeholder = local ? '本地模型不需要 Key' : '';
+    $('ollamaHelp').hidden = !local;
+  }
   function conn() {
-    const base = $('baseUrl').value.trim().replace(/\/+$/, ''), model = $('modelName').value.trim(), key = $('apiKey').value.trim();
+    const base = $('baseUrl').value.trim().replace(/\/+$/, ''), model = $('modelName').value.trim(), local = P.isLocalEndpoint(base);
+    const key = local ? '' : $('apiKey').value.trim();
     try { localStorage.setItem('olorua.multi.base', base); localStorage.setItem('olorua.multi.model', model); } catch { }
-    if (!base || !model || !key) return null;
-    return { endpoint: /\/chat\/completions$/.test(base) ? base : base + '/chat/completions', model, apiKey: key, maxTokens: 800, historyTurns: 4,
+    if (!base || !model || (!key && !local)) return null;
+    return { endpoint: /\/chat\/completions$/.test(base) ? base : base + '/chat/completions', model, apiKey: key, local, maxTokens: 800, historyTurns: 4,
       onStart: sv => { usage.thinking.add(sv.name); showUsage(); },
-      onCall: (sv, u, err) => { G.CostMeter?.addUsage(u); usage.thinking.delete(sv.name); usage.calls += u.calls; usage.prompt += u.prompt_tokens; usage.completion += u.completion_tokens; if (err) usage.errors++; showUsage(); } };
+      onCall: (sv, u, err) => { G.CostMeter?.addUsage(u, { local }); usage.thinking.delete(sv.name); usage.calls += u.calls; usage.prompt += u.prompt_tokens; usage.completion += u.completion_tokens; if (err) usage.errors++; showUsage(); } };
   }
 
   /* ---------- 决策器 ---------- */
@@ -51,7 +61,7 @@
     const anyAI = world.survivors.some(s => s.ai && s.body.alive);
     const rule = P.rulePolicy(world);
     let llm = null;
-    if (anyAI) { const c = conn(); if (!c) throw Error('有 AI 求生者，请先在“AI 模型连接”里填写 Base URL、模型和 Key。'); llm = P.llmPolicy(c); }
+    if (anyAI) { const c = conn(); if (!c) throw Error('有 AI 求生者，请先在“AI 模型连接”里填写 Base URL、模型和 Key（本地 Ollama 不用 Key）。'); llm = P.llmPolicy(c); }
     return (s, p, ctx) => { lastPercepts[s.id] = p.text; return s.ai && llm ? llm(s, p, ctx) : rule(s, p, ctx); };
   }
 
@@ -106,13 +116,17 @@
     $('usage').textContent = `模型调用 ${usage.calls} 次 · 输入 ${usage.prompt} tokens · 输出 ${usage.completion} tokens${usage.errors ? ` · 失败后改用规则 ${usage.errors} 次` : ''}${usage.thinking.size ? ` · 正在思考：${[...usage.thinking].join('、')}` : ''}`;
   }
   async function testConn() {
-    const c = conn(); if (!c) { $('connMsg').textContent = '请填写 Base URL、模型和 Key。'; return; }
-    $('connMsg').textContent = '测试中……';
+    const c = conn(); if (!c) { $('connMsg').textContent = isLocalBase() ? '请填写模型名（如 qwen3:8b）。' : '请填写 Base URL、模型和 Key。'; return; }
+    $('connMsg').textContent = c.local ? '测试中……（本地模型第一次要把模型载入显存，可能要十几秒）' : '测试中……';
+    const t0 = Date.now();
     try {
-      const r = await fetch(c.endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + c.apiKey }, body: JSON.stringify({ model: c.model, messages: [{ role: 'user', content: '只回复 JSON：{"ok":true}' }], max_tokens: 20, temperature: 0 }) });
+      const r = await P.makeCaller({ ...c, maxTokens: 60 })([{ role: 'user', content: '只回复 JSON：{"ok":true}' }]);
       refreshBalance(true);
-      $('connMsg').textContent = r.ok ? '连接正常，可以运行 AI 求生者。' : `连接失败：HTTP ${r.status}（401 多为 Key 无效，404 多为地址或模型名不对，402 为余额不足）`;
-    } catch (e) { $('connMsg').textContent = '连接失败：' + e.message + '（可能是网络或跨域 CORS 限制）'; }
+      let parsed = false; try { parsed = JSON.parse((r.text.match(/\{[\s\S]*\}/) || ['{}'])[0].replace(/<think>[\s\S]*?<\/think>/g, '')).ok === true; } catch { }
+      $('connMsg').textContent = `连接正常（${((Date.now() - t0) / 1000).toFixed(1)} 秒${parsed ? '' : '，但回答不是规定的 JSON，小模型可能常需重试'}），可以运行 AI 求生者。${c.local ? '本地模型不花钱。' : ''}`;
+    } catch (e) {
+      $('connMsg').textContent = '连接失败：' + e.message + (c.local ? '。多半是 Ollama 没在运行，或没把本网站加进 OLLAMA_ORIGINS（见下方设置步骤）。' : /HTTP/.test(e.message) ? '' : '（可能是网络或跨域 CORS 限制）');
+    }
   }
   /* ---------- Key 余额（仅 DeepSeek 官方地址支持查询）----------
      自动刷新：改 Key/地址后、测试连接后、运行中每个模拟小时（最快每 30 秒一次）、运行结束时。
@@ -124,6 +138,7 @@
   }
   async function refreshBalance(force) {
     const key = $('apiKey').value.trim(), url = balanceEndpoint(), out = $('balance');
+    if (isLocalBase()) { out.textContent = '本地模型：不花钱，不需要 Key'; return; }
     if (!key) { out.textContent = 'Key 余额：还没填 Key'; return; }
     if (!url) { out.textContent = 'Key 余额：当前地址不支持查询（只支持 DeepSeek 官方 API）'; return; }
     if (!force && Date.now() - bal.last < 30000) return;
@@ -216,19 +231,33 @@
       <div>${s.lessons ? `<h3>开局带着的经验</h3><pre class="lessons">${esc(s.lessons)}</pre>` : ''}${refl ? `<h3>这一局后的反思</h3><pre class="lessons">${esc(refl)}</pre>` : s.ai ? '<p class="hint">还没写反思。</p>' : ''}</div></div>
       <h3>决策时间线（${dr.length} 步）</h3><div class="tlWrap"><table class="review tl"><thead><tr><th>时间</th><th>动作</th><th>想法</th><th>结果</th></tr></thead><tbody>${dr.map(r => `<tr class="${r.failed ? 'f' : ''}"><td>${r.time}</td><td>${esc(V.actionText(r.action))}<br><small>${esc(r.source)}</small></td><td>${esc(r.thought)}${r.note ? `<br><small>记下：${esc(r.note)}</small>` : ''}${r.error ? `<br><small class="err">${esc(r.error)}</small>` : ''}</td><td>${esc(r.result)}</td></tr>`).join('')}</tbody></table></div>`;
   }
+  /* 导出训练数据：按同一种子重放本局（不调用模型），还原每次 AI 决策时看到的完整对话 + 它的回答。 */
+  async function exportTraining() {
+    if (!world) return;
+    const rec = { seed: world.seed, maxHours: world.config.maxHours, survivors: world.survivors.map(s => ({ id: s.id, name: s.name, strategy: s.strategy, ai: s.ai, persona: s.persona, lessons: s.lessons || '' })), instructions: world.instructions || [], decisions: world.decisions };
+    if (!rec.decisions.some(d => /^llm:/.test(d.source || ''))) { $('saveMsg').textContent = '这一局没有模型亲自做的决定，没有训练数据可导出。'; return; }
+    $('saveMsg').textContent = '正在重放本局、整理训练数据……';
+    try {
+      const only = $('trainOnlyAlive').checked;
+      const ex = await P.trainingExamples(rec, { onlySurvivors: only });
+      if (!ex.length) { $('saveMsg').textContent = only ? '活到最后的人里没有 AI 决策；取消“只要活下来的人”再试。' : '没有可导出的决策。'; return; }
+      download(`olorua-train-seed${world.seed}-h${world.island.hour}.jsonl`, P.toJSONL(ex), 'application/x-ndjson');
+      $('saveMsg').textContent = `已导出 ${ex.length} 条训练样本（每行一条 {"messages":[…]}：系统设定、最近 4 轮经历、此刻感知 → 当时模型的 JSON 回答）。`;
+    } catch (e) { $('saveMsg').textContent = '导出训练数据失败：' + e.message; }
+  }
   async function reflectAll() {
     if (!world) return;
     const ais = world.survivors.filter(s => s.ai);
     if (!ais.length) { $('reviewMsg').textContent = '这一局没有 AI 求生者。'; return; }
-    const c = conn(); if (!c) { $('reviewMsg').textContent = '请先在“AI 模型连接”里填好 Base URL、模型和 Key。'; return; }
+    const c = conn(); if (!c) { $('reviewMsg').textContent = '请先在“AI 模型连接”里填好 Base URL、模型和 Key（本地 Ollama 不用 Key）。'; return; }
     const call = P.makeCaller(c), store = readJSON(LESSONS_KEY, {});
     world.reflections = world.reflections || {};
     $('reflectBtn').disabled = true; $('reviewMsg').textContent = `正在请 ${ais.length} 个 AI 写反思……`;
     const done = await Promise.all(ais.map(async s => {
       try {
-        const r = await call(V.reflectionMessages(world, s), { maxTokens: 600 });
-        G.CostMeter?.addUsage(r.usage ? { ...r.usage, calls: r.retried ? 2 : 1 } : null);
-        const text = V.cleanLessons(r.text);
+        const r = await call(V.reflectionMessages(world, s), { maxTokens: 600, json: false });
+        G.CostMeter?.addUsage(r.usage ? { ...r.usage, calls: r.retried ? 2 : 1 } : null, { local: c.local });
+        const text = V.cleanLessons(P.stripThinking(r.text));
         if (!text) throw Error('没有返回可用的经验条目');
         world.reflections[s.name] = text;
         store[s.name] = { text, seed: world.seed, hour: world.island.hour, date: new Date().toLocaleString() };
@@ -290,6 +319,24 @@
     loadConn(); renderRules();
     try { const saved = localStorage.getItem(SAVE_KEY); if (saved) { world = E.restore(saved); $('saveMsg').textContent = `已从本机自动存档恢复（模拟第 ${world.island.hour} 小时）。`; } } catch (e) { $('saveMsg').textContent = '自动存档无法读取，已忽略：' + e.message; }
     $('testConn').onclick = testConn;
+    syncProvider();
+    // 切换来源时各自记住上一次用的地址和模型（不含 Key）。
+    $('provider').onchange = () => {
+      const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { } };
+      const cur = { base: $('baseUrl').value.trim(), model: $('modelName').value.trim() };
+      if ($('provider').value === 'ollama') {
+        if (!isLocalBase()) save('olorua.multi.remote', cur);
+        const prev = readJSON('olorua.multi.local', null);
+        $('baseUrl').value = (prev && prev.base) || OLLAMA_BASE; $('modelName').value = (prev && prev.model) || OLLAMA_MODEL;
+      } else {
+        if (isLocalBase()) save('olorua.multi.local', cur);
+        const prev = readJSON('olorua.multi.remote', null);
+        $('baseUrl').value = (prev && prev.base) || 'https://api.deepseek.com/v1'; $('modelName').value = (prev && prev.model) || 'deepseek-chat';
+      }
+      conn(); syncProvider(); refreshBalance(true); $('connMsg').textContent = '';
+    };
+    $('baseUrl').addEventListener('input', syncProvider);
+    $('trainJsonl').onclick = exportTraining;
     $('refreshBalance').onclick = () => refreshBalance(true);
     G.CostMeter?.mount($('costMeter'));
     for (const id of ['apiKey', 'baseUrl']) $(id).addEventListener('input', scheduleBalance);

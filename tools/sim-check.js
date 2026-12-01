@@ -160,6 +160,40 @@ const strip = w => { const j = JSON.parse(E.serialize(w)); return JSON.stringify
     ok(msg.length === 2 && /第一人称/.test(msg[0].content) && /结局/.test(msg[1].content), '反思请求包含这一局的结局与经过');
   }
 
+  section('6d 本地模型（Ollama）与训练数据');
+  {
+    const pa = P.parseAction;
+    ok(pa('<think>先想想……{"x":1}</think>\n```json\n{"想法":"渴了","action":{"type":"forage","target":"椰果"}}\n```').action.target === '椰果', '去掉 <think> 思考段和代码块后能解析');
+    ok(pa('好的，{"想法":"走","action":{"type":"move","direction":"前","distance_m":100,},} 以上').action.distance_m === 100, '结尾多余逗号能容错');
+    ok(pa('{“想法”：“休息”，“action”：{“type”：“rest”，“hours”：1}}').action.type === 'rest', '中文引号和冒号能容错');
+    ok(pa('{"想法":"喝","action":{"type":"喝水","source":"岩池"}}').action.type === 'drink', '中文动作名映射到标准动作');
+    ok(pa('{"想法":"睡","action":{"type":"sleep","hours":2}').action.type === 'sleep', '回复被截断时补齐括号');
+    ok(P.isLocalEndpoint('http://127.0.0.1:11434/v1/chat/completions') && P.isLocalEndpoint('http://localhost:11434/v1') && !P.isLocalEndpoint('https://api.deepseek.com/v1'), '识别本机地址');
+    const seen = [];
+    const fake = async (url, init) => { const b = JSON.parse(init.body); seen.push({ b, auth: init.headers.Authorization }); if (seen.length === 1) return { ok: false, status: 400 }; return { ok: true, json: async () => ({ choices: [{ message: { content: '<think></think>{"想法":"ok","action":{"type":"rest","hours":1}}' }, finish_reason: 'stop' }], usage: { prompt_tokens: 10, completion_tokens: 5 } }) }; };
+    const call = P.makeCaller({ endpoint: 'http://127.0.0.1:11434/v1/chat/completions', model: 'qwen3:8b', apiKey: '', fetchImpl: fake });
+    const r = await call([{ role: 'user', content: '现在你要做什么？' }]);
+    ok(call.local && r.local && !seen[0].auth, '本地调用不带 Key、标记为本地');
+    ok(seen[0].b.reasoning_effort === 'none' && seen[0].b.response_format && /\/no_think$/.test(seen[0].b.messages[0].content), 'Qwen3 本地调用关闭思考并要求 JSON');
+    ok(seen.length === 2 && !('reasoning_effort' in seen[1].b), '服务不认识这些参数（400）时去掉参数重试');
+    ok(P.parseAction(r.text).action.type === 'rest', '本地回复可解析');
+    // 训练数据：用一个“假模型”跑一小局，再按决策记录重放导出
+    const mk = () => async (url, init) => { const b = JSON.parse(init.body); const t = b.messages[b.messages.length - 1].content; const thirsty = /口渴|渴/.test(t); return { ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ 想法: thirsty ? '去找水' : '歇一下', 记下: '', action: { type: 'rest', hours: 0.5 } }) }, finish_reason: 'stop' }], usage: { prompt_tokens: 1, completion_tokens: 1 } }) }; };
+    const w = E.create({ seed: 7, maxHours: 48, survivors: [{ name: '甲', ai: true, strategy: 'forager' }, { name: '乙', strategy: 'forager' }] });
+    const llm = P.llmPolicy({ endpoint: 'http://127.0.0.1:11434/v1/chat/completions', model: 'qwen3:8b', apiKey: '', fetchImpl: mk() }), rule = P.rulePolicy(w);
+    const livePercepts = [];
+    await E.runUntil(w, (s, p, c) => { if (s.ai) livePercepts.push(p.text + '\n\n现在你要做什么？'); return s.ai ? llm(s, p, c) : rule(s, p, c); }, 6);
+    const nLLM = w.decisions.filter(d => /^llm:/.test(d.source)).length;
+    const rec = { seed: w.seed, maxHours: w.config.maxHours, survivors: w.survivors.map(s => ({ id: s.id, name: s.name, strategy: s.strategy, ai: s.ai, persona: s.persona })), decisions: w.decisions };
+    const ex = await P.trainingExamples(rec);
+    ok(nLLM > 3 && ex.length === nLLM, `每个模型亲自做的决定导出一条样本（${ex.length}/${nLLM}）`);
+    const m = ex[2] && ex[2].messages;
+    ok(m && m[0].role === 'system' && m[m.length - 1].role === 'assistant' && m.length === 1 + 2 * 2 + 2, '样本含系统设定、之前几轮经历、此刻感知和回答');
+    ok(ex.every((x, i) => x.messages[x.messages.length - 2].content === livePercepts[i]) && JSON.parse(m[m.length - 1].content).action.type === 'rest', '重放还原的感知与当时模型看到的一字不差，回答是当时的 JSON');
+    const line = P.toJSONL(ex).split('\n')[0];
+    ok(JSON.parse(line).messages && !('meta' in JSON.parse(line)), 'JSONL 每行一个 {"messages":[...]}');
+  }
+
   section('7 批量实验与导出');
   {
     const out = await X.runBatch({ seeds: [1, 2], groups: [['passive'], ['forager'], ['forager', 'cooperative']], hours: 24 * 6 });
