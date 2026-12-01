@@ -2,6 +2,26 @@
 
 在线体验：[GitHub Pages 岛屿观测台](https://2024-dada.github.io/SITP-text-survival/)
 
+## 网页文件导航
+
+浏览器从 `index.html`（Agent 逐轮实验）或 `multi.html`（多人共享岛屿）进入。同一个网站仓库里有两条运行链路，共用岛屿数据与基础模型。改规则前，先确认问题出在哪个页面。
+
+| 要改什么 | 从哪里开始 |
+| --- | --- |
+| 整个岛屿的地形、地点和资源初值 | `data.js` |
+| 天气、潮汐、库存演化和基础采集条件 | `model.js` |
+| 人站在某处能看到什么 | `observation.js`。地图绘制和研究者操作在 `app.js` |
+| 首页 A/B/C Agent 的默认参数和各自提示词 | `olorua-agent-framework.json` 的 `systems`。求生者 Agent 由 `survival-agent.js` 加入 |
+| 首页 Agent 可以调用哪些工具、修改哪些状态 | `framework-runtime.js`。它还负责并行推理和命令应用 |
+| 首页一轮怎么提交、怎么结算、报告怎么写 | `survival-agent.js`。也负责模型连接、失败重试、实验历史 |
+| 多人页的参数、行动配置和身体计算 | `sim/rules.js` 放配置，`sim/body.js` 计算身体变化，`sim/engine.js` 执行行动、检查条件并推进共享世界 |
+| 多人页的 AI 决策、规则策略、对比和复盘 | `sim/policies.js` 负责策略与模型调用，`sim/experiment.js` 负责批量实验，`sim/review.js` 整理复盘 |
+| 改界面或导出 | 首页看 `index.html`、`style.css`、`appearance.*`、`workbench.*`、`monitor.js`；多人页看 `multi.html`、`sim/ui.js`、`sim/multi.css`；首页 PDF 看 `experiment-pdf.js` |
+
+例如，「潮位太高不能采贝」先查岛屿模型 `model.js`；「首页提示词怎么解释采贝失败」查 `survival-agent.js`；「多人页求生者为什么缺水」先查 `sim/body.js`，再查 `sim/engine.js` 是否真的执行了饮水。多人页的规则不会自动成为首页所有行动的结算规则。
+
+`SPEC.md` 和 `docs/` 用于阅读设计与审核说明，`tools/` 放检查和批量运行脚本。判断一项规则实际有没有生效，要看相应页面加载的脚本和执行路径。保持原有文件位置，页面入口中的 `src` 和 `href` 使用相对路径。
+
 ## v5.5.0 多人页可用本地 Ollama 模型（免费），并可导出微调训练数据
 
 - “AI 模型连接”新增“模型来源”：在线 API（DeepSeek 等）或本地 Ollama。选本地会自动填 `http://127.0.0.1:11434/v1` 和 `qwen3:8b`（模型名可改），Key 框停用；两种来源各自记住上次的地址和模型。页面里附 Windows 第一次设置步骤（`setx OLLAMA_ORIGINS "https://2024-dada.github.io"`、`setx OLLAMA_CONTEXT_LENGTH 16384`，然后完全退出并重开 Ollama）。
