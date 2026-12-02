@@ -18,7 +18,9 @@
 - **更新链路（成果页与主线自动同步）**：`story.js` 只做显示，不含任何推理逻辑。提示词构造、动作解析、模型请求参数（含 Ollama `think:false`、`num_ctx 8192`）都来自 `sim/policies.js`；反思提示来自 `sim/review.js`；经验库合并来自 `sim/lives.js`；模型连接来自 `sim/train-ui.js`；世界结算来自 `sim/engine.js`。主页轮回实验用的也是这几个文件。所以测试那边做完 RSI 优化、改这些共享模块并推送 GitHub 后，GitHub Pages 重新部署，生存日记页下次打开就用上新版本，不用改 `story.html`。
   - `story.html` 引用脚本时故意不加 `?v=` 版本号，避免主页升版本号后它还读旧缓存（GitHub Pages 缓存约 10 分钟）。
   - 以后若新增共享模块（例如把推理框架抽成新文件），要在 `index.html` 和 `story.html` 里都加上 `<script>`。
-- 页面隐藏：JSON、提示词、token、花费、调试信息。模型出错兜底的那一步显示为“脑子发懵，只凭本能行事”。
+- 故事正文里不显示：JSON、提示词、token、调试信息。模型出错兜底的那一步显示为“脑子发懵，只凭本能行事”。
+- 余额与花费：日记页复用 `cost-meter.js` 的“Key 花费”框；选 DeepSeek 时每 30 秒查一次余额（`/user/balance`），同济 AGI 没有余额查询只记用量，本地 Ollama 显示免费。
+- API Key 按页面分开存（`key-memory.js`）：主页仍用原存储项 `olorua.sitp.model-api-key`（已存的 Key 不丢）；多人页用 `…model-api-key.multi`，日记页用 `…model-api-key.story`。一个页面存的 Key 不会出现在别的页面，勾选框写着“记住 Key（仅本页）”。
 
 ## v6.0 界面简化：删掉旧的“Agent 逐轮交互”主页，训练页并成新主页
 
