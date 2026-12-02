@@ -2,6 +2,24 @@
 
 在线体验：[GitHub Pages 岛屿观测台](https://2024-dada.github.io/SITP-text-survival/)
 
+## 快速上手
+
+网站只有两页：
+
+- **主页 `index.html`**（主线）：1 模型连接（在线 API / 同济 AGI / 本地 Ollama，可勾“记住 Key”）→ 2 轮回实验（单个 AI 死后反思、下一条命带着经验）→ 3 批量单人跑局并一键导出训练 JSONL（拿去微调本地 Qwen，训练前后用同样种子对比）。
+- **单局观察 / 多人实验 `multi.html`**：一步步看一局（1 个 AI 或多人同岛），复盘、让 AI 写反思、用决策记录回放；多局对比、规则策略批量实验、规则参数表收在“更多工具”里。
+
+规则冻结在 sim-rules-1.3（`sim/`），所有局按种子可复现。检查：`node tools/sim-check.js`、`node tools/multi-browser-check.mjs`、`node tools/observation-check.js`。
+
+## v6.0 界面简化：删掉旧的“Agent 逐轮交互”主页，训练页并成新主页
+
+- 删除旧主页（多岛屿 agent 按 JSON 框架逐轮推理）及其专用文件：`app.js`、`style.css`、`appearance.js/.css`、`workbench.js/.css`、`monitor.js`、`survival-agent.js`、`framework-runtime.js`、`body-framework.js`、`experiment-pdf.js`、`olorua-agent-framework.json`、`tools/browser-check.mjs`、`docs/网站运作说明_推理过程质检员.md`。它的框架编辑/回放、六向景象卡片、24 小时合成天气、岛屿账本、审查 PDF 一并去掉（需要时从 git 历史找回，v5.9.2 及以前）。
+- `index.html` 改为原 `train.html` 的内容，顺序：三步上手 → 模型连接 → 轮回实验 → 批量跑局与导出；“为什么要参数随机化”折叠进批量跑局。`train.html` 只保留跳转到主页。
+- 新增 `key-memory.js`：主页和多人页都有“记住 Key”（原来只有旧主页能保存 Key），存储项不变（`olorua.sitp.model-api-key`）。
+- 多人页：顶部改为回主页；研究者喊话、“AI 原地打转时由规则接管”折叠；多局对比、规则策略批量实验、规则参数表合并到“4 更多工具”（默认折叠）。所有按钮、导出和元素 id 不变。
+- `sim/`、`model.js`、`data.js`、`observation.js`、`cost-meter.js` 未改动，sim-rules-1.3 不变。
+- 检查：`node tools/multi-browser-check.mjs` 56 项全过（路径改为主页）。
+
 ## v5.9.2 批量跑局适配限流；复核同济 AGI 跑的 seed 86
 
 - 批量跑局（train.html）加并发闸门：同时在路上的模型请求不超过“并行”数（1–8）；服务返回 429 限流时自动减半（最少 1）、按 Retry-After 或递增等待重试（最多 6 次），连续 20 次成功后再加回 1；状态栏显示限流次数和当前同时请求数。其他页面不受影响。

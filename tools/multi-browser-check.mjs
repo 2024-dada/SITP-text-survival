@@ -1,4 +1,4 @@
-/* 浏览器检查：真实加载 multi.html 和 train.html，新建三人局、跑完 1 个模拟日、刷新后从自动存档恢复、跑一个小批量实验。
+/* 浏览器检查：真实加载 multi.html 和 index.html（主页），新建三人局、跑完 1 个模拟日、刷新后从自动存档恢复、跑一个小批量实验。
    不调用模型。运行：node tools/multi-browser-check.mjs（需要本机 Chrome/Edge，可用 CHROME 指定路径） */
 import {spawn} from 'node:child_process';
 import {existsSync,mkdtempSync,readFileSync,rmSync} from 'node:fs';
@@ -116,12 +116,12 @@ try{
   await ev("(()=>{const k=document.getElementById('apiKey');k.value='tj-check';k.dispatchEvent(new Event('input',{bubbles:true}));return true;})()");
   ok(await waitFor("/同济 AGI 没有余额查询/.test(document.getElementById('balance').textContent)",5000),'同济 AGI 不查余额，说明花费框只显示 tokens');
   ok(await ev("(()=>{const p=document.getElementById('provider');p.value='remote';p.dispatchEvent(new Event('change',{bubbles:true}));const k=document.getElementById('apiKey');k.value='';k.dispatchEvent(new Event('input',{bubbles:true}));const b=document.getElementById('baseUrl').value;return !/tongji/.test(b)&&document.getElementById('provider').value==='remote';})()"),'切回在线 API 时恢复上次的在线地址');
-  console.log('## 模型训练（高阶）页');
-  ok(await ev("!document.getElementById('lives')&&!document.getElementById('batchRun')&&!!document.querySelector('header a[href=\"train.html\"]')"),'多人页不放训练功能，只有“模型训练（高阶）”入口');
+  console.log('## 主页（轮回实验、批量跑局）');
+  ok(await ev("!document.getElementById('lives')&&!document.getElementById('batchRun')&&!!document.querySelector('header a[href=\"./\"]')&&!!document.getElementById('rememberKey')"),'多人页不放训练功能，顶部有回主页入口，有“记住 Key”');
   ok(errors.length===0,'多人页没有脚本错误'+(errors.length?'：'+errors.join(' | '):''));
-  await send('Page.navigate',{url:pathToFileURL(path.join(ROOT,'train.html')).href});await sleep(300);await waitFor("document.readyState==='complete'&&!!window.SimBatchRun&&!!document.getElementById('brEstimate').textContent");
-  ok(await ev("/21,000 次模型调用/.test(document.getElementById('brEstimate').textContent)&&/出汗系数缩放/.test(document.getElementById('brParamInfo').textContent)"),'训练页：默认 1–70 种子 × 5 天显示预计 21,000 次调用；列出随机化参数范围');
-  ok(await ev("(()=>{const p=document.getElementById('provider');p.value='tongji';p.dispatchEvent(new Event('change',{bubbles:true}));const ok=document.getElementById('baseUrl').value==='https://agi.tongji.edu.cn/v1';p.value='remote';p.dispatchEvent(new Event('change',{bubbles:true}));return ok;})()"),'训练页也可选同济 AGI');
+  await send('Page.navigate',{url:pathToFileURL(path.join(ROOT,'index.html')).href});await sleep(300);await waitFor("document.readyState==='complete'&&!!window.SimBatchRun&&!!document.getElementById('brEstimate').textContent");
+  ok(await ev("/21,000 次模型调用/.test(document.getElementById('brEstimate').textContent)&&/出汗系数缩放/.test(document.getElementById('brParamInfo').textContent)"),'主页：默认 1–70 种子 × 5 天显示预计 21,000 次调用；列出随机化参数范围');
+  ok(await ev("(()=>{const p=document.getElementById('provider');p.value='tongji';p.dispatchEvent(new Event('change',{bubbles:true}));const ok=document.getElementById('baseUrl').value==='https://agi.tongji.edu.cn/v1';p.value='remote';p.dispatchEvent(new Event('change',{bubbles:true}));return ok;})()"),'主页也可选同济 AGI');
   console.log('## 轮回实验');
   await ev(`(()=>{window.__realFetch4=window.fetch;window.fetch=async(u,o)=>{if(String(u).startsWith('https://mock.invalid/')){const b=JSON.parse(o.body);const sys=b.messages[0].content;const content=/一局求生刚结束/.test(sys)?'- 口渴就先开嫩椰\\n- 天黑别乱走':/经验清单/.test(sys)?'- 口渴就先开嫩椰（第1、2条命）':JSON.stringify({想法:'歇一下',action:{type:'rest',hours:2}});return new Response(JSON.stringify({choices:[{message:{content},finish_reason:'stop'}],usage:{prompt_tokens:10,completion_tokens:5}}),{status:200});}return window.__realFetch4(u,o);};
     const set=(id,v)=>{const e=document.getElementById(id);e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}));};

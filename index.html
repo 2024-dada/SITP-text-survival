@@ -1,106 +1,71 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SITP · Agent 交互实验</title><link rel="stylesheet" href="style.css?v=4.13.0"><link rel="stylesheet" href="appearance.css?v=4.13.0"><script src="appearance.js?v=4.13.0"></script><script defer src="data.js?v=3.3.2"></script><script defer src="model.js?v=4.0.0"></script><script defer src="observation.js?v=3.3.2"></script><script defer src="sim/rules.js?v=5.9.0"></script><script defer src="sim/body.js?v=5.9.0"></script><script defer src="sim/engine.js?v=5.9.0"></script><script defer src="app.js?v=5.3.0"></script><script defer src="body-framework.js?v=4.0.0"></script><script defer src="framework-runtime.js?v=4.10.0"></script><script defer src="cost-meter.js?v=5.5.0"></script><script defer src="survival-agent.js?v=5.7.0"></script><script defer src="monitor.js?v=5.3.0"></script><link rel="stylesheet" href="workbench.css?v=5.3.2"><script defer src="experiment-pdf.js?v=4.11.18"></script><script defer src="workbench.js?v=4.13.0"></script></head><body>
-<header><a class="brand" href="./"><span>◈</span><div>OLORUA<small>SITP · 文本生存 / 岛屿建模</small></div></a><div class="headRight"><span class="badge">Agent 逐轮交互</span><a href="multi.html">多人共享岛屿实验 →</a><button id="help">使用说明</button><a href="https://github.com/2024-dada/SITP-text-survival" target="_blank" rel="noopener">GitHub ↗</a></div></header>
-<main class="workspaceLayout"><nav class="workspaceNav" aria-label="工作区导航"><b>实验模块</b><a href="#connectionHeading">模型连接</a><a href="#agentChatHeading">运行实验</a><a href="#eventWorkspace">地图与报告</a><a href="#parameterMonitorHeading">参数监控</a><a href="#observerSidebar">框架与观测</a><a href="#experimentExport">导出与质检</a></nav><div class="workspaceContent">
-<section class="visibleConnection aiSettings" aria-labelledby="connectionHeading">
-  <div class="connectionPanelHead"><div><h2 id="connectionHeading">模型连接</h2><p>粘贴 API Key。可识别的服务会自动读取模型，通用 Key 需手动选择服务商。</p></div></div>
-  <div class="aiSettingsGrid connectionGrid">
-    <label class="visibleApiKey">API Key <input id="aiApiKey" type="password" autocomplete="off" spellcheck="false" placeholder="粘贴服务商提供的 Key"></label>
-    <label class="providerSelectLabel">服务商 <select id="aiProvider"><option value="auto">自动识别 Key</option><option value="modelgo">ModelGo</option><option value="openrouter">OpenRouter</option><option value="groq">Groq</option><option value="openai">OpenAI</option><option value="deepseek">DeepSeek</option><option value="custom">自定义兼容服务</option></select></label>
-    <div class="connectionToggles"><label class="tongjiProviderLabel"><span><input id="tongjiProvider" type="checkbox"> 同济大学 AGI</span><small>需要同济 Key；校外可能要连校园 VPN。没有余额查询，花费框只显示 tokens。</small></label><label class="rememberKeyLabel"><span><input id="rememberApiKey" type="checkbox"> 记住 Key</span></label></div>
-    <label class="modelChoiceLabel">选择模型（自动获取） <select id="aiModelChoices"><option value="">填写 Key 后自动读取模型</option></select></label>
-    <label class="modelNameLabel">模型名称（可手动填写） <input id="aiModelName" type="text" value="" autocomplete="off" spellcheck="false" placeholder="自动填入，也可手动填写 Model ID"></label>
-    <label class="baseUrlLabel">Base URL <input id="aiBaseUrl" type="text" autocomplete="url" spellcheck="false" placeholder="识别服务商后自动填入；也可填写官方地址"></label>
-    <div class="connectionActions"><button id="discoverModels" type="button">获取模型列表</button><div class="connectionBalance"><button id="refreshBalance" type="button">刷新 API 余额</button><p id="apiBalance" role="status">尚未查询余额 · 支持 DeepSeek 官方 API</p></div></div>
-  </div>
-  <p id="providerStatus" role="status">支持按 Key 特征识别 ModelGo、OpenRouter、Groq；通用 Key 请在“服务商”中选择。</p>
-  <p id="aiStatus" class="aiStatus" role="status">同济 AGI 勾选后自动使用官方地址；校外访问可能需要校园 VPN。模型须支持 Chat Completions 与工具调用；列表读取失败时可手动填写模型名称。</p>
-  <p class="aiPrivacy">默认只在当前页面内存使用。勾选“记住Key”会把 Key、所选平台、Base URL 与模型名保存在此浏览器的本机存储中；刷新后恢复。记住Key开启时，手动选择其他平台或编辑 Base URL 会同步取消同济勾选并保存新选择。调用时 Key 会发送到你填写的 Base URL 所属服务。只填写可信服务商的官方地址；同域网页脚本可能读取本机存储，共享电脑不要勾选。Key 不会写入存档或 GitHub。</p>
-  <small class="connectionHint"><a href="https://agi.tongji.edu.cn/docs/overview" target="_blank" rel="noopener">同济官方使用文档 ↗</a> · 服务商、模型列表和地址均可在此处检查或修改。</small>
-</section><section class="intro"><div><h1>岛屿生存实验</h1><p>输入行动或问题，运行一轮，再查看地图和结算报告。</p></div><div class="introNote">已载入 A/B/C 参考框架。可在「参数观测与岛屿视图」中更换框架。</div></section>
-<div class="agentWorkbench">
-<section class="panel agentChatPanel" aria-labelledby="agentChatHeading">
-  <div class="agentChatHead">
-    <div><h2 id="agentChatHeading">Agent 文本交互</h2><p>所有已载入 agent 每轮并行参与；完整对话保存在本地会话，发送给模型的历史会按长度上限压缩。</p></div>
-    <div class="agentChatMeta"><span id="agentInteractionStatus" class="agentInteractionStatus" role="status">载入 A/B/C 参考 Agent 中</span><span>已提交 <b id="agentRoundCount">0</b> 轮</span></div>
-  </div>
-  <div class="experimentHistory"><label for="recentExperiment">最近实验</label><select id="recentExperiment" disabled><option value="">正在读取记录</option></select><small id="experimentHistoryStatus" role="status">最多保留 3 次实验</small></div>
-  <label class="agentPromptLabel" for="agentRoundPrompt">本轮任务或问题（可留空）</label>
-  <textarea id="agentRoundPrompt" rows="3" placeholder="例如：09:00 在营地观察天气。留空时，Agent 按当前状态交流。"></textarea>
-  <div class="agentRoster" role="group" aria-labelledby="agentRosterHeading">
-    <div class="agentRosterHead"><span id="agentRosterHeading">每轮参与的 Agent</span><strong id="agentRosterCount">等待载入 JSON</strong><span id="agentToolTurnCount" class="agentToolTurnCount" aria-live="polite" title="各 Agent 的累计工具对话轮数">工具对话 0 轮</span></div>
-    <div id="agentRosterList" class="agentRosterList" aria-live="polite"></div>
-    <small>本轮任务会发送给所有参与的 Agent。</small>
-  </div>
-  <div class="agentChatActions"><button id="runAgentRound" type="button" class="primaryAction" disabled>运行第一轮</button><button id="retryAgentRound" type="button" hidden>重试未提交轮次</button><button id="endAgentInteraction" type="button" disabled>结束当前实验</button><span id="agentModelCallCount" aria-live="polite">模型请求 0</span></div>
-  <p id="agentRunError" class="agentRunError" role="alert" hidden></p>
-  <div id="costMeter" class="costMeter" aria-live="polite"></div>
-  <details id="agentFailurePanel" class="agentFailurePanel" hidden><summary>查看本轮失败原因</summary><pre id="agentFailureText"></pre></details>
-  <div id="agentTranscript" class="agentTranscript" aria-live="polite"><p class="emptyLog">网站默认载入 A/B/C 参数参考 Agent。先在页面最上方填写 API Key 并确认服务商和模型；首次点击“运行第一轮”会接入一个无预置参数的求生者 agent。</p></div>
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SITP · 荒岛生存 AI 实验</title>
+<link rel="stylesheet" href="sim/multi.css?v=5.9.0">
+<script defer src="data.js?v=3.3.2"></script><script defer src="model.js?v=4.0.0"></script><script defer src="observation.js?v=3.3.2"></script>
+<script defer src="sim/rules.js?v=5.9.0"></script><script defer src="sim/body.js?v=5.9.0"></script><script defer src="sim/params.js?v=5.9.0"></script><script defer src="sim/engine.js?v=5.9.0"></script><script defer src="sim/policies.js?v=5.9.2"></script><script defer src="sim/review.js?v=5.6.0"></script><script defer src="cost-meter.js?v=5.5.0"></script><script defer src="sim/train-ui.js?v=5.9.1"></script><script defer src="sim/lives.js?v=5.9.0"></script><script defer src="sim/batchrun.js?v=5.9.2"></script><script defer src="key-memory.js?v=6.0.0"></script>
+<style>main p a,main li a{color:var(--acc)}</style>
+</head><body>
+<header><a class="brand" href="./">◈ OLORUA <small>荒岛生存 AI 实验 v6.0</small></a><nav><a href="#trainConn">模型连接</a><a href="#lives">轮回实验</a><a href="#batchRun">批量跑局与训练数据</a><a href="multi.html">单局观察 / 多人实验 →</a><a href="https://github.com/2024-dada/SITP-text-survival" target="_blank" rel="noopener">GitHub ↗</a></nav></header>
+<main>
+<section class="card" id="start">
+  <h2>三步上手</h2>
+  <ol class="hint">
+    <li><b>连模型</b>：在“1 模型连接”选模型来源（在线 API / 同济 AGI / 本地 Ollama），填 Key，点“测试连接”。</li>
+    <li><b>跑轮回实验</b>：在“2 轮回实验”点“开始新实验”。一个 AI 在岛上活到死，写反思，带着经验活下一条命；页面画出每条命的存活时间。</li>
+    <li><b>攒训练数据</b>：在“3 批量跑局”跑一批种子，再“一键导出训练 JSONL”，拿去微调本地模型（如 Qwen），训练前后用同样的种子对比。</li>
+  </ol>
+  <p class="hint">想一步步看一个 AI 怎么活、或让几个人同岛生存，去 <a href="multi.html">单局观察 / 多人实验</a>。规则冻结在 sim-rules-1.3，所有局按种子可复现。</p>
 </section>
-<details id="observerSidebar" class="observerSidebar">
-  <summary><span>参数观测与岛屿视图</span><small>展开查看推理框架、天气与参数</small></summary>
-  <div class="observerContent">
-<section class="panel survivalPanel" aria-labelledby="survivalHeading">
-  <div class="panelHead"><div><h2 id="survivalHeading">岛屿 JSON 与参数观测</h2><small>模型连接位于页面最上方；地图与本轮事件报告位于页面底部。</small></div><strong id="simStatus" class="simStatus">等待配置</strong></div>
-  <div class="simSetup" hidden>
-    <label>实验种子 <input id="simSeed" type="number" min="0" max="2147483647" step="1" value="42"></label>
-    <button id="randomSeed" type="button">随机种子</button><button id="startExperiment" type="button" class="primaryAction">开始实验</button><button id="endExperiment" type="button" hidden>结束实验</button>
-    <span id="simClock"></span>
-  </div>
-  <details class="frameworkPanel">
-    <summary>岛屿组 Agent JSON 与状态 <span id="frameworkSummary">未载入 JSON</span></summary>
-    <div class="frameworkToolbar">
-      <label class="frameworkImport">载入岛屿组 systems JSON <input id="frameworkFile" type="file" accept="application/json,.json"></label>
-      <button id="exportFramework" type="button">导出当前快照</button>
-      <button id="exportFrameworkLog" type="button" disabled>导出命令记录</button>
-      <label class="frameworkReplayLabel">回放到命令 <input id="frameworkReplayIndex" type="range" min="0" max="0" value="0" disabled><span id="frameworkReplayCount">0 / 0</span></label>
-      <button id="exportReplaySnapshot" type="button" disabled>导出此步快照</button>
+<section class="card" id="trainConn">
+  <h2>1 模型连接</h2>
+  <p class="hint">Key 只保存在本机浏览器（勾“记住 Key”才会保存），不进进度、记录和导出。</p>
+<div class="row"><label>模型来源 <select id="provider"><option value="remote">在线 API（DeepSeek 等，要 Key、花钱）</option><option value="tongji">同济大学 AGI（要同济 Key，校外可能需校园 VPN）</option><option value="ollama">本地 Ollama（本机显卡，免费）</option></select></label></div>
+    <div id="ollamaHelp" class="ollamaHelp" hidden>
+      <p class="hint">本地 Ollama：地址默认 <code>http://127.0.0.1:11434/v1</code>，模型名填 <code>ollama list</code> 里看到的名字（如 <code>qwen3:8b</code>），不需要 Key，花费记 0。页面会直接走 Ollama 原生接口 <code>/api/chat</code>（温度 0.7、top_k 20、repeat_penalty 1.1、上下文 8K 都放在 options 里，确实生效），Qwen3 的“思考”会自动关掉，回复里若还带思考段也会被滤掉；小模型偶尔格式不对会自动重试一次，再不行这一步改用规则策略（复盘里能看到）。</p>
+      <details><summary>Windows 第一次设置（只做一次）</summary>
+        <ol class="hint">
+          <li>右键任务栏右下角的 Ollama 图标 → Quit Ollama（完全退出）。</li>
+          <li>打开“命令提示符”，粘贴下面两行回车（允许这个网站访问本机 Ollama；把上下文调到 16K，免得长感知被截断）：<br>
+            <code>setx OLLAMA_ORIGINS "https://2024-dada.github.io"</code><br>
+            <code>setx OLLAMA_CONTEXT_LENGTH 16384</code></li>
+          <li>从开始菜单重新打开 Ollama（新设置要重开才生效；已经开着的命令行窗口也要关掉重开）。</li>
+          <li>回到本页点“测试连接”。浏览器若弹出“允许访问本地网络/本地设备”，点允许。</li>
+        </ol>
+        <p class="hint">还连不上：在新开的命令提示符里输入 <code>echo %OLLAMA_ORIGINS%</code> 看设置是否生效；<code>ollama ps</code> 看模型是否载入了显卡（PROCESSOR 列应为 100% GPU）。</p>
+      </details>
     </div>
-    <p id="frameworkStatus" class="frameworkStatus">正在载入网站附带的 A/B/C 参考 Agent；每个 system 会成为一个岛屿 agent。最多31个岛屿系统，另有一个求生者 agent。</p>
-    <p class="frameworkNotice">默认框架来自你提供的参数注册表（A/B/C 三个 systems、158 个参数）；A 经纬度单位和 C3 W02 启用条件已按已更正文件同步。其他模拟设定、缺失项与待确认状态继续保留，不代表本岛实测。system rule 会作为模型提示；求生者 Agent 不预设身体参数，time_clock 的 0 仅是本地初始标注，不代表岛屿时间。只载入你信任的 JSON；API Key 不写进快照或命令记录。</p>
-    <details class="frameworkEditorDetails"><summary>直接编辑框架 JSON</summary><textarea id="frameworkEditor" rows="14" spellcheck="false" aria-label="推理框架 JSON"></textarea><button id="applyFrameworkEditor" type="button">应用框架 JSON</button></details>
-    <details class="frameworkClockDetails"><summary>系统 time_clock 标注（不会自动推进）</summary><div id="frameworkClockEditors" class="frameworkClockEditors"></div></details>
-    <details class="frameworkStateDetails"><summary>查看当前框架状态 JSON</summary><pre id="frameworkState">尚未开始实验。</pre></details>
-    <details class="frameworkReplayDetails"><summary>查看所选命令后的回放状态</summary><pre id="frameworkReplay">开始实验后可按命令序号回放。</pre></details>
-  </details>
-  <div id="simControls" class="simControls" hidden>
-    <div class="actionComposer">
-      <label>观测者下达固定操作
-        <select id="actionKind"><option value="move">移动</option><option value="collect">采集附近资源</option><option value="rest">原地休息</option></select>
-      </label>
-      <div id="moveFields" class="actionFields">
-        <label>方向 <select id="moveDirection"><option value="north">北</option><option value="east">东</option><option value="south">南</option><option value="west">西</option></select></label>
-        <label>行动时长 <select id="moveDuration"><option value="15">15分钟</option><option value="60">1小时</option></select></label>
-      </div>
-      <div id="collectFields" class="actionFields" hidden>
-        <label>附近资源点 <select id="collectSite"><option value="">先移动到资源点附近</option></select></label>
-        <label>资源 <select id="collectResource"><option value="">请选择资源点</option></select></label>
-      </div>
-      <div id="restFields" class="actionFields" hidden>
-        <label>休息时长 <select id="restDuration"><option value="15">15分钟</option><option value="60">1小时</option></select></label>
-      </div>
-      <button id="runAction" type="button" class="primaryAction">发送操作</button>
-      <button id="retryAction" type="button" hidden>重试上一轮</button>
-    </div>
-    <p id="actionPreview" class="actionPreview"></p><p id="inventoryStatus" class="inventoryStatus"></p>
-    <p class="simRuleNote">每轮先解析动作，再结算岛屿，最后运行身体系统；任一步失败都不提交状态、不推进时间。移动速度目前是明确标注的演示参数，尚未接入身体组的行动能力。</p>
-    <div class="simLogHead"><strong>纯文本交互记录</strong><span>回合 <b id="simRound">0</b> · 模型请求 <b id="modelCallCount">0</b></span></div>
-    <div id="simLog" class="simLog" aria-live="polite"><p class="emptyLog">生成种子并开始后，这里会显示岛屿观察、动作裁决和身体系统结果。</p></div>
-  </div>
+    <div class="row"><label>Base URL <input id="baseUrl" type="text" placeholder="如 https://api.deepseek.com/v1"></label><label>模型 <input id="modelName" type="text" placeholder="模型名" list="modelList"><datalist id="modelList"></datalist></label><button id="listModels" type="button" title="向当前地址读取可用模型（要先填 Key；本地 Ollama 不用）">获取模型列表</button><label>API Key <input id="apiKey" type="password" autocomplete="off"></label><button id="testConn" type="button">测试连接</button><span id="connMsg" class="hint"></span></div>
+      <div id="costMeter" class="costMeter" aria-live="polite"></div>
 </section>
-<section class="clockbar"><div><small>岛屿演示时钟 · 当前仅观测</small><strong id="date"></strong><span id="season"></span></div><div class="timeButtons"><button id="play" disabled>▶ 自动</button><button data-step="0.25" disabled>+15 分钟</button><button id="nextRain" disabled>下一场雨</button><button data-step="1" disabled>+1 小时</button><button data-step="24" disabled>+1 天</button><button data-step="720" disabled>+30 天</button><button data-step="8760" disabled>+1 年</button></div><div class="saveButtons"><button id="save" disabled>保存</button><button id="load" disabled>载入</button><button id="reset" disabled>重置</button><input type="file" id="file" accept="application/json,.json" hidden></div></section>
-<section class="observerLayout">
-<div class="observations"><div class="observationHead"><h2>同一时刻 · 六向景象</h2><span id="viewStatus"></span></div><div id="background" class="backgroundNote"></div><div class="cards" id="cards"></div><details class="rolePanel"><summary>给未来求生者的文字（无后台库存）</summary><small>相对方位按同一朝向组织，角色不自动获得研究者罗盘。太阳被云、树冠或夜色遮挡时不提供确定方向。</small><pre id="roleText"></pre><button id="copy">复制观察文本</button></details></div></section>
-<section class="panel forecastPanel"><div class="panelHead"><div><h2>观察点未来 24 小时 · 合成天气</h2><small>预报式界面；是实验生成的时间序列，不是真实天气预报。</small></div><div id="currentWeather"></div></div><div class="forecast" id="forecast"></div></section>
-<section class="bottomGrid"><div class="panel"><div class="panelHead"><h2>岛屿账本</h2><span>研究者可见</span></div><div class="waterStats" id="waterStats"></div><h3 class="ecoTitle">生态循环 · 模拟食源与族群</h3><div id="ecoStats" class="ecoGrid"></div><div id="stockTable"></div></div><div class="panel"><div class="panelHead"><h2>变化记录</h2><span>仅保留最近100条</span></div><div id="events"></div><div class="docLinks"><a href="docs/区域.md" target="_blank">区域文本 ↗</a><a href="docs/气候.md" target="_blank">气候文本 ↗</a><a href="docs/规则.md" target="_blank">规则文本 ↗</a></div></div></section>
-</div>
-</details>
-</div>
-<section id="eventWorkspace" class="eventWorkbench" aria-label="行动地图与事件报告"><div class="panel eventMapPane"><div class="panelHead"><div><h2>行动点位地图</h2><small>红点标记行动地点，红线连接本轮各个地点。</small></div><span id="eventMapCount">0 个点位</span></div><div class="mapColumn"><div class="panel mapPanel"><div class="panelHead"><h2>研究者地图</h2><div><label><input id="showSites" type="checkbox" checked>资源点</label><label><input id="showZones" type="checkbox" checked>细分区</label><button id="unlock">鼠标预览</button><button id="locateEvent" type="button" title="本轮暂无行动点位" disabled>定位本轮行动</button></div></div><div id="eventPointControls" class="eventPointControls" role="group" aria-label="本次模拟点位定位" hidden></div><div class="mapCanvas"><svg id="map" viewBox="-380 -525 820 1030" role="img" tabindex="0" aria-label="岛屿地图，移动鼠标查看景象，点击固定；放大超过1.05倍后可按住鼠标左键拖动平移；方向键以一米步长移动"><defs><pattern id="sea" width="30" height="30" patternUnits="userSpaceOnUse"><path d="M0 18q7-4 14 0t14 0" fill="none" stroke="#a6cbd0" stroke-width=".5"/></pattern><pattern id="rain" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M10 0L3 18" stroke="#719ab4" stroke-width="1"/></pattern><clipPath id="shoreClip"><path id="clipPath"/></clipPath></defs><rect x="-1000" y="-1000" width="2000" height="2000" fill="#dceff0"/><rect x="-1000" y="-1000" width="2000" height="2000" fill="url(#sea)"/><g id="regions"></g><g id="contours" clip-path="url(#shoreClip)"></g><path id="coast" fill="none" stroke="#527b66" stroke-width="2.5"/><g id="zoneLabels"></g><g id="resources"></g><g id="localRain" clip-path="url(#shoreClip)" pointer-events="none"></g><rect id="rainLayer" x="-380" y="-525" width="820" height="1030" fill="url(#rain)" opacity="0" pointer-events="none"/><rect id="nightLayer" x="-380" y="-525" width="820" height="1030" fill="#142c43" opacity="0" pointer-events="none"/><g id="eventMarkers" pointer-events="none"></g><g id="survivorMarker" pointer-events="none" style="display:none"><circle r="11" fill="#fff" stroke="#a54839" stroke-width="3"/><text y="4" text-anchor="middle" font-size="10" font-weight="700" fill="#a54839">S</text></g><g id="marker" pointer-events="none"><circle r="24" fill="none" stroke="#214d3b" stroke-dasharray="3 4"/><path d="M-14 0H14M0-14V14" stroke="#244e38" stroke-width="2"/><rect x="-.5" y="-.5" width="1" height="1" fill="#cd724b"/><circle r="4" fill="#fff" stroke="#254b38" stroke-width="2"/></g><g transform="translate(340,-450)" fill="#35544a"><path d="M0-25L-10 10 0 4 10 10Z"/><text x="0" y="-35" text-anchor="middle" font-size="16">N</text></g><g transform="translate(-320,420)"><path d="M0 0H100M0-5V5M100-5V5" stroke="#33584b" stroke-width="3"/><text y="23" font-size="14" fill="#33584b">100 m</text></g></svg><div class="mapViewControls"><span id="zoomLevel" aria-live="polite">1.0×</span><button id="resetView" title="恢复全岛视图，不重置实验">全岛</button></div><div class="mapCaption" id="position"></div><div id="toast" role="status"></div></div><div class="legend"><span><i style="background:#d9d3ad"></i>岸滩过渡</span><span><i style="background:#a9c49c"></i>林地</span><span><i style="background:#c5cca3"></i>灌丛</span><span>蓝色为当地降雨，灰色为接近的雨云；东→西约2小时。细分与等高轮廓为模拟表达；放大超过1.05倍后按住鼠标左键可拖动平移</span></div></div>
-<div class="panel localPanel"><div class="panelHead"><h2>此处与附近</h2><span id="regionTitle"></span></div><p id="localInfo"></p><div id="nearby"></div><div class="labAction"><button id="collector" disabled>在营地设置集雨器</button><small>观测侧栏只读；此处展示原型中的模拟信息。</small></div></div></div></div><section class="panel eventReportPane" aria-labelledby="eventReportHeading"><div class="panelHead"><div><h2 id="eventReportHeading">事件报告</h2><small>汇总行动结果、人物状态、前后景象与当地天气。</small></div><button id="retryEventReport" type="button" hidden>重试本轮结算</button></div><div id="eventReportStatus" class="eventReportStatus" role="status">完成一轮推理后，这里会生成简要事件报告。</div><div id="eventReportList" class="eventReportList" aria-live="polite"><p class="eventReportEmpty">还没有事件记录。</p></div></section></section><section class="parameterMonitor" aria-labelledby="parameterMonitorHeading">
-  <div class="panelHead"><div><h2 id="parameterMonitorHeading">实验模拟参数</h2><small>按已载入系统显示参数值、时间标注和状态；只展示实验与仿真数据。</small></div><span id="monitorUpdated" aria-live="polite">等待载入 Agent</span></div>
-  <div id="parameterMonitorCards" class="monitorGrid"></div>
+
+<section class="card" id="lives">
+  <h2>2 轮回实验：死后反思，下一条命活得更久</h2>
+  <p class="hint">一个 AI 求生者一条命接一条命地活：每条命跑到死亡或观察上限，然后让它回顾这条命写经验，经验并入“经验库”（合并重复、精简，每条标明来自第几条命），带着经验库开始下一条命。同时在各自独立的世界里跑两组参照：<b>不带反思的 AI</b>（同样种子、每条命从零开始，用来证明是反思起了作用）和<b>规则觅食者</b>（免费，作为环境难度参照）。模型连接用本页“1 模型连接”里的。</p>
+  <div class="row"><label>条数 <input id="lvLives" type="number" value="8" min="1" max="50" step="1"></label><label>种子 <input id="lvSeed" type="number" value="1" step="1"></label><label>种子模式 <select id="lvSeedMode"><option value="same">每条命同一个种子（学会这张图）</option><option value="vary">每条命换种子（经验能否迁移）</option></select></label><label>每条命最多 <input id="lvDays" type="number" value="10" min="1" max="30">天</label><label><input id="lvControl" type="checkbox" checked> 加不带反思的对照</label></div>
+  <div class="row"><label>经验库最多 <input id="lvItems" type="number" value="10" min="3" max="20">条</label><label>最多 <input id="lvChars" type="number" value="1000" min="300" max="1200" step="50">字</label><label>性格（可选）<input id="lvPersona" type="text" placeholder="如：谨慎，先找水源"></label><label title="只用于估计花费">单价（元/百万 tokens）输入 <input id="lvPriceIn" type="number" value="2" step="0.1" min="0"> 输出 <input id="lvPriceOut" type="number" value="8" step="0.1" min="0"></label></div>
+  <p id="lvEstimate" class="hint"></p>
+  <div class="row"><button id="lvNew" class="primary" type="button">开始新实验</button><button id="lvPause" type="button" disabled>暂停</button><button id="lvResume" type="button" disabled>继续</button><button id="lvCsv" type="button" disabled>导出 CSV</button><button id="lvReport" type="button" disabled>导出复盘报告</button><button id="lvRecords" type="button" disabled>导出每条命的决策记录</button><button id="lvClear" type="button" disabled>清除实验</button></div>
+  <p id="lvStatus" class="hint" aria-live="polite"></p>
+  <div class="row"><label>学习曲线 <select id="lvMetric"><option value="survived_h">存活时间</option><option value="water_in_L">喝到的水</option><option value="kcal_in">吃进的热量</option></select></label></div>
+  <div id="lvChart"></div>
+  <div id="lvTable"></div>
+  <h3>经验库（下一条命会带着）</h3><pre id="lvLib" class="lessons"></pre>
 </section>
-<footer><span>数据参考：OSM岸线 · FMS Lakeba温雨 · GLO90高程采样</span><span>静态页面 · 生存实验通过浏览器直连模型API · 身体示例不代表临床数据 / 观测算法 obs-dir-v4</span></footer><section id="experimentExport" class="exportPanel"><div><h2>导出与质检</h2><p>先保存审查 PDF。交给 AI 质检时，再附上提示词与网站运作说明。</p><span id="archiveStatus" role="status">开始实验后可导出</span></div><button id="exportExperimentPdf" type="button">下载实验审查 PDF（必需：审查本次推演与结算）</button></section></div></main>
-<dialog id="guide"><h2>Agent 文本交互</h2><p>网站默认附带并自动载入 A/B/C 参数参考框架；在页面最上方的模型连接区域填写 API Key、选择服务商并获取/选择模型；同济用户勾选同济 AGI 并按需选择“记住Key”。Base URL 和模型名也在顶部设置区，可按服务商文档检查或手动修改，也可换载其他 Olorua JSON systems。框架中的模拟设定和待确认项不代表本岛实测，也不会把内置身体示例当成岛屿数据。JSON 中每个 system 成为一个岛屿 agent；网站另接入一个无预置参数的求生者 agent。</p><p>每次由你点“运行一轮”。同一轮所有 agent 并行读取相同起始状态和上一轮内容；本轮结束后，下一轮才互相看到本轮发言。网页保留完整对话，但发送给模型的上一轮历史最多 8000 字符，过长时只带最近内容。每次请求分别设置 1800 tokens（首段）或 1200 tokens（续写段）的输出上限；超长回答会持续分段续写，直到模型结束。每段原文先保存在本轮记录中，再拼成完整回答。续写请求和工具对话都不设固定轮数上限；左侧计数器累计记录工具对话轮次，悬停可查看各 Agent 数量。可选填一句任务，任务发送给全体；所有已载入 agent 每轮都会参与，不能单独关闭。任一 agent 失败，本轮状态都不提交，可重试同一轮。</p><p>agent 可以读取其他系统，但只能修改自己的参数、说明、事件队列和 time_clock 标注；每项状态变化都要求说明理由，并在聊天记录里显示修改前后。time_clock 标注不会推进岛屿模拟时钟。工具调用、逐次模型输出和错误收在可展开详情里。</p><p>页面底部并列显示行动点位地图与事件报告；每轮成功后依据输入、地图数据和 Agent 推理整理，结束并重置会话后清空本次标注与报告。</p><button id="closeHelp">知道了</button></dialog>
-<dialog id="textPreview" class="textPreview" aria-labelledby="textPreviewHeading"><div class="previewShell"><div class="previewTop"><div><h2 id="textPreviewHeading">文字放大预览</h2><span id="textPreviewZoom" aria-live="polite">100%</span></div><button id="closeTextPreview" type="button">关闭</button></div><div id="textPreviewStage" class="previewStage"><div id="textPreviewBody" class="previewBody"></div></div><p class="previewHint">滚轮以预览卡片中心缩放 · 点击卡片外关闭 · 内容取打开时刻</p></div></dialog></body></html>
+
+<section class="card" id="batchRun">
+  <h2>3 批量单人跑局（攒训练数据、做评测）</h2>
+  <p class="hint">每个种子开一个独立的世界、只放 1 个 AI，跑到死亡或上限，自动接着跑下一个；可以 1–8 局并行（每局一个求生者、各在自己种子的岛上；模型可选 DeepSeek、同济 AGI 或本地 Ollama；遇到限流自动降低同时请求数并重试），随时暂停（正在跑的局存档，刷新也不丢）。种子约定：<b>1–70 训练</b>，<b>71–85 验证</b>，<b>1001–1100 测试</b>；验证和测试种子可以跑来评测，但<b>永远不会</b>导出成训练数据。</p>
+  <div class="row"><label>种子 <input id="brSeeds" type="text" value="1-70" size="16" placeholder="如 1-70, 80"></label><label>每局最多 <input id="brDays" type="number" value="5" min="1" max="30">天</label><label title="同时跑几个岛（1–8）。遇到服务限流（如同济 AGI 返回 429）会自动减少同时请求数、等待后重试，不用手动调">并行 <input id="brConc" type="number" value="4" min="1" max="8">局</label><label>性格（可选）<input id="brPersona" type="text" placeholder="如：谨慎，先找水源"></label><label title="只用于估计花费">单价（元/百万 tokens）输入 <input id="brPriceIn" type="number" value="2" step="0.1" min="0"> 输出 <input id="brPriceOut" type="number" value="8" step="0.1" min="0"></label></div>
+  <div class="row"><label title="每个种子在文献或合理范围里抽一组关键参数（见下方），写进这局记录和导出数据"><input id="brRandom" type="checkbox"> 参数随机化</label><label title="把这局的关键参数换算成角色能感知的估计（每小时失水、椰水量、采集难易）写进感知"><input id="brHints" type="checkbox"> 感知里写入参数估计</label><label title="同一个种子想换一组参数时填，例如 b">换一组参数（可选）<input id="brSalt" type="text" size="6" maxlength="20"></label></div>
+  <details><summary>随机化的参数和范围</summary><div id="brParamInfo" class="hint"></div></details>
+  <details id="why"><summary>为什么要参数随机化</summary><p class="hint">只用一组固定参数训练，模型学到的多半是“这套数字下的固定套路”（比如“开两个椰子就够一天”），而不是“看身体状态和环境、估算缺多少、再决定”的能力；身体组一改参数，套路就可能失效。每个训练种子抽一组不同的参数（域随机化），模型就必须看感知里的信息来判断，学到的才更通用。勾上“感知里写入参数估计”时，角色能直接读到“现在每小时大约失水多少”等估计，模型学的是“读数 → 推理 → 行动”。随机化的局和导出样本里都带着这一局的参数；评测时仍用默认参数（1.3）和不同参数各测一遍。</p></details>
+  <p id="brEstimate" class="hint"></p>
+  <div class="row"><button id="brStart" class="primary" type="button">开始新批次</button><button id="brPause" type="button" disabled>暂停</button><button id="brResume" type="button" disabled>继续</button><button id="brCsv" type="button" disabled>导出汇总 CSV</button><button id="brRecords" type="button" disabled>导出决策记录</button><button id="brClear" type="button" disabled>清除批次</button></div>
+  <p id="brStatus" class="hint" aria-live="polite"></p>
+  <div id="brTable"></div>
+  <h3>导出训练数据 JSONL</h3>
+  <div class="row"><label>选哪些局 <select id="brMode"><option value="survived">只要活到上限的局</option><option value="top">存活时间前 X%</option><option value="all">全部局</option></select></label><label id="brTopWrap" hidden>X = <input id="brTop" type="number" value="20" min="1" max="100">%</label><label><input id="brSkipFailed" type="checkbox" checked> 去掉失败或不合法的动作</label><button id="brExport" type="button" disabled>一键导出训练 JSONL</button></div>
+  <p id="brExportMsg" class="hint" aria-live="polite"></p>
+</section>
+
+</main>
+</body></html>
