@@ -4,7 +4,7 @@
 <script defer src="sim/rules.js?v=5.9.0"></script><script defer src="sim/body.js?v=5.9.0"></script><script defer src="sim/params.js?v=5.9.0"></script><script defer src="sim/engine.js?v=5.9.0"></script><script defer src="sim/policies.js?v=5.9.2"></script><script defer src="sim/review.js?v=5.6.0"></script><script defer src="cost-meter.js?v=5.5.0"></script><script defer src="sim/train-ui.js?v=5.9.1"></script><script defer src="sim/lives.js?v=5.9.0"></script><script defer src="sim/batchrun.js?v=5.9.2"></script><script defer src="key-memory.js?v=6.0.0"></script>
 <style>main p a,main li a{color:var(--acc)}</style>
 </head><body>
-<header><a class="brand" href="./">◈ OLORUA <small>荒岛生存 AI 实验 v6.0</small></a><nav><a href="#trainConn">模型连接</a><a href="#lives">轮回实验</a><a href="#batchRun">批量跑局与训练数据</a><a href="multi.html">单局观察 / 多人实验 →</a><a href="https://github.com/2024-dada/SITP-text-survival" target="_blank" rel="noopener">GitHub ↗</a></nav></header>
+<header><a class="brand" href="./">◈ OLORUA <small>荒岛生存 AI 实验 v6.0</small></a><nav><a href="story.html"><b>生存日记（纯文本观察）→</b></a><a href="#trainConn">模型连接</a><a href="#lives">轮回实验</a><a href="#batchRun">批量跑局与训练数据</a><a href="multi.html">单局观察 / 多人实验 →</a><a href="https://github.com/2024-dada/SITP-text-survival" target="_blank" rel="noopener">GitHub ↗</a></nav></header>
 <main>
 <section class="card" id="start">
   <h2>三步上手</h2>
@@ -13,6 +13,7 @@
     <li><b>跑轮回实验</b>：在“2 轮回实验”点“开始新实验”。一个 AI 在岛上活到死，写反思，带着经验活下一条命；页面画出每条命的存活时间。</li>
     <li><b>攒训练数据</b>：在“3 批量跑局”跑一批种子，再“一键导出训练 JSONL”，拿去微调本地模型（如 Qwen），训练前后用同样的种子对比。</li>
   </ol>
+  <p class="hint"><b>只想看故事？</b>打开 <a href="story.html">生存日记</a>：选好模型点“开始”，只看到 AI 求生者的所见所闻、所思所想、身体状况、死亡与重生，推理细节全部隐藏。</p>
   <p class="hint">想一步步看一个 AI 怎么活、或让几个人同岛生存，去 <a href="multi.html">单局观察 / 多人实验</a>。规则冻结在 sim-rules-1.3，所有局按种子可复现。</p>
 </section>
 <section class="card" id="trainConn">

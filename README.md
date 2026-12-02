@@ -4,12 +4,21 @@
 
 ## 快速上手
 
-网站只有两页：
+网站有三页：
 
 - **主页 `index.html`**（主线）：1 模型连接（在线 API / 同济 AGI / 本地 Ollama，可勾“记住 Key”）→ 2 轮回实验（单个 AI 死后反思、下一条命带着经验）→ 3 批量单人跑局并一键导出训练 JSONL（拿去微调本地 Qwen，训练前后用同样种子对比）。
+- **生存日记 `story.html`**（成果展示页，主页顶部有入口）：选模型点“开始”，单个 AI 求生者自己活、死后反思、带着教训开始下一条命；页面只显示纯文本日记（时间、身体感受、所见所闻、心想、行动与结果、死亡、反思、重生），可暂停/继续（刷新不丢）、导出 txt。
 - **单局观察 / 多人实验 `multi.html`**：一步步看一局（1 个 AI 或多人同岛），复盘、让 AI 写反思、用决策记录回放；多局对比、规则策略批量实验、规则参数表收在“更多工具”里。
 
 规则冻结在 sim-rules-1.3（`sim/`），所有局按种子可复现。检查：`node tools/sim-check.js`、`node tools/multi-browser-check.mjs`、`node tools/observation-check.js`。
+
+## v6.1 生存日记页 `story.html`（纯文本观察）
+
+- 新增 `story.html` + `story.js`；主页顶部导航和“三步上手”下方加入口。`sim/`、规则 1.3、主页其他功能都没改。
+- **更新链路（成果页与主线自动同步）**：`story.js` 只做显示，不含任何推理逻辑。提示词构造、动作解析、模型请求参数（含 Ollama `think:false`、`num_ctx 8192`）都来自 `sim/policies.js`；反思提示来自 `sim/review.js`；经验库合并来自 `sim/lives.js`；模型连接来自 `sim/train-ui.js`；世界结算来自 `sim/engine.js`。主页轮回实验用的也是这几个文件。所以测试那边做完 RSI 优化、改这些共享模块并推送 GitHub 后，GitHub Pages 重新部署，生存日记页下次打开就用上新版本，不用改 `story.html`。
+  - `story.html` 引用脚本时故意不加 `?v=` 版本号，避免主页升版本号后它还读旧缓存（GitHub Pages 缓存约 10 分钟）。
+  - 以后若新增共享模块（例如把推理框架抽成新文件），要在 `index.html` 和 `story.html` 里都加上 `<script>`。
+- 页面隐藏：JSON、提示词、token、花费、调试信息。模型出错兜底的那一步显示为“脑子发懵，只凭本能行事”。
 
 ## v6.0 界面简化：删掉旧的“Agent 逐轮交互”主页，训练页并成新主页
 
