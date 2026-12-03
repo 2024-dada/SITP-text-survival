@@ -1,0 +1,82 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SITP · 推理框架源码（公开）</title>
+<link rel="stylesheet" href="sim/multi.css">
+<!-- 本页只读不跑实验：载入和主页、生存日记页同一批推理模块（不加版本号，展示的就是线上正在用的版本），
+     用来现场生成一次真实提示词、演示规则结算；不调用任何模型，不花钱。 -->
+<script defer src="data.js"></script><script defer src="model.js"></script><script defer src="observation.js"></script>
+<script defer src="sim/rules.js"></script><script defer src="sim/body.js"></script><script defer src="sim/params.js"></script><script defer src="sim/engine.js"></script><script defer src="sim/policies.js"></script><script defer src="sim/review.js"></script><script defer src="source.js"></script>
+<style>
+main{max-width:1100px}
+main p a,main li a{color:var(--acc)}
+.flow{list-style:none;padding:0;margin:10px 0;counter-reset:f}
+.flow li{counter-increment:f;position:relative;background:#0b1720;border:1px solid var(--line);border-radius:8px;padding:10px 14px 10px 48px;margin:0 0 8px}
+.flow li::before{content:counter(f);position:absolute;left:12px;top:10px;width:24px;height:24px;border-radius:50%;background:var(--acc);color:#0b1720;font-weight:700;text-align:center;line-height:24px}
+.flow li.loop{border-style:dashed}
+.flow b{color:var(--ink)}
+.who{display:inline-block;font-size:.8rem;padding:1px 7px;border-radius:10px;margin:0 4px 0 6px;vertical-align:1px}
+.who.ai{background:#3a2d12;color:#f3d9a6}.who.rule{background:#123a2c;color:#9fe0c0}.who.text{background:#1f3a4a;color:#bde}
+.jump{background:none;border:none;color:var(--acc);padding:0;cursor:pointer;font-family:ui-monospace,Consolas,monospace;font-size:.88rem;text-decoration:underline}
+.box{background:#0b1720;border:1px solid var(--line);border-radius:8px;padding:10px 12px;white-space:pre-wrap;font-family:ui-monospace,Consolas,monospace;font-size:.84rem;line-height:1.55;max-height:420px;overflow:auto;margin:6px 0 12px}
+.msg{border-left:3px solid var(--line);padding-left:10px;margin:8px 0}
+.msg .role{font-weight:700;font-size:.85rem}
+.msg.system .role{color:#f3d9a6}.msg.user .role{color:var(--acc)}.msg.assistant .role{color:#9fe0c0}
+#code{height:70vh;min-height:360px;overflow:auto;background:#0b1720;border:1px solid var(--line);border-radius:8px;font-family:ui-monospace,Consolas,monospace;font-size:.82rem;line-height:1.5;margin:0}
+#code div{white-space:pre;padding:0 10px 0 0}
+#code div span.n{display:inline-block;width:4.2em;text-align:right;padding-right:12px;margin-right:8px;color:#58707c;border-right:1px solid var(--line);user-select:none}
+#code div.hit{background:#2a3d1d}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media(max-width:800px){.two{grid-template-columns:1fr}}
+table.files{border-collapse:collapse;width:100%;font-size:.92rem}table.files td{border-top:1px solid var(--line);padding:6px 8px;vertical-align:top}table.files td:first-child{white-space:nowrap}
+</style>
+</head><body>
+<header><a class="brand" href="./">◈ OLORUA <small>推理框架源码（公开）</small></a><nav><a href="./">← 回主页</a><a href="#flow">一次推理怎么走</a><a href="#demo">现场演示</a><a href="#src">看源码</a><a href="https://github.com/2024-dada/SITP-text-survival" target="_blank" rel="noopener">GitHub ↗</a></nav></header>
+<main>
+
+<section class="card">
+  <h2>为什么有这一页</h2>
+  <p class="hint">我们不想让 AI 求生者的推理变成黑箱。这一页把网站上<b>正在运行的</b>推理代码原样摆出来，并用大白话讲清楚：AI 看到了什么、被告诉了什么、它回答了什么、最后结果是谁算出来的。下面的源码是本网站直接读取的线上文件，不是另抄的一份，所以永远和实际运行的一致。</p>
+  <p class="hint"><b>一句话概括：</b>模型只负责“看文字、决定做什么”；做没做成、花多久、身体怎么变，全部由公开的规则代码按种子算出来，同一个种子 + 同样的决定一定得到同样的结果。当前规则版本：<code id="rulesVer">读取中…</code>。</p>
+</section>
+
+<section class="card" id="flow">
+  <h2>一次推理从输入到输出怎么走</h2>
+  <p class="hint">世界每 15 分钟走一步。手上没事的求生者在这一步里做一次决定，下面 1–8 就是一次决定的全过程；第 9 步只在一条命结束时发生。标签说明：<span class="who text">只是整理文字</span><span class="who ai">这一步问 AI</span><span class="who rule">规则计算，AI 管不着</span>。点函数名可以在下方直接看到那段代码。</p>
+  <ol class="flow">
+    <li><b>世界本身</b><span class="who rule">规则</span><br>岛的地形、天气、潮水、淡水、椰果等资源和它们的再生，都由岛屿模型按种子生成。研究者能看到全部，AI 求生者看不到。<br>代码：<button class="jump" data-f="model.js" data-n="function create(">model.js · create()</button>、<button class="jump" data-f="model.js" data-n="function tick(">tick()</button>；数据在 data.js（第二阶段的 836 个格子、219 个资源斑块）。</li>
+    <li><b>把世界翻成“它站在那里能感知到的文字”</b><span class="who text">整理文字</span><br>按求生者的位置，生成【时间】【身体】【眼前】【脚边可动手】【随身物品】【记得的地点】【最近经历】等几段中文。没有地图、没有坐标、没有精确数字，身体状况也只写成“有点渴”“很累”这样的感觉。<br>代码：<button class="jump" data-f="observation.js" data-n="function observe(">observation.js · observe()</button>（六个方向的观察文字）、<button class="jump" data-f="sim/engine.js" data-n="function perceive(">sim/engine.js · perceive()</button>（拼成完整感知）。</li>
+    <li><b>拼成发给模型的提示词</b><span class="who text">整理文字</span><br>提示词分三部分：① 系统设定（“你是荒岛求生者……”、可选的性格、上几条命总结的经验库、动作说明书）；② 它自己最近 4 轮的“看到什么 → 做了什么”；③ 此刻的感知 + “现在你要做什么？”。动作说明书规定它只能从 move、forage、drink、eat、sleep 等几种动作里选一个，并按 JSON 格式回答。<br>代码：<button class="jump" data-f="sim/policies.js" data-n="function buildMessages(">sim/policies.js · buildMessages()</button>、<button class="jump" data-f="sim/policies.js" data-n="const ACTION_GUIDE">ACTION_GUIDE（动作说明书全文）</button>。</li>
+    <li><b>发给模型</b><span class="who ai">问 AI</span><br>模型可以是在线 API（DeepSeek 等）、同济 AGI 或本机 Ollama（如 Qwen3）。在线大模型用温度 0（尽量不随机）；本机小模型用温度 0.7 并加重复惩罚，避免一字不差地复读。<br>代码：<button class="jump" data-f="sim/policies.js" data-n="function makeCaller(">sim/policies.js · makeCaller()</button>。</li>
+    <li><b>读懂模型的回答</b><span class="who text">整理文字</span><br>模型应回答 <code>{"想法": …, "记下": …, "action": {…}}</code>。程序从回答里取出这个 JSON，顺手修正常见小毛病（中文引号、多余逗号等）。格式不对就把错误告诉模型、<b>重试一次</b>；还不对，这一步改由“规则觅食者”代做，并在记录里标成 fallback（复盘里看得到，不会悄悄混过去）。“记下”的内容会进它自己的笔记，以后每轮都能看到。<br>代码：<button class="jump" data-f="sim/policies.js" data-n="function parseAction(">parseAction()</button>、<button class="jump" data-f="sim/policies.js" data-n="function llmPolicy(">llmPolicy()</button>（重试和兜底都在这里）。</li>
+    <li><b>规则结算这个动作</b><span class="who rule">规则</span><br>能不能做成、花多久、消耗多少体力、采到多少、喝到多少，都由规则代码按种子计算。模型说“我去摘椰子”，摘不摘得到不归它管。所有参数集中在 rules.js，每个参数都标了来源：<b>岛屿数据</b> / <b>一般参考</b> / <b>模拟设定（未校准，待组内确认）</b>。<br>代码：<button class="jump" data-f="sim/engine.js" data-n="function resolve(">sim/engine.js · resolve()</button>、<button class="jump" data-f="sim/rules.js" data-n="const BODY">sim/rules.js（参数表）</button>。</li>
+    <li><b>身体跟着变</b><span class="who rule">规则</span><br>每 15 分钟按正在做的事和所在地的天气，更新饥饿（糖原 + 储备）、口渴（失水）、疲劳、体温、伤情；到了极限就死亡。这部分没有随机数，同样的输入一定得到同样的输出。<br>代码：<button class="jump" data-f="sim/body.js" data-n="function step(">sim/body.js · step()</button>、<button class="jump" data-f="sim/body.js" data-n="function feelings(">feelings()</button>（把数字翻成“有点渴”这样的感觉）。</li>
+    <li class="loop"><b>时钟前进 15 分钟，回到第 2 步</b><span class="who rule">规则</span><br>动作做完后，结果（“采到 2 个椰果”或“采集失败：……”）写进它的【最近经历】，下一次感知就能看到。这样一直循环到死亡或观察上限。<br>代码：<button class="jump" data-f="sim/engine.js" data-n="async function step(">sim/engine.js · step()</button>（整个循环的主干，建议先读这个）。</li>
+    <li class="loop"><b>一条命结束后：反思 → 经验库 → 下一条命</b><span class="who ai">问 AI</span><br>把这条命的结局、常见失败和部分经过交给模型，让它用第一人称写 3–6 条经验；经验并入经验库（重复的合并、太长时让模型精简，每条标明来自第几条命），放进下一条命的系统设定里（第 3 步）。<br>代码：<button class="jump" data-f="sim/review.js" data-n="function reflectionMessages(">sim/review.js · reflectionMessages()</button>、<button class="jump" data-f="sim/lives.js" data-n="function addLessons(">sim/lives.js · addLessons()</button>、<button class="jump" data-f="sim/lives.js" data-n="function mergeMessages(">mergeMessages()</button>。</li>
+  </ol>
+  <p class="hint">AI 一共只在两处被问到：第 4 步（这一步做什么）和第 9 步（写经验、整理经验）。其余全是确定性的代码。批量跑局导出的训练数据，就是把第 3 步的提示词和第 4 步模型的回答配成一对一对（<button class="jump" data-f="sim/policies.js" data-n="async function trainingExamples(">trainingExamples()</button>）。</p>
+</section>
+
+<section class="card" id="demo">
+  <h2>现场演示：一次真实的提示词长什么样</h2>
+  <p class="hint">点按钮后，本页在你的浏览器里用上面那套代码开一座岛、放一个求生者“阿岩”，生成第一步真正会发给模型的完整提示词。<b>不调用任何模型，不花钱。</b>然后用一个示例回答，走一遍“读懂回答 → 规则结算 → 身体变化”。</p>
+  <div class="row"><label>种子 <input id="dmSeed" type="number" value="1" step="1"></label><label>示例回答 <select id="dmPick"><option value="go">往看到椰果的方向走过去</option><option value="forage">原地直接摘椰果（看规则会不会同意）</option><option value="sleep">睡 2 小时</option></select></label><button id="dmRun" class="primary" type="button">生成</button><span id="dmMsg" class="hint"></span></div>
+  <div id="dmOut" hidden>
+    <h3>① 第 3 步拼出来的提示词（发给模型的就是这些）</h3>
+    <p class="hint">第一步还没有“最近 4 轮经历”，所以只有系统设定和此刻感知两条。<span id="dmLen"></span></p>
+    <div id="dmMsgs"></div>
+    <h3>② 假设模型这样回答（示例，不是真模型）</h3>
+    <div id="dmAnswer" class="box"></div>
+    <h3>③ 第 5 步：程序从回答里读出的动作</h3>
+    <div id="dmParsed" class="box"></div>
+    <h3>④ 第 6–8 步：规则结算后，世界记下了什么</h3>
+    <div class="two"><div><p class="hint">世界日志</p><div id="dmLog" class="box"></div></div><div><p class="hint">身体（规则算的数字 → 下一次感知里的感觉）</p><div id="dmBody" class="box"></div></div></div>
+  </div>
+</section>
+
+<section class="card" id="src">
+  <h2>看源码</h2>
+  <table class="files"><tbody id="fileTable"></tbody></table>
+  <div class="row"><label>文件 <select id="srcFile"></select></label><label>跳到 <select id="srcJump"><option value="">（选一个函数）</option></select></label><a id="srcGh" href="#" target="_blank" rel="noopener">在 GitHub 上看这个文件 ↗</a><span id="srcMsg" class="hint"></span></div>
+  <pre id="code"></pre>
+  <p class="hint">data.js 是岛屿数据（一行约 30 万字），不在这里显示，可去 GitHub 看。网站的全部代码和每个版本的改动记录都在 <a href="https://github.com/2024-dada/SITP-text-survival" target="_blank" rel="noopener">GitHub 仓库</a>，改动说明见仓库里的 README.md。</p>
+</section>
+
+</main>
+</body></html>
