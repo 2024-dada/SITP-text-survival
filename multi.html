@@ -1,35 +1,36 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SITP · 单局观察 / 多人实验</title>
-<link rel="stylesheet" href="sim/multi.css?v=5.9.0">
-<script defer src="data.js?v=3.3.2"></script><script defer src="model.js?v=4.0.0"></script><script defer src="observation.js?v=3.3.2"></script>
-<script defer src="sim/rules.js?v=5.9.0"></script><script defer src="sim/body.js?v=5.9.0"></script><script defer src="sim/engine.js?v=5.9.0"></script><script defer src="sim/policies.js?v=5.9.2"></script><script defer src="sim/experiment.js?v=5.3.0"></script><script defer src="sim/review.js?v=5.6.0"></script><script defer src="cost-meter.js?v=5.5.0"></script><script defer src="sim/ui.js?v=5.9.1"></script><script defer src="key-memory.js?v=6.1.0"></script>
-<style>main p a,main li a{color:var(--acc)}</style>
+<link rel="stylesheet" href="sim/multi.css">
+<script defer src="data.js"></script><script defer src="model.js"></script><script defer src="observation.js"></script>
+<script defer src="sim/rules.js"></script><script defer src="sim/body.js"></script><script defer src="sim/engine.js"></script><script defer src="sim/policies.js"></script><script defer src="sim/experiment.js"></script><script defer src="sim/review.js"></script><script defer src="cost-meter.js"></script><script defer src="sim/ui.js"></script><script defer src="key-memory.js"></script>
 </head><body>
-<header><a class="brand" href="./">◈ OLORUA <small>单局观察 / 多人实验 v6.0</small></a><nav><a href="./">← 主页（轮回实验、批量跑局）</a><a href="#setup">设置</a><a href="#run">运行</a><a href="#review">复盘</a><a href="#more">更多工具</a><a href="source.html">推理源码（公开）</a></nav></header>
+<header><a class="brand" href="./">◈ OLORUA <small>单局观察 / 多人实验</small></a><nav><a href="./">主页</a><a href="story.html">生存日记</a><a href="multi.html" aria-current="page">单局 / 多人</a><a href="source.html">推理源码</a><a href="https://github.com/2024-dada/SITP-text-survival" target="_blank" rel="noopener">GitHub ↗</a></nav></header>
 <main>
+<nav class="subnav" aria-label="本页"><a href="#setup">1 设置</a><a href="#run">2 运行</a><a href="#review">3 复盘</a><a href="#more">4 更多工具</a></nav>
 <section class="card" id="setup">
-  <h2>1 设置一局</h2>
-  <p class="hint">这一页用来<b>一步一步看一局</b>：可以只放 1 个 AI 慢慢看它怎么活，也可以让几个人同岛生存。主线实验（轮回、批量跑局、导出训练数据）在<a href="./">主页</a>。<br>多个求生者生活在同一座岛、同一个时钟、同一份资源里。每人只收到“站在那里能感知到”的文字；动作能否成功、花多久、消耗多少全部由规则按种子计算。选“AI”的求生者由模型把文字翻译成标准动作，其余用规则策略（免费）。</p>
+  <h2><span class="n">1</span>设置一局</h2>
+  <p class="lead hint">一步一步看一局：只放 1 个 AI 慢慢看，或让几个人同岛生存（同一时钟、同一份资源）。选“AI”的由模型决定动作，其余用规则策略（免费）。</p>
   <div class="row"><label>实验种子 <input id="seed" type="number" value="42" step="1"></label><label>最长模拟 <input id="maxDays" type="number" value="14" min="1" max="60">天</label><button id="addSurvivor" type="button">＋ 加一名求生者</button><button id="presetAI" type="button" title="3 个性格不同的 AI 求生者 + 2 个规则对照组">预设：3 AI + 2 对照</button></div>
   <table class="survivorTable"><thead><tr><th>名字</th><th>决策方式</th><th>AI 性格/策略提示（可选）</th><th></th></tr></thead><tbody id="survivorRows"></tbody></table>
   <details id="conn"><summary>AI 模型连接（只在有“AI”求生者时需要）</summary>
-    <p class="hint">与主页使用同一种 OpenAI 兼容接口。在主页或这里勾过“记住 Key”，会自动带出。Key 只保存在本机浏览器，不进存档和导出。</p>
+    <p class="hint">和主页同一种 OpenAI 兼容接口。在这里勾过“记住 Key”会自动带出；Key 只存在本机浏览器，不进存档和导出。</p>
     <div class="row"><label>模型来源 <select id="provider"><option value="remote">在线 API（DeepSeek 等，要 Key、花钱）</option><option value="tongji">同济大学 AGI（要同济 Key，校外可能需校园 VPN）</option><option value="ollama">本地 Ollama（本机显卡，免费）</option></select></label></div>
     <div id="ollamaHelp" class="ollamaHelp" hidden>
-      <p class="hint">本地 Ollama：地址默认 <code>http://127.0.0.1:11434/v1</code>，模型名填 <code>ollama list</code> 里看到的名字（如 <code>qwen3:8b</code>），不需要 Key，花费记 0。页面会直接走 Ollama 原生接口 <code>/api/chat</code>（温度 0.7、top_k 20、repeat_penalty 1.1、上下文 8K 都放在 options 里，确实生效），Qwen3 的“思考”会自动关掉，回复里若还带思考段也会被滤掉；小模型偶尔格式不对会自动重试一次，再不行这一步改用规则策略（复盘里能看到）。</p>
+      <p class="hint">本地 Ollama：地址默认 <code>http://127.0.0.1:11434/v1</code>，模型名填 <code>ollama list</code> 里的名字，不需要 Key，花费记 0。思考自动关掉；格式不对自动重试一次，再不行这一步改用规则策略（复盘里看得到）。</p>
       <details><summary>Windows 第一次设置（只做一次）</summary>
         <ol class="hint">
           <li>右键任务栏右下角的 Ollama 图标 → Quit Ollama（完全退出）。</li>
-          <li>打开“命令提示符”，粘贴下面两行回车（允许这个网站访问本机 Ollama；把上下文调到 16K，免得长感知被截断）：<br>
+          <li>打开“命令提示符”，粘贴下面两行回车（允许这个网站访问本机 Ollama；上下文调到 16K）：<br>
             <code>setx OLLAMA_ORIGINS "https://2024-dada.github.io"</code><br>
             <code>setx OLLAMA_CONTEXT_LENGTH 16384</code></li>
-          <li>从开始菜单重新打开 Ollama（新设置要重开才生效；已经开着的命令行窗口也要关掉重开）。</li>
-          <li>回到本页点“测试连接”。浏览器若弹出“允许访问本地网络/本地设备”，点允许。</li>
+          <li>从开始菜单重新打开 Ollama（已开着的命令行窗口也要关掉重开）。</li>
+          <li>回到本页点“测试连接”。浏览器若问“允许访问本地网络”，点允许。</li>
         </ol>
-        <p class="hint">还连不上：在新开的命令提示符里输入 <code>echo %OLLAMA_ORIGINS%</code> 看设置是否生效；<code>ollama ps</code> 看模型是否载入了显卡（PROCESSOR 列应为 100% GPU）。</p>
+        <p class="hint">还连不上：新开命令提示符输入 <code>echo %OLLAMA_ORIGINS%</code> 看设置是否生效；<code>ollama ps</code> 看模型是否在显卡上（PROCESSOR 列应为 100% GPU）。</p>
       </details>
     </div>
-    <div class="row"><label>Base URL <input id="baseUrl" type="text" placeholder="如 https://api.deepseek.com/v1"></label><label>模型 <input id="modelName" type="text" placeholder="模型名" list="modelList"><datalist id="modelList"></datalist></label><button id="listModels" type="button" title="向当前地址读取可用模型（要先填 Key；本地 Ollama 不用）">获取模型列表</button><label>API Key <input id="apiKey" type="password" autocomplete="off"></label><button id="testConn" type="button">测试连接</button><span id="connMsg" class="hint"></span></div>
-    <p class="hint">每个 AI 求生者是独立的 Agent：只在“空闲、需要决定下一步”时调用一次模型（约每人每模拟日 40 次），输入是自己的感知文字、最近 4 轮自己的经历和自己记下的笔记。多个 AI 同一时刻需要决定时会并行请求；遇到 429/5xx 会自动等待重试。</p>
+    <div class="row"><label>Base URL <input id="baseUrl" type="text" placeholder="如 https://api.deepseek.com/v1"></label><label>模型 <input id="modelName" type="text" placeholder="模型名" list="modelList"><datalist id="modelList"></datalist></label><button id="listModels" type="button" title="向当前地址读取可用模型（要先填 Key；本地 Ollama 不用）">获取模型列表</button></div>
+    <div class="row"><label>API Key <input id="apiKey" type="password" autocomplete="off"></label><button id="testConn" type="button">测试连接</button><span id="connMsg" class="hint"></span></div>
+    <p class="hint">每个 AI 求生者是独立的 Agent：只在空闲、需要决定下一步时调用一次模型（约每人每模拟日 40 次），输入是自己的感知文字、最近 4 轮经历和自己的笔记。遇到 429/5xx 自动等待重试。</p>
   </details>
   <div class="row"><label title="每个 AI 求生者按名字带上自己上一局写下的反思经验"><input id="useLessons" type="checkbox" checked> AI 带上自己上一局的反思</label><span id="lessonsInfo" class="hint"></span><button id="viewLessons" type="button">查看/清空已存的经验</button></div>
   <details><summary>高级选项</summary><div class="row"><label title="AI 两小时内做了 6 件以上的事、没有任何收获、离两小时前的位置不到 60 米，或同一个动作连续失败 3 次时，这一步改由规则策略走（记为 guard，不进训练数据）。默认关，研究 AI 本身的行为时别开。"><input id="guardStuck" type="checkbox"> AI 原地打转时由规则接管一步</label></div></details>
@@ -38,7 +39,7 @@
 </section>
 
 <section class="card" id="run">
-  <h2>2 运行</h2>
+  <h2><span class="n">2</span>运行</h2>
   <div class="row controls"><button id="step" type="button">走 15 分钟</button><button id="hour" type="button">跑 1 小时</button><button id="day" type="button" class="primary">跑完 1 个模拟日</button><button id="auto" type="button">连续运行</button><button id="pause" type="button" disabled title="等当前这 15 分钟算完后停下，进度不丢">暂停</button><button id="resume" type="button" hidden>继续</button><label class="filebtn" title="载入导出的决策记录，从头按同一种子重放，不调用模型">用决策记录回放 <input id="replayFile" type="file" accept=".json,application/json"></label></div>
   <div class="row"><span id="clock" class="clock">尚未开始</span><span id="status" class="hint"></span></div>
   <div class="row"><span id="usage" class="hint">模型调用 0 次</span><span id="balance" class="hint" aria-live="polite">Key 余额：填好 DeepSeek Key 后自动显示</span><button id="refreshBalance" type="button">刷新余额</button></div>
@@ -48,27 +49,30 @@
     <div><canvas id="map" width="560" height="760" aria-label="研究者地图：岛屿轮廓、资源点与求生者位置"></canvas><p class="hint">研究者地图（角色看不到）：灰点为资源点，蓝圈为岩池，彩色点为求生者，细线为走过的路径。</p></div>
     <div id="cards" class="cards"></div>
   </div>
-  <div class="row"><button id="saveFile" type="button">导出存档 JSON</button><label class="filebtn">载入存档 <input id="loadFile" type="file" accept=".json,application/json"></label><button id="csvSummary" type="button">导出本局结果 CSV</button><button id="csvTimeline" type="button">导出逐小时时间线 CSV</button><button id="jsonDecisions" type="button">导出决策记录 JSON</button><button id="trainJsonl" type="button" title="把模型亲自做的每个决定整理成“感知→决策”的对话样本，可用于 Unsloth QLoRA 微调">导出训练数据 JSONL</button><label title="只要本局活到最后的 AI 的决定"><input id="trainOnlyAlive" type="checkbox" checked> 只要活下来的人</label><button id="clearSave" type="button">清除自动存档</button></div>
+  <details><summary>导出 / 载入 / 清除存档</summary>
+    <div class="row"><button id="saveFile" type="button">导出存档 JSON</button><label class="filebtn">载入存档 <input id="loadFile" type="file" accept=".json,application/json"></label><button id="csvSummary" type="button">导出本局结果 CSV</button><button id="csvTimeline" type="button">导出逐小时时间线 CSV</button><button id="jsonDecisions" type="button">导出决策记录 JSON</button></div>
+    <div class="row"><button id="trainJsonl" type="button" title="把模型亲自做的每个决定整理成“感知→决策”的对话样本，可用于 Unsloth QLoRA 微调">导出训练数据 JSONL</button><label title="只要本局活到最后的 AI 的决定"><input id="trainOnlyAlive" type="checkbox" checked> 只要活下来的人</label><button id="clearSave" type="button">清除自动存档</button></div>
+  </details>
   <p class="hint" id="saveMsg">每推进一次都会自动存进本机浏览器，刷新页面不会丢。</p>
   <details><summary>世界事件日志</summary><ol id="worldLog" class="log"></ol></details>
 </section>
 
 <section class="card" id="review">
-  <h2>3 复盘与反思</h2>
-  <p class="hint">随时可看（跑完或暂停后最完整）：每人的结局、喝到多少水、失败原因、身体曲线和逐步决策。“让 AI 写反思”会请每个 AI 回顾自己这一局，写 3–6 条经验；下一局勾选“AI 带上自己上一局的反思”就会带进去（每个 AI 调用 1 次模型）。</p>
+  <h2><span class="n">3</span>复盘与反思</h2>
+  <p class="lead hint">每人的结局、喝到多少水、失败原因、身体曲线和逐步决策。“让 AI 写反思”请每个 AI 写 3–6 条经验，下一局勾“带上反思”就会带进去（每个 AI 调用 1 次模型）。</p>
   <div class="row"><button id="reviewRefresh" type="button">刷新复盘</button><button id="reflectBtn" type="button">让 AI 写反思</button><button id="saveRun" type="button">记入多局对比</button><button id="reportHtml" type="button">导出复盘报告（可打印成 PDF）</button><span id="reviewMsg" class="hint"></span></div>
   <div id="reviewSummary"></div>
-  <p class="hint">读结果时注意：生食和原水的致病风险、电解质、伤口感染等未模拟，身体模型的死亡阈值是固定设定，存活时间偏乐观、只适合比较不同策略。详见“4 更多工具 → 规则参数与来源”里的模型假设。</p>
+  <p class="hint">注意：生食和原水的致病风险、电解质、伤口感染等未模拟，死亡阈值是固定设定，存活时间偏乐观，只适合比较不同策略（详见“4 更多工具 → 规则参数与来源”）。</p>
   <div class="row"><label>看谁 <select id="reviewWho"></select></label><label><input id="onlyFails" type="checkbox"> 只看失败的步骤</label></div>
   <div id="reviewDetail"></div>
 </section>
 
 <section class="card" id="more">
-  <h2>4 更多工具</h2>
+  <h2><span class="n">4</span>更多工具</h2>
   <details id="moreTools"><summary>多局对比 · 规则策略批量实验 · 规则参数与来源（点开）</summary>
 <div id="compare">
   <h3>多局对比</h3>
-  <p class="hint">点“记入多局对比”后，这一局每个人的结果会存进本机浏览器，方便比较不同种子、带不带经验、有没有研究者干预的效果。</p>
+  <p class="hint">点“记入多局对比”后，这一局每个人的结果存进本机浏览器，方便比较不同种子、带不带经验、有没有研究者干预。</p>
   <div class="row"><button id="compareCsv" type="button">导出对比 CSV</button><button id="compareClear" type="button">清空对比表</button></div>
   <div id="compareTable"></div>
 </div>
@@ -86,10 +90,9 @@ forager+cooperative+builder</textarea>
   <div id="batchResult"></div>
 </div>
 
-
 <div id="rules">
   <h3>规则参数与来源</h3>
-  <p class="hint">“岛屿数据”取自岛屿组已有数据；“一般参考”是一般生理/营养/步行规律，不是本岛测量；“模拟设定”是为让实验跑起来设的值，待组内和身体组确认。</p>
+  <p class="hint"><span class="k-岛屿数据">岛屿数据</span>取自岛屿组已有数据；<span class="k-一般参考">一般参考</span>是一般生理/营养/步行规律，不是本岛测量；<span class="k-模拟设定">模拟设定</span>是为让实验跑起来设的值，待组内和身体组确认。</p>
   <div id="ruleTable"></div>
 </div>
   </details>

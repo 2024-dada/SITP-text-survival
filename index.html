@@ -1,49 +1,51 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SITP · 荒岛生存 AI 实验</title>
-<link rel="stylesheet" href="sim/multi.css?v=5.9.0">
-<script defer src="data.js?v=3.3.2"></script><script defer src="model.js?v=4.0.0"></script><script defer src="observation.js?v=3.3.2"></script>
-<script defer src="sim/rules.js?v=5.9.0"></script><script defer src="sim/body.js?v=5.9.0"></script><script defer src="sim/params.js?v=5.9.0"></script><script defer src="sim/engine.js?v=5.9.0"></script><script defer src="sim/policies.js?v=5.9.2"></script><script defer src="sim/review.js?v=5.6.0"></script><script defer src="cost-meter.js?v=5.5.0"></script><script defer src="sim/train-ui.js?v=5.9.1"></script><script defer src="sim/lives.js?v=5.9.0"></script><script defer src="sim/batchrun.js?v=5.9.2"></script><script defer src="key-memory.js?v=6.1.0"></script>
-<style>main p a,main li a{color:var(--acc)}</style>
+<link rel="stylesheet" href="sim/multi.css">
+<!-- 各页共用同一批脚本，统一不加 ?v= 版本号：同一个文件在各页只缓存一份，不会出现两页用不同版本的情况（GitHub Pages 缓存约 10 分钟）。 -->
+<script defer src="data.js"></script><script defer src="model.js"></script><script defer src="observation.js"></script>
+<script defer src="sim/rules.js"></script><script defer src="sim/body.js"></script><script defer src="sim/params.js"></script><script defer src="sim/engine.js"></script><script defer src="sim/policies.js"></script><script defer src="sim/review.js"></script><script defer src="cost-meter.js"></script><script defer src="sim/train-ui.js"></script><script defer src="sim/lives.js"></script><script defer src="sim/batchrun.js"></script><script defer src="key-memory.js"></script>
 </head><body>
-<header><a class="brand" href="./">◈ OLORUA <small>荒岛生存 AI 实验 v6.0</small></a><nav><a href="story.html"><b>生存日记（纯文本观察）→</b></a><a href="#trainConn">模型连接</a><a href="#lives">轮回实验</a><a href="#batchRun">批量跑局与训练数据</a><a href="multi.html">单局观察 / 多人实验 →</a><a href="source.html">推理源码（公开）</a><a href="https://github.com/2024-dada/SITP-text-survival" target="_blank" rel="noopener">GitHub ↗</a></nav></header>
+<header><a class="brand" href="./">◈ OLORUA <small>荒岛生存 AI 实验 v6.3</small></a><nav><a href="./" aria-current="page">主页</a><a href="story.html">生存日记</a><a href="multi.html">单局 / 多人</a><a href="source.html">推理源码</a><a href="https://github.com/2024-dada/SITP-text-survival" target="_blank" rel="noopener">GitHub ↗</a></nav></header>
 <main>
 <section class="card" id="start">
   <h2>三步上手</h2>
-  <ol class="hint">
-    <li><b>连模型</b>：在“1 模型连接”选模型来源（在线 API / 同济 AGI / 本地 Ollama），填 Key，点“测试连接”。</li>
-    <li><b>跑轮回实验</b>：在“2 轮回实验”点“开始新实验”。一个 AI 在岛上活到死，写反思，带着经验活下一条命；页面画出每条命的存活时间。</li>
-    <li><b>攒训练数据</b>：在“3 批量跑局”跑一批种子，再“一键导出训练 JSONL”，拿去微调本地模型（如 Qwen），训练前后用同样的种子对比。</li>
+  <p class="lead">AI 求生者只收到文字感知，自己决定做什么；做没做成、身体怎么变，全由规则按种子算出（规则 sim-rules-1.3，可复现）。</p>
+  <ol class="steps">
+    <li><b>连模型</b>在线 API、同济 AGI 或本地 Ollama，填好后点“测试连接”。</li>
+    <li><b>跑轮回实验</b>一个 AI 活到死、写反思，带着经验活下一条命。</li>
+    <li><b>攒训练数据</b>批量跑一批种子，一键导出训练 JSONL。</li>
   </ol>
-  <p class="hint"><b>只想看故事？</b>打开 <a href="story.html">生存日记</a>：选好模型点“开始”，只看到 AI 求生者的所见所闻、所思所想、身体状况、死亡与重生，推理细节全部隐藏。</p>
-  <p class="hint">想一步步看一个 AI 怎么活、或让几个人同岛生存，去 <a href="multi.html">单局观察 / 多人实验</a>。规则冻结在 sim-rules-1.3，所有局按种子可复现。</p>
-  <p class="hint"><b>想知道 AI 是怎么推理的？</b>打开 <a href="source.html">推理源码（公开）</a>：用大白话讲清一次推理从输入到输出怎么走，能现场生成一次真实提示词，并直接查看网站正在运行的源码。</p>
+  <nav class="subnav" aria-label="本页"><a href="#trainConn">1 模型连接</a><a href="#lives">2 轮回实验</a><a href="#batchRun">3 批量跑局</a></nav>
 </section>
+
 <section class="card" id="trainConn">
-  <h2>1 模型连接</h2>
-  <p class="hint">Key 只保存在本机浏览器（勾“记住 Key”才会保存），不进进度、记录和导出。</p>
-<div class="row"><label>模型来源 <select id="provider"><option value="remote">在线 API（DeepSeek 等，要 Key、花钱）</option><option value="tongji">同济大学 AGI（要同济 Key，校外可能需校园 VPN）</option><option value="ollama">本地 Ollama（本机显卡，免费）</option></select></label></div>
-    <div id="ollamaHelp" class="ollamaHelp" hidden>
-      <p class="hint">本地 Ollama：地址默认 <code>http://127.0.0.1:11434/v1</code>，模型名填 <code>ollama list</code> 里看到的名字（如 <code>qwen3:8b</code>），不需要 Key，花费记 0。页面会直接走 Ollama 原生接口 <code>/api/chat</code>（温度 0.7、top_k 20、repeat_penalty 1.1、上下文 8K 都放在 options 里，确实生效），Qwen3 的“思考”会自动关掉，回复里若还带思考段也会被滤掉；小模型偶尔格式不对会自动重试一次，再不行这一步改用规则策略（复盘里能看到）。</p>
-      <details><summary>Windows 第一次设置（只做一次）</summary>
-        <ol class="hint">
-          <li>右键任务栏右下角的 Ollama 图标 → Quit Ollama（完全退出）。</li>
-          <li>打开“命令提示符”，粘贴下面两行回车（允许这个网站访问本机 Ollama；把上下文调到 16K，免得长感知被截断）：<br>
-            <code>setx OLLAMA_ORIGINS "https://2024-dada.github.io"</code><br>
-            <code>setx OLLAMA_CONTEXT_LENGTH 16384</code></li>
-          <li>从开始菜单重新打开 Ollama（新设置要重开才生效；已经开着的命令行窗口也要关掉重开）。</li>
-          <li>回到本页点“测试连接”。浏览器若弹出“允许访问本地网络/本地设备”，点允许。</li>
-        </ol>
-        <p class="hint">还连不上：在新开的命令提示符里输入 <code>echo %OLLAMA_ORIGINS%</code> 看设置是否生效；<code>ollama ps</code> 看模型是否载入了显卡（PROCESSOR 列应为 100% GPU）。</p>
-      </details>
-    </div>
-    <div class="row"><label>Base URL <input id="baseUrl" type="text" placeholder="如 https://api.deepseek.com/v1"></label><label>模型 <input id="modelName" type="text" placeholder="模型名" list="modelList"><datalist id="modelList"></datalist></label><button id="listModels" type="button" title="向当前地址读取可用模型（要先填 Key；本地 Ollama 不用）">获取模型列表</button><label>API Key <input id="apiKey" type="password" autocomplete="off"></label><button id="testConn" type="button">测试连接</button><span id="connMsg" class="hint"></span></div>
-      <div id="costMeter" class="costMeter" aria-live="polite"></div>
+  <h2><span class="n">1</span>模型连接</h2>
+  <p class="lead hint">Key 只存在本机浏览器（勾“记住 Key”才保存），不进进度、记录和导出。</p>
+  <div class="row"><label>模型来源 <select id="provider"><option value="remote">在线 API（DeepSeek 等，要 Key、花钱）</option><option value="tongji">同济大学 AGI（要同济 Key，校外可能需校园 VPN）</option><option value="ollama">本地 Ollama（本机显卡，免费）</option></select></label></div>
+  <div id="ollamaHelp" class="ollamaHelp" hidden>
+    <p class="hint">本地 Ollama：地址默认 <code>http://127.0.0.1:11434/v1</code>，模型名填 <code>ollama list</code> 里的名字，不需要 Key，花费记 0。思考自动关掉；格式不对自动重试一次，再不行这一步改用规则策略（复盘里看得到）。</p>
+    <details><summary>Windows 第一次设置（只做一次）</summary>
+      <ol class="hint">
+        <li>右键任务栏右下角的 Ollama 图标 → Quit Ollama（完全退出）。</li>
+        <li>打开“命令提示符”，粘贴下面两行回车（允许这个网站访问本机 Ollama；上下文调到 16K）：<br>
+          <code>setx OLLAMA_ORIGINS "https://2024-dada.github.io"</code><br>
+          <code>setx OLLAMA_CONTEXT_LENGTH 16384</code></li>
+        <li>从开始菜单重新打开 Ollama（已开着的命令行窗口也要关掉重开）。</li>
+        <li>回到本页点“测试连接”。浏览器若问“允许访问本地网络”，点允许。</li>
+      </ol>
+      <p class="hint">还连不上：新开命令提示符输入 <code>echo %OLLAMA_ORIGINS%</code> 看设置是否生效；<code>ollama ps</code> 看模型是否在显卡上（PROCESSOR 列应为 100% GPU）。技术细节：页面走 Ollama 原生接口 <code>/api/chat</code>，温度 0.7、top_k 20、repeat_penalty 1.1、上下文 8K 都放在 options 里。</p>
+    </details>
+  </div>
+  <div class="row"><label>Base URL <input id="baseUrl" type="text" placeholder="如 https://api.deepseek.com/v1"></label><label>模型 <input id="modelName" type="text" placeholder="模型名" list="modelList"><datalist id="modelList"></datalist></label><button id="listModels" type="button" title="向当前地址读取可用模型（要先填 Key；本地 Ollama 不用）">获取模型列表</button></div>
+  <div class="row"><label>API Key <input id="apiKey" type="password" autocomplete="off"></label><button id="testConn" type="button" class="primary">测试连接</button><span id="connMsg" class="hint"></span></div>
+  <div id="costMeter" class="costMeter" aria-live="polite"></div>
 </section>
 
 <section class="card" id="lives">
-  <h2>2 轮回实验：死后反思，下一条命活得更久</h2>
-  <p class="hint">一个 AI 求生者一条命接一条命地活：每条命跑到死亡或观察上限，然后让它回顾这条命写经验，经验并入“经验库”（合并重复、精简，每条标明来自第几条命），带着经验库开始下一条命。同时在各自独立的世界里跑两组参照：<b>不带反思的 AI</b>（同样种子、每条命从零开始，用来证明是反思起了作用）和<b>规则觅食者</b>（免费，作为环境难度参照）。模型连接用本页“1 模型连接”里的。</p>
+  <h2><span class="n">2</span>轮回实验：死后反思，下一条命活得更久</h2>
+  <p class="lead hint">一个 AI 一条命接一条命地活：死后写经验并入经验库，带着经验开始下一条命。旁边同时跑两组参照：不带反思的 AI 和规则觅食者。</p>
+  <details class="more"><summary>实验怎么设计</summary><p class="hint">每条命跑到死亡或观察上限，然后让它回顾这条命写经验，经验并入“经验库”（合并重复、精简，每条标明来自第几条命）。两组参照各在独立世界里跑：<b>不带反思的 AI</b>（同样种子、每条命从零开始，用来证明是反思起了作用）和<b>规则觅食者</b>（免费，作为环境难度参照）。模型用上面“1 模型连接”里的。</p></details>
   <div class="row"><label>条数 <input id="lvLives" type="number" value="8" min="1" max="50" step="1"></label><label>种子 <input id="lvSeed" type="number" value="1" step="1"></label><label>种子模式 <select id="lvSeedMode"><option value="same">每条命同一个种子（学会这张图）</option><option value="vary">每条命换种子（经验能否迁移）</option></select></label><label>每条命最多 <input id="lvDays" type="number" value="10" min="1" max="30">天</label><label><input id="lvControl" type="checkbox" checked> 加不带反思的对照</label></div>
-  <div class="row"><label>经验库最多 <input id="lvItems" type="number" value="10" min="3" max="20">条</label><label>最多 <input id="lvChars" type="number" value="1000" min="300" max="1200" step="50">字</label><label>性格（可选）<input id="lvPersona" type="text" placeholder="如：谨慎，先找水源"></label><label title="只用于估计花费">单价（元/百万 tokens）输入 <input id="lvPriceIn" type="number" value="2" step="0.1" min="0"> 输出 <input id="lvPriceOut" type="number" value="8" step="0.1" min="0"></label></div>
+  <details><summary>经验库、性格与单价</summary><div class="row"><label>经验库最多 <input id="lvItems" type="number" value="10" min="3" max="20">条</label><label>最多 <input id="lvChars" type="number" value="1000" min="300" max="1200" step="50">字</label><label>性格（可选）<input id="lvPersona" type="text" placeholder="如：谨慎，先找水源"></label><label title="只用于估计花费">单价（元/百万 tokens）输入 <input id="lvPriceIn" type="number" value="2" step="0.1" min="0"> 输出 <input id="lvPriceOut" type="number" value="8" step="0.1" min="0"></label></div></details>
   <p id="lvEstimate" class="hint"></p>
   <div class="row"><button id="lvNew" class="primary" type="button">开始新实验</button><button id="lvPause" type="button" disabled>暂停</button><button id="lvResume" type="button" disabled>继续</button><button id="lvCsv" type="button" disabled>导出 CSV</button><button id="lvReport" type="button" disabled>导出复盘报告</button><button id="lvRecords" type="button" disabled>导出每条命的决策记录</button><button id="lvClear" type="button" disabled>清除实验</button></div>
   <p id="lvStatus" class="hint" aria-live="polite"></p>
@@ -54,12 +56,16 @@
 </section>
 
 <section class="card" id="batchRun">
-  <h2>3 批量单人跑局（攒训练数据、做评测）</h2>
-  <p class="hint">每个种子开一个独立的世界、只放 1 个 AI，跑到死亡或上限，自动接着跑下一个；可以 1–8 局并行（每局一个求生者、各在自己种子的岛上；模型可选 DeepSeek、同济 AGI 或本地 Ollama；遇到限流自动降低同时请求数并重试），随时暂停（正在跑的局存档，刷新也不丢）。种子约定：<b>1–70 训练</b>，<b>71–85 验证</b>，<b>1001–1100 测试</b>；验证和测试种子可以跑来评测，但<b>永远不会</b>导出成训练数据。</p>
-  <div class="row"><label>种子 <input id="brSeeds" type="text" value="1-70" size="16" placeholder="如 1-70, 80"></label><label>每局最多 <input id="brDays" type="number" value="5" min="1" max="30">天</label><label title="同时跑几个岛（1–8）。遇到服务限流（如同济 AGI 返回 429）会自动减少同时请求数、等待后重试，不用手动调">并行 <input id="brConc" type="number" value="4" min="1" max="8">局</label><label>性格（可选）<input id="brPersona" type="text" placeholder="如：谨慎，先找水源"></label><label title="只用于估计花费">单价（元/百万 tokens）输入 <input id="brPriceIn" type="number" value="2" step="0.1" min="0"> 输出 <input id="brPriceOut" type="number" value="8" step="0.1" min="0"></label></div>
-  <div class="row"><label title="每个种子在文献或合理范围里抽一组关键参数（见下方），写进这局记录和导出数据"><input id="brRandom" type="checkbox"> 参数随机化</label><label title="把这局的关键参数换算成角色能感知的估计（每小时失水、椰水量、采集难易）写进感知"><input id="brHints" type="checkbox"> 感知里写入参数估计</label><label title="同一个种子想换一组参数时填，例如 b">换一组参数（可选）<input id="brSalt" type="text" size="6" maxlength="20"></label></div>
-  <details><summary>随机化的参数和范围</summary><div id="brParamInfo" class="hint"></div></details>
-  <details id="why"><summary>为什么要参数随机化</summary><p class="hint">只用一组固定参数训练，模型学到的多半是“这套数字下的固定套路”（比如“开两个椰子就够一天”），而不是“看身体状态和环境、估算缺多少、再决定”的能力；身体组一改参数，套路就可能失效。每个训练种子抽一组不同的参数（域随机化），模型就必须看感知里的信息来判断，学到的才更通用。勾上“感知里写入参数估计”时，角色能直接读到“现在每小时大约失水多少”等估计，模型学的是“读数 → 推理 → 行动”。随机化的局和导出样本里都带着这一局的参数；评测时仍用默认参数（1.3）和不同参数各测一遍。</p></details>
+  <h2><span class="n">3</span>批量单人跑局（攒训练数据、做评测）</h2>
+  <p class="lead hint">每个种子一座岛、一个 AI，跑到死亡或上限。种子约定：<b>1–70 训练</b>、<b>71–85 验证</b>、<b>1001–1100 测试</b>；验证和测试种子可以跑来评测，但<b>永远不会</b>导出成训练数据。</p>
+  <details class="more"><summary>运行细节</summary><p class="hint">自动接着跑下一个种子；可 1–8 局并行，模型可选 DeepSeek、同济 AGI 或本地 Ollama；遇到限流自动降低同时请求数并重试；随时暂停，正在跑的局存档，刷新也不丢。</p></details>
+  <div class="row"><label>种子 <input id="brSeeds" type="text" value="1-70" size="16" placeholder="如 1-70, 80"></label><label>每局最多 <input id="brDays" type="number" value="5" min="1" max="30">天</label><label title="同时跑几个岛（1–8）。遇到服务限流（如同济 AGI 返回 429）会自动减少同时请求数、等待后重试，不用手动调">并行 <input id="brConc" type="number" value="4" min="1" max="8">局</label></div>
+  <details><summary>性格、单价与参数随机化</summary>
+    <div class="row"><label>性格（可选）<input id="brPersona" type="text" placeholder="如：谨慎，先找水源"></label><label title="只用于估计花费">单价（元/百万 tokens）输入 <input id="brPriceIn" type="number" value="2" step="0.1" min="0"> 输出 <input id="brPriceOut" type="number" value="8" step="0.1" min="0"></label></div>
+    <div class="row"><label title="每个种子在文献或合理范围里抽一组关键参数（见下方），写进这局记录和导出数据"><input id="brRandom" type="checkbox"> 参数随机化</label><label title="把这局的关键参数换算成角色能感知的估计（每小时失水、椰水量、采集难易）写进感知"><input id="brHints" type="checkbox"> 感知里写入参数估计</label><label title="同一个种子想换一组参数时填，例如 b">换一组参数（可选）<input id="brSalt" type="text" size="6" maxlength="20"></label></div>
+    <p class="hint"><b>随机化的参数和范围：</b></p><div id="brParamInfo" class="hint"></div>
+    <p class="hint"><b>为什么要随机化：</b>只用一组固定参数训练，模型学到的多半是“这套数字下的固定套路”（比如“开两个椰子就够一天”）；身体组一改参数，套路就可能失效。每个训练种子抽一组不同的参数，模型就必须读感知来判断，学到的更通用。勾上“感知里写入参数估计”时，角色能读到“现在每小时大约失水多少”等估计。随机化的局和导出样本里都带着这一局的参数；评测时默认参数和随机参数各测一遍。</p>
+  </details>
   <p id="brEstimate" class="hint"></p>
   <div class="row"><button id="brStart" class="primary" type="button">开始新批次</button><button id="brPause" type="button" disabled>暂停</button><button id="brResume" type="button" disabled>继续</button><button id="brCsv" type="button" disabled>导出汇总 CSV</button><button id="brRecords" type="button" disabled>导出决策记录</button><button id="brClear" type="button" disabled>清除批次</button></div>
   <p id="brStatus" class="hint" aria-live="polite"></p>
@@ -68,6 +74,5 @@
   <div class="row"><label>选哪些局 <select id="brMode"><option value="survived">只要活到上限的局</option><option value="top">存活时间前 X%</option><option value="all">全部局</option></select></label><label id="brTopWrap" hidden>X = <input id="brTop" type="number" value="20" min="1" max="100">%</label><label><input id="brSkipFailed" type="checkbox" checked> 去掉失败或不合法的动作</label><button id="brExport" type="button" disabled>一键导出训练 JSONL</button></div>
   <p id="brExportMsg" class="hint" aria-live="polite"></p>
 </section>
-
 </main>
 </body></html>

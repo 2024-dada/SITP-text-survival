@@ -188,18 +188,20 @@
     const rows = exp.rows, n = exp.cfg.lives, arms = Object.keys(ARMS).filter(a => a !== 'plain' || exp.cfg.control);
     const maxY = Math.max(metric === 'survived_h' ? exp.cfg.maxHours : 1, ...rows.map(r => Number(r[metric]) || 0)) * 1.05;
     const L = 52, B = 34, T = 14, Rr = 12, x = i => L + (n === 1 ? 0.5 : (i - 1) / (n - 1)) * (w - L - Rr), y = v => T + (1 - v / maxY) * (h - T - B);
-    let s = `<svg viewBox="0 0 ${w} ${h}" width="100%" role="img" aria-label="${METRICS[metric]}学习曲线" style="max-width:${w}px;background:#1b2a35;border-radius:6px">`;
-    for (let k = 0; k <= 4; k++) { const v = maxY * k / 4; s += `<line x1="${L}" x2="${w - Rr}" y1="${y(v)}" y2="${y(v)}" stroke="#ffffff22"/><text x="${L - 6}" y="${y(v) + 4}" fill="#cbd5dc" font-size="11" text-anchor="end">${Math.round(v)}</text>`; }
-    for (let i = 1; i <= n; i++) s += `<text x="${x(i)}" y="${h - 12}" fill="#cbd5dc" font-size="11" text-anchor="middle">${i}</text>`;
-    s += `<text x="${(w + L) / 2}" y="${h - 1}" fill="#9fb1bd" font-size="10" text-anchor="middle">第几条命</text>`;
-    if (metric === 'survived_h') s += `<line x1="${L}" x2="${w - Rr}" y1="${y(exp.cfg.maxHours)}" y2="${y(exp.cfg.maxHours)}" stroke="#ffffff55" stroke-dasharray="4 4"/>`;
+    let s = `<svg viewBox="0 0 ${w} ${h}" width="100%" role="img" aria-label="${METRICS[metric]}学习曲线" style="max-width:${w}px;background:var(--chart-bg,#1b2a35);border-radius:6px">`;
+    /* 颜色用页面主题变量（网页里跟随深浅色）；导出的独立报告没有这些变量，回落到原来的深色配色。 */
+    const ink = 'style="fill:var(--chart-ink,#cbd5dc)"', grid = 'style="stroke:var(--chart-grid,#ffffff22)"';
+    for (let k = 0; k <= 4; k++) { const v = maxY * k / 4; s += `<line x1="${L}" x2="${w - Rr}" y1="${y(v)}" y2="${y(v)}" ${grid}/><text x="${L - 6}" y="${y(v) + 4}" ${ink} font-size="11" text-anchor="end">${Math.round(v)}</text>`; }
+    for (let i = 1; i <= n; i++) s += `<text x="${x(i)}" y="${h - 12}" ${ink} font-size="11" text-anchor="middle">${i}</text>`;
+    s += `<text x="${(w + L) / 2}" y="${h - 1}" ${ink} opacity=".75" font-size="10" text-anchor="middle">第几条命</text>`;
+    if (metric === 'survived_h') s += `<line x1="${L}" x2="${w - Rr}" y1="${y(exp.cfg.maxHours)}" y2="${y(exp.cfg.maxHours)}" style="stroke:var(--chart-ink,#ffffff55)" opacity=".45" stroke-dasharray="4 4"/>`;
     arms.forEach((a, ai) => {
       const pts = curve(rows, a, metric);
       if (pts.length) {
         s += `<polyline fill="none" stroke="${COLORS[a]}" stroke-width="2" points="${pts.map(([i, v]) => `${x(i)},${y(v)}`).join(' ')}"/>`;
         for (const [i, v] of pts) s += `<circle cx="${x(i)}" cy="${y(v)}" r="3.5" fill="${COLORS[a]}"><title>${ARMS[a]} 第${i}条命：${v}</title></circle>`;
       }
-      s += `<rect x="${L + 8 + ai * 170}" y="${T + 2}" width="10" height="10" fill="${COLORS[a]}"/><text x="${L + 22 + ai * 170}" y="${T + 11}" fill="#e6edf2" font-size="11">${ARMS[a]}</text>`;
+      s += `<rect x="${L + 8 + ai * 170}" y="${T + 2}" width="10" height="10" fill="${COLORS[a]}"/><text x="${L + 22 + ai * 170}" y="${T + 11}" ${ink} font-size="11">${ARMS[a]}</text>`;
     });
     return s + '</svg>';
   }
