@@ -203,22 +203,28 @@
     const [x0, y0, x1, y1] = D.bounds, pad = 16, s = Math.min((cv.width - 2 * pad) / (x1 - x0), (cv.height - 2 * pad) / (y1 - y0));
     return p => [pad + (p[0] - x0) * s, cv.height - pad - (p[1] - y0) * s];
   }
+  /* 地图配色取自页面主题（sim/multi.css 的 --map-* 变量，theme.js 切换主题时重画）；取不到时用原来的深色配色。只影响画面。 */
+  function mapColors() {
+    const cs = getComputedStyle(document.documentElement), v = (k, d) => (cs.getPropertyValue(k) || '').trim() || d;
+    return { sea: v('--map-sea', '#0b2233'), land: v('--map-land', '#2e4a32'), coast: v('--map-coast', '#e9d8a6'), dot: v('--map-dot', 'rgba(220,220,220,.35)'), water: v('--map-water', '#4cc9f0'), label: v('--map-label', '#fff'), edge: v('--map-label-edge', '#000') };
+  }
   function drawMap() {
-    const cv = $('map'), g = cv.getContext('2d'), T = project(cv);
-    g.clearRect(0, 0, cv.width, cv.height); g.fillStyle = '#0b2233'; g.fillRect(0, 0, cv.width, cv.height);
-    g.beginPath(); D.ring.forEach((p, i) => { const q = T(p); i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]); }); g.closePath(); g.fillStyle = '#2e4a32'; g.fill(); g.strokeStyle = '#e9d8a6'; g.lineWidth = 1.5; g.stroke();
+    const cv = $('map'), g = cv.getContext('2d'), T = project(cv), C = mapColors();
+    g.clearRect(0, 0, cv.width, cv.height); g.fillStyle = C.sea; g.fillRect(0, 0, cv.width, cv.height);
+    g.beginPath(); D.ring.forEach((p, i) => { const q = T(p); i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]); }); g.closePath(); g.fillStyle = C.land; g.fill(); g.strokeStyle = C.coast; g.lineWidth = 1.5; g.stroke();
     for (const site of D.sites) {
       const q = T([site.east_m, site.north_m]);
-      if (site.id === '08') { g.strokeStyle = '#4cc9f0'; g.lineWidth = 2; g.beginPath(); g.arc(q[0], q[1], 6, 0, 7); g.stroke(); continue; }
-      if (site.id === '01') { g.strokeStyle = world && world.island.collector ? '#4cc9f0' : '#bbb'; g.strokeRect(q[0] - 5, q[1] - 5, 10, 10); continue; }
-      g.fillStyle = 'rgba(220,220,220,.35)'; g.fillRect(q[0] - 1, q[1] - 1, 2, 2);
+      if (site.id === '08') { g.strokeStyle = C.water; g.lineWidth = 2; g.beginPath(); g.arc(q[0], q[1], 6, 0, 7); g.stroke(); continue; }
+      if (site.id === '01') { g.strokeStyle = world && world.island.collector ? C.water : C.dot; g.strokeRect(q[0] - 5, q[1] - 5, 10, 10); continue; }
+      g.fillStyle = C.dot; g.fillRect(q[0] - 1, q[1] - 1, 2, 2);
     }
     if (!world) return;
     world.survivors.forEach((s, i) => {
       const col = COLORS[i % COLORS.length], pts = world.timeline.filter(t => t.sid === s.id);
       g.strokeStyle = col; g.globalAlpha = .55; g.lineWidth = 1; g.beginPath(); pts.forEach((t, k) => { const q = T([t.e, t.n]); k ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]); }); g.stroke(); g.globalAlpha = 1;
-      const q = T(s.pos); g.fillStyle = s.body.alive ? col : '#666'; g.beginPath(); g.arc(q[0], q[1], 5, 0, 7); g.fill(); g.strokeStyle = '#000'; g.stroke();
-      g.fillStyle = '#fff'; g.font = '12px sans-serif'; g.fillText(s.name + (s.body.alive ? '' : '✝'), q[0] + 7, q[1] - 6);
+      const q = T(s.pos); g.fillStyle = s.body.alive ? col : '#666'; g.beginPath(); g.arc(q[0], q[1], 5, 0, 7); g.fill(); g.strokeStyle = C.edge; g.stroke();
+      g.font = '12px sans-serif'; g.lineWidth = 3; g.strokeStyle = C.edge; g.strokeText(s.name + (s.body.alive ? '' : '✝'), q[0] + 7, q[1] - 6); g.lineWidth = 1;
+      g.fillStyle = C.label; g.fillText(s.name + (s.body.alive ? '' : '✝'), q[0] + 7, q[1] - 6);
     });
   }
   const bar = (label, v, max, warn, unit = '') => { const pct = Math.max(0, Math.min(100, v / max * 100)); return `<div class="bar ${v >= warn ? 'warn' : ''}"><span>${label}</span><i style="width:${pct}%"></i><b>${unit ? v.toFixed(unit === '℃' ? 1 : 2) + unit : Math.round(v)}</b></div>`; };
@@ -444,4 +450,6 @@
   }
   G.MultiUI = { conn: () => conn(), download, isLocal: () => isLocalBase() };   // 供轮回实验（sim/lives.js）使用
   document.addEventListener('DOMContentLoaded', init);
+  /* 换主题后重画地图（字体等样式可能晚一点到，稍等一下再画） */
+  window.addEventListener('olorua-theme', () => setTimeout(() => { if ($('map')) drawMap(); }, 30));
 })(globalThis);
