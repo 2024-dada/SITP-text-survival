@@ -187,7 +187,7 @@
     exp = load();
     if (exp) { $('brSeeds').value = exp.cfg.seedsText || $('brSeeds').value; $('brDays').value = exp.cfg.maxDays; $('brConc').value = exp.cfg.concurrency; $('brPersona').value = exp.cfg.persona || ''; $('brRandom').checked = !!exp.cfg.randomize; $('brHints').checked = !!exp.cfg.hints; $('brSalt').value = exp.cfg.paramSalt || ''; }
     for (const id of ['brSeeds', 'brDays', 'brConc', 'brPriceIn', 'brPriceOut']) $(id).addEventListener('input', showEstimate);
-    if ($('brParamInfo') && G.SimParams) $('brParamInfo').innerHTML = '<ul>' + Object.values(G.SimParams.KEYS).map(d => `<li><b>${V().esc(d.label)}</b>：${d.range.join('–')}${d.width ? `（上限＝下限+${d.width}）` : '倍'}。${V().esc(d.note)}</li>`).join('') + '</ul><p>不勾选时完全按 sim-rules-1.3 默认值。每局抽到的参数显示在汇总表的“参数”列，并写进决策记录和导出样本的 meta.params。</p>';
+    if ($('brParamInfo') && G.SimParams) $('brParamInfo').innerHTML = '<ul>' + Object.values(G.SimParams.KEYS).map(d => `<li><b>${V().esc(d.label)}</b>：${d.range.join('–')}${d.width ? `（上限＝下限+${d.width}）` : '倍'}。${V().esc(d.note)}</li>`).join('') + '</ul><p>不勾选时完全按 ' + V().esc(G.SimRules.version) + ' 默认值（身体模型 v1 原样计算，出汗量 ×1、椰水量 ×1、采集成功率 ×1，嫩椰比例 0.2–0.8 由各地点按种子抽）。每局抽到的参数显示在汇总表的“参数”列，并写进决策记录和导出样本的 meta.params。</p>';
     $('brMode').onchange = () => { $('brTopWrap').hidden = $('brMode').value !== 'top'; };
     $('brStart').onclick = () => {
       if (exp && exp.status.some(st => st !== 'done') && !confirm('当前批次还没跑完，开始新批次会替换它（本机保存的决策记录仍在，可先导出）。继续？')) return;
