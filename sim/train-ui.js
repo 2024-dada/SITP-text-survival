@@ -74,7 +74,20 @@
       for (const id of ['brDays', 'lvDays']) $(id)?.dispatchEvent(new Event('input'));
     };
     $('baseUrl').addEventListener('input', syncProvider);
-    $('testConn').onclick = testConn;
+    // v7.1：粘贴 Key 时按开头自动识别运营商、填好地址并读模型列表（只在“在线 API”来源下；同济、Ollama 不动）。
+    let keyTimer = null;
+    $('apiKey').addEventListener('input', () => {
+      if ($('provider').value !== 'remote') return;
+      const hit = P.detectProvider($('apiKey').value);
+      if (!hit) return;
+      if ($('baseUrl').value.trim().replace(/\/+$/, '') !== hit.base) {
+        $('baseUrl').value = hit.base;
+        $('modelName').value = /deepseek/.test(hit.base) ? 'deepseek-chat' : '';
+        syncProvider();
+      }
+      $('connMsg').textContent = `已按 Key 识别为 ${hit.name}，地址已填好，正在读取模型列表……`;
+      clearTimeout(keyTimer); keyTimer = setTimeout(listModels, 900);
+    });    $('testConn').onclick = testConn;
     $('listModels').onclick = listModels;
     G.CostMeter?.mount($('costMeter'));
   }

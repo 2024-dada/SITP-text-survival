@@ -242,6 +242,16 @@
 
   /* conn: {endpoint, apiKey, model, maxTokens, historyTurns, fetchImpl, onCall, onStart, local}。 */
   /* 本机模型地址（Ollama、LM Studio 等）：不需要 Key、不花钱。 */
+  /* 按 Key 的开头自动识别 API 运营商并给出地址（v6.0 前的旧功能，v7.1 恢复）。
+     只看 Key 的格式，不把 Key 发给任何地方。sk- 开头的 Key DeepSeek、OpenAI 等都在用，分不出来，按 DeepSeek 处理（项目最常用）。 */
+  const KEY_PROVIDERS = [
+    { name: 'OpenRouter', base: 'https://openrouter.ai/api/v1', test: /^sk-or-v1-\S+$/ },
+    { name: 'ModelGo', base: 'https://api.modelgo.ai/v1', test: /^mgk_\S+$/ },
+    { name: 'Groq', base: 'https://api.groq.com/openai/v1', test: /^gsk_\S+$/ },
+    { name: 'DeepSeek（sk- 开头，也可能是 OpenAI 等，必要时手动改地址）', base: 'https://api.deepseek.com/v1', test: /^sk-[A-Za-z0-9]{16,}$/ }
+  ];
+  function detectProvider(key) { const k = String(key || '').trim(); return KEY_PROVIDERS.find(p => p.test.test(k)) || null; }
+
   function isLocalEndpoint(url) {
     try { const h = new URL(url).hostname.replace(/^\[|\]$/g, ''); return h === 'localhost' || h === '127.0.0.1' || h === '::1' || h.endsWith('.localhost'); } catch { return false; }
   }
@@ -392,5 +402,5 @@
     return examples.map(x => JSON.stringify(withMeta ? x : { messages: x.messages })).join('\n') + (examples.length ? '\n' : '');
   }
 
-  G.SimPolicies = { RULES, rulePolicy, replayPolicy, llmPolicy, makeCaller, buildMessages, parseAction, stripThinking, isLocalEndpoint, trainingExamples, toJSONL, ACTION_GUIDE };
+  G.SimPolicies = { RULES, rulePolicy, replayPolicy, llmPolicy, makeCaller, buildMessages, parseAction, stripThinking, isLocalEndpoint, detectProvider, trainingExamples, toJSONL, ACTION_GUIDE };
 })(globalThis);

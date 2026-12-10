@@ -170,6 +170,7 @@ const strip = w => { const j = JSON.parse(E.serialize(w)); return JSON.stringify
     ok(pa('{"想法":"喝","action":{"type":"喝水","source":"岩池"}}').action.type === 'drink', '中文动作名映射到标准动作');
     ok(pa('{"想法":"睡","action":{"type":"sleep","hours":2}').action.type === 'sleep', '回复被截断时补齐括号');
     ok(P.isLocalEndpoint('http://127.0.0.1:11434/v1/chat/completions') && P.isLocalEndpoint('http://localhost:11434/v1') && !P.isLocalEndpoint('https://api.deepseek.com/v1'), '识别本机地址');
+    ok(P.detectProvider('sk-or-v1-abc').base === 'https://openrouter.ai/api/v1' && P.detectProvider('gsk_x').base === 'https://api.groq.com/openai/v1' && P.detectProvider('mgk_1').base === 'https://api.modelgo.ai/v1' && P.detectProvider('sk-0123456789abcdef0123').base === 'https://api.deepseek.com/v1' && !P.detectProvider('abc'), '按 Key 开头自动识别运营商地址（v7.1 恢复）');
     const seen = [];
     const fake = async (url, init) => { const b = JSON.parse(init.body); seen.push({ b, auth: init.headers.Authorization }); if (seen.length === 1) return { ok: false, status: 400 }; return { ok: true, json: async () => ({ choices: [{ message: { content: '<think></think>{"想法":"ok","action":{"type":"rest","hours":1}}' }, finish_reason: 'stop' }], usage: { prompt_tokens: 10, completion_tokens: 5 } }) }; };
     const call = P.makeCaller({ endpoint: 'http://127.0.0.1:11434/v1/chat/completions', model: 'qwen3:8b', apiKey: '', native: false, fetchImpl: fake });

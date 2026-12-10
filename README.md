@@ -13,6 +13,9 @@
 
 规则冻结在 sim-rules-2.0（`sim/`，v7.0 起身体用身体模型 v1），所有局按种子可复现。检查：`node tools/sim-check.js`、`node tools/multi-browser-check.mjs`、`node tools/observation-check.js`。
 
+## v7.1 恢复“按 Key 自动识别运营商地址”
+
+- v6.0 大幅简化时随旧主页 `survival-agent.js` 一起删掉了，这次恢复到主页、生存日记页、多人页。模型来源选“在线 API”时，粘贴 Key 后按开头自动填 Base URL 并读模型列表：`sk-or-v1-` → OpenRouter，`mgk_` → ModelGo，`gsk_` → Groq，其他 `sk-` → DeepSeek（OpenAI 等也是 sk- 开头，分不出来时手动改地址）。选同济 AGI 或本地 Ollama 时不动。只看 Key 的格式，Key 不发到别处。代码：`sim/policies.js` 的 `detectProvider`，`sim/train-ui.js`、`sim/ui.js` 接上。
 ## v7.0 身体换成按文献科学化的身体模型 v1；规则升为 sim-rules-2.0
 
 - **身体模型整个换掉**：`sim/body.js` 改为身体模型 v1 的网站接口，计算核心 `sim/body_v1_core.js` 由 `olorua-framework-js` 的 `tools/build_web_body.js` 生成（勿手改，文件头有内容指纹）。10 个系统（环境、代谢、体温调节、呼吸、神经、心血管、肾与体液、内分泌、血液携氧、肌肉骨骼），每 5 分钟一轮；网站每步 15 分钟 = 3 轮。死亡与“倒下”由 32 条阈值规则判定：脱水（失水达体重 12%）、饥饿（脂肪耗尽）、热射病、低体温、伤重等判死；中暑（核心 ≥40℃）、力竭、困到撑不住判“倒下”。公式改动和出处见规则页“身体模型 v1”表、外层 `00_说明文档/改动记录.md` 第 7、8 条。
