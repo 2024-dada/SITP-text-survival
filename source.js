@@ -84,7 +84,7 @@
   }
   function bodyText(b, B) {
     return [
-      `糖原 ${Math.round(b.glycogen_kcal)} kcal，失水 ${b.water_deficit_L.toFixed(2)} L，疲劳 ${Math.round(b.fatigue)}，核心体温 ${b.core_temp_c.toFixed(1)} ℃`,
+      `糖原 ${Math.round(b.glycogen_kcal)} kcal，失水 ${b.water_deficit_L.toFixed(2)} L，劳累 ${Math.round(b.fatigue)}，困意 ${Math.round(100 * (b.sleep_pressure || 0))}，心率 ${Math.round(b.heart_rate_bpm || 0)}，核心体温 ${b.core_temp_c.toFixed(1)} ℃`,
       `→ 感知里写成：${B.feelings(b)}`
     ].join('\n');
   }

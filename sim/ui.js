@@ -236,8 +236,8 @@
       const dec = world.decisions.filter(d => d.sid === s.id).slice(-1)[0];
       return `<article class="sv" style="--c:${COLORS[i % COLORS.length]}"><h3>${esc(s.name)} <small>${s.ai ? 'AI' : (P.RULES[s.strategy] || {}).label || s.strategy}</small> ${b.alive ? '' : `<em>✝ ${esc(b.death_cause)}（第${b.death_hour}小时）</em>`}</h3>
         <p class="now">${b.alive ? (s.current ? `正在：${esc(s.current.verb)}（到第${s.current.end}小时）` : '等待决策') : '已死亡'}</p>
-        ${bar('饥饿', H.hunger(b), 100, 70)}${bar('口渴', H.thirst(b), 100, 50)}${bar('疲劳', b.fatigue, 100, 80)}${bar('核心体温', b.core_temp_c, 42, 39.5, '℃')}${bar('伤情', b.injury, 100, 50)}
-        <p class="meta">失水 ${b.water_deficit_L.toFixed(2)} L · 糖原 ${Math.round(b.glycogen_kcal)} kcal · 储备 ${Math.round(b.reserve_kcal)} kcal · 湿润 ${Math.round(b.wetness * 100)}% · 已走 ${Math.round(s.stats.distance_m)} m</p>
+        ${bar('饥饿', H.hunger(b), 100, 70)}${bar('口渴', H.thirst(b), 100, 50)}${bar('疲劳', b.fatigue, 100, 80)}${bar('核心体温', b.core_temp_c, 42, 39.5, '℃')}${bar('伤情', b.injury, 100, 50)}${bar('困意', Math.round(100 * (b.sleep_pressure || 0)), 100, 85)}
+        <p class="meta">失水 ${b.water_deficit_L.toFixed(2)} L · 糖原 ${Math.round(b.glycogen_kcal)} kcal · 脂肪 ${Math.round(b.reserve_kcal)} kcal · 心率 ${Math.round(b.heart_rate_bpm || 0)} · 湿润 ${Math.round(b.wetness * 100)}% · 已走 ${Math.round(s.stats.distance_m)} m</p>
         <p class="meta">物品：${esc(inv)}</p>
         ${dec && dec.thought ? `<p class="meta">最近想法：${esc(dec.thought)}</p>` : ''}${dec && dec.error ? `<p class="meta err">模型调用问题：${esc(dec.error)}（本步改用规则策略）</p>` : ''}
         ${(s.memory.notes || []).length ? `<details><summary>自己记下的笔记（${s.memory.notes.length}）</summary><ol class="log">${s.memory.notes.map(n => `<li>第${n.day}天：${esc(n.text)}</li>`).join('')}</ol></details>` : ''}

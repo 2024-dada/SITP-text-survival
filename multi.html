@@ -63,7 +63,7 @@
   <p class="lead hint">每人的结局、喝到多少水、失败原因、身体曲线和逐步决策。“让 AI 写反思”请每个 AI 写 3–6 条经验，下一局勾“带上反思”就会带进去（每个 AI 调用 1 次模型）。</p>
   <div class="row"><button id="reviewRefresh" type="button">刷新复盘</button><button id="reflectBtn" type="button">让 AI 写反思</button><button id="saveRun" type="button">记入多局对比</button><button id="reportHtml" type="button">导出复盘报告（可打印成 PDF）</button><span id="reviewMsg" class="hint"></span></div>
   <div id="reviewSummary"></div>
-  <p class="hint">注意：生食和原水的致病风险、电解质、伤口感染等未模拟，死亡阈值是固定设定，存活时间偏乐观，只适合比较不同策略（详见“4 更多工具 → 规则参数与来源”）。</p>
+  <p class="hint">注意：生食和原水的致病风险、电解质、伤口感染等未模拟；身体用按文献改过的身体模型 v1，但湿度、风速、日晒等是设定，也不是临床模型，存活时间偏乐观，只适合比较不同策略（详见“4 更多工具 → 规则参数与来源”）。</p>
   <div class="row"><label>看谁 <select id="reviewWho"></select></label><label><input id="onlyFails" type="checkbox"> 只看失败的步骤</label></div>
   <div id="reviewDetail"></div>
 </section>
