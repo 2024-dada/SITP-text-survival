@@ -4,7 +4,7 @@ const fs = require('fs'), path = require('path'), vm = require('vm');
 module.exports = function load() {
   const ROOT = path.resolve(__dirname, '..');
   const ctx = { console, fetch: globalThis.fetch, URL, setTimeout, clearTimeout }; vm.createContext(ctx); ctx.window = ctx; ctx.globalThis = ctx;
-  for (const f of ['data.js', 'model.js', 'observation.js', 'sim/rules.js', 'sim/body.js', 'sim/params.js', 'sim/engine.js', 'sim/policies.js', 'sim/experiment.js', 'sim/review.js', 'sim/lives.js', 'sim/batchrun.js'])
+  for (const f of ['data.js', 'model.js', 'observation.js', 'sim/rules.js', 'sim/body_v1_core.js', 'sim/body.js', 'sim/params.js', 'sim/engine.js', 'sim/policies.js', 'sim/experiment.js', 'sim/review.js', 'sim/lives.js', 'sim/batchrun.js'])
     vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), ctx, { filename: f });
   return ctx;
 };

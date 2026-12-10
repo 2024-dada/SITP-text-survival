@@ -10,13 +10,20 @@
  function sun(date){let day=Math.floor((date-Date.UTC(date.getUTCFullYear(),0,0))/86400000),decl=23.44*Math.sin(2*Math.PI*(day-81)/365)*Math.PI/180,lat=D.origin.latitude*Math.PI/180,h=(date.getUTCHours()-12)*15*Math.PI/180,alt=Math.asin(Math.sin(lat)*Math.sin(decl)+Math.cos(lat)*Math.cos(decl)*Math.cos(h));let az=(Math.atan2(Math.sin(h),Math.cos(h)*Math.sin(lat)-Math.tan(decl)*Math.cos(lat))*180/Math.PI+180)%360;return{alt:alt*180/Math.PI,az};}
  const byDay=new Map(D.weather.map(r=>[r[0].slice(5),r]));
  // Rain onset uses a seeded 15-minute slot per simulated date; daily amount and duration stay unchanged.
- function uncachedWeather(hour,seed){const date=new Date(EPOCH+hour*H),y=date.getUTCFullYear(),m=date.getUTCMonth(),day=date.getUTCDate(),days=new Date(Date.UTC(y,m+1,0)).getUTCDate(),shift=y===2027?0:Math.floor(rnd(seed,`rain-shift:${y}:${m}`)*5)-2,refDay=((day-1+shift)%days+days)%days+1,key=`${String(m+1).padStart(2,'0')}-${String(refDay).padStart(2,'0')}`;let row=byDay.get(key)||byDay.get('02-28'),phase=(date.getUTCHours()+date.getUTCMinutes()/60-14)*Math.PI/12,yearFactor=y===2027?1:.8+rnd(seed,`rain-scale:${y}`)*.4,duration=Number(row[7])||0,latestStart=Math.max(0,24-duration),slots=Math.floor(latestStart*4+1e-9)+1,startHour=row[3]>0&&duration>0?Math.floor(rnd(seed,`rain-start:${y}:${m}:${day}`)*slots)/4:-1,dayHour=date.getUTCHours()+date.getUTCMinutes()/60,mm=dayHour>=startHour&&dayHour<startHour+duration?row[3]/duration*yearFactor:0,cloud=mm>0?.92:rnd(seed,`cloud:${y}:${m}:${day}:${Math.floor(dayHour/4)}`)*.7;
+ function uncachedWeather(hour,seed){const date=dateOf(hour,seed),seededCal=CALENDAR.mode==='seeded',y=date.getUTCFullYear(),m=date.getUTCMonth(),day=date.getUTCDate(),days=new Date(Date.UTC(y,m+1,0)).getUTCDate(),shift=y===2027&&!seededCal?0:Math.floor(rnd(seed,`rain-shift:${y}:${m}`)*5)-2,refDay=((day-1+shift)%days+days)%days+1,key=`${String(m+1).padStart(2,'0')}-${String(refDay).padStart(2,'0')}`;let row=byDay.get(key)||byDay.get('02-28'),phase=(date.getUTCHours()+date.getUTCMinutes()/60-14)*Math.PI/12,yearFactor=y===2027&&!seededCal?1:.8+rnd(seed,`rain-scale:${y}`)*.4,duration=Number(row[7])||0,latestStart=Math.max(0,24-duration),slots=Math.floor(latestStart*4+1e-9)+1,startHour=row[3]>0&&duration>0?Math.floor(rnd(seed,`rain-start:${y}:${m}:${day}`)*slots)/4:-1,dayHour=date.getUTCHours()+date.getUTCMinutes()/60,mm=dayHour>=startHour&&dayHour<startHour+duration?row[3]/duration*yearFactor:0,cloud=mm>0?.92:rnd(seed,`cloud:${y}:${m}:${day}:${Math.floor(dayHour/4)}`)*.7;
  let s=sun(date),tide=.5*Math.cos(2*Math.PI*hour/12.416667),season=[11,0,1].includes(m)?'湿季盛期':[2,3,4].includes(m)?'湿转干过渡':[5,6,7].includes(m)?'干季阶段':'干转湿过渡';return{date,rain:mm,temperature:(row[4]+row[5])/2+(row[4]-row[5])/2*Math.cos(phase),cloud,sun:s,tide,daylight:s.alt>0,label:mm>5?'较强降雨':mm>0?'降雨':cloud>.5?'多云':'晴间多云',season,yearFactor};}
  const weatherCache=new Map();
- function baseWeather(hour,seed){let bucket=Math.floor(hour*4+1e-9),h=bucket/4,key=seed+':'+bucket;if(!weatherCache.has(key)){if(weatherCache.size>4096)weatherCache.clear();weatherCache.set(key,uncachedWeather(h,seed));}return weatherCache.get(key);}
+ // 开局日期日历。sim-rules-2.0 起默认 seeded；fixed＝1.3 的 2027-05-01 09:00 固定开局（setCalendar({mode:'fixed'}) 可切回）。
+ // seeded：开局日期按种子在一年 365 天里抽（仍是当地 09:00），雨日平移 ±2 天、年雨量 ×0.8–1.2 对所有年份生效。（改动记录第 7、8 条）
+ let CALENDAR={mode:'seeded'};
+ function startOffsetH(seed){return CALENDAR.mode==='seeded'?Math.floor(rnd(seed,'start-day')*365)*24:0;}
+ function dateOf(hour,seed){return new Date(EPOCH+(hour+startOffsetH(seed))*H);}
+ function setCalendar(c){CALENDAR={mode:c&&c.mode==='seeded'?'seeded':'fixed'};weatherCache.clear();return CALENDAR.mode;}
+ function calendar(){return CALENDAR.mode;}
+ function baseWeather(hour,seed){let bucket=Math.floor(hour*4+1e-9),h=bucket/4,key=CALENDAR.mode+':'+seed+':'+bucket;if(!weatherCache.has(key)){if(weatherCache.size>4096)weatherCache.clear();weatherCache.set(key,uncachedWeather(h,seed));}return weatherCache.get(key);}
  // A slow east-to-west rain-band translation; speed is a scenario setting, not measured wind.
  const RAIN_CROSSING_HOURS=2;
- function weather(hour,seed,p){let cached=baseWeather(hour,seed),w={...cached,date:new Date(EPOCH+hour*H)};if(!p)return w;let delay=clamp((D.bounds[2]-p[0])/(D.bounds[2]-D.bounds[0]),0,1)*RAIN_CROSSING_HOURS;
+ function weather(hour,seed,p){let cached=baseWeather(hour,seed),w={...cached,date:dateOf(hour,seed)};if(!p)return w;let delay=clamp((D.bounds[2]-p[0])/(D.bounds[2]-D.bounds[0]),0,1)*RAIN_CROSSING_HOURS;
  let rain=0;for(let i=0;i<4;i++)rain+=baseWeather(hour-delay-i*.125,seed).rain/4;
  let approaching=baseWeather(hour-delay+.5,seed).rain>0;let cloud=rain>0?.94:approaching?Math.max(.78,w.cloud):Math.min(w.cloud,.7);
  return{...w,rain,cloud,label:rain>5?'局地较强降雨':rain>0?'局地降雨':approaching?'雨云接近':'当地无雨',rainDelay:delay};}
@@ -119,5 +126,5 @@
   for(const k of ['dayRainMm','dayTemperature','dayHours'])if(!Number.isFinite(x.ecology[k])||x.ecology[k]<0)throw Error('天气累计值不合法');
   return x;
  }
- G.IslandModel={D,create,tick,weather,harvest,totals,ecologySummary,inside,terrain,zone,edgeDist,validate,rnd,event,RAIN_CROSSING_HOURS};
+ G.IslandModel={D,create,tick,weather,harvest,totals,ecologySummary,inside,terrain,zone,edgeDist,validate,rnd,event,RAIN_CROSSING_HOURS,setCalendar,calendar,startOffsetH,dateOf};
 })(globalThis);

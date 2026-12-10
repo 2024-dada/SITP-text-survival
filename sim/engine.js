@@ -538,9 +538,9 @@
     for (const s of orderFor(world)) {
       if (!chosen.has(s.id)) continue;
       const [, action, meta] = chosen.get(s.id);
-      let res = s.body.fatigue >= R.BODY.fatigue_collapse.value && !['rest', 'sleep'].includes(action.type)
-        ? { ok: false, verb: '体力不支倒下', reason: '累到极限，被迫躺下休息', hours: 2, met: R.MET.rest.value, mode: 'rest' }
-        : resolve(world, s, action);
+      // 2.0：身体模型报告“倒下”（中暑、力竭、困到撑不住等）时，这一步只能被迫休息或睡着。
+      const col = Body.collapseAction(s.body);
+      const res = col && !(col.mode === 'rest' ? ['rest', 'sleep'] : ['sleep']).includes(action.type) ? col : resolve(world, s, action);
       const note = typeof meta.note === 'string' ? meta.note.trim().slice(0, 120) : '';
       world.decisions.push({ hour: h, sid: s.id, n: s.decisions, action, source: meta.source || s.strategy, thought: meta.thought || '', note, error: meta.error || '', usage: meta.usage || null, percept_chars: percepts.get(s.id).text.length });
       if (note) { if (!s.memory.notes) s.memory.notes = []; s.memory.notes.push({ day: dayIndex(h) - dayIndex(0) + 1, text: note }); if (s.memory.notes.length > 12) s.memory.notes.shift(); }
@@ -557,8 +557,15 @@
       if (!s.body.alive) continue;
       const w = weatherAt(world, s.pos, h + STEP / 2);
       const act = s.current || { met: R.MET.rest.value, mode: 'rest' };
-      Body.step(s.body, STEP, { temperature: w.temperature, rain: w.rain, daylight: w.daylight, sheltered: sheltered(s.pos), params: world.params || null }, act, h + STEP);
+      Body.step(s.body, STEP, { temperature: w.temperature, rain: w.rain, daylight: w.daylight, sheltered: sheltered(s.pos), sun_alt: w.sun ? w.sun.alt : 0, cloud: w.cloud || 0, params: world.params || null }, act, h + STEP);
       if (!s.body.alive) { releaseOnDeath(world, s); addLog(world, s, `${s.name}死亡（${s.body.death_cause}）`); M.event(I, `${s.name}死亡：${s.body.death_cause}`); s.current = null; }
+      // 2.0：干活干到一半倒下——打断动作，开始时占用的采集物、水、建造资格照“人死时”的办法退回；下一步被迫休息。
+      else if (s.body.collapse && s.current && !['rest', 'sleep'].includes(s.current.mode) && s.current.end > h + STEP + 1e-9) {
+        const why = Body.collapseAction(s.body).reason;
+        releaseOnDeath(world, s);
+        addLog(world, s, `${s.current.verb}到一半倒下了：${why}。`); M.event(I, `${s.name}${s.current.verb}到一半倒下：${why}`);
+        s.current = null; s.busy_until = h + STEP;
+      }
     }
     // 4) 岛屿共享时钟推进（天气、水、资源再生、生态）。
     M.tick(I, STEP);

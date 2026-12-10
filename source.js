@@ -12,7 +12,7 @@
     ['sim/engine.js', '世界主循环与规则结算：step()、perceive()、resolve()', ['async function step(', 'function perceive(', 'function resolve(', 'function create(']],
     ['sim/policies.js', '提示词、调用模型、解析回答、规则兜底、导出训练数据', ['const ACTION_GUIDE', 'function buildMessages(', 'function makeCaller(', 'function parseAction(', 'function llmPolicy(', 'const RULES', 'async function trainingExamples(']],
     ['sim/rules.js', '全部参数表，每个参数标明来源（岛屿数据 / 一般参考 / 模拟设定）', ['const BODY']],
-    ['sim/body.js', '确定性身体模型：饥饿、口渴、疲劳、体温、死亡', ['function step(', 'function feelings(']],
+    ['sim/body.js', '身体模型 v1 的网站接口：环境、动作、喝水进食送进身体，身体状态换成行动能力和感受文字（计算核心在 sim/body_v1_core.js）', ['function step(', 'function feelings(', 'function collapseAction(']],
     ['observation.js', '把世界状态翻成六个方向的观察文字', ['function observe(']],
     ['model.js', '岛屿模型：地形、天气、潮水、淡水、资源再生', ['function create(', 'function tick(']],
     ['sim/review.js', '复盘与反思：一条命结束后让 AI 写经验', ['function reflectionMessages(', 'function cleanLessons(']],

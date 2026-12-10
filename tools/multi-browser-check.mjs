@@ -110,7 +110,7 @@ try{
   await ev("window.fetch=window.__realFetch3;true");
   console.log('## 模型假设');
   ok(await ev("!!document.getElementById('guardStuck')&&!document.getElementById('guardStuck').checked"),'“原地打转时由规则接管”开关存在，默认关');
-  ok(await ev("/模型假设与版本/.test(document.getElementById('ruleTable').textContent)&&/sim-rules-1.3/.test(document.getElementById('ruleTable').textContent)&&/当地太阳时/.test(document.getElementById('ruleTable').textContent)&&/未模拟/.test(document.getElementById('ruleTable').textContent)"),'规则页列出模型假设、版本、时钟口径和未模拟的风险');
+  ok(await ev("/模型假设与版本/.test(document.getElementById('ruleTable').textContent)&&/sim-rules-2.0/.test(document.getElementById('ruleTable').textContent)&&/当地太阳时/.test(document.getElementById('ruleTable').textContent)&&/未模拟/.test(document.getElementById('ruleTable').textContent)"),'规则页列出模型假设、版本、时钟口径和未模拟的风险');
   console.log('## 同济 AGI');
   ok(await ev("(()=>{const p=document.getElementById('provider');p.value='tongji';p.dispatchEvent(new Event('change',{bubbles:true}));return document.getElementById('baseUrl').value==='https://agi.tongji.edu.cn/v1'&&document.getElementById('modelName').value==='DeepSeek-V4.1-Flash'&&document.getElementById('provider').value==='tongji'&&!!document.getElementById('listModels');})()"),'多人页可选同济 AGI：自动填官方地址和模型，有“获取模型列表”');
   await ev("(()=>{const k=document.getElementById('apiKey');k.value='tj-check';k.dispatchEvent(new Event('input',{bubbles:true}));return true;})()");
@@ -120,7 +120,7 @@ try{
   ok(await ev("!document.getElementById('lives')&&!document.getElementById('batchRun')&&!!document.querySelector('header a[href=\"./\"]')&&!!document.getElementById('rememberKey')"),'多人页不放训练功能，顶部有回主页入口，有“记住 Key”');
   ok(errors.length===0,'多人页没有脚本错误'+(errors.length?'：'+errors.join(' | '):''));
   await send('Page.navigate',{url:pathToFileURL(path.join(ROOT,'index.html')).href});await sleep(300);await waitFor("document.readyState==='complete'&&!!window.SimBatchRun&&!!document.getElementById('brEstimate').textContent");
-  ok(await ev("/21,000 次模型调用/.test(document.getElementById('brEstimate').textContent)&&/出汗系数缩放/.test(document.getElementById('brParamInfo').textContent)"),'主页：默认 1–70 种子 × 5 天显示预计 21,000 次调用；列出随机化参数范围');
+  ok(await ev("/21,000 次模型调用/.test(document.getElementById('brEstimate').textContent)&&/出汗量个人差异/.test(document.getElementById('brParamInfo').textContent)"),'主页：默认 1–70 种子 × 5 天显示预计 21,000 次调用；列出随机化参数范围');
   ok(await ev("(()=>{const p=document.getElementById('provider');p.value='tongji';p.dispatchEvent(new Event('change',{bubbles:true}));const ok=document.getElementById('baseUrl').value==='https://agi.tongji.edu.cn/v1';p.value='remote';p.dispatchEvent(new Event('change',{bubbles:true}));return ok;})()"),'主页也可选同济 AGI');
   console.log('## 轮回实验');
   await ev(`(()=>{window.__realFetch4=window.fetch;window.fetch=async(u,o)=>{if(String(u).startsWith('https://mock.invalid/')){const b=JSON.parse(o.body);const sys=b.messages[0].content;const content=/一局求生刚结束/.test(sys)?'- 口渴就先开嫩椰\\n- 天黑别乱走':/经验清单/.test(sys)?'- 口渴就先开嫩椰（第1、2条命）':JSON.stringify({想法:'歇一下',action:{type:'rest',hours:2}});return new Response(JSON.stringify({choices:[{message:{content},finish_reason:'stop'}],usage:{prompt_tokens:10,completion_tokens:5}}),{status:200});}return window.__realFetch4(u,o);};
@@ -144,11 +144,11 @@ try{
   ok(await ev("/验证\\/测试种子：可以跑来评测，但不会导出/.test(document.getElementById('brEstimate').textContent)"),'估计里提示验证种子不会导出');
   await ev("document.getElementById('brStart').click();true");
   ok(await waitFor("/已完成 2\\/2 局/.test(document.getElementById('brStatus').textContent)",90000),'批量跑完 2 个种子（2 局并行）');
-  ok(await ev("(()=>{const rs=[...document.querySelectorAll('#brTable tbody tr')];return rs.length===2&&/验证种子/.test(rs[1].textContent)&&/出汗系数/.test(rs[0].textContent);})()"),'汇总表每个种子一行，含参数和用途');
+  ok(await ev("(()=>{const rs=[...document.querySelectorAll('#brTable tbody tr')];return rs.length===2&&/验证种子/.test(rs[1].textContent)&&/出汗量个人差异/.test(rs[0].textContent);})()"),'汇总表每个种子一行，含参数和用途');
   await ev("(()=>{window.__br='';const orig=URL.createObjectURL;URL.createObjectURL=b=>{b.text().then(t=>window.__br=t);return 'blob:x';};const click=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){};window.__restore=()=>{URL.createObjectURL=orig;HTMLAnchorElement.prototype.click=click;};document.getElementById('brMode').value='all';document.getElementById('brExport').click();return true;})()");
   ok(await waitFor("window.__br.length>0",30000),'一键导出训练 JSONL');
   await ev("window.__restore();true");
-  ok(await ev("(()=>{const ls=window.__br.trim().split('\\n').map(l=>JSON.parse(l));return ls.length>0&&ls.every(x=>x.meta.seed===3&&x.meta.rules_version==='sim-rules-1.3'&&x.meta.model==='mock'&&x.meta.filter&&x.meta.params&&x.meta.params.sweat_mult);})()"),'导出只含训练种子 3，每条带种子、规则版本、模型、参数、筛选原因');
+  ok(await ev("(()=>{const ls=window.__br.trim().split('\\n').map(l=>JSON.parse(l));return ls.length>0&&ls.every(x=>x.meta.seed===3&&x.meta.rules_version==='sim-rules-2.0'&&x.meta.model==='mock'&&x.meta.filter&&x.meta.params&&x.meta.params.sweat_mult);})()"),'导出只含训练种子 3，每条带种子、规则版本、模型、参数、筛选原因');
   ok(!(await ev("JSON.stringify(localStorage).includes('batch-check-key')")),'批量进度里不存 Key');
   await ev("(()=>{window.fetch=window.__realFetch5;return true;})()");
   ok(errors.length===0,'页面没有脚本错误'+(errors.length?'：'+errors.join(' | '):''));

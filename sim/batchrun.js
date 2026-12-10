@@ -25,7 +25,7 @@
     return { seeds, seedsText: c.seedsText || (typeof c.seeds === 'string' ? c.seeds : ''), maxDays, maxHours: maxDays * 24, persona: c.persona || '', concurrency: Math.max(1, Math.min(8, Math.round(c.concurrency) || 4)),
       randomize: !!c.randomize, hints: !!c.hints, paramSalt: String(c.paramSalt || '').slice(0, 20) };
   }
-  /* 每局的参数：不随机化时为 null（完全按 sim-rules-1.3）；随机化时按种子在文献/合理范围里抽一组；hints 把参数换成角色能感知的估计写进感知。 */
+  /* 每局的参数：不随机化时为 null（完全按当前规则版本 sim-rules-2.0）；随机化时按种子在文献/合理范围里抽一组；hints 把参数换成角色能感知的估计写进感知。 */
   function paramsFor(cfg, seed) {
     if (!cfg.randomize && !cfg.hints) return null;
     const p = cfg.randomize ? G.SimParams.draw(seed, cfg.paramSalt) : { source: 'default' };

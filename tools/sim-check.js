@@ -15,9 +15,9 @@ const strip = w => { const j = JSON.parse(E.serialize(w)); return JSON.stringify
   section('1 身体模型');
   {
     const b = B.create();
-    for (let i = 0; i < 4 * 24 * 5 && b.alive; i++) B.step(b, 0.25, { temperature: 28, rain: 0, daylight: true, sheltered: false }, { met: 1.3, mode: 'rest' }, i / 4);
+    for (let i = 0; i < 4 * 24 * 7 && b.alive; i++) B.step(b, 0.25, { temperature: 28, rain: 0, daylight: true, sheltered: false }, { met: 1.3, mode: 'rest' }, i / 4);
     ok(!b.alive && b.death_cause === '脱水', `不喝水静息于28℃会脱水死亡（${b.death_hour} 小时）`);
-    ok(b.death_hour > 40 && b.death_hour < 96, '脱水致死时间落在 40–96 小时的模拟设定区间');
+    ok(b.death_hour > 72 && b.death_hour < 168, `脱水致死时间落在 3–7 天（身体模型 v1：热环境断水约 3 天，凉爽处可更久）`);
     const c = B.create(); B.drink(c, 1); ok(c.water_deficit_L === 0 && c.totals.water_in_L === 1, '喝水不会让失水变成负数，但计入摄入');
     const h = B.create(); for (let i = 0; i < 40; i++) B.step(h, 0.25, { temperature: 18, rain: 10, daylight: false, sheltered: false }, { met: 0.95, mode: 'sleep' }, i / 4);
     ok(h.core_temp_c < 37 && h.wetness > 0.9, `夜间冷雨中淋湿睡觉核心体温下降（${h.core_temp_c.toFixed(2)}℃）`);
@@ -240,7 +240,7 @@ const strip = w => { const j = JSON.parse(E.serialize(w)); return JSON.stringify
       const site = D.sites.find(x => w2.island.sites.find(y => y.id === x.id).pools.some(p => p.resource === 'R03' && p.amount > 2) && M.inside([x.east_m, x.north_m]));
       sv.pos = [site.east_m, site.north_m];
       const pool = () => w2.island.sites.find(y => y.id === site.id).pools.find(p => p.resource === 'R03').amount;
-      const before = pool(); sv.body.water_deficit_L = R.BODY.water_lethal_L.value - 0.035;
+      const before = pool(); B.setWaterDeficit(sv.body, B.LETHAL_WATER_L - 0.02);
       await E.runUntil(w2, () => ({ type: 'forage', target: '椰果' }), 1);
       tried++; if (!sv.body.alive && pool() === before && !(sv.inventory.coconut > 0)) returned++;
     }
@@ -301,16 +301,17 @@ const strip = w => { const j = JSON.parse(E.serialize(w)); return JSON.stringify
     const e2 = E.resolve(w, sv, { type: 'eat', item: '老椰果' });
     ok(e2.ok && e2.eat.young === 0 && Math.abs(e2.eat.water - 0.12) < 1e-9, '说“老椰果”就开老椰');
     // 脱水分级
-    const b = B.create(); b.water_deficit_L = 7.2;
+    const b = B.create(); B.setWaterDeficit(b, 7.2);
     ok(b.alive && B.thirst(b) === 100 && /严重脱水/.test(B.feelings(b)) && B.capacity(b) < 0.5 && B.capacity(b) > 0.2, '失水 10%：严重脱水、能力降到一半以下，但还没死');
     B.step(b, 0.25, { temperature: 27, rain: 0, daylight: true }, { met: 1.3, mode: 'rest' }, 1);
     ok(b.alive, '严重脱水不会当场判死');
-    const b2 = B.create(); b2.water_deficit_L = R.BODY.water_lethal_L.value - 0.001;
+    const b2 = B.create(); B.setWaterDeficit(b2, B.LETHAL_WATER_L - 0.001);
     B.step(b2, 0.25, { temperature: 27, rain: 0, daylight: true }, { met: 1.3, mode: 'rest' }, 1);
-    ok(!b2.alive && b2.death_cause === '脱水', '失水到 15%（设定）判定死亡');
+    ok(!b2.alive && b2.death_cause === '脱水', '失水到体重 12% 判定死亡（身体模型 v1）');
     // 尿量下降
-    const loss = d => { const x = B.create(); x.water_deficit_L = d; B.step(x, 1, { temperature: 20, rain: 0, daylight: true }, { met: 1, mode: 'rest' }, 1); return x.water_deficit_L - d; };
-    ok(Math.abs(loss(0) - 0.09) < 1e-9 && Math.abs(loss(3) - 0.09 * 0.65) < 1e-9, '缺水后基础失水下降（0.09 → 0.0585 L/h）');
+    const urine = d => { const x = B.create(); B.setWaterDeficit(x, d); B.step(x, 2, { temperature: 20, rain: 0, daylight: true }, { met: 1, mode: 'rest' }, 2); return B.read(x, 'renal_fluid.urine_output_l_day'); };
+    const u0 = urine(0), u3 = urine(3);
+    ok(u3 < u0 * 0.8, `缺水后肾脏浓缩尿、尿量下降（${u0.toFixed(2)} → ${u3.toFixed(2)} L/天）`);
   }
 
   section('6h 轮回实验：死后反思、经验库、对照');
@@ -358,14 +359,14 @@ const strip = w => { const j = JSON.parse(E.serialize(w)); return JSON.stringify
     const a = PR.draw(5), a2 = PR.draw(5), b = PR.draw(5, 'b');
     ok(JSON.stringify(a) === JSON.stringify(a2) && JSON.stringify(a) !== JSON.stringify(b), '同一种子抽到同一组参数，换 salt 换一组');
     const inR = (x, [lo, hi]) => x >= lo - 1e-9 && x <= hi + 1e-9;
-    ok(Array.from({ length: 30 }, (_, i) => PR.draw(i + 1)).every(p => inR(p.sweat_mult, PR.KEYS.sweat_mult.range) && inR(p.base_loss_mult, PR.KEYS.base_loss_mult.range) && inR(p.coconut_water_mult, PR.KEYS.coconut_water_mult.range) && inR(p.harvest_success_mult, PR.KEYS.harvest_success_mult.range) && p.young_frac[0] >= 0.1 && p.young_frac[1] <= 0.8 + 1e-9), '抽到的参数都在设定范围内（30 个种子）');
+    ok(Array.from({ length: 30 }, (_, i) => PR.draw(i + 1)).every(p => inR(p.sweat_mult, PR.KEYS.sweat_mult.range) && inR(p.coconut_water_mult, PR.KEYS.coconut_water_mult.range) && inR(p.harvest_success_mult, PR.KEYS.harvest_success_mult.range) && p.young_frac[0] >= 0.1 && p.young_frac[1] <= 0.8 + 1e-9), '抽到的参数都在设定范围内（30 个种子）');
     const mk = params => E.create({ seed: 9, maxHours: 48, survivors: [{ name: '甲', strategy: 'forager' }], params });
     const w0 = mk(null);
     ok(!('params' in w0), '不给参数时世界里没有 params（主页面、多人页行为不变）');
     const env = { temperature: 32, rain: 0, daylight: true, sheltered: false };
     const b1 = B.create(), b2 = B.create(), b3 = B.create();
-    B.step(b1, 1, env, { met: 3, mode: 'active' }, 1); B.step(b2, 1, { ...env, params: { sweat_mult: 2 } }, { met: 3, mode: 'active' }, 1); B.step(b3, 1, { ...env, params: { base_loss_mult: 0.5 } }, { met: 3, mode: 'active' }, 1);
-    ok(b2.water_deficit_L > b1.water_deficit_L + 0.1 && b3.water_deficit_L < b1.water_deficit_L, '出汗系数、基础失水缩放生效');
+    B.step(b1, 1, env, { met: 3, mode: 'active' }, 1); B.step(b2, 1, { ...env, params: { sweat_mult: 2 } }, { met: 3, mode: 'active' }, 1);
+    ok(b2.water_deficit_L > b1.water_deficit_L + 0.1, '出汗系数生效（2.0 起基础失水由身体模型的肾脏和不显性失水决定，base_loss_mult 不再使用）');
     const eatOne = async params => { const w = mk(params), s = w.survivors[0]; s.inventory.coconut = 1; s.coconut_young = 1; s.inventory.stone = 1; let first = true;
       await E.runUntil(w, () => { const r = first ? { action: { type: 'eat', item: '椰果' } } : { action: { type: 'rest', hours: 1 } }; first = false; return r; }, 0.5); return s.body.totals.water_in_L; };
     const wDef = await eatOne(null), wMore = await eatOne({ coconut_water_mult: 1.5 });
@@ -404,7 +405,7 @@ const strip = w => { const j = JSON.parse(E.serialize(w)); return JSON.stringify
     const o2 = await BR.runPool(saved, deps);
     ok(o2 === 'finished' && saved.rows.length === 3 && saved.status.every(s => s === 'done'), '续跑到底：3 个种子各一局');
     const r72 = saved.rows.find(r => r.seed === 72);
-    ok(r72.held_out === '验证种子' && saved.rows.every(r => r.model === 'fake-ds' && r.rules_version === R.version && /出汗系数/.test(r.params)), '汇总行带模型、规则版本、参数，验证种子标出');
+    ok(r72.held_out === '验证种子' && saved.rows.every(r => r.model === 'fake-ds' && r.rules_version === R.version && /出汗量个人差异/.test(r.params)), '汇总行带模型、规则版本、参数，验证种子标出');
     const sm = BR.summary(saved);
     ok(sm.n === 3 && typeof sm.mean_water_L === 'number' && sm.deaths, '汇总：存活、死因、平均喝水和热量');
     const get = seed => store.get(`${saved.id}:${seed}`);
