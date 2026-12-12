@@ -10,7 +10,7 @@
 (function () {
   'use strict';
   const root = document.documentElement;
-  let cv, g, W = 0, H = 0, DPR = 1, raf = 0, last = 0, running = false, built = false;
+  let btn, cv, g, W = 0, H = 0, DPR = 1, raf = 0, last = 0, running = false, built = false;
   let isl = null, sea = null, ring = [], stars = [], tx = 0, mx = 0;
   const reduce = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
   const active = () => root.dataset.theme === 'cyber';
@@ -80,7 +80,7 @@
     camera(t);
     const o = [0, 0, 0];
     // 天空
-    let sk = g.createLinearGradient(0, 0, 0, H); sk.addColorStop(0, '#01030a'); sk.addColorStop(0.42, '#041026'); sk.addColorStop(0.5, '#08203a'); sk.addColorStop(1, '#010409');
+    let sk = g.createLinearGradient(0, 0, 0, H); sk.addColorStop(0, '#01030a'); sk.addColorStop(0.42, '#06173a'); sk.addColorStop(0.5, '#0c2c50'); sk.addColorStop(1, '#010409');
     g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.fillStyle = sk; g.fillRect(0, 0, W, H);
     for (const s of stars) { g.globalAlpha = s.a * (0.6 + 0.4 * Math.sin(t * s.sp + s.p)); g.fillStyle = '#cfe6ff'; g.fillRect(s.x, s.y, s.r, s.r); }
     // 月亮与月晕
@@ -105,15 +105,15 @@
       const crest = clamp((h + 10) / 21, 0, 1);
       const moon = Math.exp(-(((o[0] - mxp) / (W * 0.035 + (o[1] - hz) * 0.12)) ** 2)) * (o[1] > hz ? 1 : 0) * crest * crest * 1.4;
       const sc = scan(ang) * clamp(1 - cd / 700, 0, 1);
-      const a = (0.05 + 0.4 * crest ** 3) * depth + moon * 0.9 + sc * 0.35;
+      const a = (0.1 + 0.6 * crest ** 3) * depth + moon * 1.1 + sc * 0.45;
       if (a < 0.02) continue;
       g.globalAlpha = Math.min(1, a); const s = clamp(cam.f * 2.4 / o[2], 0.6, 3); g.fillStyle = moon > 0.25 ? '#e6f2ff' : '#4fb4ff'; g.fillRect(o[0], o[1], s, s);
       // 夜光藻：浪推到近岸处时一圈一圈亮起
       if (cd < 34) { const surf = Math.max(0, Math.sin(t * 1.25 - cd * 0.16 + ang * 4 + Math.sin(ang * 7 + t * 0.3) * 1.5)); const b = surf ** 5 * (1 - cd / 34); if (b > 0.05) glows.push(o[0], o[1], b, s); }
     }
-    for (let i = 0; i < glows.length; i += 4) { const gs = glows[i + 3] * 7; g.globalAlpha = glows[i + 2] * 0.55; g.drawImage(BIOLUM, glows[i] - gs, glows[i + 1] - gs, gs * 2, gs * 2); }
+    for (let i = 0; i < glows.length; i += 4) { const gs = glows[i + 3] * 10; g.globalAlpha = Math.min(1, glows[i + 2] * 0.95); g.drawImage(BIOLUM, glows[i] - gs, glows[i + 1] - gs, gs * 2, gs * 2); }
     // 岸线
-    g.lineWidth = 1; g.strokeStyle = '#7fe6ff'; g.globalAlpha = 0.55; g.beginPath();
+    g.lineWidth = 1.6; g.strokeStyle = '#9ff0ff'; g.globalAlpha = 0.85; g.beginPath();
     for (let i = 0; i <= ring.length; i++) { const [x, z] = ring[i % ring.length]; if (proj(x, 0.5, z, o)) i ? g.lineTo(o[0], o[1]) : g.moveTo(o[0], o[1]); }
     g.stroke();
     // 岛点云（按植被上色，等高线更亮，雷达扫过时点亮）
@@ -125,9 +125,9 @@
         const x = isl[i], y = isl[i + 1], z = isl[i + 2];
         if (!proj(x, y, z, o)) continue;
         const sc = scan(Math.atan2(z, x));
-        const a = (isl[i + 4] ? 0.75 : 0.22 + y / (53 * EX) * 0.25) + sc * 0.6;
-        g.globalAlpha = Math.min(1, a); const s = clamp(cam.f * (isl[i + 4] ? 2.6 : 2) / o[2], 0.7, 2.8); g.fillRect(o[0], o[1], s, s);
-        if (i % 15 === 0) { const gs = s * 6; g.globalAlpha = 0.05 + sc * 0.12; g.drawImage(HOLO[c], o[0] - gs, o[1] - gs, gs * 2, gs * 2); }
+        const a = (isl[i + 4] ? 1 : 0.5 + y / (53 * EX) * 0.4) + sc * 0.6;
+        g.globalAlpha = Math.min(1, a); const s = clamp(cam.f * (isl[i + 4] ? 3.4 : 2.7) / o[2], 1, 3.6); g.fillRect(o[0], o[1], s, s);
+        if (i % 6 === 0) { const gs = s * 7; g.globalAlpha = 0.11 + sc * 0.15; g.drawImage(HOLO[c], o[0] - gs, o[1] - gs, gs * 2, gs * 2); }
       }
     }
     // 雷达扫描线（海平面上的一道扇形亮边）
@@ -137,7 +137,7 @@
     }
     g.globalCompositeOperation = 'source-over';
     // 暗角（中间文字区更稳）+ 左下观测读数
-    const vg = g.createRadialGradient(W * 0.5, H * 0.5, Math.min(W, H) * 0.35, W * 0.5, H * 0.5, Math.max(W, H) * 0.85); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,2,8,.6)'); g.globalAlpha = 1; g.fillStyle = vg; g.fillRect(0, 0, W, H);
+    const vg = g.createRadialGradient(W * 0.5, H * 0.5, Math.min(W, H) * 0.35, W * 0.5, H * 0.5, Math.max(W, H) * 0.85); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,2,8,.3)'); g.globalAlpha = 1; g.fillStyle = vg; g.fillRect(0, 0, W, H);
     const tide = 0.5 * Math.cos(2 * Math.PI * (t / 60)), d = new Date();
     g.globalAlpha = 0.45; g.fillStyle = '#9fe8ff'; g.font = '11px ui-monospace,Consolas,monospace';
     g.fillText(`OLORUA  18°36′S 178°45′W   潮位 ${tide >= 0 ? '+' : ''}${tide.toFixed(2)} m   观测 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`, 16, H - 14);
@@ -160,6 +160,11 @@
   function build() {
     cv = document.createElement('canvas'); cv.className = 'cyScene'; cv.setAttribute('aria-hidden', 'true');
     document.body.prepend(cv); g = cv.getContext('2d');
+    // 右下角“看背景”按钮：按住或点一下，内容淡出，完整看全息岛；再点恢复
+    btn = document.createElement('button'); btn.type = 'button'; btn.className = 'cyPeek'; btn.textContent = '看背景';
+    btn.title = '内容暂时淡出，看清背景；再点一次恢复';
+    btn.addEventListener('click', () => { const on = root.classList.toggle('cy-peek'); btn.textContent = on ? '回到内容' : '看背景'; });
+    document.body.appendChild(btn);
     BIOLUM = sprite('70,200,255'); MOONG = sprite('150,190,255', 96); HOLO = [sprite('255,220,160'), sprite('110,210,255'), sprite('80,240,190')];
     prepare();
     addEventListener('resize', () => { if (active()) resize(); });
@@ -169,9 +174,9 @@
   }
   function stop() { running = false; cancelAnimationFrame(raf); }
   function sync() {
-    if (!active()) { if (built) { stop(); cv.style.display = 'none'; } return; }
+    if (!active()) { if (built) { stop(); cv.style.display = 'none'; btn.style.display = 'none'; root.classList.remove('cy-peek'); } return; }
     if (!built) build();
-    cv.style.display = '';
+    cv.style.display = ''; btn.style.display = '';
     if (animated() && !document.hidden) { if (!running) { running = true; last = 0; raf = requestAnimationFrame(frame); } }
     else { stop(); g.setTransform(DPR, 0, 0, DPR, 0, 0); draw(performance.now() / 1000); }
   }

@@ -155,7 +155,7 @@ pre.lessons{margin:4px 0}
 
 /* ---------- 赛博朋克 ---------- */
 :root[data-theme="cyber"]{
-  --bg:#020611;--card:rgba(4,12,28,.64);--sunk:rgba(8,20,40,.7);--ink:#eaf6ff;--mute:#9a93c9;--line:#2c2357;
+  --bg:#020611;--card:rgba(4,12,28,.5);--sunk:rgba(8,20,40,.55);--ink:#eaf6ff;--mute:#9a93c9;--line:#2c2357;
   --acc:#00f0ff;--acc-ink:#05010d;--acc-soft:#00f0ff1a;--warn:#ff2e88;--warn-soft:#ff2e8822;
   --gold:#fcee0a;--gold-soft:#fcee0a14;--green:#39ff14;--green-soft:#39ff1414;--pink:#ff2bd6;
   --chart-bg:#0a0617;--chart-ink:#c9d4ff;--chart-grid:#ff2bd626;
@@ -176,6 +176,9 @@ pre.lessons{margin:4px 0}
 /* v7.5 原创背景“夜海上的 Olorua 全息观测台”：cyber-bg.js 用岛屿数据现场画（点云岛、点阵海浪、夜光藻、月光、雷达）。
    卡片是磨砂玻璃，背景透出来但文字清楚。上面的渐变只是脚本没运行时的底色。 */
 .cyScene{position:fixed;inset:0;width:100vw;height:100vh;z-index:-1;pointer-events:none}
+:root[data-theme="cyber"] main{text-shadow:0 1px 2px rgba(0,4,12,.75);transition:opacity .4s}
+:root[data-theme="cyber"].cy-peek main{opacity:.06;pointer-events:none}
+.cyPeek{position:fixed;right:16px;bottom:16px;z-index:20;font-size:.85rem!important;padding:6px 14px!important;background:rgba(4,12,28,.7)!important;border:1px solid rgba(0,240,255,.45)!important;color:#bff6ff!important;backdrop-filter:blur(6px)}
 :root[data-theme="cyber"][data-fx="on"] body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:100;
   background:repeating-linear-gradient(0deg,#ffffff06 0 1px,transparent 1px 3px);mix-blend-mode:overlay}
 :root[data-theme="cyber"] header{background:#07040fcc;border-bottom:1px solid transparent;border-image:linear-gradient(90deg,#ff2bd6,#00f0ff 50%,#fcee0a) 1}
@@ -188,7 +191,7 @@ pre.lessons{margin:4px 0}
 :root[data-theme="cyber"] nav a[aria-current="page"]{color:#05010d;background:var(--acc);box-shadow:0 0 14px #00f0ffaa;clip-path:polygon(8px 0,100% 0,calc(100% - 8px) 100%,0 100%)}
 :root[data-theme="cyber"] .card{position:relative;border:1px solid transparent;
   background:var(--card);border-color:rgba(0,240,255,.28);box-shadow:inset 0 1px 0 rgba(160,240,255,.12),inset 0 0 40px rgba(0,160,255,.05);
-  clip-path:polygon(0 0,calc(100% - 22px) 0,100% 22px,100% 100%,22px 100%,0 calc(100% - 22px));backdrop-filter:blur(7px) saturate(1.3);-webkit-backdrop-filter:blur(7px) saturate(1.3)}
+  clip-path:polygon(0 0,calc(100% - 22px) 0,100% 22px,100% 100%,22px 100%,0 calc(100% - 22px));backdrop-filter:blur(4px) saturate(1.3);-webkit-backdrop-filter:blur(4px) saturate(1.3)}
 :root[data-theme="cyber"] .card::before{content:"";position:absolute;top:0;right:0;width:32px;height:32px;background:linear-gradient(225deg,#ff2bd6 0 30%,transparent 31%);pointer-events:none}
 :root[data-theme="cyber"] h2{font-family:var(--font-display);letter-spacing:.06em;color:#fff;text-shadow:0 0 10px #00f0ff66}
 :root[data-theme="cyber"] h3{font-family:var(--font-display);letter-spacing:.04em;color:var(--gold)}
