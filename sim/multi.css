@@ -155,7 +155,7 @@ pre.lessons{margin:4px 0}
 
 /* ---------- 赛博朋克 ---------- */
 :root[data-theme="cyber"]{
-  --bg:#07040f;--card:#0d0a1cee;--sunk:#130e27;--ink:#eaf6ff;--mute:#9a93c9;--line:#2c2357;
+  --bg:#07040f;--card:rgba(11,8,26,.78);--sunk:rgba(19,14,39,.82);--ink:#eaf6ff;--mute:#9a93c9;--line:#2c2357;
   --acc:#00f0ff;--acc-ink:#05010d;--acc-soft:#00f0ff1a;--warn:#ff2e88;--warn-soft:#ff2e8822;
   --gold:#fcee0a;--gold-soft:#fcee0a14;--green:#39ff14;--green-soft:#39ff1414;--pink:#ff2bd6;
   --chart-bg:#0a0617;--chart-ink:#c9d4ff;--chart-grid:#ff2bd626;
@@ -173,7 +173,20 @@ pre.lessons{margin:4px 0}
     radial-gradient(800px 520px at -8% 20%,#00f0ff26,transparent 60%),
     linear-gradient(180deg,#05020c 0%,#0b0420 55%,#2a0838 100%);
   background-attachment:fixed}
-/* 动态霓虹夜城背景由 cyber-bg.js 用 canvas 画（v7.3），上面的渐变只是脚本没加载时的底色 */
+/* v7.4 仿真美术背景：手绘霓虹未来城底图 + cyber-bg.js 的 canvas 光效（光脉冲、扫光、窗灯、细雨）+ 两层飘雾 + 慢镜头推移。
+   卡片改成磨砂玻璃，城市透过来但文字仍清楚。上面的渐变只是图片没加载时的底色。 */
+.cyScene{position:fixed;inset:-4%;z-index:-1;pointer-events:none;overflow:hidden;background:#07040f url('../assets/neon-city.webp') right center/cover no-repeat;transform-origin:62% 55%}
+.cyScene::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(5,2,14,.55),rgba(5,2,14,.15) 45%,transparent 70%),linear-gradient(0deg,rgba(5,2,14,.35),transparent 30%)}
+.cyScene canvas{position:absolute;inset:0;width:100%;height:100%;z-index:1}
+.cyScene .fog{position:absolute;inset:-10% -35%;background:radial-gradient(38% 14% at 25% 62%,rgba(255,79,163,.16),transparent 70%),radial-gradient(32% 12% at 68% 56%,rgba(45,226,230,.15),transparent 70%)}
+.cyScene .fog.b{opacity:.75;background:radial-gradient(34% 11% at 46% 63%,rgba(180,170,235,.16),transparent 70%),radial-gradient(28% 9% at 80% 55%,rgba(255,120,200,.10),transparent 70%)}
+@media (prefers-reduced-motion:no-preference){
+  :root[data-theme="cyber"]:not([data-fx="off"]) .cyScene{animation:cyCam 80s ease-in-out infinite alternate;will-change:transform}
+  :root[data-theme="cyber"]:not([data-fx="off"]) .cyScene .fog{animation:cyDrift 55s ease-in-out infinite alternate}
+  :root[data-theme="cyber"]:not([data-fx="off"]) .cyScene .fog.b{animation-duration:75s;animation-direction:alternate-reverse}
+}
+@keyframes cyCam{0%{transform:scale(1) translate3d(0,0,0)}100%{transform:scale(1.06) translate3d(-1.6%,-1%,0)}}
+@keyframes cyDrift{0%{transform:translate3d(-7%,0,0)}100%{transform:translate3d(7%,-1%,0)}}
 :root[data-theme="cyber"][data-fx="on"] body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:100;
   background:repeating-linear-gradient(0deg,#ffffff06 0 1px,transparent 1px 3px);mix-blend-mode:overlay}
 :root[data-theme="cyber"] header{background:#07040fcc;border-bottom:1px solid transparent;border-image:linear-gradient(90deg,#ff2bd6,#00f0ff 50%,#fcee0a) 1}
@@ -186,7 +199,7 @@ pre.lessons{margin:4px 0}
 :root[data-theme="cyber"] nav a[aria-current="page"]{color:#05010d;background:var(--acc);box-shadow:0 0 14px #00f0ffaa;clip-path:polygon(8px 0,100% 0,calc(100% - 8px) 100%,0 100%)}
 :root[data-theme="cyber"] .card{position:relative;border:1px solid transparent;
   background:linear-gradient(var(--card),var(--card)) padding-box,linear-gradient(135deg,#ff2bd6,#2c2357 30%,#2c2357 70%,#00f0ff) border-box;
-  clip-path:polygon(0 0,calc(100% - 22px) 0,100% 22px,100% 100%,22px 100%,0 calc(100% - 22px));backdrop-filter:blur(3px)}
+  clip-path:polygon(0 0,calc(100% - 22px) 0,100% 22px,100% 100%,22px 100%,0 calc(100% - 22px));backdrop-filter:blur(14px) saturate(1.25);-webkit-backdrop-filter:blur(14px) saturate(1.25)}
 :root[data-theme="cyber"] .card::before{content:"";position:absolute;top:0;right:0;width:32px;height:32px;background:linear-gradient(225deg,#ff2bd6 0 30%,transparent 31%);pointer-events:none}
 :root[data-theme="cyber"] h2{font-family:var(--font-display);letter-spacing:.06em;color:#fff;text-shadow:0 0 10px #00f0ff66}
 :root[data-theme="cyber"] h3{font-family:var(--font-display);letter-spacing:.04em;color:var(--gold)}

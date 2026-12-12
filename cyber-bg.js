@@ -1,203 +1,174 @@
-/* 赛博朋克主题的动态背景（v7.3）：只在“外观 → 赛博朋克”时运行，其它主题完全不画。
-   画面：星空 → 三层视差的远近城市（窗灯闪烁、霓虹灯牌、楼顶航标灯）→ 地平线辉光与雾 → 湿地面上的透视网格和霓虹倒影 → 飞行器光轨 → 雨丝 → 扫描光带。
-   性能：最高 30 帧、像素比上限 1.5、页面切到后台自动暂停；系统设了“减少动态效果”或外观里关了特效时只画一帧静态图。
+/* 赛博朋克主题的动态背景（v7.4，仿真美术版）：
+   底图是一张手绘级的霓虹未来城（assets/neon-city.webp，取自本组 mathmodeling-paper-checking 项目，MIT），
+   上面叠一层 canvas 动画，光效都“贴”在画里真实的位置上：
+   · 弯曲的霓虹扶手上有光脉冲流过；塔楼的竖向灯带有光扫过；环形廊桥偶尔闪过一道高光；
+   · 玻璃幕墙的窗灯随机明灭；细雨；两层薄雾慢慢飘；整张画有很慢的镜头推移。
+   只在“外观 → 赛博朋克”时运行；最高 30 帧，页面切到后台停帧；系统“减少动态效果”或外观里关特效时只显示静态底图。
    纯装饰，不读写任何实验数据。 */
 (function () {
   'use strict';
   const root = document.documentElement;
-  let cv, g, W = 0, H = 0, HZ = 0, dpr = 1, raf = 0, last = 0, running = false;
-  let stars = [], layers = [], cars = [], drops = [], signs = [], beacons = [];
-  let mx = 0, my = 0, tmx = 0, tmy = 0;
+  const IMG = { w: 2560, h: 1707 };
+  /* 画中光路（坐标是占整张图宽高的比例） */
+  const SPEC = {
+    // 主扶手：从中景廊桥一路弯到右下角
+    pipe: [[0.60, 0.615], [0.65, 0.608], [0.70, 0.613], [0.75, 0.625], [0.78, 0.645], [0.80, 0.672], [0.796, 0.70], [0.81, 0.738], [0.85, 0.768], [0.90, 0.80], [0.95, 0.83], [1.0, 0.862]],
+    // 竖向灯带：主塔、副塔、中景塔
+    strips: [[[0.815, 0.06], [0.815, 0.43]], [[0.832, 0.15], [0.832, 0.45]], [[0.735, 0.25], [0.735, 0.47]], [[0.66, 0.33], [0.665, 0.58]]],
+    // 偶尔闪过高光的环廊与阳台
+    rails: [[[0.69, 0.395], [0.71, 0.372], [0.75, 0.362], [0.80, 0.36], [0.84, 0.365]], [[0.765, 0.49], [0.80, 0.472], [0.85, 0.462], [0.90, 0.455]], [[0.91, 0.255], [0.95, 0.22], [1.0, 0.185]], [[0.60, 0.985], [0.66, 0.948], [0.72, 0.915], [0.78, 0.893]]],
+    // 窗灯闪烁区域 [x0,y0,x1,y1]
+    windows: [[0.88, 0.30, 1.0, 0.70], [0.645, 0.30, 0.675, 0.58], [0.80, 0.12, 0.84, 0.44], [0.72, 0.26, 0.745, 0.46]],
+    // 远处空中航道（飞行器沿着飞，近大远小）
+    lanes: [[[0.50, 0.30], [0.62, 0.27], [0.76, 0.255], [0.90, 0.25], [1.02, 0.24]], [[1.02, 0.40], [0.88, 0.41], [0.74, 0.43], [0.60, 0.46], [0.48, 0.48]], [[0.52, 0.18], [0.66, 0.16], [0.80, 0.145], [1.02, 0.13]]],
+    // 室内樱花树（会飘下发光的花瓣）
+    trees: [[0.935, 0.40, 0.06], [0.81, 0.635, 0.06], [0.77, 0.85, 0.035]],
+    // 湿地面（雨点溅起的小涟漪）
+    floor: [0.62, 0.88, 1.0, 1.0],
+    // 主塔顶的航标闪光
+    beacons: [[0.815, 0.035], [0.735, 0.245], [0.665, 0.325]]
+  };
+  let host, cv, ctx, W = 0, H = 0, DPR = 1, map = null, raf = 0, last = 0, running = false, built = false;
+  let pulses = [], sweeps = [], glints = [], twinkles = [], drops = [], nextGlint = 0, crafts = [], lanes = [], petals = [], ripples = [], bokeh = [], beacons = [];
   const reduce = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
   const active = () => root.dataset.theme === 'cyber';
   const animated = () => root.dataset.fx !== 'off' && !reduce.matches;
-  function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
-  const NEON = ['#ff2bd6', '#00f0ff', '#fcee0a', '#7b5cff', '#ff4d6d'];
+  const rnd = (a, b) => a + Math.random() * (b - a);
 
-  /* ---------- 预先画好三层城市（每次窗口大小变化重画一次） ---------- */
-  function buildLayer(d, R) {
-    const LW = Math.ceil(W * (1.12 + d * 0.06)), c = document.createElement('canvas');
-    c.width = LW * dpr; c.height = HZ * dpr;
-    const x2 = c.getContext('2d'); x2.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const hMin = [0.08, 0.12, 0.10][d], hMax = [0.34, 0.52, 0.72][d];
-    const body = [['#1a1140', '#120a2e'], ['#120a2a', '#0b061c'], ['#08041a', '#040210']][d];
-    const winA = [0.45, 0.7, 0.85][d], ws = [1, 1.4, 1.9][d];
-    const sg = [], bc = [];
-    let x = -20;
-    while (x < LW) {
-      const w = (24 + R() * 70) * (1 + d * 0.55), h = HZ * (hMin + Math.pow(R(), 1.6) * (hMax - hMin)), top = HZ - h;
-      const grd = x2.createLinearGradient(0, top, 0, HZ); grd.addColorStop(0, body[0]); grd.addColorStop(1, body[1]);
-      x2.fillStyle = grd;
-      // 楼体（偶尔带退台）
-      x2.fillRect(x, top, w, h);
-      if (R() < 0.35) { const sw = w * (0.4 + R() * 0.3), sh = h * (0.08 + R() * 0.12); x2.fillRect(x + (w - sw) / 2, top - sh, sw, sh); }
-      // 边缘霓虹反光
-      const rim = NEON[(R() * 2) | 0];
-      x2.fillStyle = rim; x2.globalAlpha = 0.18 + d * 0.08; x2.fillRect(R() < 0.5 ? x : x + w - 1.2, top, 1.2, h); x2.globalAlpha = 1;
-      // 窗灯
-      const gx = ws * 2.3, gy = ws * 3, cols = Math.floor((w - ws * 2) / gx), rows = Math.floor((h - ws * 3) / gy), lit = (0.08 + R() * 0.32) * (d === 2 ? 0.7 : 1);
-      const warm = R() < 0.55;
-      for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
-        if (R() > lit) continue;
-        x2.fillStyle = warm ? (R() < 0.8 ? '#ffcf7a' : '#ff9a5a') : (R() < 0.7 ? '#7fe8ff' : '#c9b6ff');
-        x2.globalAlpha = winA * (0.35 + R() * 0.65);
-        x2.fillRect(x + ws + i * gx, top + ws * 2 + j * gy, ws * 1.4, ws * 1.7);
-      }
-      x2.globalAlpha = 1;
-      // 楼顶天线 + 航标灯
-      if (R() < 0.3) { const ah = 10 + R() * 40 * (1 + d); x2.fillStyle = body[0]; x2.fillRect(x + w / 2 - 0.8, top - ah, 1.6, ah); bc.push({ x: x + w / 2, y: top - ah, p: R() * 6.28, s: 1.2 + d }); }
-      // 霓虹灯牌（近两层）
-      if (d > 0 && R() < 0.22 + d * 0.1) {
-        const vertical = R() < 0.6, col = NEON[(R() * NEON.length) | 0];
-        const sw = vertical ? 4 + d * 3 : w * 0.6, sh = vertical ? h * (0.15 + R() * 0.25) : 5 + d * 3;
-        sg.push({ x: x + (vertical ? (R() < 0.5 ? 2 : w - sw - 2) : w * 0.2), y: top + h * (0.1 + R() * 0.4), w: sw, h: sh, c: col, p: R() * 100, fl: R() < 0.25 });
-      }
-      x = x + w + R() * 10 * (1 + d);
+  function sprite(rgb, size = 64) {
+    const c = document.createElement('canvas'); c.width = c.height = size;
+    const g = c.getContext('2d'), r = size / 2, grd = g.createRadialGradient(r, r, 0, r, r, r);
+    grd.addColorStop(0, `rgba(${rgb},1)`); grd.addColorStop(0.25, `rgba(${rgb},0.45)`); grd.addColorStop(1, `rgba(${rgb},0)`);
+    g.fillStyle = grd; g.fillRect(0, 0, size, size); return c;
+  }
+  let GLOW = null;
+
+  function line(pts) {
+    const P = pts.map(([x, y]) => [map.x + x * map.w, map.y + y * map.h]), L = [0];
+    for (let i = 1; i < P.length; i++) L.push(L[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
+    return { P, L, len: L[L.length - 1] };
+  }
+  function at(l, s) {
+    s = Math.max(0, Math.min(l.len, s)); let i = 1;
+    while (i < l.L.length - 1 && l.L[i] < s) i++;
+    const k = (s - l.L[i - 1]) / (l.L[i] - l.L[i - 1] || 1);
+    return [l.P[i - 1][0] + (l.P[i][0] - l.P[i - 1][0]) * k, l.P[i - 1][1] + (l.P[i][1] - l.P[i - 1][1]) * k];
+  }
+  function layout() {
+    DPR = Math.min(window.devicePixelRatio || 1, 1.5);
+    W = host.clientWidth; H = host.clientHeight; if (!W || !H) return;
+    cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+    // 和 CSS 的 background-size:cover; background-position:right center 一致
+    const s = Math.max(W / IMG.w, H / IMG.h), w = IMG.w * s, h = IMG.h * s;
+    map = { x: W - w, y: (H - h) / 2, w, h, s };
+    const pipe = line(SPEC.pipe);
+    pulses = Array.from({ length: 4 }, (_, i) => ({ l: pipe, s: pipe.len * (i / 4), v: rnd(0.05, 0.08) * pipe.len, tail: rnd(0.12, 0.2) * pipe.len, a: rnd(0.8, 1) }));
+    sweeps = SPEC.strips.map(p => { const l = line(p); return { l, s: rnd(-l.len, l.len), v: rnd(0.15, 0.28) * l.len, tail: l.len * 0.45, a: 0.75 }; });
+    glints = SPEC.rails.map(p => ({ l: line(p), s: -1 }));
+    twinkles = [];
+    for (const [x0, y0, x1, y1] of SPEC.windows) for (let i = 0; i < 26; i++)
+      twinkles.push({ x: map.x + rnd(x0, x1) * map.w, y: map.y + rnd(y0, y1) * map.h, ph: rnd(0, 6.28), sp: rnd(0.15, 0.6), sz: rnd(1.4, 2.6) * Math.max(0.7, map.s * 1.6), warm: Math.random() < 0.6 });
+    lanes = SPEC.lanes.map(line);
+    crafts = Array.from({ length: 7 }, (_, i) => ({ l: lanes[i % lanes.length], s: rnd(0, 1), v: rnd(0.03, 0.06), z: i % lanes.length }));
+    petals = Array.from({ length: 26 }, () => newPetal(true));
+    ripples = [];
+    bokeh = Array.from({ length: 14 }, () => ({ x: rnd(0, W), y: rnd(0, H), r: rnd(30, 110), vx: rnd(-6, 6), vy: rnd(-4, 2), ph: rnd(0, 6.28), c: Math.random() < 0.5 ? 'cyan' : 'magenta' }));
+    beacons = SPEC.beacons.map(([x, y], i) => ({ x: map.x + x * map.w, y: map.y + y * map.h, ph: i * 1.7 }));
+    drops = Array.from({ length: Math.min(200, Math.round(W * H / 11000)) }, () => ({ x: rnd(0, W), y: rnd(0, H), l: rnd(10, 24), v: rnd(7, 12) }));
+  }
+  function newPetal(anywhere) {
+    const [tx, ty, tr] = SPEC.trees[(Math.random() * SPEC.trees.length) | 0];
+    return { x: map.x + (tx + rnd(-tr, tr)) * map.w, y: map.y + (ty + (anywhere ? rnd(-0.03, 0.12) : rnd(-0.03, 0.02))) * map.h, vy: rnd(8, 18), vx: rnd(-14, -4), ph: rnd(0, 6.28), rot: rnd(0, 6.28), vr: rnd(-1.5, 1.5), sz: rnd(2, 4) * Math.max(0.8, map.s * 1.8), life: 0, max: rnd(6, 12), c: Math.random() < 0.5 ? '#ffb3d9' : '#ff8fc8' };
+  }
+  function comet(c, glow, width) {
+    const n = 12; let prev = at(c.l, c.s - c.tail);
+    for (let i = n - 1; i >= 0; i--) {
+      const p = at(c.l, c.s - c.tail * i / n), k = 1 - i / n, a = (c.a ?? 0.8) * k * k, gs = width * (5 + 9 * k);
+      ctx.globalAlpha = a * 0.7; ctx.drawImage(glow, p[0] - gs, p[1] - gs, gs * 2, gs * 2);
+      ctx.globalAlpha = a; ctx.beginPath(); ctx.moveTo(prev[0], prev[1]); ctx.lineTo(p[0], p[1]); ctx.stroke(); prev = p;
     }
-    // 城市底部被霓虹照亮的光（只染楼体）
-    x2.globalCompositeOperation = 'source-atop';
-    const ug = x2.createLinearGradient(0, HZ * 0.55, 0, HZ); ug.addColorStop(0, 'rgba(255,43,214,0)'); ug.addColorStop(1, `rgba(255,43,214,${0.08 + d * 0.04})`);
-    x2.fillStyle = ug; x2.fillRect(0, 0, LW, HZ);
-    const tg = x2.createLinearGradient(0, 0, 0, HZ * 0.5); tg.addColorStop(0, `rgba(0,240,255,${0.05 + d * 0.03})`); tg.addColorStop(1, 'rgba(0,240,255,0)');
-    x2.fillStyle = tg; x2.fillRect(0, 0, LW, HZ);
-    x2.globalCompositeOperation = 'source-over';
-    return { c, LW, d, signs: sg, beacons: bc };
   }
-  function build() {
-    W = innerWidth; H = innerHeight; dpr = Math.min(window.devicePixelRatio || 1, 1.5); HZ = Math.round(H * 0.64);
-    cv.width = W * dpr; cv.height = H * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const R = rng(20261212);
-    stars = Array.from({ length: Math.round(W * H / 6000) }, () => ({ x: R() * W, y: R() * HZ * 0.85, r: R() * 1.2 + 0.2, p: R() * 6.28, c: R() < 0.15 ? '#9fe8ff' : R() < 0.1 ? '#ffb3f0' : '#ffffff' }));
-    layers = [0, 1, 2].map(d => buildLayer(d, R));
-    cars = Array.from({ length: 14 }, () => newCar(R, true));
-    drops = Array.from({ length: Math.round(W / 9) }, () => ({ x: R() * W, y: R() * H, l: 8 + R() * 18, v: 9 + R() * 8, a: 0.05 + R() * 0.12 }));
-  }
-  function newCar(R, anywhere) {
-    const dir = R() < 0.5 ? 1 : -1, depth = R();
-    return { x: anywhere ? R() * W : dir > 0 ? -60 : W + 60, y: HZ * (0.18 + depth * 0.55), v: dir * (0.6 + depth * 2.2), s: 0.6 + depth * 1.4, c: R() < 0.5 ? '#ff4d6d' : R() < 0.5 ? '#ffffff' : '#00f0ff', blink: R() < 0.4 };
-  }
-
-  /* ---------- 每帧 ---------- */
-  function frame(now) {
+  function frame(t) {
     if (!running) return;
     raf = requestAnimationFrame(frame);
-    if (now - last < 33) return;
-    last = now; draw(now / 1000);
-  }
-  function draw(t) {
-    mx += (tmx - mx) * 0.05; my += (tmy - my) * 0.05;
-    // 天空
-    let s = g.createLinearGradient(0, 0, 0, H);
-    s.addColorStop(0, '#03020a'); s.addColorStop(0.45, '#0b0526'); s.addColorStop(0.64, '#2a0a45'); s.addColorStop(0.66, '#150628'); s.addColorStop(1, '#05030d');
-    g.fillStyle = s; g.fillRect(0, 0, W, H);
-    // 远处极光一样的天光
-    for (const [cx, cy, r, col] of [[W * 0.78 + mx * 10, H * 0.1, W * 0.55, 'rgba(255,43,214,0.16)'], [W * 0.15 + mx * 6, H * 0.3, W * 0.5, 'rgba(0,240,255,0.10)']]) {
-      const rg = g.createRadialGradient(cx, cy, 0, cx, cy, r); rg.addColorStop(0, col); rg.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = rg; g.fillRect(0, 0, W, H);
+    if (t - last < 33) return;
+    const dt = Math.min(0.1, (t - last) / 1000 || 0.033); last = t;
+    if (!map) layout(); if (!map) return;
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.clearRect(0, 0, W, H);
+    ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
+    const sc = Math.max(0.8, map.s * 2);
+    // 主扶手上的光脉冲
+    ctx.strokeStyle = '#eafdff'; ctx.lineWidth = 2.2 * sc;
+    for (const p of pulses) { p.s += p.v * dt; if (p.s - p.tail > p.l.len) { p.s = rnd(-0.2, 0) * p.l.len; p.v = rnd(0.045, 0.075) * p.l.len; } comet(p, GLOW.cyan, 2.6 * sc); }
+    // 塔楼灯带的扫光
+    ctx.strokeStyle = '#ffe6f7'; ctx.lineWidth = 1.2 * sc;
+    for (const w of sweeps) { w.s += w.v * dt; if (w.s - w.tail > w.l.len) w.s = rnd(-1.5, -0.2) * w.l.len; comet(w, GLOW.magenta, 1.8 * sc); }
+    // 环廊高光：每隔几秒挑一条闪过
+    if (t > nextGlint && glints.every(g => g.s < 0)) { const g = glints[(Math.random() * glints.length) | 0]; g.s = 0; g.tail = g.l.len * 0.22; g.v = g.l.len * 0.45; g.a = 0.9; }
+    ctx.strokeStyle = '#eafdff';
+    for (const g of glints) if (g.s >= 0) { g.s += g.v * dt; comet(g, GLOW.ice, 2 * sc); if (g.s - g.tail > g.l.len) { g.s = -1; nextGlint = t + rnd(3000, 7000); } }
+    // 窗灯明灭
+    const ts = t / 1000;
+    for (const k of twinkles) { const v = Math.sin(ts * k.sp + k.ph); if (v < 0.55) continue; const a = Math.min(1, (v - 0.55) * 2.2), gs = k.sz * 5; ctx.globalAlpha = a * 0.85; ctx.drawImage(k.warm ? GLOW.warm : GLOW.magenta, k.x - gs, k.y - gs, gs * 2, gs * 2); }
+    // 塔顶航标：慢呼吸 + 偶尔的十字星芒
+    for (const b of beacons) {
+      const v = 0.5 + 0.5 * Math.sin(ts * 1.6 + b.ph), gs = (10 + 18 * v) * Math.max(0.8, map.s * 2);
+      ctx.globalAlpha = 0.35 + 0.5 * v; ctx.drawImage(GLOW.magenta, b.x - gs, b.y - gs, gs * 2, gs * 2);
+      if (v > 0.92) { ctx.globalAlpha = (v - 0.92) * 8; ctx.strokeStyle = '#ffd6f0'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(b.x - gs * 2.2, b.y); ctx.lineTo(b.x + gs * 2.2, b.y); ctx.moveTo(b.x, b.y - gs * 1.4); ctx.lineTo(b.x, b.y + gs * 1.4); ctx.stroke(); }
     }
-    // 星
-    for (const st of stars) { g.globalAlpha = 0.35 + 0.65 * Math.abs(Math.sin(t * 0.8 + st.p)); g.fillStyle = st.c; g.fillRect(st.x + mx * 3, st.y + my * 2, st.r, st.r); }
-    g.globalAlpha = 1;
-    // 地平线辉光
-    let hg = g.createLinearGradient(0, HZ - H * 0.25, 0, HZ + 10); hg.addColorStop(0, 'rgba(255,43,214,0)'); hg.addColorStop(1, 'rgba(255,43,214,0.35)'); g.fillStyle = hg; g.fillRect(0, HZ - H * 0.25, W, H * 0.25 + 10);
-    // 三层城市（越近视差越大），每层之间加一层雾
-    for (const L of layers) {
-      const k = [8, 20, 40][L.d], ox = -(L.LW - W) / 2 + mx * k, oy = my * k * 0.3;
-      g.drawImage(L.c, ox, oy, L.LW, HZ);
-      // 霓虹灯牌：辉光 + 本体，少数会闪
-      for (const n of L.signs) {
-        const on = !n.fl || Math.sin(t * 9 + n.p) > -0.6 || Math.random() < 0.3;
-        if (!on) continue;
-        const x = n.x + ox, y = n.y + oy, a = 0.75 + 0.25 * Math.sin(t * 2 + n.p);
-        g.fillStyle = n.c; g.shadowColor = n.c; g.shadowBlur = 14 + L.d * 6;
-        g.globalAlpha = 0.95 * a; g.fillRect(x, y, n.w, n.h); g.shadowBlur = 0;
-        g.globalAlpha = 0.6 * a; g.fillStyle = '#ffffff'; g.fillRect(x + n.w * 0.3, y + n.h * 0.3, Math.max(1, n.w * 0.4), Math.max(1, n.h * 0.4));
-      }
-      for (const b of L.beacons) { const on = Math.sin(t * 2.2 + b.p) > 0.4; if (!on) continue; const x = b.x + ox, y = b.y + oy; g.globalAlpha = 0.25; g.fillStyle = '#ff3355'; g.beginPath(); g.arc(x, y, 5 * b.s, 0, 7); g.fill(); g.globalAlpha = 1; g.fillRect(x - 1, y - 1, 2, 2); }
-      g.globalAlpha = 1;
-      if (L.d < 2) { const fg = g.createLinearGradient(0, HZ * 0.45, 0, HZ); fg.addColorStop(0, 'rgba(40,10,70,0)'); fg.addColorStop(1, `rgba(60,15,90,${L.d ? 0.35 : 0.45})`); g.fillStyle = fg; g.fillRect(0, HZ * 0.45, W, HZ * 0.55); }
+    // 空中航道上的飞行器：白色前灯、红色尾灯、淡淡的光尾
+    for (const c of crafts) {
+      c.s += c.v * dt * 0.25; if (c.s > 1.05) { c.s = -0.05; c.v = rnd(0.03, 0.06); }
+      const L = c.l, p = at(L, c.s * L.len), q = at(L, (c.s - 0.04) * L.len), k = 0.6 + 0.25 * (2 - c.z), gs = 6 * k * Math.max(0.8, map.s * 2);
+      ctx.globalAlpha = 0.35; ctx.strokeStyle = '#9fe8ff'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(q[0], q[1]); ctx.lineTo(p[0], p[1]); ctx.stroke();
+      ctx.globalAlpha = 0.9; ctx.drawImage(GLOW.ice, p[0] - gs, p[1] - gs, gs * 2, gs * 2);
+      if (Math.sin(ts * 7 + c.z) > 0.3) { ctx.globalAlpha = 0.8; ctx.drawImage(GLOW.red, q[0] - gs * 0.6, q[1] - gs * 0.6, gs * 1.2, gs * 1.2); }
     }
-    // 探照灯：几束光从城市里扫向天空
-    g.globalCompositeOperation = 'lighter';
-    for (let i = 0; i < 3; i++) {
-      const bx = W * (0.2 + i * 0.3) + mx * 20, ang = Math.sin(t * (0.15 + i * 0.05) + i * 2) * 0.5 - Math.PI / 2, len = H * 0.9, half = 0.035;
-      const ex1 = bx + Math.cos(ang - half) * len, ey1 = HZ + Math.sin(ang - half) * len, ex2 = bx + Math.cos(ang + half) * len, ey2 = HZ + Math.sin(ang + half) * len;
-      const bg = g.createLinearGradient(bx, HZ, (ex1 + ex2) / 2, (ey1 + ey2) / 2); bg.addColorStop(0, i === 1 ? 'rgba(255,43,214,0.16)' : 'rgba(0,240,255,0.13)'); bg.addColorStop(1, 'rgba(0,0,0,0)');
-      g.fillStyle = bg; g.beginPath(); g.moveTo(bx, HZ * 0.98); g.lineTo(ex1, ey1); g.lineTo(ex2, ey2); g.closePath(); g.fill();
+    // 地面雨点涟漪
+    if (Math.random() < 0.5) { const [x0, y0, x1, y1] = SPEC.floor; ripples.push({ x: map.x + rnd(x0, x1) * map.w, y: map.y + rnd(y0, y1) * map.h, r: 0, a: rnd(0.25, 0.5) }); }
+    ctx.lineWidth = 1;
+    for (let i = ripples.length - 1; i >= 0; i--) { const r = ripples[i]; r.r += 18 * dt; r.a -= 0.5 * dt; if (r.a <= 0) { ripples.splice(i, 1); continue; } ctx.globalAlpha = r.a; ctx.strokeStyle = '#bff6ff'; ctx.beginPath(); ctx.ellipse(r.x, r.y, r.r, r.r * 0.28, 0, 0, 7); ctx.stroke(); }
+    ctx.globalCompositeOperation = 'source-over';
+    // 室内樱花树飘下的发光花瓣
+    for (let i = 0; i < petals.length; i++) {
+      const p = petals[i]; p.life += dt; p.y += p.vy * dt; p.x += (p.vx + Math.sin(ts * 1.3 + p.ph) * 10) * dt; p.rot += p.vr * dt;
+      if (p.life > p.max) { petals[i] = newPetal(false); continue; }
+      const fade = Math.min(1, p.life / 1.2, (p.max - p.life) / 1.5), s = p.sz;
+      ctx.globalAlpha = 0.35 * fade; ctx.drawImage(GLOW.magenta, p.x - s * 3, p.y - s * 3, s * 6, s * 6);
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot); ctx.scale(1, Math.max(0.25, Math.abs(Math.cos(ts * 2 + p.ph))));
+      ctx.globalAlpha = 0.9 * fade; ctx.fillStyle = p.c; ctx.beginPath();
+      ctx.moveTo(0, s); ctx.bezierCurveTo(-s * 0.82, s * 0.45, -s * 0.92, -s * 0.55, -s * 0.24, -s); ctx.lineTo(0, -s * 0.72); ctx.lineTo(s * 0.24, -s); ctx.bezierCurveTo(s * 0.92, -s * 0.55, s * 0.82, s * 0.45, 0, s); ctx.fill(); ctx.restore();
     }
-    g.globalCompositeOperation = 'source-over';
-    // 低空雾带（慢慢飘，上下都渐隐，没有硬边）
-    for (let i = 0; i < 2; i++) {
-      const fy = HZ * (0.74 + i * 0.13) + Math.sin(t * 0.2 + i) * 6, fh = H * 0.12, a = 0.10 - i * 0.03;
-      const fg2 = g.createLinearGradient(0, fy - fh, 0, fy + fh); fg2.addColorStop(0, 'rgba(120,60,200,0)'); fg2.addColorStop(0.5, `rgba(120,60,200,${a})`); fg2.addColorStop(1, 'rgba(120,60,200,0)');
-      g.fillStyle = fg2; g.fillRect(0, fy - fh, W, fh * 2);
+    // 镜头前的失焦光斑（景深感）
+    ctx.globalCompositeOperation = 'lighter';
+    for (const b of bokeh) {
+      b.x += b.vx * dt; b.y += b.vy * dt; if (b.x < -b.r) b.x = W + b.r; if (b.x > W + b.r) b.x = -b.r; if (b.y < -b.r) b.y = H + b.r; if (b.y > H + b.r) b.y = -b.r;
+      ctx.globalAlpha = 0.05 + 0.04 * Math.sin(ts * 0.5 + b.ph); ctx.drawImage(GLOW[b.c], b.x - b.r, b.y - b.r, b.r * 2, b.r * 2);
     }
-    // 飞行器光轨
-    for (let i = 0; i < cars.length; i++) {
-      const c = cars[i]; c.x += c.v;
-      if (c.x < -80 || c.x > W + 80) { cars[i] = newCar(Math.random, false); continue; }
-      const x = c.x + mx * 25 * c.s, y = c.y + my * 6, tail = -c.v * 22;
-      const lg = g.createLinearGradient(x, y, x + tail, y); lg.addColorStop(0, c.c); lg.addColorStop(1, 'rgba(0,0,0,0)');
-      g.globalAlpha = 0.55; g.strokeStyle = lg; g.lineWidth = c.s; g.beginPath(); g.moveTo(x, y); g.lineTo(x + tail, y); g.stroke();
-      if (!c.blink || Math.sin(t * 6 + i) > 0) { g.globalAlpha = 0.9; g.fillStyle = c.c; g.fillRect(x - c.s, y - c.s / 2, c.s * 2, c.s); }
-    }
-    g.globalAlpha = 1;
-    // 湿地面：暗底 + 城市霓虹倒影
-    let fl = g.createLinearGradient(0, HZ, 0, H); fl.addColorStop(0, '#1a0630'); fl.addColorStop(0.15, '#0a0318'); fl.addColorStop(1, '#030108'); g.fillStyle = fl; g.fillRect(0, HZ, W, H - HZ);
-    for (const L of layers) if (L.d) {
-      const ox = -(L.LW - W) / 2 + mx * [8, 20, 40][L.d];
-      for (const n of L.signs) {
-        const x = n.x + ox, len = (H - HZ) * (0.35 + L.d * 0.2), wob = Math.sin(t * 3 + n.p) * 1.5;
-        const rg = g.createLinearGradient(0, HZ, 0, HZ + len); rg.addColorStop(0, n.c); rg.addColorStop(1, 'rgba(0,0,0,0)');
-        g.globalAlpha = 0.18; g.fillStyle = rg; g.fillRect(x + wob - 2, HZ, n.w + 4, len);
-      }
-    }
-    g.globalAlpha = 1;
-    // 透视网格（向观众滚动）
-    const vx = W / 2 + mx * 30, depth = H - HZ, ph = (t * 0.35) % 1;
-    g.lineWidth = 1;
-    for (let i = 0; i < 26; i++) {
-      const z = (i + ph) / 26, y = HZ + depth * z * z;
-      g.strokeStyle = `rgba(255,43,214,${0.08 + 0.5 * z})`; g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke();
-    }
-    for (let i = -24; i <= 24; i++) {
-      const xb = vx + i * W * 0.09;
-      g.strokeStyle = `rgba(0,240,255,${0.32 - Math.abs(i) * 0.008})`; g.beginPath(); g.moveTo(vx + i * 6, HZ); g.lineTo(xb + (xb - vx) * 1.5, H); g.stroke();
-    }
-    let hl = g.createLinearGradient(0, HZ - 2, 0, HZ + 18); hl.addColorStop(0, 'rgba(255,120,240,0.9)'); hl.addColorStop(1, 'rgba(255,43,214,0)'); g.fillStyle = hl; g.fillRect(0, HZ - 1, W, 19);
-    // 雨丝
-    g.strokeStyle = '#bfe9ff'; g.lineWidth = 1;
-    for (const d of drops) {
-      d.y += d.v; d.x -= d.v * 0.18; if (d.y > H) { d.y = -d.l; d.x = Math.random() * W * 1.2; }
-      g.globalAlpha = d.a; g.beginPath(); g.moveTo(d.x, d.y); g.lineTo(d.x + d.l * 0.18, d.y - d.l); g.stroke();
-    }
-    g.globalAlpha = 1;
-    // 扫描光带（每 9 秒扫一次）
-    const sy = ((t % 9) / 9) * (H + 200) - 100;
-    const sb = g.createLinearGradient(0, sy - 60, 0, sy + 4); sb.addColorStop(0, 'rgba(0,240,255,0)'); sb.addColorStop(1, 'rgba(0,240,255,0.07)'); g.fillStyle = sb; g.fillRect(0, sy - 60, W, 64);
-    // 暗角，让中间的文字区更稳
-    const vg = g.createRadialGradient(W / 2, H * 0.45, Math.min(W, H) * 0.3, W / 2, H * 0.45, Math.max(W, H) * 0.8); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.55)'); g.fillStyle = vg; g.fillRect(0, 0, W, H);
+    // 细雨
+    ctx.globalCompositeOperation = 'source-over'; ctx.strokeStyle = '#d8dcff'; ctx.lineWidth = 1; ctx.beginPath();
+    for (const d of drops) { d.y += d.v * dt * 60; d.x -= d.v * dt * 9; if (d.y > H) { d.y = -20; d.x = rnd(0, W + 60); } ctx.moveTo(d.x, d.y); ctx.lineTo(d.x - d.l * 0.15, d.y + d.l); }
+    ctx.globalAlpha = 0.08; ctx.stroke(); ctx.globalAlpha = 1;
   }
 
-  /* ---------- 开关 ---------- */
-  function start() {
-    if (!cv) {
-      cv = document.createElement('canvas'); cv.id = 'cyberBg'; cv.setAttribute('aria-hidden', 'true');
-      cv.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;z-index:-1;pointer-events:none';
-      document.body.prepend(cv); g = cv.getContext('2d');
-      addEventListener('resize', () => { if (active()) { build(); if (!running) draw(performance.now() / 1000); } });
-      addEventListener('pointermove', e => { tmx = e.clientX / innerWidth - 0.5; tmy = e.clientY / innerHeight - 0.5; }, { passive: true });
-      document.addEventListener('visibilitychange', sync);
-      build();
-    }
-    cv.style.display = '';
-    stop();
-    if (animated() && !document.hidden) { running = true; raf = requestAnimationFrame(frame); }
-    else draw(performance.now() / 1000);
+  function build() {
+    host = document.createElement('div'); host.className = 'cyScene'; host.setAttribute('aria-hidden', 'true');
+    host.innerHTML = '<div class="fog"></div><div class="fog b"></div>';
+    cv = document.createElement('canvas'); host.appendChild(cv); ctx = cv.getContext('2d');
+    document.body.prepend(host);
+    GLOW = { cyan: sprite('111,231,251'), ice: sprite('200,248,255'), warm: sprite('255,207,134'), magenta: sprite('255,92,175'), red: sprite('255,60,80') };
+    let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (running) layout(); }, 150); });
+    document.addEventListener('visibilitychange', sync);
+    built = true;
   }
-  function stop() { running = false; cancelAnimationFrame(raf); }
+  function stop() { running = false; cancelAnimationFrame(raf); if (ctx) ctx.clearRect(0, 0, cv.width, cv.height); }
   function sync() {
-    if (active()) start();
-    else if (cv) { stop(); cv.style.display = 'none'; }
+    if (!active()) { if (built) { stop(); host.style.display = 'none'; } return; }
+    if (!built) build();
+    host.style.display = '';
+    root.classList.toggle('cy-still', !animated());
+    if (animated() && !document.hidden) { if (!running) { running = true; map = null; last = 0; raf = requestAnimationFrame(frame); } }
+    else stop();
   }
   function init() {
     new MutationObserver(sync).observe(root, { attributes: true, attributeFilter: ['data-theme', 'data-fx'] });
