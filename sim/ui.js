@@ -11,6 +11,7 @@
   const COLORS = ['#ff6b6b', '#ffd166', '#06d6a0', '#4cc9f0', '#c77dff', '#f78c6b', '#90be6d', '#f15bb5'];
   const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   let world = null, running = false, lastPercepts = {}, batchOut = null;
+  const XP = G.SimExplain; let xpWorld = null; // 运行透明（sim/explain.js，只读）
   const usage = { calls: 0, prompt: 0, completion: 0, errors: 0, thinking: new Set() };
 
   /* ---------- 设置表 ---------- */
@@ -135,7 +136,9 @@
     if (aiRun) { G.CostMeter?.startRun('本次运行'); refreshBalance(true); }
     let paused = false;
     try {
+      XP && XP.record(world);
       await E.runUntil(world, decide, target, async w => {
+        XP && XP.record(w); // 运行透明：每 15 分钟拍一张快照（只读，不影响结算）
         if (Math.abs(w.island.hour % 1) < 1e-9 || hours <= 0.25) { render(); if (world.survivors.some(s => s.ai)) refreshBalance(false); await new Promise(r => setTimeout(r, 0)); }
         if (pauseRequested) { paused = true; return false; }
         return running;
@@ -229,6 +232,7 @@
   }
   const bar = (label, v, max, warn, unit = '') => { const pct = Math.max(0, Math.min(100, v / max * 100)); return `<div class="bar ${v >= warn ? 'warn' : ''}"><span>${label}</span><i style="width:${pct}%"></i><b>${unit ? v.toFixed(unit === '℃' ? 1 : 2) + unit : Math.round(v)}</b></div>`; };
   function renderCards() {
+    const open = new Set([...$('cards').querySelectorAll('details[open][data-k]')].map(d => d.dataset.k)); // 重画时保留展开状态
     $('cards').innerHTML = world.survivors.map((s, i) => {
       const b = s.body, H = G.SimBody;
       const inv = Object.entries(s.inventory).map(([k, v]) => `${R.ITEMS[k].name}${Math.round(v * 10) / 10}${R.ITEMS[k].unit}`).join('、') || '空手';
@@ -239,16 +243,19 @@
         ${bar('饥饿', H.hunger(b), 100, 70)}${bar('口渴', H.thirst(b), 100, 50)}${bar('疲劳', b.fatigue, 100, 80)}${bar('核心体温', b.core_temp_c, 42, 39.5, '℃')}${bar('伤情', b.injury, 100, 50)}${bar('困意', Math.round(100 * (b.sleep_pressure || 0)), 100, 85)}
         <p class="meta">失水 ${b.water_deficit_L.toFixed(2)} L · 糖原 ${Math.round(b.glycogen_kcal)} kcal · 脂肪 ${Math.round(b.reserve_kcal)} kcal · 心率 ${Math.round(b.heart_rate_bpm || 0)} · 湿润 ${Math.round(b.wetness * 100)}% · 已走 ${Math.round(s.stats.distance_m)} m</p>
         <p class="meta">物品：${esc(inv)}</p>
-        ${dec && dec.thought ? `<p class="meta">最近想法：${esc(dec.thought)}</p>` : ''}${dec && dec.error ? `<p class="meta err">模型调用问题：${esc(dec.error)}（本步改用规则策略）</p>` : ''}
-        ${(s.memory.notes || []).length ? `<details><summary>自己记下的笔记（${s.memory.notes.length}）</summary><ol class="log">${s.memory.notes.map(n => `<li>第${n.day}天：${esc(n.text)}</li>`).join('')}</ol></details>` : ''}
-        <details><summary>角色收到的文字（最近一次决策）</summary><pre>${esc(lastPercepts[s.id] || E.perceive(JSON.parse(JSON.stringify(world)), JSON.parse(JSON.stringify(s))).text)}</pre></details>
-        <details><summary>最近经历</summary><ol class="log">${evts}</ol></details></article>`;
+        ${dec ? `<p class="meta">这步谁决定的：${esc(XP ? XP.sourceZh(dec.source) : dec.source)}</p>` : ''}${dec && dec.thought ? `<p class="meta">最近想法：${esc(dec.thought)}</p>` : ''}${dec && dec.error ? `<p class="meta err">模型调用问题：${esc(dec.error)}（本步改用规则策略）</p>` : ''}
+        ${(s.memory.notes || []).length ? `<details data-k="nt-${s.id}"><summary>自己记下的笔记（${s.memory.notes.length}）</summary><ol class="log">${s.memory.notes.map(n => `<li>第${n.day}天：${esc(n.text)}</li>`).join('')}</ol></details>` : ''}
+        ${XP ? `<details data-k="xp-${s.id}" class="xpd"><summary><b>这一步怎么算的</b>（水、能量、体温、天气逐项拆开）</summary>${XP.cardHtml(s)}</details>` : ''}
+        <details data-k="pc-${s.id}"><summary>角色收到的文字（最近一次决策）</summary><pre>${esc(lastPercepts[s.id] || E.perceive(JSON.parse(JSON.stringify(world)), JSON.parse(JSON.stringify(s))).text)}</pre></details>
+        <details data-k="ev-${s.id}"><summary>最近经历</summary><ol class="log">${evts}</ol></details></article>`;
     }).join('');
+    for (const d of $('cards').querySelectorAll('details[data-k]')) if (open.has(d.dataset.k)) d.open = true;
   }
   function hourLabel(h) { const d = E.dayIndex(h) - E.dayIndex(0) + 1, hh = ((h + 9) % 24 + 24) % 24; return `第${d}天 ${String(Math.floor(hh)).padStart(2, '0')}:${String(Math.round(hh % 1 * 60)).padStart(2, '0')}`; }
   function render() {
     drawMap();
     if (!world) { $('cards').innerHTML = '<p class="hint">还没有实验。先在上方设置并点“新建这一局”。</p>'; return; }
+    if (XP && xpWorld !== world) { XP.reset(); XP.record(world); xpWorld = world; }
     const w = M.weather(world.island.hour, world.seed, world.survivors[0].pos);
     $('clock').textContent = `${hourLabel(world.island.hour)} · ${w.label} · ${w.temperature.toFixed(1)}℃ · 岩池 ${world.island.water.W01.toFixed(2)} L${world.island.collector ? ` · 集雨器 ${world.island.water.W02.toFixed(2)} L` : ''} · 种子 ${world.seed}`;
     renderCards();
@@ -271,7 +278,7 @@
     $('reviewDetail').innerHTML = `<div class="chart">${V.chartSVG(world, s.id)}</div>
       <div class="reviewCols"><div><h3>失败原因</h3><ul>${fails.map(f => `<li>${esc(f.verb)}：${esc(f.reason)} <b>×${f.n}</b></li>`).join('') || '<li>没有失败</li>'}</ul></div>
       <div>${s.lessons ? `<h3>开局带着的经验</h3><pre class="lessons">${esc(s.lessons)}</pre>` : ''}${refl ? `<h3>这一局后的反思</h3><pre class="lessons">${esc(refl)}</pre>` : s.ai ? '<p class="hint">还没写反思。</p>' : ''}</div></div>
-      <h3>决策时间线（${dr.length} 步）</h3><div class="tlWrap"><table class="review tl"><thead><tr><th>时间</th><th>动作</th><th>想法</th><th>结果</th></tr></thead><tbody>${dr.map(r => `<tr class="${r.failed ? 'f' : ''}"><td>${r.time}</td><td>${esc(V.actionText(r.action))}<br><small>${esc(r.source)}</small></td><td>${esc(r.thought)}${r.note ? `<br><small>记下：${esc(r.note)}</small>` : ''}${r.error ? `<br><small class="err">${esc(r.error)}</small>` : ''}</td><td>${esc(r.result)}</td></tr>`).join('')}</tbody></table></div>`;
+      <h3>决策时间线（${dr.length} 步）</h3><div class="tlWrap"><table class="review tl"><thead><tr><th>时间</th><th>动作</th><th>想法</th><th>结果</th></tr></thead><tbody>${dr.map(r => `<tr class="${r.failed ? 'f' : ''}"><td>${r.time}</td><td>${esc(V.actionText(r.action))}<br><small>${esc(XP ? XP.sourceZh(r.source) : r.source)}</small></td><td>${esc(r.thought)}${r.note ? `<br><small>记下：${esc(r.note)}</small>` : ''}${r.error ? `<br><small class="err">${esc(r.error)}</small>` : ''}</td><td>${esc(r.result)}</td></tr>`).join('')}</tbody></table></div>`;
   }
   /* 导出训练数据：按同一种子重放本局（不调用模型），还原每次 AI 决策时看到的完整对话 + 它的回答。 */
   async function exportTraining() {
@@ -332,7 +339,8 @@
   }
   async function runBatch() {
     const seeds = parseSeeds($('batchSeeds').value), hours = Math.max(1, Math.min(60, +$('batchDays').value || 10)) * 24;
-    const groups = $('batchGroups').value.split('\n').map(l => l.trim()).filter(Boolean).map(l => l.split('+').map(x => x.trim()));
+    const zh = Object.fromEntries(Object.entries(P.RULES).map(([k, v]) => [v.label, k])); // 允许直接写中文策略名
+    const groups = $('batchGroups').value.split('\n').map(l => l.trim()).filter(Boolean).map(l => l.split(/[+＋]/).map(x => x.trim()).map(x => zh[x] || zh[x + '型'] || x));
     const bad = groups.flat().filter(g => !P.RULES[g]);
     if (bad.length) { $('batchMsg').textContent = '不认识的策略：' + bad.join('、'); return; }
     if (!seeds.length || !groups.length) { $('batchMsg').textContent = '请填写种子和分组。'; return; }
@@ -344,17 +352,24 @@
     $('batchResult').innerHTML = `<table class="agg"><thead><tr><th>策略｜单/多人</th><th>人次</th><th>结束时仍存活</th><th>平均存活(小时)</th><th>中位数(小时)</th><th>死因</th><th>平均摄入热量</th><th>平均摄入水(L)</th></tr></thead><tbody>${agg.map(a => `<tr><td>${esc((P.RULES[a.strategy.split('｜')[0]] || {}).label || a.strategy)}｜${a.strategy.split('｜')[1]}</td><td>${a.n}</td><td>${Math.round(a.alive_rate * 100)}%</td><td>${a.mean_survived_h}</td><td>${a.median_survived_h}</td><td>${esc(a.death_causes)}</td><td>${a.mean_kcal_in}</td><td>${a.mean_water_in_L}</td></tr>`).join('')}</tbody></table>`;
   }
 
+  /* 参数代码名 → 中文（只用于显示） */
+  const RULE_ZH = {
+    body_mass_kg: '体重', water_impair_pct: '缺水开始影响体能', water_severe_pct: '严重脱水', water_lethal_pct: '脱水致死线', core_hypo_impair_c: '低体温线', core_hyper_impair_c: '体温过高线', wet_gain_h: '淋雨变湿速度', wet_dry_h: '变干速度', humidity_rh: '空气湿度', wind_m_s: '风速', solar_w: '日晒吸热',
+    sleep: '睡觉', rest: '坐着休息', walk_base: '平地走路', walk_slope: '上坡加的强度', forage_land: '陆地采集', forage_shore: '礁岸抓取', craft: '手工制作', eat: '进食',
+    coconut_meat_kcal_kg: '老椰肉热量', coconut_young_meat_kcal_kg: '嫩椰肉热量', coconut_water_kcal_L: '椰子水热量', fish_kcal_kg: '生鱼肉热量', shellfish_kcal_kg: '贝肉热量', crab_kcal_kg: '蟹肉热量', raw_risk: '生食致病风险',
+    open_coconut_no_stone_success: '没石块时开椰成功率', coconut_young_frac: '嫩椰占比', drink_L_per_15min: '一次最多喝多少', move_max_hours: '一次最多走多久', move_night_factor: '夜间步速', move_rain_factor: '雨天步速', move_surface: '地表对步速的影响', fall_prob_per_100m: '每 100 米摔倒概率', fall_injury: '摔一次的伤情', shore_fail_wet: '礁岸失手变湿', collector_wood_kg: '集雨器要的枯木', collector_fiber_kg: '集雨器要的纤维', collector_hours: '搭集雨器耗时', hear_day_m: '白天听得见的距离', hear_rain_m: '雨天听得见的距离', see_person_day_m: '白天看得见人的距离', see_person_night_m: '夜里察觉人的距离', give_m: '递东西的最远距离', max_rest_hours: '一次最长休息'
+  };
   function renderRules() {
     const groups = [['身体', R.BODY], ['活动强度', R.MET], ['食物热量', R.FOOD], ['行动', R.ACTION]];
     const A = R.ASSUMPTIONS;
     let html = `<h3>模型假设与版本</h3><p class="hint">规则版本 <code>${esc(R.version)}</code> · 引擎 <code>${esc(E.VERSION)}</code> · 每步 ${E.STEP * 60} 分钟</p><ul class="assume">${[['时钟', A.clock], ['开局日期', A.calendar], ['潮汐', A.tide], ['走路', A.movement], ['信息边界', A.info], ['身体', A.body], ['校准', A.calibration]].map(([k, v]) => `<li><b>${k}：</b>${esc(v)}</li>`).join('')}<li><b>未模拟：</b>${A.not_modelled.map(esc).join('；')}。</li></ul>`;
-    for (const [name, tab] of groups) html += `<h3>${name}</h3><table class="rules"><thead><tr><th>参数</th><th>值</th><th>单位</th><th>来源类别</th><th>依据/限制</th></tr></thead><tbody>${Object.entries(tab).map(([k, p]) => `<tr><td><code>${k}</code></td><td>${typeof p.value === 'object' ? esc(JSON.stringify(p.value)) : p.value}</td><td>${esc(p.unit)}</td><td class="k-${esc(p.kind)}">${esc(p.kind)}</td><td>${esc(p.note)}</td></tr>`).join('')}</tbody></table>`;
+    for (const [name, tab] of groups) html += `<h3>${name}</h3><table class="rules"><thead><tr><th>参数</th><th>值</th><th>单位</th><th>来源类别</th><th>依据/限制</th></tr></thead><tbody>${Object.entries(tab).map(([k, p]) => `<tr><td>${esc(RULE_ZH[k] || k)}<br><small><code>${k}</code></small></td><td>${typeof p.value === 'object' ? esc(JSON.stringify(p.value)) : p.value}</td><td>${esc(p.unit)}</td><td class="k-${esc(p.kind)}">${esc(p.kind)}</td><td>${esc(p.note)}</td></tr>`).join('')}</tbody></table>`;
     const V1 = (G.BodyV1Core || {}).V1_CHANGES || [];
     if (V1.length) html += `<h3>身体模型 v1（${esc((G.BodyV1Core || {}).MODEL_VERSION || '')}，计算核心指纹 ${esc((G.BodyV1Core || {}).hash || '')}）</h3><table class="rules"><thead><tr><th>编号</th><th>内容</th><th>改了什么</th><th>依据</th><th>类别</th></tr></thead><tbody>${V1.map(c => `<tr><td>${esc(c.id)}</td><td>${esc(c['题目'])}</td><td>${esc(c['改了什么'])}</td><td>${esc(c['依据'])}</td><td>${esc(c['类别'])}</td></tr>`).join('')}</tbody></table>`;
     html += `<h3>进食（每份）</h3><table class="rules"><thead><tr><th>食物</th><th>每份</th><th>椰子水</th><th>可食肉</th><th>肉的热量</th><th>说明</th></tr></thead><tbody>${Object.entries(R.EAT).map(([k, e]) => `<tr><td><code>${k}</code></td><td>${e.per}</td><td>${e.water_L ? e.water_L + ' L' : '—'}</td><td>${e.meat_kg} kg</td><td>${R.FOOD[e.kcal_key].value} kcal/kg</td><td>${esc(e.note || '')}</td></tr>`).join('')}</tbody></table><p class="hint">椰果数值来自外地样本（Appaiah 等 2014，印度；嫩椰未注明月龄），不是本岛实测；每个地点嫩椰占比在 ${R.ACTION.coconut_young_frac.value.join('–')} 之间按种子抽取，属情景设定。</p>`;
     html += `<h3>采集</h3><table class="rules"><thead><tr><th>资源</th><th>每次产量</th><th>每人每日上限</th><th>成功率</th><th>耗时</th><th>说明</th></tr></thead><tbody>${Object.entries(R.HARVEST).map(([k, h]) => `<tr><td>${k} ${h.label}</td><td>${h.yield}（${h.yieldKind}）</td><td>${h.dayCap ?? '—'}</td><td>${h.success}（${esc(h.successKind)}）</td><td>${h.minutes} 分钟（模拟设定）</td><td>${h.shore ? '需白天且低潮' : ''}</td></tr>`).join('')}</tbody></table><p class="hint">山羊、陆鸟当前不开放猎取（没有工具和火）。生食和原水的致病风险未模拟（不代表安全），结果偏乐观。</p>`;
     $('ruleTable').innerHTML = html;
-    $('strategyList').textContent = Object.entries(P.RULES).map(([k, v]) => `${k}=${v.label}`).join('，');
+    $('strategyList').textContent = Object.entries(P.RULES).map(([k, v]) => `${v.label}（${k}）`).join('，') + '。中文名或英文代码名都可以写';
   }
 
   /* ---------- 绑定 ---------- */

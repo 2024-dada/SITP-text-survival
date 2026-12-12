@@ -5,10 +5,10 @@
   'use strict';
   var KEY = 'olorua.ui.v1';
   var THEMES = [
-    { id: 'auto', name: '跟随系统', note: '白天浅色，晚上深色', sw: ['#f5f6f2', '#0d171d', '#3fc1c9'] },
-    { id: 'light', name: '晨岛', note: '干净的浅色', sw: ['#f5f6f2', '#ffffff', '#0e8a8c'] },
-    { id: 'dark', name: '夜海', note: '沉稳的深色', sw: ['#0d171d', '#14222a', '#3fc1c9'] },
-    { id: 'cyber', name: '赛博朋克', note: '霓虹、扫描线、切角', sw: ['#07040f', '#ff2bd6', '#00f0ff'] },
+    { id: 'auto', name: '跟随系统', note: '白天浅色，晚上深色', sw: ['#eef4fa', '#050b18', '#38bdf8'] },
+    { id: 'light', name: '晨岛', note: '浅海蓝', sw: ['#eef4fa', '#ffffff', '#0b5fc7'] },
+    { id: 'dark', name: '夜海', note: '深海蓝', sw: ['#050b18', '#0b1628', '#38bdf8'] },
+    { id: 'cyber', name: '赛博朋克', note: '霓虹夜城、透视网格、扫描线', sw: ['#07040f', '#ff2bd6', '#00f0ff'] },
     { id: 'terminal', name: '绿屏终端', note: '老式荧光终端', sw: ['#030803', '#0b170b', '#39ff14'] }
   ];
   var DEF = { theme: 'auto', size: 'm', density: 'cozy', fx: 'on' };

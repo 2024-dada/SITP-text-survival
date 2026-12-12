@@ -1,0 +1,83 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SITP · 规则说明（新人先看）</title>
+<link rel="stylesheet" href="sim/multi.css">
+<script src="theme.js"></script>
+<!-- 本页只读：数字直接从网站正在用的规则文件里读（sim/rules.js、身体模型），规则改了这里自动跟着变。不跑实验、不调用模型。 -->
+<script defer src="data.js"></script><script defer src="model.js"></script><script defer src="observation.js"></script>
+<script defer src="sim/rules.js"></script><script defer src="sim/body_v1_core.js"></script><script defer src="sim/body.js"></script><script defer src="sim/params.js"></script><script defer src="sim/engine.js"></script><script defer src="sim/policies.js"></script><script defer src="sim/explain.js"></script><script defer src="rules-page.js"></script>
+<style>
+main{max-width:1000px}
+.tldr{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:10px 0}
+.tldr div{background:var(--sunk);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.tldr b{display:block;font-size:1.05rem;margin-bottom:2px}
+.loop{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:10px 0}
+.loop span{background:var(--acc-soft);color:var(--ink);border-radius:8px;padding:6px 10px}
+.loop i{font-style:normal;color:var(--mute)}
+.loop span.ai{background:var(--gold-soft)}
+table.rules td:first-child{white-space:nowrap}
+.big{font-size:1.05rem}
+</style>
+</head><body>
+<header><a class="brand" href="./">◈ Olorua 荒岛 <small>规则说明</small></a><nav><a href="./">主页</a><a href="rules.html" aria-current="page">规则说明</a><a href="story.html">生存日记</a><a href="multi.html">单局观察</a><a href="source.html">看源码</a><a href="https://github.com/2024-dada/SITP-text-survival" target="_blank" rel="noopener">代码仓库 ↗</a></nav></header>
+<main>
+<nav class="subnav" aria-label="本页"><a href="#tldr">30 秒看懂</a><a href="#actions">能做什么</a><a href="#water">水</a><a href="#food">吃</a><a href="#body">身体</a><a href="#weather">天气</a><a href="#death">怎么会死</a><a href="#notdone">没模拟的</a><a href="#words">名词对照</a></nav>
+
+<section class="card" id="tldr">
+  <h2>30 秒看懂</h2>
+  <p class="lead big">一个 AI 被丢到南太平洋一座无人小岛（Olorua）上，只能读文字、自己决定做什么，目标是活得尽量久。</p>
+  <div class="tldr">
+    <div><b>AI 只管“想”</b>它只看到一段中文描述（周围有什么、身体感觉），从十几个动作里选一个。</div>
+    <div><b>规则管“结果”</b>做没做成、花多久、身体怎么变，全由公开的规则代码算，AI 改不了。</div>
+    <div><b>可以重放</b>同一个种子 + 同样的决定 = 一模一样的结果。种子决定开局日期、天气、资源。</div>
+    <div><b>怎么算赢</b>比谁活得久。最常见的死法是缺水，所以找水最要紧。</div>
+  </div>
+  <h3>一局怎么转</h3>
+  <div class="loop"><span>世界走 15 分钟</span><i>→</i><span>把周围翻成文字</span><i>→</i><span class="ai">AI 选一个动作</span><i>→</i><span>规则结算</span><i>→</i><span>身体按天气和动作变化</span><i>→</i><span>结果写进“最近经历”</span><i>↺</i></div>
+  <p class="hint">一直转到人死或到时间上限。黄色那步是唯一问 AI 的地方。想亲眼看每一步怎么算：去 <a href="multi.html">单局观察</a> 新建一局，点“走 15 分钟”，每个人卡片里的 <b>“这一步怎么算的”</b> 会列出所有数字的来龙去脉。</p>
+  <p class="hint">当前规则版本：<code id="ver">读取中…</code>。本页数字直接读自网站正在用的规则文件，规则改了这里自动更新。</p>
+</section>
+
+<section class="card" id="actions">
+  <h2>AI 能做什么</h2>
+  <p class="hint">每次只能选一个。“写法”是 AI 回答里要写的英文代码名（程序要认它），意思见左边。</p>
+  <div id="actTable"></div>
+</section>
+
+<section class="card" id="water">
+  <h2>水：最要紧的一件事</h2>
+  <div id="waterBox"></div>
+</section>
+
+<section class="card" id="food">
+  <h2>吃：热量和采集</h2>
+  <div id="foodBox"></div>
+</section>
+
+<section class="card" id="body">
+  <h2>身体怎么算</h2>
+  <div id="bodyBox"></div>
+</section>
+
+<section class="card" id="weather">
+  <h2>天气、潮水怎么来</h2>
+  <div id="weatherBox"></div>
+</section>
+
+<section class="card" id="death">
+  <h2>怎么会死、什么时候会“倒下”</h2>
+  <p class="hint">身体模型每 5 分钟检查一遍下面这些条件。<b>致死</b> = 这条命结束；<b>倒下</b> = 不死，但手上的事被打断、被迫休息或睡着。</p>
+  <div id="deathBox"></div>
+</section>
+
+<section class="card" id="notdone">
+  <h2>没模拟的（结果因此偏乐观）</h2>
+  <ul id="notList"></ul>
+  <p class="hint" id="calib"></p>
+</section>
+
+<section class="card" id="words">
+  <h2>名词对照：页面和导出里看到的英文是什么意思</h2>
+  <div id="wordBox"></div>
+  <p class="hint">完整参数表（每个数字的出处）在 <a href="multi.html#more">单局观察 → 4 更多工具 → 规则参数与来源</a>；代码在 <a href="source.html">看源码</a>。</p>
+</section>
+</main>
+</body></html>

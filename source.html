@@ -4,7 +4,7 @@
 <!-- 本页只读不跑实验：载入和主页、生存日记页同一批推理模块（不加版本号，展示的就是线上正在用的版本），
      用来现场生成一次真实提示词、演示规则结算；不调用任何模型，不花钱。 -->
 <script defer src="data.js"></script><script defer src="model.js"></script><script defer src="observation.js"></script>
-<script defer src="sim/rules.js"></script><script defer src="sim/body_v1_core.js"></script><script defer src="sim/body.js"></script><script defer src="sim/params.js"></script><script defer src="sim/engine.js"></script><script defer src="sim/policies.js"></script><script defer src="sim/review.js"></script><script defer src="source.js"></script>
+<script defer src="sim/rules.js"></script><script defer src="sim/body_v1_core.js"></script><script defer src="sim/body.js"></script><script defer src="sim/params.js"></script><script defer src="sim/engine.js"></script><script defer src="sim/policies.js"></script><script defer src="sim/review.js"></script><script defer src="sim/explain.js"></script><script defer src="source.js"></script>
 <style>
 main{max-width:1100px}
 .flow{list-style:none;padding:0;margin:10px 0;counter-reset:f}
@@ -23,13 +23,17 @@ main{max-width:1100px}
 #code{height:70vh;min-height:360px;overflow:auto;background:var(--sunk);border:1px solid var(--line);border-radius:8px;font-family:ui-monospace,Consolas,monospace;font-size:.82rem;line-height:1.5;margin:0;padding:0}
 #code div{white-space:pre;padding:0 10px 0 0}
 #code div span.n{display:inline-block;width:4.2em;text-align:right;padding-right:12px;margin-right:8px;color:var(--mute);opacity:.7;border-right:1px solid var(--line);user-select:none}
-#code div.hit{background:var(--green-soft)}
+#code div.hit{background:var(--gold-soft)}
+#code div.q{background:var(--green-soft)}
+#code .cm{color:var(--green);font-family:var(--font-body)}
+#srcNote{background:var(--acc-soft);border-radius:8px;padding:8px 12px;margin:8px 0}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media(max-width:800px){.two{grid-template-columns:1fr}}
 table.files{border-collapse:collapse;width:100%;font-size:.92rem}table.files td{border-top:1px solid var(--line);padding:6px 8px;vertical-align:top}table.files td:first-child{white-space:nowrap}
 </style>
 </head><body>
-<header><a class="brand" href="./">◈ OLORUA <small>推理框架源码（公开）</small></a><nav><a href="./">主页</a><a href="story.html">生存日记</a><a href="multi.html">单局 / 多人</a><a href="source.html" aria-current="page">推理源码</a><a href="https://github.com/2024-dada/SITP-text-survival" target="_blank" rel="noopener">GitHub ↗</a></nav></header>
+<header><a class="brand" href="./">◈ Olorua 荒岛 <small>推理框架源码（公开）</small></a><nav><a href="./">主页</a><a href="rules.html">规则说明</a><a href="story.html">生存日记</a><a href="multi.html">单局观察</a><a href="source.html" aria-current="page">看源码</a><a href="https://github.com/2024-dada/SITP-text-survival" target="_blank" rel="noopener">代码仓库 ↗</a></nav></header>
 <main>
+<p class="hint" style="margin:8px 2px">规则本身（AI 能做什么、怎么会死）请看 <a href="rules.html">规则说明</a>；本页讲代码怎么跑。</p>
 <nav class="subnav" aria-label="本页"><a href="#flow">一次推理怎么走</a><a href="#demo">现场演示</a><a href="#src">看源码</a></nav>
 
 <section class="card">
@@ -69,15 +73,19 @@ table.files{border-collapse:collapse;width:100%;font-size:.92rem}table.files td{
     <div id="dmParsed" class="box"></div>
     <h3>④ 第 6–8 步：规则结算后，世界记下了什么</h3>
     <div class="two"><div><p class="hint">世界日志</p><div id="dmLog" class="box"></div></div><div><p class="hint">身体（规则算的数字 → 下一次感知里的感觉）</p><div id="dmBody" class="box"></div></div></div>
+    <h3>⑤ 每个数字为什么这样变</h3><div id="dmXp"></div>
   </div>
 </section>
 
 <section class="card" id="src">
   <h2>看源码</h2>
+  <p class="hint"><b>不会读代码也能看：</b>① 在下表点一个模块；② “跳到”选一个函数，上方蓝框会用大白话说它干什么；③ 勾“只看这个函数”就不用在几百行里找；④ 勾“只看中文注释”能把整个文件当说明书读。绿色字是程序员写的中文注释。</p>
   <table class="files"><tbody id="fileTable"></tbody></table>
-  <div class="row"><label>文件 <select id="srcFile"></select></label><label>跳到 <select id="srcJump"><option value="">（选一个函数）</option></select></label><a id="srcGh" href="#" target="_blank" rel="noopener">在 GitHub 上看这个文件 ↗</a><span id="srcMsg" class="hint"></span></div>
+  <div class="row"><label>文件 <select id="srcFile"></select></label><label>跳到 <select id="srcJump"><option value="">（整个文件）</option></select></label></div>
+  <div class="row"><label><input id="srcOnly" type="checkbox" checked> 只看这个函数</label><label><input id="srcCm" type="checkbox"> 只看中文注释</label><label>搜索 <input id="srcFind" type="text" size="14" placeholder="如 椰果、drink"></label><button id="srcNext" type="button">下一个</button><a id="srcGh" href="#" target="_blank" rel="noopener">去代码仓库看这一段 ↗</a></div>
+  <div id="srcNote"></div><p id="srcMsg" class="hint"></p>
   <pre id="code"></pre>
-  <p class="hint">data.js 是岛屿数据（一行约 30 万字），不在这里显示，可去 GitHub 看。网站的全部代码和每个版本的改动记录都在 <a href="https://github.com/2024-dada/SITP-text-survival" target="_blank" rel="noopener">GitHub 仓库</a>，改动说明见仓库里的 README.md。</p>
+  <p class="hint">data.js 是岛屿数据（一行约 30 万字），不在这里显示，可去代码仓库看。网站的全部代码和每个版本的改动记录都在 <a href="https://github.com/2024-dada/SITP-text-survival" target="_blank" rel="noopener">代码仓库（GitHub）</a>，改动说明见仓库里的 README.md。</p>
 </section>
 
 </main>
