@@ -1,17 +1,18 @@
-/* 赛博朋克主题背景（v7.5 原创）：“夜海上的 Olorua 全息观测台”。
+/* 赛博朋克主题背景（v7.5.2 原创）：“夜海上的 Olorua 全息观测台”。
    全部用本站自己的岛屿数据现场画，不用任何外部图片：
    · 岛：data.js 的真实岸线（ring）、38 个高程点（dem，按距离加权插值，垂直放大）、836 个格子的植被类型（岸带 / 灌丛 / 林地）→ 立体点云，等高线处更亮；
    · 海：点阵海面，三组方向不同的波浪叠加；月光在海面铺出一条亮带；
    · 岸：浪推到岸边时泛起蓝色夜光藻荧光，沿岸一圈一圈地走；
+   · 地点：data.js 的 219 个地点画成小亮点，营地、岩池标名字；
    · 雷达：扫描线绕岛旋转，扫过的地形和海面短暂点亮；
-   · 镜头缓缓绕岛旋转，鼠标可以带一点视差；左下角一行很淡的观测读数（岛名、经纬度、潮位、当地时间）。
+   · 镜头缓缓绕岛旋转，鼠标可以带一点视差；左下角一行很淡的观测读数（岛名、data.js 的经纬度、按模拟公式算的潮位、当地时间）；高度放大、波浪、月亮、雷达是美术效果。
    只在“外观 → 赛博朋克”时运行；最高 30 帧、后台停帧；系统“减少动态效果”或外观里关特效时只画一帧静态图。
    纯装饰，只读岛屿数据，不读写任何实验数据。 */
 (function () {
   'use strict';
   const root = document.documentElement;
   let btn, cv, g, W = 0, H = 0, DPR = 1, raf = 0, last = 0, running = false, built = false;
-  let isl = null, sea = null, ring = [], stars = [], tx = 0, mx = 0;
+  let isl = null, sea = null, ring = [], stars = [], tx = 0, mx = 0, marks = [], LATLON = '18°36′S 178°45′W';
   const reduce = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
   const active = () => root.dataset.theme === 'cyber';
   const animated = () => root.dataset.fx !== 'off' && !reduce.matches;
@@ -42,6 +43,10 @@
       pts.push(jx, h * EX, jy, bio, contour ? 1 : 0);
     }
     isl = new Float32Array(pts);
+    // 地点：data.js 的 219 个真实地点坐标（东、北，米），高度按同一套地形插值；营地和岩池单独标名字
+    const NAMED = { '01': '营地', '08': '岩池' };
+    marks = (D && D.sites ? D.sites : []).filter(s => isFinite(s.east_m) && isFinite(s.north_m)).map(s => { const cd = coastDist(s.east_m, s.north_m, R); return { x: s.east_m, z: s.north_m, y: elev(s.east_m, s.north_m) * clamp(cd / 45, 0, 1) * EX, label: NAMED[s.id] || '' }; });
+    if (D && D.origin) { const f = (v, p, n) => { const a = Math.abs(v), d = Math.floor(a), m = Math.round((a - d) * 60); return `${d}°${String(m).padStart(2, '0')}′${v < 0 ? n : p}`; }; LATLON = `${f(D.origin.latitude, 'N', 'S')} ${f(D.origin.longitude, 'E', 'W')}`; }
     // 海面网格：顺便记下离岸距离和绕岛角度（夜光藻、雷达用）
     const N = 92, span = 1150, sp = 2 * span / (N - 1), s = [];
     for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
@@ -130,6 +135,15 @@
         if (i % 6 === 0) { const gs = s * 7; g.globalAlpha = 0.11 + sc * 0.15; g.drawImage(HOLO[c], o[0] - gs, o[1] - gs, gs * 2, gs * 2); }
       }
     }
+    // 真实地点：小亮点；营地、岩池加呼吸光圈和名字
+    g.globalCompositeOperation = 'lighter';
+    for (const m of marks) {
+      if (!proj(m.x, m.y + 3, m.z, o)) continue;
+      if (!m.label) { g.globalAlpha = 0.55; g.fillStyle = '#d9fbff'; g.fillRect(o[0] - 1, o[1] - 1, 2, 2); continue; }
+      const pulse = 0.5 + 0.5 * Math.sin(t * 2 + m.x), gs = 14 + pulse * 10;
+      g.globalAlpha = 0.5 + pulse * 0.4; g.drawImage(HOLO[1], o[0] - gs, o[1] - gs, gs * 2, gs * 2);
+      const top = [o[0], o[1]]; if (proj(m.x, m.y + 60, m.z, o)) { g.globalAlpha = 0.7; g.strokeStyle = '#bff6ff'; g.lineWidth = 1; g.beginPath(); g.moveTo(top[0], top[1]); g.lineTo(o[0], o[1]); g.stroke(); g.globalAlpha = 0.85; g.fillStyle = '#e8fdff'; g.font = '12px ui-monospace,Consolas,monospace'; g.fillText(m.label, o[0] + 5, o[1] + 4); }
+    }
     // 雷达扫描线（海平面上的一道扇形亮边）
     if (proj(0, 0, 0, o)) {
       const cx = o[0], cy = o[1], ex = Math.cos(sweep) * 900, ez = Math.sin(sweep) * 900;
@@ -138,9 +152,10 @@
     g.globalCompositeOperation = 'source-over';
     // 暗角（中间文字区更稳）+ 左下观测读数
     const vg = g.createRadialGradient(W * 0.5, H * 0.5, Math.min(W, H) * 0.35, W * 0.5, H * 0.5, Math.max(W, H) * 0.85); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,2,8,.3)'); g.globalAlpha = 1; g.fillStyle = vg; g.fillRect(0, 0, W, H);
-    const tide = 0.5 * Math.cos(2 * Math.PI * (t / 60)), d = new Date();
+    // 潮位：与模拟里同一个公式（0.5 m 振幅、12.42 小时一周期），按此刻的时钟算
+    const d = new Date(), hr = d.getHours() + d.getMinutes() / 60, tide = 0.5 * Math.cos(2 * Math.PI * hr / 12.416667);
     g.globalAlpha = 0.45; g.fillStyle = '#9fe8ff'; g.font = '11px ui-monospace,Consolas,monospace';
-    g.fillText(`OLORUA  18°36′S 178°45′W   潮位 ${tide >= 0 ? '+' : ''}${tide.toFixed(2)} m   观测 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`, 16, H - 14);
+    g.fillText(`OLORUA  ${LATLON}   模拟潮位 ${tide >= 0 ? '+' : ''}${tide.toFixed(2)} m   观测 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`, 16, H - 14);
   }
   function frame(now) {
     if (!running) return;
