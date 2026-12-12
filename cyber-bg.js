@@ -1,179 +1,185 @@
-/* 赛博朋克主题的动态背景（v7.4，仿真美术版）：
-   底图是一张手绘级的霓虹未来城（assets/neon-city.webp，取自本组 mathmodeling-paper-checking 项目，MIT），
-   上面叠一层 canvas 动画，光效都“贴”在画里真实的位置上：
-   · 弯曲的霓虹扶手上有光脉冲流过；塔楼的竖向灯带有光扫过；环形廊桥偶尔闪过一道高光；
-   · 玻璃幕墙的窗灯随机明灭；细雨；两层薄雾慢慢飘；整张画有很慢的镜头推移。
-   只在“外观 → 赛博朋克”时运行；最高 30 帧，页面切到后台停帧；系统“减少动态效果”或外观里关特效时只显示静态底图。
-   纯装饰，不读写任何实验数据。 */
+/* 赛博朋克主题背景（v7.5 原创）：“夜海上的 Olorua 全息观测台”。
+   全部用本站自己的岛屿数据现场画，不用任何外部图片：
+   · 岛：data.js 的真实岸线（ring）、38 个高程点（dem，按距离加权插值，垂直放大）、836 个格子的植被类型（岸带 / 灌丛 / 林地）→ 立体点云，等高线处更亮；
+   · 海：点阵海面，三组方向不同的波浪叠加；月光在海面铺出一条亮带；
+   · 岸：浪推到岸边时泛起蓝色夜光藻荧光，沿岸一圈一圈地走；
+   · 雷达：扫描线绕岛旋转，扫过的地形和海面短暂点亮；
+   · 镜头缓缓绕岛旋转，鼠标可以带一点视差；左下角一行很淡的观测读数（岛名、经纬度、潮位、当地时间）。
+   只在“外观 → 赛博朋克”时运行；最高 30 帧、后台停帧；系统“减少动态效果”或外观里关特效时只画一帧静态图。
+   纯装饰，只读岛屿数据，不读写任何实验数据。 */
 (function () {
   'use strict';
   const root = document.documentElement;
-  const IMG = { w: 2560, h: 1707 };
-  /* 画中光路（坐标是占整张图宽高的比例） */
-  const SPEC = {
-    // 主扶手：从中景廊桥一路弯到右下角
-    pipe: [[0.60, 0.615], [0.65, 0.608], [0.70, 0.613], [0.75, 0.625], [0.78, 0.645], [0.80, 0.672], [0.796, 0.70], [0.81, 0.738], [0.85, 0.768], [0.90, 0.80], [0.95, 0.83], [1.0, 0.862]],
-    // 竖向灯带：主塔、副塔、中景塔
-    strips: [[[0.815, 0.06], [0.815, 0.43]], [[0.832, 0.15], [0.832, 0.45]], [[0.735, 0.25], [0.735, 0.47]], [[0.66, 0.33], [0.665, 0.58]]],
-    // 偶尔闪过高光的环廊与阳台
-    rails: [[[0.69, 0.395], [0.71, 0.372], [0.75, 0.362], [0.80, 0.36], [0.84, 0.365]], [[0.765, 0.49], [0.80, 0.472], [0.85, 0.462], [0.90, 0.455]], [[0.91, 0.255], [0.95, 0.22], [1.0, 0.185]], [[0.60, 0.985], [0.66, 0.948], [0.72, 0.915], [0.78, 0.893]]],
-    // 窗灯闪烁区域 [x0,y0,x1,y1]
-    windows: [[0.88, 0.30, 1.0, 0.70], [0.645, 0.30, 0.675, 0.58], [0.80, 0.12, 0.84, 0.44], [0.72, 0.26, 0.745, 0.46]],
-    // 远处空中航道（飞行器沿着飞，近大远小）
-    lanes: [[[0.50, 0.30], [0.62, 0.27], [0.76, 0.255], [0.90, 0.25], [1.02, 0.24]], [[1.02, 0.40], [0.88, 0.41], [0.74, 0.43], [0.60, 0.46], [0.48, 0.48]], [[0.52, 0.18], [0.66, 0.16], [0.80, 0.145], [1.02, 0.13]]],
-    // 室内樱花树（会飘下发光的花瓣）
-    trees: [[0.935, 0.40, 0.06], [0.81, 0.635, 0.06], [0.77, 0.85, 0.035]],
-    // 湿地面（雨点溅起的小涟漪）
-    floor: [0.62, 0.88, 1.0, 1.0],
-    // 主塔顶的航标闪光
-    beacons: [[0.815, 0.035], [0.735, 0.245], [0.665, 0.325]]
-  };
-  let host, cv, ctx, W = 0, H = 0, DPR = 1, map = null, raf = 0, last = 0, running = false, built = false;
-  let pulses = [], sweeps = [], glints = [], twinkles = [], drops = [], nextGlint = 0, crafts = [], lanes = [], petals = [], ripples = [], bokeh = [], beacons = [];
+  let cv, g, W = 0, H = 0, DPR = 1, raf = 0, last = 0, running = false, built = false;
+  let isl = null, sea = null, ring = [], stars = [], tx = 0, mx = 0;
   const reduce = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
   const active = () => root.dataset.theme === 'cyber';
   const animated = () => root.dataset.fx !== 'off' && !reduce.matches;
-  const rnd = (a, b) => a + Math.random() * (b - a);
+  const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+  const EX = 2.6; // 高程垂直放大倍数
 
-  function sprite(rgb, size = 64) {
-    const c = document.createElement('canvas'); c.width = c.height = size;
-    const g = c.getContext('2d'), r = size / 2, grd = g.createRadialGradient(r, r, 0, r, r, r);
-    grd.addColorStop(0, `rgba(${rgb},1)`); grd.addColorStop(0.25, `rgba(${rgb},0.45)`); grd.addColorStop(1, `rgba(${rgb},0)`);
-    g.fillStyle = grd; g.fillRect(0, 0, size, size); return c;
-  }
-  let GLOW = null;
-
-  function line(pts) {
-    const P = pts.map(([x, y]) => [map.x + x * map.w, map.y + y * map.h]), L = [0];
-    for (let i = 1; i < P.length; i++) L.push(L[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
-    return { P, L, len: L[L.length - 1] };
-  }
-  function at(l, s) {
-    s = Math.max(0, Math.min(l.len, s)); let i = 1;
-    while (i < l.L.length - 1 && l.L[i] < s) i++;
-    const k = (s - l.L[i - 1]) / (l.L[i] - l.L[i - 1] || 1);
-    return [l.P[i - 1][0] + (l.P[i][0] - l.P[i - 1][0]) * k, l.P[i - 1][1] + (l.P[i][1] - l.P[i - 1][1]) * k];
-  }
-  function layout() {
-    DPR = Math.min(window.devicePixelRatio || 1, 1.5);
-    W = host.clientWidth; H = host.clientHeight; if (!W || !H) return;
-    cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
-    // 和 CSS 的 background-size:cover; background-position:right center 一致
-    const s = Math.max(W / IMG.w, H / IMG.h), w = IMG.w * s, h = IMG.h * s;
-    map = { x: W - w, y: (H - h) / 2, w, h, s };
-    const pipe = line(SPEC.pipe);
-    pulses = Array.from({ length: 4 }, (_, i) => ({ l: pipe, s: pipe.len * (i / 4), v: rnd(0.05, 0.08) * pipe.len, tail: rnd(0.12, 0.2) * pipe.len, a: rnd(0.8, 1) }));
-    sweeps = SPEC.strips.map(p => { const l = line(p); return { l, s: rnd(-l.len, l.len), v: rnd(0.15, 0.28) * l.len, tail: l.len * 0.45, a: 0.75 }; });
-    glints = SPEC.rails.map(p => ({ l: line(p), s: -1 }));
-    twinkles = [];
-    for (const [x0, y0, x1, y1] of SPEC.windows) for (let i = 0; i < 26; i++)
-      twinkles.push({ x: map.x + rnd(x0, x1) * map.w, y: map.y + rnd(y0, y1) * map.h, ph: rnd(0, 6.28), sp: rnd(0.15, 0.6), sz: rnd(1.4, 2.6) * Math.max(0.7, map.s * 1.6), warm: Math.random() < 0.6 });
-    lanes = SPEC.lanes.map(line);
-    crafts = Array.from({ length: 7 }, (_, i) => ({ l: lanes[i % lanes.length], s: rnd(0, 1), v: rnd(0.03, 0.06), z: i % lanes.length }));
-    petals = Array.from({ length: 26 }, () => newPetal(true));
-    ripples = [];
-    bokeh = Array.from({ length: 14 }, () => ({ x: rnd(0, W), y: rnd(0, H), r: rnd(30, 110), vx: rnd(-6, 6), vy: rnd(-4, 2), ph: rnd(0, 6.28), c: Math.random() < 0.5 ? 'cyan' : 'magenta' }));
-    beacons = SPEC.beacons.map(([x, y], i) => ({ x: map.x + x * map.w, y: map.y + y * map.h, ph: i * 1.7 }));
-    drops = Array.from({ length: Math.min(200, Math.round(W * H / 11000)) }, () => ({ x: rnd(0, W), y: rnd(0, H), l: rnd(10, 24), v: rnd(7, 12) }));
-  }
-  function newPetal(anywhere) {
-    const [tx, ty, tr] = SPEC.trees[(Math.random() * SPEC.trees.length) | 0];
-    return { x: map.x + (tx + rnd(-tr, tr)) * map.w, y: map.y + (ty + (anywhere ? rnd(-0.03, 0.12) : rnd(-0.03, 0.02))) * map.h, vy: rnd(8, 18), vx: rnd(-14, -4), ph: rnd(0, 6.28), rot: rnd(0, 6.28), vr: rnd(-1.5, 1.5), sz: rnd(2, 4) * Math.max(0.8, map.s * 1.8), life: 0, max: rnd(6, 12), c: Math.random() < 0.5 ? '#ffb3d9' : '#ff8fc8' };
-  }
-  function comet(c, glow, width) {
-    const n = 12; let prev = at(c.l, c.s - c.tail);
-    for (let i = n - 1; i >= 0; i--) {
-      const p = at(c.l, c.s - c.tail * i / n), k = 1 - i / n, a = (c.a ?? 0.8) * k * k, gs = width * (5 + 9 * k);
-      ctx.globalAlpha = a * 0.7; ctx.drawImage(glow, p[0] - gs, p[1] - gs, gs * 2, gs * 2);
-      ctx.globalAlpha = a; ctx.beginPath(); ctx.moveTo(prev[0], prev[1]); ctx.lineTo(p[0], p[1]); ctx.stroke(); prev = p;
+  /* ---------- 由岛屿数据生成点云（只做一次） ---------- */
+  function inPoly(x, y, P) { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, yi] = P[i], [xj, yj] = P[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; }
+  function segDist(px, py, ax, ay, bx, by) { const dx = bx - ax, dy = by - ay, t = clamp(((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy || 1), 0, 1); return Math.hypot(px - ax - t * dx, py - ay - t * dy); }
+  function coastDist(x, y, R) { let d = 1e9; for (let i = 0; i < R.length; i++) { const a = R[i], b = R[(i + 1) % R.length]; d = Math.min(d, segDist(x, y, a[0], a[1], b[0], b[1])); } return d; }
+  function prepare() {
+    const D = window.ISLAND_DATA;
+    let R = D && D.ring && D.ring.length > 3 ? D.ring : Array.from({ length: 40 }, (_, i) => [280 * Math.cos(i / 40 * 6.283), 400 * Math.sin(i / 40 * 6.283)]);
+    const dem = D && D.dem ? D.dem : [[0, 0, 40]];
+    const zones = D && D.zones ? D.zones : [];
+    ring = R;
+    const elev = (x, y) => { let s = 0, w = 0; for (const [e, n, h] of dem) { const d2 = (e - x) ** 2 + (n - y) ** 2 + 400; const k = 1 / (d2 * d2); s += k * h; w += k; } return s / w; };
+    const BIO = { shore: 0, scrub: 1, woodland: 2 };
+    const pts = [];
+    const step = 9;
+    for (let y = -420; y <= 420; y += step) for (let x = -310; x <= 310; x += step) {
+      const jx = x + (Math.sin(x * 12.9898 + y * 78.233) * 43758.5453 % 1) * 3, jy = y + (Math.sin(x * 39.3468 + y * 11.135) * 24634.6345 % 1) * 3;
+      if (!inPoly(jx, jy, R)) continue;
+      const cd = coastDist(jx, jy, R), h = elev(jx, jy) * clamp(cd / 45, 0, 1);
+      let bio = cd < 18 ? 0 : 1;
+      for (const z of zones) { if (Math.abs(z.center[0] - jx) > 30 || Math.abs(z.center[1] - jy) > 30) continue; if (inPoly(jx, jy, z.polygon)) { bio = BIO[z.biome] ?? bio; break; } }
+      const contour = Math.abs(((h + 2.5) % 5) - 2.5) < 0.45 && h > 1.5;
+      pts.push(jx, h * EX, jy, bio, contour ? 1 : 0);
     }
+    isl = new Float32Array(pts);
+    // 海面网格：顺便记下离岸距离和绕岛角度（夜光藻、雷达用）
+    const N = 92, span = 1150, sp = 2 * span / (N - 1), s = [];
+    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+      const x = -span + i * sp, y = -span + j * sp;
+      if (inPoly(x, y, R)) continue;
+      s.push(x, y, coastDist(x, y, R), Math.atan2(y, x));
+    }
+    sea = new Float32Array(s);
+    // 近岸再补一圈密一些的点，夜光藻更细腻
+    const extra = [];
+    for (let i = 0; i < R.length; i++) { const a = R[i], b = R[(i + 1) % R.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); for (let t = 0; t < L; t += 7) { const k = t / L, x = a[0] + (b[0] - a[0]) * k, y = a[1] + (b[1] - a[1]) * k, nx = (b[1] - a[1]) / L, ny = -(b[0] - a[0]) / L; for (const off of [6, 16, 28]) { const ox = x + nx * off, oy = y + ny * off, ix = x - nx * off, iy = y - ny * off; const [px, py] = inPoly(ox, oy, R) ? [ix, iy] : [ox, oy]; extra.push(px, py, off, Math.atan2(py, px)); } } }
+    sea = Float32Array.from([...sea, ...extra]);
   }
-  function frame(t) {
+
+  /* ---------- 相机 ---------- */
+  let cam = null;
+  function camera(t) {
+    const yaw = t * 0.035 + mx * 0.25, R = 1280, ch = 520, p = Math.atan2(ch, R);
+    cam = { cy: Math.cos(yaw), sy: Math.sin(yaw), cp: Math.cos(p), sp: Math.sin(p), R, ch, f: Math.min(W, H * 1.6) * 1.05, ox: W * 0.6, oy: H * 0.5 };
+  }
+  // 世界坐标：x=东, y=上, z=北。返回屏幕 [x, y, 深度]
+  function proj(x, y, z, o) {
+    const c = cam, xr = x * c.cy - z * c.sy, zr = x * c.sy + z * c.cy;
+    const yy0 = y - c.ch, zz0 = zr + c.R;
+    const yy = yy0 * c.cp + zz0 * c.sp, zz = -yy0 * c.sp + zz0 * c.cp;
+    if (zz < 50) return false;
+    o[0] = c.ox + c.f * xr / zz; o[1] = c.oy - c.f * yy / zz; o[2] = zz; return true;
+  }
+  function wave(x, z, t) { return 5 * Math.sin(x * 0.012 + t * 0.9) + 3.5 * Math.sin((x * 0.6 + z * 0.8) * 0.018 - t * 1.3) + 2 * Math.sin((z - x * 0.3) * 0.03 + t * 1.9); }
+
+  function sprite(rgb, size = 48) { const c = document.createElement('canvas'); c.width = c.height = size; const x = c.getContext('2d'), r = size / 2, gr = x.createRadialGradient(r, r, 0, r, r, r); gr.addColorStop(0, `rgba(${rgb},1)`); gr.addColorStop(0.3, `rgba(${rgb},.4)`); gr.addColorStop(1, `rgba(${rgb},0)`); x.fillStyle = gr; x.fillRect(0, 0, size, size); return c; }
+  let BIOLUM = null, MOONG = null, HOLO = null;
+
+  /* ---------- 每帧 ---------- */
+  function draw(t) {
+    camera(t);
+    const o = [0, 0, 0];
+    // 天空
+    let sk = g.createLinearGradient(0, 0, 0, H); sk.addColorStop(0, '#01030a'); sk.addColorStop(0.42, '#041026'); sk.addColorStop(0.5, '#08203a'); sk.addColorStop(1, '#010409');
+    g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.fillStyle = sk; g.fillRect(0, 0, W, H);
+    for (const s of stars) { g.globalAlpha = s.a * (0.6 + 0.4 * Math.sin(t * s.sp + s.p)); g.fillStyle = '#cfe6ff'; g.fillRect(s.x, s.y, s.r, s.r); }
+    // 月亮与月晕
+    const mxp = W * 0.86, myp = H * 0.16, mr = Math.min(W, H) * 0.035;
+    g.globalAlpha = 0.5; g.drawImage(MOONG, mxp - mr * 9, myp - mr * 9, mr * 18, mr * 18);
+    g.globalAlpha = 1; const mg = g.createRadialGradient(mxp - mr * 0.3, myp - mr * 0.3, 0, mxp, myp, mr); mg.addColorStop(0, '#f4f8ff'); mg.addColorStop(1, '#b9cbe6'); g.fillStyle = mg; g.beginPath(); g.arc(mxp, myp, mr, 0, 7); g.fill();
+    // 地平线薄雾
+    const hz = cam.oy - cam.f * ((-cam.ch) * cam.cp + (cam.R + 1400) * cam.sp) / ((cam.ch) * cam.sp + (cam.R + 1400) * cam.cp);
+    let hg = g.createLinearGradient(0, hz - H * 0.12, 0, hz + H * 0.06); hg.addColorStop(0, 'rgba(40,110,170,0)'); hg.addColorStop(0.7, 'rgba(40,110,170,.22)'); hg.addColorStop(1, 'rgba(40,110,170,0)'); g.fillStyle = hg; g.fillRect(0, hz - H * 0.12, W, H * 0.18);
+
+    g.globalCompositeOperation = 'lighter';
+    const sweep = (t * 0.55) % (Math.PI * 2) - Math.PI;
+    const scan = a => { let d = sweep - a; d = ((d + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI; return d >= 0 && d < 0.9 ? 1 - d / 0.9 : 0; };
+    // 海面点阵
+    g.fillStyle = '#4fb4ff';
+    const glows = [];
+    for (let i = 0; i < sea.length; i += 4) {
+      const x = sea[i], z = sea[i + 1], cd = sea[i + 2], ang = sea[i + 3];
+      const h = wave(x, z, t);
+      if (!proj(x, h, z, o)) continue;
+      const depth = clamp(1 - (o[2] - 700) / 2300, 0.08, 1);
+      const crest = clamp((h + 10) / 21, 0, 1);
+      const moon = Math.exp(-(((o[0] - mxp) / (W * 0.035 + (o[1] - hz) * 0.12)) ** 2)) * (o[1] > hz ? 1 : 0) * crest * crest * 1.4;
+      const sc = scan(ang) * clamp(1 - cd / 700, 0, 1);
+      const a = (0.05 + 0.4 * crest ** 3) * depth + moon * 0.9 + sc * 0.35;
+      if (a < 0.02) continue;
+      g.globalAlpha = Math.min(1, a); const s = clamp(cam.f * 2.4 / o[2], 0.6, 3); g.fillStyle = moon > 0.25 ? '#e6f2ff' : '#4fb4ff'; g.fillRect(o[0], o[1], s, s);
+      // 夜光藻：浪推到近岸处时一圈一圈亮起
+      if (cd < 34) { const surf = Math.max(0, Math.sin(t * 1.25 - cd * 0.16 + ang * 4 + Math.sin(ang * 7 + t * 0.3) * 1.5)); const b = surf ** 5 * (1 - cd / 34); if (b > 0.05) glows.push(o[0], o[1], b, s); }
+    }
+    for (let i = 0; i < glows.length; i += 4) { const gs = glows[i + 3] * 7; g.globalAlpha = glows[i + 2] * 0.55; g.drawImage(BIOLUM, glows[i] - gs, glows[i + 1] - gs, gs * 2, gs * 2); }
+    // 岸线
+    g.lineWidth = 1; g.strokeStyle = '#7fe6ff'; g.globalAlpha = 0.55; g.beginPath();
+    for (let i = 0; i <= ring.length; i++) { const [x, z] = ring[i % ring.length]; if (proj(x, 0.5, z, o)) i ? g.lineTo(o[0], o[1]) : g.moveTo(o[0], o[1]); }
+    g.stroke();
+    // 岛点云（按植被上色，等高线更亮，雷达扫过时点亮）
+    const COL = ['#ffe2a6', '#7fd8ff', '#56f0c0'];
+    for (let c = 0; c < 3; c++) {
+      g.fillStyle = COL[c];
+      for (let i = 0; i < isl.length; i += 5) {
+        if (isl[i + 3] !== c) continue;
+        const x = isl[i], y = isl[i + 1], z = isl[i + 2];
+        if (!proj(x, y, z, o)) continue;
+        const sc = scan(Math.atan2(z, x));
+        const a = (isl[i + 4] ? 0.75 : 0.22 + y / (53 * EX) * 0.25) + sc * 0.6;
+        g.globalAlpha = Math.min(1, a); const s = clamp(cam.f * (isl[i + 4] ? 2.6 : 2) / o[2], 0.7, 2.8); g.fillRect(o[0], o[1], s, s);
+        if (i % 15 === 0) { const gs = s * 6; g.globalAlpha = 0.05 + sc * 0.12; g.drawImage(HOLO[c], o[0] - gs, o[1] - gs, gs * 2, gs * 2); }
+      }
+    }
+    // 雷达扫描线（海平面上的一道扇形亮边）
+    if (proj(0, 0, 0, o)) {
+      const cx = o[0], cy = o[1], ex = Math.cos(sweep) * 900, ez = Math.sin(sweep) * 900;
+      if (proj(ex, 0, ez, o)) { const lg = g.createLinearGradient(cx, cy, o[0], o[1]); lg.addColorStop(0, 'rgba(120,240,255,.5)'); lg.addColorStop(1, 'rgba(120,240,255,0)'); g.strokeStyle = lg; g.globalAlpha = 0.8; g.lineWidth = 1.2; g.beginPath(); g.moveTo(cx, cy); g.lineTo(o[0], o[1]); g.stroke(); }
+    }
+    g.globalCompositeOperation = 'source-over';
+    // 暗角（中间文字区更稳）+ 左下观测读数
+    const vg = g.createRadialGradient(W * 0.5, H * 0.5, Math.min(W, H) * 0.35, W * 0.5, H * 0.5, Math.max(W, H) * 0.85); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,2,8,.6)'); g.globalAlpha = 1; g.fillStyle = vg; g.fillRect(0, 0, W, H);
+    const tide = 0.5 * Math.cos(2 * Math.PI * (t / 60)), d = new Date();
+    g.globalAlpha = 0.45; g.fillStyle = '#9fe8ff'; g.font = '11px ui-monospace,Consolas,monospace';
+    g.fillText(`OLORUA  18°36′S 178°45′W   潮位 ${tide >= 0 ? '+' : ''}${tide.toFixed(2)} m   观测 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`, 16, H - 14);
+  }
+  function frame(now) {
     if (!running) return;
     raf = requestAnimationFrame(frame);
-    if (t - last < 33) return;
-    const dt = Math.min(0.1, (t - last) / 1000 || 0.033); last = t;
-    if (!map) layout(); if (!map) return;
-    ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.clearRect(0, 0, W, H);
-    ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
-    const sc = Math.max(0.8, map.s * 2);
-    // 主扶手上的光脉冲
-    ctx.strokeStyle = '#eafdff'; ctx.lineWidth = 2.2 * sc;
-    for (const p of pulses) { p.s += p.v * dt; if (p.s - p.tail > p.l.len) { p.s = rnd(-0.2, 0) * p.l.len; p.v = rnd(0.045, 0.075) * p.l.len; } comet(p, GLOW.cyan, 2.6 * sc); }
-    // 塔楼灯带的扫光
-    ctx.strokeStyle = '#ffe6f7'; ctx.lineWidth = 1.2 * sc;
-    for (const w of sweeps) { w.s += w.v * dt; if (w.s - w.tail > w.l.len) w.s = rnd(-1.5, -0.2) * w.l.len; comet(w, GLOW.magenta, 1.8 * sc); }
-    // 环廊高光：每隔几秒挑一条闪过
-    if (t > nextGlint && glints.every(g => g.s < 0)) { const g = glints[(Math.random() * glints.length) | 0]; g.s = 0; g.tail = g.l.len * 0.22; g.v = g.l.len * 0.45; g.a = 0.9; }
-    ctx.strokeStyle = '#eafdff';
-    for (const g of glints) if (g.s >= 0) { g.s += g.v * dt; comet(g, GLOW.ice, 2 * sc); if (g.s - g.tail > g.l.len) { g.s = -1; nextGlint = t + rnd(3000, 7000); } }
-    // 窗灯明灭
-    const ts = t / 1000;
-    for (const k of twinkles) { const v = Math.sin(ts * k.sp + k.ph); if (v < 0.55) continue; const a = Math.min(1, (v - 0.55) * 2.2), gs = k.sz * 5; ctx.globalAlpha = a * 0.85; ctx.drawImage(k.warm ? GLOW.warm : GLOW.magenta, k.x - gs, k.y - gs, gs * 2, gs * 2); }
-    // 塔顶航标：慢呼吸 + 偶尔的十字星芒
-    for (const b of beacons) {
-      const v = 0.5 + 0.5 * Math.sin(ts * 1.6 + b.ph), gs = (10 + 18 * v) * Math.max(0.8, map.s * 2);
-      ctx.globalAlpha = 0.35 + 0.5 * v; ctx.drawImage(GLOW.magenta, b.x - gs, b.y - gs, gs * 2, gs * 2);
-      if (v > 0.92) { ctx.globalAlpha = (v - 0.92) * 8; ctx.strokeStyle = '#ffd6f0'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(b.x - gs * 2.2, b.y); ctx.lineTo(b.x + gs * 2.2, b.y); ctx.moveTo(b.x, b.y - gs * 1.4); ctx.lineTo(b.x, b.y + gs * 1.4); ctx.stroke(); }
-    }
-    // 空中航道上的飞行器：白色前灯、红色尾灯、淡淡的光尾
-    for (const c of crafts) {
-      c.s += c.v * dt * 0.25; if (c.s > 1.05) { c.s = -0.05; c.v = rnd(0.03, 0.06); }
-      const L = c.l, p = at(L, c.s * L.len), q = at(L, (c.s - 0.04) * L.len), k = 0.6 + 0.25 * (2 - c.z), gs = 6 * k * Math.max(0.8, map.s * 2);
-      ctx.globalAlpha = 0.35; ctx.strokeStyle = '#9fe8ff'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(q[0], q[1]); ctx.lineTo(p[0], p[1]); ctx.stroke();
-      ctx.globalAlpha = 0.9; ctx.drawImage(GLOW.ice, p[0] - gs, p[1] - gs, gs * 2, gs * 2);
-      if (Math.sin(ts * 7 + c.z) > 0.3) { ctx.globalAlpha = 0.8; ctx.drawImage(GLOW.red, q[0] - gs * 0.6, q[1] - gs * 0.6, gs * 1.2, gs * 1.2); }
-    }
-    // 地面雨点涟漪
-    if (Math.random() < 0.5) { const [x0, y0, x1, y1] = SPEC.floor; ripples.push({ x: map.x + rnd(x0, x1) * map.w, y: map.y + rnd(y0, y1) * map.h, r: 0, a: rnd(0.25, 0.5) }); }
-    ctx.lineWidth = 1;
-    for (let i = ripples.length - 1; i >= 0; i--) { const r = ripples[i]; r.r += 18 * dt; r.a -= 0.5 * dt; if (r.a <= 0) { ripples.splice(i, 1); continue; } ctx.globalAlpha = r.a; ctx.strokeStyle = '#bff6ff'; ctx.beginPath(); ctx.ellipse(r.x, r.y, r.r, r.r * 0.28, 0, 0, 7); ctx.stroke(); }
-    ctx.globalCompositeOperation = 'source-over';
-    // 室内樱花树飘下的发光花瓣
-    for (let i = 0; i < petals.length; i++) {
-      const p = petals[i]; p.life += dt; p.y += p.vy * dt; p.x += (p.vx + Math.sin(ts * 1.3 + p.ph) * 10) * dt; p.rot += p.vr * dt;
-      if (p.life > p.max) { petals[i] = newPetal(false); continue; }
-      const fade = Math.min(1, p.life / 1.2, (p.max - p.life) / 1.5), s = p.sz;
-      ctx.globalAlpha = 0.35 * fade; ctx.drawImage(GLOW.magenta, p.x - s * 3, p.y - s * 3, s * 6, s * 6);
-      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot); ctx.scale(1, Math.max(0.25, Math.abs(Math.cos(ts * 2 + p.ph))));
-      ctx.globalAlpha = 0.9 * fade; ctx.fillStyle = p.c; ctx.beginPath();
-      ctx.moveTo(0, s); ctx.bezierCurveTo(-s * 0.82, s * 0.45, -s * 0.92, -s * 0.55, -s * 0.24, -s); ctx.lineTo(0, -s * 0.72); ctx.lineTo(s * 0.24, -s); ctx.bezierCurveTo(s * 0.92, -s * 0.55, s * 0.82, s * 0.45, 0, s); ctx.fill(); ctx.restore();
-    }
-    // 镜头前的失焦光斑（景深感）
-    ctx.globalCompositeOperation = 'lighter';
-    for (const b of bokeh) {
-      b.x += b.vx * dt; b.y += b.vy * dt; if (b.x < -b.r) b.x = W + b.r; if (b.x > W + b.r) b.x = -b.r; if (b.y < -b.r) b.y = H + b.r; if (b.y > H + b.r) b.y = -b.r;
-      ctx.globalAlpha = 0.05 + 0.04 * Math.sin(ts * 0.5 + b.ph); ctx.drawImage(GLOW[b.c], b.x - b.r, b.y - b.r, b.r * 2, b.r * 2);
-    }
-    // 细雨
-    ctx.globalCompositeOperation = 'source-over'; ctx.strokeStyle = '#d8dcff'; ctx.lineWidth = 1; ctx.beginPath();
-    for (const d of drops) { d.y += d.v * dt * 60; d.x -= d.v * dt * 9; if (d.y > H) { d.y = -20; d.x = rnd(0, W + 60); } ctx.moveTo(d.x, d.y); ctx.lineTo(d.x - d.l * 0.15, d.y + d.l); }
-    ctx.globalAlpha = 0.08; ctx.stroke(); ctx.globalAlpha = 1;
+    if (now - last < 33) return;
+    last = now; mx += (tx - mx) * 0.04;
+    g.setTransform(DPR, 0, 0, DPR, 0, 0); draw(now / 1000);
+  }
+  function resize() {
+    W = innerWidth; H = innerHeight; DPR = Math.min(window.devicePixelRatio || 1, 1.5);
+    cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+    stars = Array.from({ length: Math.round(W * H / 5000) }, () => ({ x: Math.random() * W, y: Math.random() * H * 0.5, r: Math.random() * 1.1 + 0.3, a: Math.random() * 0.6 + 0.2, sp: Math.random() * 1.5 + 0.3, p: Math.random() * 6.28 }));
+    if (!running) { g.setTransform(DPR, 0, 0, DPR, 0, 0); draw(performance.now() / 1000); }
   }
 
+  /* ---------- 开关 ---------- */
   function build() {
-    host = document.createElement('div'); host.className = 'cyScene'; host.setAttribute('aria-hidden', 'true');
-    host.innerHTML = '<div class="fog"></div><div class="fog b"></div>';
-    cv = document.createElement('canvas'); host.appendChild(cv); ctx = cv.getContext('2d');
-    document.body.prepend(host);
-    GLOW = { cyan: sprite('111,231,251'), ice: sprite('200,248,255'), warm: sprite('255,207,134'), magenta: sprite('255,92,175'), red: sprite('255,60,80') };
-    let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (running) layout(); }, 150); });
+    cv = document.createElement('canvas'); cv.className = 'cyScene'; cv.setAttribute('aria-hidden', 'true');
+    document.body.prepend(cv); g = cv.getContext('2d');
+    BIOLUM = sprite('70,200,255'); MOONG = sprite('150,190,255', 96); HOLO = [sprite('255,220,160'), sprite('110,210,255'), sprite('80,240,190')];
+    prepare();
+    addEventListener('resize', () => { if (active()) resize(); });
+    addEventListener('pointermove', e => { tx = e.clientX / innerWidth - 0.5; }, { passive: true });
     document.addEventListener('visibilitychange', sync);
-    built = true;
+    built = true; resize();
   }
-  function stop() { running = false; cancelAnimationFrame(raf); if (ctx) ctx.clearRect(0, 0, cv.width, cv.height); }
+  function stop() { running = false; cancelAnimationFrame(raf); }
   function sync() {
-    if (!active()) { if (built) { stop(); host.style.display = 'none'; } return; }
+    if (!active()) { if (built) { stop(); cv.style.display = 'none'; } return; }
     if (!built) build();
-    host.style.display = '';
-    root.classList.toggle('cy-still', !animated());
-    if (animated() && !document.hidden) { if (!running) { running = true; map = null; last = 0; raf = requestAnimationFrame(frame); } }
-    else stop();
+    cv.style.display = '';
+    if (animated() && !document.hidden) { if (!running) { running = true; last = 0; raf = requestAnimationFrame(frame); } }
+    else { stop(); g.setTransform(DPR, 0, 0, DPR, 0, 0); draw(performance.now() / 1000); }
   }
   function init() {
     new MutationObserver(sync).observe(root, { attributes: true, attributeFilter: ['data-theme', 'data-fx'] });
     if (reduce.addEventListener) reduce.addEventListener('change', sync);
     sync();
   }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+  // 等岛屿数据（data.js）载入后再开始；没有数据的页面用一个椭圆岛代替
+  if (document.readyState === 'complete') init(); else addEventListener('load', init);
 })();
