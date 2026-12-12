@@ -105,7 +105,13 @@
      不再一直显示当初的“椰果地带”误导自己（v5.3 修：AI 反复回到被采空的“椰果地带”找不到椰果）。 */
   function placeLabel(world, site) {
     if (site.id === '08') return '岩池';
-    if (site.id === '01') return '开阔空地（候选营地）';
+    // v7.2 修（框架 RSI-01）：集雨器建成后，营地标签写明“有集雨器”和上次亲眼看到时里面有没有水；
+    // 只在走到营地附近时更新（learnPlaces 只在附近调用），离开后不显示远处的实时水量。
+    if (site.id === '01') {
+      if (!world.island.collector) return '开阔空地（候选营地）';
+      const h = world.island.hour;
+      return `营地（有集雨器，第${dayIndex(h) - dayIndex(0) + 1}天${clockWords(h)}来看时${world.island.water.W02 > 0.01 ? '里面有水' : '是空的'}）`;
+    }
     const st = world.island.sites.find(x => x.id === site.id);
     const pools = st.pools.filter(a => R.HARVEST[a.resource]);
     const have = pools.filter(a => a.amount > 1e-9).map(a => R.HARVEST[a.resource].label);
@@ -483,6 +489,7 @@
       if (!world.island.collector) {
         s.inventory.wood -= A('collector_wood_kg'); s.inventory.fiber -= A('collector_fiber_kg');
         world.island.collector = true; M.event(world.island, `${s.name}在营地搭起集雨器（W02启用）`);
+        for (const o of world.survivors) learnPlaces(world, o);   // v7.2：在场的人当场看到集雨器建成，营地标签立刻更新（不在附近的人不变）
       }
     }
     if (res.give) {

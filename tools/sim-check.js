@@ -233,6 +233,14 @@ const strip = w => { const j = JSON.parse(E.serialize(w)); return JSON.stringify
     const used = w.survivors.filter(sv => !(sv.inventory.wood > 0));
     ok(w.island.collector && used.length === 1, `两人同时搭集雨器：只建成一个、只扣一份材料（扣了 ${used.length} 份）`);
     ok(w.survivors.some(sv => sv.memory.events.some(e => /正在这里搭集雨器/.test(e.text))), '后到的人被告知“别人正在这里搭”');
+    {
+      const camp1 = sv => sv.memory.places.find(p => p.site === '01');
+      ok(w.survivors.every(sv => camp1(sv) && /有集雨器/.test(camp1(sv).name) && !/候选营地/.test(camp1(sv).name)), '集雨器建成后，记得的营地标成“有集雨器”，不再是“候选营地”（RSI-01）');
+      const sv = w.survivors[0]; const before = camp1(sv).name;
+      sv.pos = [camp.east_m + 200, camp.north_m]; w.island.water.W02 = 2; E.perceive(w, sv);
+      ok(camp1(sv).name === before, '离开营地后，标签保持上次亲眼看到的状态，不显示远处实时水量');
+      ok(E.perceive(w, sv).text.includes(before), '【记得的地点】里能看到这个标签');
+    }
 
     let returned = 0, tried = 0;
     for (const sd of [5, 6, 7, 8, 9, 10]) {
