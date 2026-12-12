@@ -8,7 +8,7 @@
     { id: 'auto', name: '跟随系统', note: '白天浅色，晚上深色', sw: ['#eef4fa', '#050b18', '#38bdf8'] },
     { id: 'light', name: '晨岛', note: '浅海蓝', sw: ['#eef4fa', '#ffffff', '#0b5fc7'] },
     { id: 'dark', name: '夜海', note: '深海蓝', sw: ['#050b18', '#0b1628', '#38bdf8'] },
-    { id: 'cyber', name: '赛博朋克', note: '霓虹夜城、透视网格、扫描线', sw: ['#07040f', '#ff2bd6', '#00f0ff'] },
+    { id: 'cyber', name: '赛博朋克', note: '动态霓虹夜城、探照灯、雨夜', sw: ['#07040f', '#ff2bd6', '#00f0ff'] },
     { id: 'terminal', name: '绿屏终端', note: '老式荧光终端', sw: ['#030803', '#0b170b', '#39ff14'] }
   ];
   var DEF = { theme: 'auto', size: 'm', density: 'cozy', fx: 'on' };
@@ -81,3 +81,5 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', build); else build();
   window.OloruaUI = { THEMES: THEMES, get: function () { return Object.assign({}, state); } };
 })();
+/* v7.3：赛博朋克主题的动态背景（cyber-bg.js）。每页都加载，脚本自己判断只在赛博朋克主题下才画。 */
+(function () { try { var me = document.currentScript, s = document.createElement('script'); s.defer = true; s.src = new URL('cyber-bg.js', me ? me.src : location.href).href; document.head.appendChild(s); } catch (e) { } })();
