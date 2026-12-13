@@ -9,7 +9,7 @@
   const sg = (x, d = 2) => (x > 0 ? '+' : x < 0 ? '−' : '±') + Math.abs(x).toFixed(d);
 
   /* ---------- 中文对照：页面上出现的英文代码名一律在这里翻成中文 ---------- */
-  const ACTION_ZH = { move: '走路', goto: '去记得的地点', approach: '走近某人', forage: '采集', drink: '喝水', eat: '吃东西', build_collector: '搭集雨器', rest: '休息', sleep: '睡觉', say: '说话', give: '递东西', wait: '等待' };
+  const ACTION_ZH = { move: '走路', goto: '去记得的地点', approach: '走近某人', forage: '采集', drink: '喝水', eat: '吃东西', build_collector: '搭集雨器', distill: '蒸馏海水', rest: '休息', sleep: '睡觉', say: '说话', give: '递东西', wait: '等待' };
   /* 身体模型里的参数名 → 中文（规则页的“怎么会死”表、源码页的名词对照用） */
   const PARAM_ZH = {
     core_temp_c: '核心体温(℃)', skin_temp_c: '皮肤温度(℃)', heat_balance_w: '身体净得热(W)', shivering_heat_w: '发抖产热(W)', shivering_ceiling_w: '发抖产热上限', sweat_rate_l_h: '出汗速度(L/小时)', evaporative_cooling_w: '出汗蒸发散热(W)', muscle_glycogen_pct: '肌糖原(%)',

@@ -287,9 +287,25 @@ const strip = w => { const j = JSON.parse(E.serialize(w)); return JSON.stringify
     ok(/地点9：测试地带（就在这一带/.test(E.perceive(w5, s5).text), '人在某地点范围内时说“就在这一带”，不再报 5–10 米的方位');
   }
 
+  section('6k 规则 2.2：AI 求生者可以蒸馏海水');
+  {
+    const shoreSite = D.sites.filter(x => M.inside([x.east_m, x.north_m]) && M.edgeDist([x.east_m, x.north_m]) >= 5).sort((a, b) => M.edgeDist([a.east_m, a.north_m]) - M.edgeDist([b.east_m, b.north_m]))[0];
+    const w = E.create({ seed: 5, survivors: [{ name: '海', pos: [shoreSite.east_m, shoreSite.north_m] }, { name: '陆', pos: [D.sites.find(x => x.id === '01').east_m, D.sites.find(x => x.id === '01').north_m] }] });
+    const [a, b] = w.survivors;
+    ok(/蒸馏海水|distill/.test(P.ACTION_GUIDE.join ? P.ACTION_GUIDE.join('\n') : String(P.ACTION_GUIDE)) && P.parseAction('{"想法":"渴了","action":{"type":"蒸馏海水"}}').action.type === 'distill', 'AI 动作说明里有蒸馏海水，中文写法也能解析成 distill');
+    ok(/海水（有枯木、纤维、石块就能生火蒸馏）/.test(E.perceive(w, a).text), '站在海边时感知里写着可以蒸馏海水');
+    ok(/材料不够/.test(E.resolve(w, a, { type: 'distill' }).reason), '没带材料时蒸馏失败并说明缺什么');
+    b.inventory.wood = 2; b.inventory.fiber = 1; b.inventory.stone = 1;
+    ok(M.edgeDist(b.pos) <= R.ACTION.distill_shore_m.value || /离海太远/.test(E.resolve(w, b, { type: 'distill' }).reason), '离海远时不能蒸馏');
+    a.inventory.wood = 5; a.inventory.fiber = 1; a.inventory.stone = 1;
+    let got = 0, tries = 0;
+    for (let i = 0; i < 12 && got === 0; i++) { const r = E.resolve(w, a, { type: 'distill' }); tries++; if (r.ok) got = r.distill.L; a.decisions = (a.decisions || 0) + 1; }
+    ok(got >= 0.2 * 0.7 - 1e-9 && got <= 0.2 * 1.3 + 1e-9, `海边带齐材料能蒸出淡水（第 ${tries} 次生火成功，约 ${got.toFixed(2)} L）`);
+  }
+
   section('6h 规则 2.1：吃喝效果按种子波动');
   {
-    ok(R.version === 'sim-rules-2.1' && !('coconut_mixed' in R.EAT) && R.VARY && R.VARY.coconut_water.value === 0.25, '规则 2.1：去掉嫩老平均值，新增波动参数');
+    ok(/^sim-rules-2\.[12]$/.test(R.version) && !('coconut_mixed' in R.EAT) && R.VARY && R.VARY.coconut_water.value === 0.25, '规则 2.1：去掉嫩老平均值，新增波动参数');
     const openN = (seed, n) => { const w = E.create({ seed, maxHours: 48, survivors: [{ name: '甲', strategy: 'forager' }] }), s = w.survivors[0], out = [];
       for (let i = 0; i < n; i++) { s.inventory = { coconut: 1, stone: 1 }; s.coconut_young = 1; const r = E.resolve(w, s, { type: 'eat', item: '嫩椰果' }); s.decisions++; out.push(r.eat); } return out; };
     const a = openN(5, 200), b = openN(5, 200), c = openN(6, 200);

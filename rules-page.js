@@ -20,6 +20,7 @@
       ['喝水', '<code>drink</code>', '15 分钟', `站在岩池或集雨器旁，一次最多喝 ${v(A.drink_L_per_15min)} L`],
       ['吃东西', '<code>eat</code>', '每份 5–15 分钟', `开椰果会同时喝到椰子水；手边没石块时开椰成功率只有 ${v(A.open_coconut_no_stone_success) * 100}%`],
       ['搭集雨器', '<code>build_collector</code>', `${v(A.collector_hours)} 小时`, `在开阔空地，用枯木 ${v(A.collector_wood_kg)} kg + 纤维 ${v(A.collector_fiber_kg)} kg；全岛只能有一个，所有人都能用`],
+      ['蒸馏海水', '<code>distill</code>', `${v(A.distill_hours)} 小时（生火失败 30 分钟）`, `离岸 ${v(A.distill_shore_m)} 米内；身上要有枯木 ${v(A.distill_wood_kg)} kg、纤维 ${v(A.distill_fiber_kg)} kg、一块石块。热石法：烧石块丢进海水里煮，用纤维团收水汽拧出淡水，每次约 ${v(A.distill_yield_L)} L（±30%）当场喝掉。生火成功率：干燥 ${v(A.distill_fire_success) * 100}%，下雨 ${v(A.distill_fire_success_rain) * 100}%。产水量和成功率都是估算，没有实测`],
       ['休息 / 睡觉', '<code>rest</code> / <code>sleep</code>', `0.25–${v(A.max_rest_hours)} 小时`, '休息恢复疲劳；睡觉才能消掉困意'],
       ['说话', '<code>say</code>', '15 分钟', `白天 ${v(A.hear_day_m)} 米内、下雨 ${v(A.hear_rain_m)} 米内的人能听到`],
       ['递东西', '<code>give</code>', '15 分钟', `对方要在 ${v(A.give_m)} 米内`]

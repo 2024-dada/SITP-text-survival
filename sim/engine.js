@@ -26,6 +26,18 @@
     return DIRS[Math.round(ang / 45) % 8][0] + '方';
   }
   const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  /* 2.2：离自己最近的岸线点（规则机器人去海边蒸馏用），返回 {dir, d}，与“看见的东西”同样格式。 */
+  function nearestShore(p) {
+    let best = null, bd = Infinity;
+    for (let i = 0; i < D.ring.length; i++) {
+      const a = D.ring[i], b = D.ring[(i + 1) % D.ring.length], dx = b[0] - a[0], dy = b[1] - a[1];
+      const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1))), q = [a[0] + t * dx, a[1] + t * dy], d = dist(p, q);
+      if (d < bd) { bd = d; best = q; }
+    }
+    // 往岸线方向走到离岸约 10 米处（走到海里会被挡下）
+    const k = bd > 10 ? (bd - 10) / bd : 0, tgt = [p[0] + (best[0] - p[0]) * k, p[1] + (best[1] - p[1]) * k];
+    return { dir: relDir(p, tgt), d: Math.max(0, Math.round(bd - 10)) };
+  }
 
   const RES_NAMES = { 椰果: 'R03', 椰子: 'R03', 枯木: 'R01', 木头: 'R01', 木材: 'R01', 纤维: 'R02', 草叶纤维: 'R02', 草: 'R02', 鱼: 'R05', 生鱼: 'R05', 贝: 'R06', 贝类: 'R06', 甲壳类: 'R07', 蟹: 'R07', 螃蟹: 'R07', 小型甲壳类: 'R07', 石块: 'R09', 石头: 'R09', 空壳碎屑: 'R10', 碎屑: 'R10', 空壳: 'R10' };
   const ITEM_NAMES = Object.fromEntries(Object.entries(R.ITEMS).flatMap(([k, v]) => [[v.name, k], [k, k]]));
@@ -174,7 +186,7 @@
     const net = Math.round(dist([then.e, then.n], s.pos) / 5) * 5;
     if (net >= 60) return null;
     const cnt = {};
-    for (const d of ds) { const k = { move: '走动', goto: '前往', approach: '走近别人', forage: '采集', build_collector: '搭集雨器', say: '说话', give: '递东西', drink: '喝水', eat: '吃东西' }[d.action && d.action.type] || '其他'; cnt[k] = (cnt[k] || 0) + 1; }
+    for (const d of ds) { const k = { move: '走动', goto: '前往', approach: '走近别人', forage: '采集', build_collector: '搭集雨器', distill: '蒸馏海水', say: '说话', give: '递东西', drink: '喝水', eat: '吃东西' }[d.action && d.action.type] || '其他'; cnt[k] = (cnt[k] || 0) + 1; }
     return { n: ds.length, net, what: Object.entries(cnt).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k}${v}次`).join('、') };
   }
   function perceive(world, s) {
@@ -192,6 +204,7 @@
     const here = D.sites.filter(site => dist([site.east_m, site.north_m], s.pos) <= (site.radius_m || 24) + 5);
     const hereKinds = [...new Set(here.flatMap(site => (world.island.sites.find(x => x.id === site.id).pools || []).filter(a => R.HARVEST[a.resource] && a.amount > 1e-9).map(a => R.HARVEST[a.resource].label)))];
     const nearPool = here.some(x => x.id === '08'), nearCamp = here.some(x => x.id === '01');
+    const shoreD = M.edgeDist(s.pos), nearShore = shoreD <= A('distill_shore_m');
     // v5.6.1：人已经在某个地点的范围里（与【脚边可动手】同一个范围）就说“就在这一带”，免得小模型对着 5 米外的中心点来回挪。
     const places = s.memory.places.map(p => { const st = p.site && siteById.get(p.site); return { name: p.name, dir: relDir(s.pos, p.pos), d: Math.round(dist(p.pos, s.pos) / 5) * 5, inside: !!st && dist(p.pos, s.pos) <= (st.radius_m || 24) + 5 }; });
     const stuck = stuckInfo(world, s);
@@ -214,7 +227,7 @@
     const shoreLabels = new Set(Object.values(R.HARVEST).filter(r => r.shore).map(r => r.label));
     const coSite = here.find(site => (world.island.sites.find(x => x.id === site.id).pools || []).some(a => a.resource === 'R03' && a.amount > 1e-9));
     const hereText = hereKinds.map(k => shoreNow && shoreLabels.has(k) ? `${k}（${shoreNow}，现在采不了）` : k === '椰果' && coSite ? `椰果（${maturityWords(youngFrac(world, coSite.id))}）` : k);
-    if (hereKinds.length || nearPool || nearCamp) lines.push(`【脚边可动手】${[...hereText, nearPool ? (world.island.water.W01 > 0.01 ? '岩池（低处有积水）' : '岩池（干了）') : '', nearCamp ? (world.island.collector ? (world.island.water.W02 > 0.01 ? '集雨器（里面有水）' : '集雨器（空的）') : '开阔空地（可搭集雨器）') : ''].filter(Boolean).join('、')}`);
+    if (hereKinds.length || nearPool || nearCamp || nearShore) lines.push(`【脚边可动手】${[...hereText, nearPool ? (world.island.water.W01 > 0.01 ? '岩池（低处有积水）' : '岩池（干了）') : '', nearCamp ? (world.island.collector ? (world.island.water.W02 > 0.01 ? '集雨器（里面有水）' : '集雨器（空的）') : '开阔空地（可搭集雨器）') : '', nearShore ? '海水（有枯木、纤维、石块就能生火蒸馏）' : ''].filter(Boolean).join('、')}`);
     lines.push(`【看到的人】${people.length ? people.map(p => `${p.name}在${p.dir}约${p.d}米，${p.alive ? p.doing : '一动不动地倒在地上'}`).join('；') : '没有看到别人'}`);
     if (heard.length) lines.push(`【听到】${heard.map(h => `${h.from}：“${h.text}”`).join(' ')}`);
     lines.push(`【随身物品】${inv.length ? inv.join('、') : '空手'}`);
@@ -229,7 +242,7 @@
       text: lines.join('\n'),
       facts: {
         day, daylight: w.daylight, raining: w.rain > 0, hunger: Body.hunger(s.body), thirst: Body.thirst(s.body), fatigue: Math.round(s.body.fatigue),
-        cold: s.body.core_temp_c < 36.3, wet: s.body.wetness, seen, here: hereKinds, nearPool, nearCamp, collector: world.island.collector,
+        cold: s.body.core_temp_c < 36.3, wet: s.body.wetness, seen, here: hereKinds, nearPool, nearCamp, collector: world.island.collector, nearShore, shore: nearestShore(s.pos),
         poolWater: nearPool && world.island.water.W01 > 0.01, collectorWater: nearCamp && world.island.collector && world.island.water.W02 > 0.01,
         stuck: !!stuck || failRep >= 3,   // 原地打转两小时没收获，或同一个失败连续 3 次
         failRepeat: failRep,
@@ -426,6 +439,21 @@
           return fail('搭集雨器', `材料不够（需要枯木${A('collector_wood_kg')}kg、纤维${A('collector_fiber_kg')}kg）`);
         return { ok: true, verb: '搭集雨器', hours: q4(A('collector_hours')), met: R.MET.craft.value, mode: 'active', build: true, text: '用枯木和纤维搭好了一个简易集雨器' };
       }
+      case 'distill': {
+        // 2.2：热石法蒸馏海水，得到的淡水当场喝掉（没有盛水容器）。
+        if (M.edgeDist(s.pos) > A('distill_shore_m')) return fail('蒸馏海水', '这里离海太远，要走到岸边');
+        const need = [];
+        if ((s.inventory.wood || 0) < A('distill_wood_kg') - 1e-9) need.push(`枯木${A('distill_wood_kg')}kg`);
+        if ((s.inventory.fiber || 0) < A('distill_fiber_kg') - 1e-9) need.push(`纤维${A('distill_fiber_kg')}kg（引火）`);
+        if (!((s.inventory.stone || 0) > 0)) need.push('石块（烧热了丢进海水里煮）');
+        if (need.length) return fail('蒸馏海水', '材料不够，需要' + need.join('、'));
+        const pFire = w.rain > 0 ? A('distill_fire_success_rain') : A('distill_fire_success');
+        if (rng(world, `fire:${s.id}:${s.decisions}`) >= pFire)
+          return { ok: false, verb: '生火', reason: w.rain > 0 ? '下着雨，柴和引火的纤维都潮了，没生起火' : '钻了半天木头没生起火', hours: 0.5, met: R.MET.craft.value, mode: 'active', distill: { L: 0, wood: 0, fiber: A('distill_fiber_kg') } };
+        const L = A('distill_yield_L') * vary(world, `distill:${s.id}:${s.decisions}`, R.VARY.distill.value);
+        return { ok: true, verb: '蒸馏海水', hours: q4(A('distill_hours')), met: R.MET.craft.value, mode: 'active', distill: { L, wood: A('distill_wood_kg'), fiber: A('distill_fiber_kg') },
+          text: `在海边生火烧石块煮海水，用纤维团收水汽拧出约${L.toFixed(2)}升淡水，当场喝了` };
+      }
       case 'rest': case 'sleep': case 'wait': {
         const hrs = type === 'wait' ? STEP : clamp(Number(action.hours) || 1, STEP, A('max_rest_hours'));
         const sleep = type === 'sleep';
@@ -489,6 +517,10 @@
       dailyCount(s, res.harvest.rid, world.island.hour); s.daily.counts[res.harvest.rid] = (s.daily.counts[res.harvest.rid] || 0) + res.harvest.qty;
     }
     if (res.drink) { Body.drink(b, res.drink.L); s.stats.drunk_L += res.drink.L; }
+    if (res.distill) {
+      s.inventory.wood = Math.max(0, (s.inventory.wood || 0) - res.distill.wood); s.inventory.fiber = Math.max(0, (s.inventory.fiber || 0) - res.distill.fiber);
+      if (res.distill.L > 0) { Body.drink(b, res.distill.L); s.stats.drunk_L += res.distill.L; }
+    }
     if (res.eat) {
       s.inventory[res.eat.item] -= res.eat.used;
       if (res.eat.young) s.coconut_young = Math.max(0, (s.coconut_young || 0) - res.eat.young);

@@ -25,11 +25,21 @@
     if (f.collectorWater) return { type: 'drink', source: '集雨器' };
     if (has(f.inventory, 'coconut')) return { type: 'eat', item: '椰果' };
     if (f.here.includes('椰果')) return { type: 'forage', target: '椰果' };
+    // 2.2：材料齐了、人在海边，就生火蒸馏海水
+    const canDistill = has(f.inventory, 'wood', 1) && has(f.inventory, 'fiber', 0.1) && has(f.inventory, 'stone');
     const pool = placeWith(p, /岩池/); if (pool && !s._poolDry) return { type: 'goto', place: pool.name };
     if (f.collector) { const c = placeWith(p, /候选营地/); if (c) return { type: 'goto', place: c.name }; }
     const seen = seenWith(p, 'R03'); if (seen) return { type: 'move', direction: strip(seen.dir), distance_m: seen.d };
     const known = placeWith(p, /椰果/); if (known) return { type: 'goto', place: known.name };
+    if (canDistill && f.nearShore) return { type: 'distill' };
+    if (canDistill && f.shore && f.shore.d > 0) return { type: 'move', direction: strip(f.shore.dir), distance_m: f.shore.d };
     return explore(s, p, ctx);
+  }
+  /* 2.2：白天手头不忙时，顺手备好蒸馏用的枯木（最多 3 kg，纤维开椰果就有）。 */
+  function stockFuel(p) {
+    const f = p.facts;
+    if (f.thirst < 40 && f.daylight && (f.inventory.wood || 0) < 3 && f.here.includes('枯木')) return { type: 'forage', target: '枯木' };
+    return null;
   }
   function foodPlan(s, p, ctx) {
     const f = p.facts, inv = f.inventory;
@@ -66,6 +76,7 @@
         if (f.fatigue > 75) return { type: 'rest', hours: 1 };
         if (night(p)) return { type: 'sleep', hours: 2 };
         if (f.here.includes('椰果') && (f.inventory.coconut || 0) < 4) return { type: 'forage', target: '椰果' };
+        const fuel = stockFuel(p); if (fuel) return fuel;
         return explore(s, p, ctx);
       }
     },
@@ -89,6 +100,7 @@
           if (seen) return { type: 'move', direction: strip(seen.dir), distance_m: seen.d };
         }
         if (f.here.includes('椰果') && (inv.coconut || 0) < 4) return { type: 'forage', target: '椰果' };
+        if (f.collector) { const fuel = stockFuel(p); if (fuel) return fuel; }
         return explore(s, p, ctx);
       }
     },
@@ -164,11 +176,12 @@
     '- {"type":"drink","source":"岩池|集雨器"}  人要在旁边',
     '- {"type":"eat","item":"椰果|嫩椰果|老椰果|生鱼|贝类|甲壳类","amount":数字}  开椰果会同时喝到椰子水（只说“椰果”时先开嫩椰）；身上有石块更容易打开',
     '- {"type":"build_collector"}  在开阔空地，用枯木3kg+纤维2kg搭集雨器，所有人都能用',
+    '- {"type":"distill"}  在海边，身上有枯木1kg、纤维0.1kg、石块：生火烧石块煮海水，用纤维收水汽，约1小时得到小半杯淡水当场喝掉；下雨难生火',
     '- {"type":"rest","hours":数字} / {"type":"sleep","hours":数字}  0.25–8小时',
     '- {"type":"say","text":"说的话"}  附近的人能听到',
     '- {"type":"give","person":"名字","item":"物品名","amount":数字}  对方要在5米内',
     '常识（任何人都知道的，不是攻略）：嫩椰水多肉少，开一个能喝到一大杯水；老椰水少肉多，只有小半杯水但椰肉管饱。椰果是岛上最稳的水源，口渴靠嫩椰，饥饿靠老椰；集雨器只有下过雨才会有水；岛上只能搭一个集雨器。',
-    '贝类、螃蟹、鱼能充饥，但几乎不解渴；口渴要靠椰子水或淡水。',
+    '贝类、螃蟹、鱼能充饥，但几乎不解渴；口渴要靠椰子水或淡水。海水不能直接喝，要蒸馏；蒸馏费柴，一次只得小半杯。',
     '“记得的地点”是你上次亲眼看到的样子；标着“已采光”的东西那里已经没有了。附近找不到，就得自己往没去过的方向走远些去找，别人不一定知道。',
     '走路一次最少也算15分钟，15分钟大约能走几百米，只挪二三十米很浪费；看到想去的东西，就按描述里的方向和距离一次走过去。【眼前】里各个方向（面前、右侧、身后、左侧）的距离都是相对你自己说的。',
     '如果【最近经历】里同一个动作接连失败，说明这样做行不通，必须换做法，不要重复。',
@@ -221,7 +234,7 @@
       throw Error('JSON 格式不对：' + e0.message);
     }
   }
-  const TYPE_ALIAS = { 移动: 'move', 走: 'move', 前往: 'goto', 去: 'goto', 靠近: 'approach', 采集: 'forage', 喝: 'drink', 喝水: 'drink', 吃: 'eat', 搭集雨器: 'build_collector', 休息: 'rest', 睡觉: 'sleep', 说: 'say', 给: 'give', walk: 'move', go: 'goto', collect: 'forage', gather: 'forage' };
+  const TYPE_ALIAS = { 移动: 'move', 走: 'move', 前往: 'goto', 去: 'goto', 靠近: 'approach', 采集: 'forage', 喝: 'drink', 喝水: 'drink', 吃: 'eat', 搭集雨器: 'build_collector', 蒸馏: 'distill', 蒸馏海水: 'distill', 休息: 'rest', 睡觉: 'sleep', 说: 'say', 给: 'give', walk: 'move', go: 'goto', collect: 'forage', gather: 'forage' };
   function parseAction(text) {
     const raw = firstObject(stripThinking(text));
     if (!raw) throw Error('模型没有返回 JSON');

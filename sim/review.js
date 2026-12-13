@@ -42,6 +42,7 @@
     if (t === 'drink') return `喝 ${a.source || ''}`;
     if (t === 'eat') return `吃 ${a.item || ''}${a.amount ? ' ×' + a.amount : ''}`;
     if (t === 'build_collector') return '搭集雨器';
+    if (t === 'distill') return '蒸馏海水';
     if (t === 'rest' || t === 'sleep') return `${t === 'sleep' ? '睡' : '休息'} ${a.hours || ''} 小时`;
     if (t === 'say') return `说：“${a.text || ''}”`;
     if (t === 'give') return `给 ${a.person || ''} ${a.item || ''}${a.amount ? ' ×' + a.amount : ''}`;
