@@ -40,6 +40,8 @@
   function youngOf(s) { return Math.min(s.coconut_young || 0, Math.floor((s.inventory.coconut || 0) + 1e-9)); }
 
   function rng(world, key) { return M.rnd(world.seed, key); }
+  /* 2.1：按种子抽一个 1 ± frac 的均匀波动系数（同一种子、同一键结果相同）。 */
+  function vary(world, key, frac) { return 1 + frac * (2 * rng(world, key) - 1); }
   function weatherAt(world, p, h = world.island.hour) { return M.weather(h, world.seed, p); }
   function sheltered(p) { const z = M.zone(p); return !!z && z.biome === 'woodland'; }
   function dayIndex(hour) { return Math.floor((hour + 9) / 24); }
@@ -376,7 +378,8 @@
         if (!key) return fail('喝水', '附近没有能喝的水');
         if (key === 'W01' && !near('08')) return fail('喝水', '岩池不在身边');
         if (key === 'W02' && (!world.island.collector || !near('01'))) return fail('喝水', world.island.collector ? '集雨器不在身边' : '还没有集雨器');
-        const want = Math.min(A('drink_L_per_15min'), s.body.water_deficit_L + 0.2);
+        // 2.1：一次能喝下多少按种子波动（R.VARY.drink_sip）。
+        const want = Math.min(A('drink_L_per_15min') * vary(world, `sip:${s.id}:${s.decisions}`, R.VARY.drink_sip.value), s.body.water_deficit_L + 0.2);
         const got = Math.min(world.island.water[key], want);
         if (got < 0.01) return fail('喝水', key === 'W01' ? '岩池里几乎没水了' : '集雨器里没有水');
         return { ok: true, verb: '喝水', hours: STEP, met: R.MET.rest.value, mode: 'active', drink: { key, L: got }, text: `从${key === 'W01' ? '岩池' : '集雨器'}喝了约${got.toFixed(2)}升水（未处理的原水）` };
@@ -395,13 +398,22 @@
           const wantOld = /老|成熟/.test(String(action.item || '')), y = youngOf(s), o = Math.round(have) - y;
           const nOld = wantOld ? Math.min(units, o) : Math.max(0, units - y), nYoung = units - nOld;
           const RY = R.EAT.coconut_young, RO = R.EAT.coconut, kw = R.FOOD.coconut_water_kcal_L.value;
-          const wm = PX(world, 'coconut_water_mult', 1), wy = RY.water_L * wm, wo = RO.water_L * wm;
-          const water = nYoung * wy + nOld * wo, kcal = nYoung * (RY.meat_kg * R.FOOD[RY.kcal_key].value + wy * kw) + nOld * (RO.meat_kg * R.FOOD[RO.kcal_key].value + wo * kw);
+          const wm = PX(world, 'coconut_water_mult', 1);
+          // 2.1：每个椰果的椰子水和椰肉各按种子波动（R.VARY），先开的是嫩椰。
+          let water = 0, kcal = 0;
+          for (let i = 0; i < units; i++) {
+            const RR = i < nYoung ? RY : RO;
+            const w1 = RR.water_L * wm * vary(world, `cw:${s.id}:${s.decisions}:${i}`, R.VARY.coconut_water.value);
+            const m1 = RR.meat_kg * vary(world, `cm:${s.id}:${s.decisions}:${i}`, R.VARY.coconut_meat.value);
+            water += w1; kcal += m1 * R.FOOD[RR.kcal_key].value + w1 * kw;
+          }
           return { ok: true, verb: '开椰果吃喝', hours: q4(units * rule.minutes / 60), met: R.MET.eat.value, mode: 'active',
             eat: { item, used: units, young: nYoung, kcal, water }, text: `开了${[nYoung ? `嫩椰${nYoung}个` : '', nOld ? `老椰${nOld}个` : ''].filter(Boolean).join('、')}，喝到约${water.toFixed(2)}升椰子水，吃了椰肉` };
         }
-        const kcal = units * (rule.meat_kg * R.FOOD[rule.kcal_key].value + (rule.water_L || 0) * R.FOOD.coconut_water_kcal_L.value);
-        const water = units * (rule.water_L || 0);
+        // 2.1：每份食物的可食肉按种子波动（R.VARY.animal_meat）。
+        let kcal = 0;
+        for (let i = 0; i < units; i++) kcal += rule.meat_kg * vary(world, `am:${s.id}:${s.decisions}:${i}`, R.VARY.animal_meat.value) * R.FOOD[rule.kcal_key].value;
+        const water = 0;
         return { ok: true, verb: '吃' + R.ITEMS[item].name, hours: q4(units * rule.minutes / 60), met: R.MET.eat.value, mode: 'active',
           eat: { item, used: units * rule.per, kcal, water }, text: `吃了${units * rule.per}${R.ITEMS[item].unit}${R.ITEMS[item].name}${water ? `，喝到约${water.toFixed(2)}升椰子水` : ''}（生食）` };
       }

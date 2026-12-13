@@ -110,7 +110,7 @@ try{
   await ev("window.fetch=window.__realFetch3;true");
   console.log('## 模型假设');
   ok(await ev("!!document.getElementById('guardStuck')&&!document.getElementById('guardStuck').checked"),'“原地打转时由规则接管”开关存在，默认关');
-  ok(await ev("/模型假设与版本/.test(document.getElementById('ruleTable').textContent)&&/sim-rules-2.0/.test(document.getElementById('ruleTable').textContent)&&/当地太阳时/.test(document.getElementById('ruleTable').textContent)&&/未模拟/.test(document.getElementById('ruleTable').textContent)"),'规则页列出模型假设、版本、时钟口径和未模拟的风险');
+  ok(await ev("/模型假设与版本/.test(document.getElementById('ruleTable').textContent)&&/sim-rules-2.1/.test(document.getElementById('ruleTable').textContent)&&/当地太阳时/.test(document.getElementById('ruleTable').textContent)&&/未模拟/.test(document.getElementById('ruleTable').textContent)"),'规则页列出模型假设、版本、时钟口径和未模拟的风险');
   console.log('## 同济 AGI');
   ok(await ev("(()=>{const p=document.getElementById('provider');p.value='tongji';p.dispatchEvent(new Event('change',{bubbles:true}));return document.getElementById('baseUrl').value==='https://agi.tongji.edu.cn/v1'&&document.getElementById('modelName').value==='DeepSeek-V4.1-Flash'&&document.getElementById('provider').value==='tongji'&&!!document.getElementById('listModels');})()"),'多人页可选同济 AGI：自动填官方地址和模型，有“获取模型列表”');
   await ev("(()=>{const k=document.getElementById('apiKey');k.value='tj-check';k.dispatchEvent(new Event('input',{bubbles:true}));return true;})()");
@@ -148,7 +148,7 @@ try{
   await ev("(()=>{window.__br='';const orig=URL.createObjectURL;URL.createObjectURL=b=>{b.text().then(t=>window.__br=t);return 'blob:x';};const click=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){};window.__restore=()=>{URL.createObjectURL=orig;HTMLAnchorElement.prototype.click=click;};document.getElementById('brMode').value='all';document.getElementById('brExport').click();return true;})()");
   ok(await waitFor("window.__br.length>0",30000),'一键导出训练 JSONL');
   await ev("window.__restore();true");
-  ok(await ev("(()=>{const ls=window.__br.trim().split('\\n').map(l=>JSON.parse(l));return ls.length>0&&ls.every(x=>x.meta.seed===3&&x.meta.rules_version==='sim-rules-2.0'&&x.meta.model==='mock'&&x.meta.filter&&x.meta.params&&x.meta.params.sweat_mult);})()"),'导出只含训练种子 3，每条带种子、规则版本、模型、参数、筛选原因');
+  ok(await ev("(()=>{const ls=window.__br.trim().split('\\n').map(l=>JSON.parse(l));return ls.length>0&&ls.every(x=>x.meta.seed===3&&x.meta.rules_version==='sim-rules-2.1'&&x.meta.model==='mock'&&x.meta.filter&&x.meta.params&&x.meta.params.sweat_mult);})()"),'导出只含训练种子 3，每条带种子、规则版本、模型、参数、筛选原因');
   ok(!(await ev("JSON.stringify(localStorage).includes('batch-check-key')")),'批量进度里不存 Key');
   await ev("(()=>{window.fetch=window.__realFetch5;return true;})()");
   ok(errors.length===0,'页面没有脚本错误'+(errors.length?'：'+errors.join(' | '):''));

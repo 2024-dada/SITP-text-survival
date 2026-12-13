@@ -145,13 +145,16 @@
     return b;
   }
 
-  /* “倒下”时被迫做的事（引擎在做决定时调用；没有倒下返回 null）。中暑、力竭：被迫躺下休息 2 小时；困到撑不住：睡 4 小时。 */
+  /* “倒下”时被迫做的事（引擎在做决定时调用；没有倒下返回 null）。中暑：躺下休息 2 小时；力竭：停下歇 30 分钟（喘不上气）或 1 小时（肌肉）；困到撑不住：睡 4 小时。 */
   function collapseAction(b) {
     if (!b.alive || !b.collapse) return null;
     const ids = b.collapse.map(c => c.rule_id);
     const why = b.collapse.map(c => c.reason.replace(/^\[[^\]]*\]\s*/, '').replace(/；当时数值.*/, '')).join('、');
     if (ids.includes('sleep_collapse')) return { ok: false, verb: '困得撑不住睡着了', reason: why, hours: 4, met: R.MET.sleep.value, mode: 'sleep' };
-    return { ok: false, verb: '体力不支倒下', reason: why + '，被迫躺下休息', hours: 2, met: R.MET.rest.value, mode: 'rest' };
+    if (ids.includes('heat_collapse')) return { ok: false, verb: '中暑倒下', reason: why + '，被迫躺下休息', hours: 2, met: R.MET.rest.value, mode: 'rest' };
+    // 力竭不是倒下：被迫停下歇一会儿（喘不上气 30 分钟，肌肉力竭 1 小时）
+    const muscle = ids.some(i => i.startsWith('musc_'));
+    return { ok: false, verb: '力竭，被迫停下休息', reason: why, hours: muscle ? 1 : 0.5, met: R.MET.rest.value, mode: 'rest' };
   }
 
   function drink(b, L) {

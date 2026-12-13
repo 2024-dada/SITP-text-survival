@@ -354,13 +354,14 @@
 
   /* 参数代码名 → 中文（只用于显示） */
   const RULE_ZH = {
+    coconut_water: '每个椰果的椰子水波动', coconut_meat: '每个椰果的椰肉波动', animal_meat: '每份鱼贝蟹的肉量波动', drink_sip: '每口喝水量波动',
     body_mass_kg: '体重', water_impair_pct: '缺水开始影响体能', water_severe_pct: '严重脱水', water_lethal_pct: '脱水致死线', core_hypo_impair_c: '低体温线', core_hyper_impair_c: '体温过高线', wet_gain_h: '淋雨变湿速度', wet_dry_h: '变干速度', humidity_rh: '空气湿度', wind_m_s: '风速', solar_w: '日晒吸热',
     sleep: '睡觉', rest: '坐着休息', walk_base: '平地走路', walk_slope: '上坡加的强度', forage_land: '陆地采集', forage_shore: '礁岸抓取', craft: '手工制作', eat: '进食',
     coconut_meat_kcal_kg: '老椰肉热量', coconut_young_meat_kcal_kg: '嫩椰肉热量', coconut_water_kcal_L: '椰子水热量', fish_kcal_kg: '生鱼肉热量', shellfish_kcal_kg: '贝肉热量', crab_kcal_kg: '蟹肉热量', raw_risk: '生食致病风险',
     open_coconut_no_stone_success: '没石块时开椰成功率', coconut_young_frac: '嫩椰占比', drink_L_per_15min: '一次最多喝多少', move_max_hours: '一次最多走多久', move_night_factor: '夜间步速', move_rain_factor: '雨天步速', move_surface: '地表对步速的影响', fall_prob_per_100m: '每 100 米摔倒概率', fall_injury: '摔一次的伤情', shore_fail_wet: '礁岸失手变湿', collector_wood_kg: '集雨器要的枯木', collector_fiber_kg: '集雨器要的纤维', collector_hours: '搭集雨器耗时', hear_day_m: '白天听得见的距离', hear_rain_m: '雨天听得见的距离', see_person_day_m: '白天看得见人的距离', see_person_night_m: '夜里察觉人的距离', give_m: '递东西的最远距离', max_rest_hours: '一次最长休息'
   };
   function renderRules() {
-    const groups = [['身体', R.BODY], ['活动强度', R.MET], ['食物热量', R.FOOD], ['行动', R.ACTION]];
+    const groups = [['身体', R.BODY], ['活动强度', R.MET], ['食物热量', R.FOOD], ['吃喝效果波动（2.1）', R.VARY || {}], ['行动', R.ACTION]];
     const A = R.ASSUMPTIONS;
     let html = `<h3>模型假设与版本</h3><p class="hint">规则版本 <code>${esc(R.version)}</code> · 引擎 <code>${esc(E.VERSION)}</code> · 每步 ${E.STEP * 60} 分钟</p><ul class="assume">${[['时钟', A.clock], ['开局日期', A.calendar], ['潮汐', A.tide], ['走路', A.movement], ['信息边界', A.info], ['身体', A.body], ['校准', A.calibration]].map(([k, v]) => `<li><b>${k}：</b>${esc(v)}</li>`).join('')}<li><b>未模拟：</b>${A.not_modelled.map(esc).join('；')}。</li></ul>`;
     for (const [name, tab] of groups) html += `<h3>${name}</h3><table class="rules"><thead><tr><th>参数</th><th>值</th><th>单位</th><th>来源类别</th><th>依据/限制</th></tr></thead><tbody>${Object.entries(tab).map(([k, p]) => `<tr><td>${esc(RULE_ZH[k] || k)}<br><small><code>${k}</code></small></td><td>${typeof p.value === 'object' ? esc(JSON.stringify(p.value)) : p.value}</td><td>${esc(p.unit)}</td><td class="k-${esc(p.kind)}">${esc(p.kind)}</td><td>${esc(p.note)}</td></tr>`).join('')}</tbody></table>`;

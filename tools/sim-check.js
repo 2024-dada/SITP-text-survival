@@ -287,6 +287,26 @@ const strip = w => { const j = JSON.parse(E.serialize(w)); return JSON.stringify
     ok(/地点9：测试地带（就在这一带/.test(E.perceive(w5, s5).text), '人在某地点范围内时说“就在这一带”，不再报 5–10 米的方位');
   }
 
+  section('6h 规则 2.1：吃喝效果按种子波动');
+  {
+    ok(R.version === 'sim-rules-2.1' && !('coconut_mixed' in R.EAT) && R.VARY && R.VARY.coconut_water.value === 0.25, '规则 2.1：去掉嫩老平均值，新增波动参数');
+    const openN = (seed, n) => { const w = E.create({ seed, maxHours: 48, survivors: [{ name: '甲', strategy: 'forager' }] }), s = w.survivors[0], out = [];
+      for (let i = 0; i < n; i++) { s.inventory = { coconut: 1, stone: 1 }; s.coconut_young = 1; const r = E.resolve(w, s, { type: 'eat', item: '嫩椰果' }); s.decisions++; out.push(r.eat); } return out; };
+    const a = openN(5, 200), b = openN(5, 200), c = openN(6, 200);
+    const ws = a.map(x => x.water), mean = ws.reduce((p, q) => p + q, 0) / ws.length;
+    ok(ws.every(x => x >= 0.31 * 0.75 - 1e-9 && x <= 0.31 * 1.25 + 1e-9), '每个嫩椰的椰子水都在 0.31 L ±25% 内');
+    ok(Math.abs(mean - 0.31) < 0.02 && new Set(ws.map(x => x.toFixed(4))).size > 150, `平均值不变、每个椰果各不相同（200 个平均 ${mean.toFixed(3)} L）`);
+    ok(JSON.stringify(a) === JSON.stringify(b) && JSON.stringify(a) !== JSON.stringify(c), '同一种子结果完全相同，换种子就不同');
+    const ks = a.map(x => x.kcal - x.water * R.FOOD.coconut_water_kcal_L.value), km = 0.14 * R.FOOD.coconut_young_meat_kcal_kg.value;
+    ok(ks.every(k => k >= km * 0.8 - 1e-6 && k <= km * 1.2 + 1e-6), '每个嫩椰的椰肉热量在 ±20% 内');
+    const w = E.create({ seed: 7, maxHours: 48, survivors: [{ name: '乙', strategy: 'forager' }] }), s = w.survivors[0], fish = [];
+    for (let i = 0; i < 50; i++) { s.inventory = { shellfish: 1 }; const r = E.resolve(w, s, { type: 'eat', item: '贝类' }); s.decisions++; fish.push(r.eat.kcal); }
+    ok(fish.every(k => k >= 24 * 0.8 - 1e-6 && k <= 24 * 1.2 + 1e-6) && new Set(fish.map(k => k.toFixed(3))).size > 30, '每个贝类的热量在 24 kcal ±20% 内，各不相同');
+    const w8 = E.create({ seed: 8, maxHours: 48, survivors: [{ name: '丙', strategy: 'forager' }] }), s8 = w8.survivors[0], site = D.sites.find(x => x.id === '08'), sips = [];
+    for (let i = 0; i < 40; i++) { s8.pos = [site.east_m, site.north_m]; w8.island.water.W01 = 5; s8.body.water_deficit_L = 3; const r = E.resolve(w8, s8, { type: 'drink', source: '岩池' }); s8.decisions++; sips.push(r.drink.L); }
+    ok(sips.every(L => L >= 0.4 - 1e-9 && L <= 0.6 + 1e-9) && new Set(sips.map(L => L.toFixed(3))).size > 20, '每口喝水 0.5 L ±20%，不超过水源存量');
+  }
+
   section('6g 参数校准 v5.7：椰果成熟度、脱水分级、缺水后尿量下降');
   {
     const RE = R.EAT;
@@ -306,9 +326,9 @@ const strip = w => { const j = JSON.parse(E.serialize(w)); return JSON.stringify
     sv.inventory = { coconut: 3, stone: 1 }; sv.coconut_young = 1;
     ok(/嫩椰1个、老椰2个/.test(E.perceive(w, sv).text), '随身物品分别写嫩椰、老椰个数');
     const e1 = E.resolve(w, sv, { type: 'eat', item: '椰果', amount: 2 });
-    ok(e1.ok && e1.eat.young === 1 && Math.abs(e1.eat.water - 0.43) < 1e-9 && /嫩椰1个、老椰1个/.test(e1.text), '只说“椰果”时先开嫩椰（0.31+0.12 L）');
+    ok(e1.ok && e1.eat.young === 1 && e1.eat.water >= 0.43 * 0.75 - 1e-9 && e1.eat.water <= 0.43 * 1.25 + 1e-9 && /嫩椰1个、老椰1个/.test(e1.text), `只说“椰果”时先开嫩椰（0.31+0.12 L，每个 ±25%，本次 ${e1.eat.water.toFixed(3)} L）`);
     const e2 = E.resolve(w, sv, { type: 'eat', item: '老椰果' });
-    ok(e2.ok && e2.eat.young === 0 && Math.abs(e2.eat.water - 0.12) < 1e-9, '说“老椰果”就开老椰');
+    ok(e2.ok && e2.eat.young === 0 && e2.eat.water >= 0.09 - 1e-9 && e2.eat.water <= 0.15 + 1e-9, '说“老椰果”就开老椰（0.12 L ±25%）');
     // 脱水分级
     const b = B.create(); B.setWaterDeficit(b, 7.2);
     ok(b.alive && B.thirst(b) === 100 && /严重脱水/.test(B.feelings(b)) && B.capacity(b) < 0.5 && B.capacity(b) > 0.2, '失水 10%：严重脱水、能力降到一半以下，但还没死');
@@ -379,7 +399,7 @@ const strip = w => { const j = JSON.parse(E.serialize(w)); return JSON.stringify
     const eatOne = async params => { const w = mk(params), s = w.survivors[0]; s.inventory.coconut = 1; s.coconut_young = 1; s.inventory.stone = 1; let first = true;
       await E.runUntil(w, () => { const r = first ? { action: { type: 'eat', item: '椰果' } } : { action: { type: 'rest', hours: 1 } }; first = false; return r; }, 0.5); return s.body.totals.water_in_L; };
     const wDef = await eatOne(null), wMore = await eatOne({ coconut_water_mult: 1.5 });
-    ok(Math.abs(wDef - 0.31) < 1e-6 && Math.abs(wMore - 0.465) < 1e-6, `椰水量缩放生效（嫩椰 ${wDef} → ${wMore} L）`);
+    ok(wDef >= 0.31 * 0.75 - 1e-6 && wDef <= 0.31 * 1.25 + 1e-6 && Math.abs(wMore / wDef - 1.5) < 1e-6, `椰水量缩放生效（同一种子同一个椰果：嫩椰 ${wDef.toFixed(3)} → ${wMore.toFixed(3)} L）`);
     const wh = mk({ hints: true, sweat_mult: 1.2 });
     ok(/【估计】[^\n]*每小时大约失水/.test(E.perceive(wh, wh.survivors[0]).text) && !/【估计】/.test(E.perceive(w0, w0.survivors[0]).text), '可选：参数换成角色能感知的估计写进感知；默认不写');
     const ws = mk({ harvest_success_mult: 0.0001 }), ss = ws.survivors[0]; let fails = 0;
@@ -448,7 +468,9 @@ const strip = w => { const j = JSON.parse(E.serialize(w)); return JSON.stringify
     ok(out.rows.length === 2 * (1 + 1 + 2), '每局每人一行结果');
     const agg = X.aggregate(out.rows);
     const pas = agg.find(a => a.strategy.startsWith('passive')), forg = agg.find(a => a.strategy === 'forager｜单人');
-    ok(pas && forg && forg.mean_survived_h > pas.mean_survived_h, `觅食型平均存活（${forg && forg.mean_survived_h}h）长于原地等待型（${pas && pas.mean_survived_h}h）`);
+    // 2.1 改：原来检查“觅食型平均存活长于原地等待型”，但身体模型 v1 下规则机器人觅食型一直干活、只喝椰水，出汗多于喝进的水，
+    // 种子 1–6 里旧规则 2.0 也有 4 个种子觅食型先死，原检查只是种子 1、2 碰巧成立。改为检查两组都按策略行动，存活时长只打印不判定。
+    ok(pas && forg && forg.mean_water_in_L > 0 && forg.mean_kcal_in > 0 && pas.mean_water_in_L === 0, `觅食型会吃喝、原地等待型不吃不喝（存活：觅食型 ${forg && forg.mean_survived_h}h，原地等待型 ${pas && pas.mean_survived_h}h，仅供参考）`);
     const csv = E.toCSV(out.rows);
     ok(csv.startsWith('﻿') && /survived_hours/.test(csv) && /death_cause/.test(csv), 'CSV 带 BOM（Excel 不乱码），含存活时长和死因');
     ok(out.timelines.length > 0 && 'thirst' in out.timelines[0], '逐小时身体时间线可导出');

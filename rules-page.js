@@ -30,8 +30,8 @@
     const mass = v(B.body_mass_kg);
     $('waterBox').innerHTML = `<p class="hint">身体每时每刻都在丢水（出汗、尿、呼吸），天热、干活时丢得更快。缺水达到体重的 <b>${v(B.water_impair_pct)}%</b>（约 ${(mass * v(B.water_impair_pct) / 100).toFixed(1)} L）开始没力气，<b>${v(B.water_severe_pct)}%</b> 行动能力只剩一半，<b>${v(B.water_lethal_pct)}%</b>（约 ${(mass * v(B.water_lethal_pct) / 100).toFixed(1)} L）死亡。</p>
       <h3>水从哪来</h3>${table(['来源', '能得到多少', '说明'], [
-        ['嫩椰果', `每个 ${E.coconut_young.water_L} L 椰子水`, '水多肉少，解渴靠它。椰果是岛上最稳的水源'],
-        ['老椰果', `每个 ${E.coconut.water_L} L 椰子水`, '水少肉多，充饥靠它'],
+        ['嫩椰果', `每个平均 ${E.coconut_young.water_L} L 椰子水，每个果各不相同（约 ±${Math.round(R.VARY.coconut_water.value * 100)}%）`, '水多肉少，解渴靠它。椰果是岛上最稳的水源'],
+        ['老椰果', `每个平均 ${E.coconut.water_L} L 椰子水，每个果各不相同（约 ±${Math.round(R.VARY.coconut_water.value * 100)}%）`, '水少肉多，充饥靠它'],
         ['岩池', `最多存 ${W1.capacity_L ?? '?'} L，开局 ${W1.initial_L ?? '?'} L`, `只靠下雨补水：每下 1 mm 雨进 ${W1.rain_L_per_mm ?? '?'} L；不下雨按气温慢慢蒸发（约 ${W1.loss_base_L_per_day ?? '?'} L/天）。水量很小`],
         ['集雨器（要自己搭）', `最多存 ${W2.capacity_L ?? '?'} L`, `每下 1 mm 雨进 ${W2.rain_L_per_mm ?? '?'} L，蒸发约 ${W2.loss_base_L_per_day ?? '?'} L/天。不下雨就是空的`],
         ['鱼、贝、蟹', '几乎不解渴', '能充饥，别指望它解渴']
