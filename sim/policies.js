@@ -156,7 +156,7 @@
     const map = new Map(decisions.map(d => [d.sid + ':' + d.n, d]));
     return (s, p, ctx) => {
       const d = map.get(s.id + ':' + s.decisions);
-      if (d) return { action: d.action, meta: { source: 'replay:' + d.source, thought: d.thought, note: d.note } };
+      if (d) return { action: d.action, meta: { source: 'replay:' + d.source, thought: d.thought, note: d.note, ruling: d.ruling || null } };
       return fallback ? fallback(s, p, ctx) : { action: { type: 'wait' }, meta: { source: 'replay:missing' } };
     };
   }
@@ -188,6 +188,12 @@
     '【脚边可动手】里列出的东西就在你脚边，直接 forage 就能采，不用再走过去；身上有椰果又口渴，就直接 eat 椰果。',
     '能否成功、花多久、消耗多少由世界规则决定，你无法决定结果，也不要假设结果。'
   ].join('\n');
+  /* referee-v1：打开“自由行动”时，在动作清单里多加一条 improvise（清单以外的做法交给 AI 裁判判定）。
+     不打开时提示词与 sim-rules-2.2 完全相同；打开后跑出的局记为 sim-rules-2.2+referee-v1，不能与 2.2 混训。 */
+  const IMPROVISE_LINE = '- {"type":"improvise","intent":"一句话说清想做什么、用什么材料，如：用纤维和枯木编一个鱼笼"}  清单以外的做法（做工具、搭棚子、用自己做的工具捕鱼等）。由裁判按常识和岛上材料判定要花多久、消耗什么、成功率多少，只能用身上有的东西；岛上没有金属、塑料、布、玻璃、现成容器和火柴。清单里有的事直接用清单里的动作';
+  const ACTION_GUIDE_IMPROVISE = ACTION_GUIDE.replace(/(\n- \{"type":"give"[^\n]*)/, '$1\n' + IMPROVISE_LINE);
+  const R_TAG = 'sim-rules-2.2+referee-v1';
+  const KNOWN_TYPES = new Set(['move', 'goto', 'approach', 'forage', 'drink', 'eat', 'build_collector', 'distill', 'rest', 'sleep', 'wait', 'say', 'give', 'improvise']);
 
   function historyMessages(s, maxTurns) {
     const out = [];
@@ -201,7 +207,7 @@
     const persona = s.persona ? `\n你的性格与做事倾向：${s.persona}` : '';
     const lessons = s.lessons ? `\n\n你在之前几局之后自己总结的经验（这是一座新的岛上的新一局，地点和资源分布可能不同）：\n${s.lessons}` : '';
     return [
-      { role: 'system', content: `你是荒岛上的求生者“${s.name}”。你只知道描述里写到的东西：没有地图、没有罗盘、没有精确数字，别人的情况只能靠看和听。你的目标是尽量活下去。${persona}${lessons}\n\n${ACTION_GUIDE}` },
+      { role: 'system', content: `你是荒岛上的求生者“${s.name}”。你只知道描述里写到的东西：没有地图、没有罗盘、没有精确数字，别人的情况只能靠看和听。你的目标是尽量活下去。${persona}${lessons}\n\n${opts.improvise ? ACTION_GUIDE_IMPROVISE : ACTION_GUIDE}` },
       ...historyMessages(s, opts.historyTurns ?? 4),
       { role: 'user', content: p.text + '\n\n现在你要做什么？' }
     ];
@@ -234,7 +240,7 @@
       throw Error('JSON 格式不对：' + e0.message);
     }
   }
-  const TYPE_ALIAS = { 移动: 'move', 走: 'move', 前往: 'goto', 去: 'goto', 靠近: 'approach', 采集: 'forage', 喝: 'drink', 喝水: 'drink', 吃: 'eat', 搭集雨器: 'build_collector', 蒸馏: 'distill', 蒸馏海水: 'distill', 休息: 'rest', 睡觉: 'sleep', 说: 'say', 给: 'give', walk: 'move', go: 'goto', collect: 'forage', gather: 'forage' };
+  const TYPE_ALIAS = { 移动: 'move', 走: 'move', 前往: 'goto', 去: 'goto', 靠近: 'approach', 采集: 'forage', 喝: 'drink', 喝水: 'drink', 吃: 'eat', 搭集雨器: 'build_collector', 蒸馏: 'distill', 蒸馏海水: 'distill', 休息: 'rest', 睡觉: 'sleep', 说: 'say', 给: 'give', 自由行动: 'improvise', 尝试: 'improvise', 其他: 'improvise', custom: 'improvise', walk: 'move', go: 'goto', collect: 'forage', gather: 'forage' };
   function parseAction(text) {
     const raw = firstObject(stripThinking(text));
     if (!raw) throw Error('模型没有返回 JSON');
@@ -244,6 +250,7 @@
     if (action && typeof action.type !== 'string' && typeof action.类型 === 'string') action.type = action.类型;
     if (!action || typeof action.type !== 'string') throw Error('JSON 里没有 action.type');
     action.type = TYPE_ALIAS[action.type.trim()] || action.type.trim().toLowerCase();
+    delete action.ruling;   // 裁决只能由裁判给，模型自己写的不算
     return { action, thought: String(j.想法 || j.thought || '').slice(0, 300), note: String(j.记下 || j.note || '').slice(0, 120) };
   }
   /* 压缩“上一轮”记入自己的对话记忆：感知只留时间、身体和最近经历，避免越来越长。 */
@@ -343,10 +350,13 @@
 
   function llmPolicy(conn, fallbackStrategy = 'forager') {
     const call = makeCaller(conn);
+    // referee-v1：打开自由行动时，用同一个模型连接（温度 0）当裁判，挂到这一局上。
+    const referee = conn.improvise && G.SimReferee ? (() => { const rc = makeCaller({ ...conn, temperature: 0, onCall: null, onStart: null }), fn = G.SimReferee.makeReferee(async (m, o) => { const r = await rc(m, o); if (conn.onCall) conn.onCall({ name: '裁判' }, { calls: 1, prompt_tokens: (r.usage && r.usage.prompt_tokens) || 0, completion_tokens: (r.usage && r.usage.completion_tokens) || 0, local: !!rc.local }); return r; }); return async (intent, crafts) => ({ ...(await fn(intent, crafts)), model: conn.model }); })() : null;
     const policy = async (s, p, ctx) => {
+      if (referee && ctx && ctx.world && ctx.world._referee !== referee) { G.SimReferee.attach(ctx.world, referee); ctx.world.rules_tag = R_TAG; }
       if (!s.ai) return { action: (RULES[s.strategy] || RULES.forager).decide(s, p, ctx), meta: { source: 'rule:' + s.strategy } };
       if (conn.onStart) conn.onStart(s);
-      const messages = buildMessages(s, p, conn);
+      const messages = buildMessages(s, p, { ...conn, improvise: !!referee });
       let usage = { prompt_tokens: 0, completion_tokens: 0, calls: 0 };
       const add = (u, extra = 0) => { usage.calls += 1 + extra; usage.local = !!call.local; if (u) { usage.prompt_tokens += u.prompt_tokens || 0; usage.completion_tokens += u.completion_tokens || 0; } };
       try {
@@ -357,6 +367,8 @@
           res = await call([...messages, { role: 'assistant', content: stripThinking(res.text).slice(0, 800) }, { role: 'user', content: `上面的回答无法使用（${e1.message}）。请只返回一个 JSON，例如 {"想法":"口渴，去开椰果","记下":"","action":{"type":"forage","target":"椰果"}}` }]);
           add(res.usage, res.retried ? 1 : 0); out = parseAction(res.text);
         }
+        // 打开自由行动时，模型自己编出的动作类型（如 build_shelter）当成一句自由行动交给裁判。
+        if (referee && !KNOWN_TYPES.has(out.action.type)) out.action = { type: 'improvise', intent: String(out.action.intent || out.action.描述 || out.thought || out.action.type).slice(0, 200) };
         if (!s.agentLog) s.agentLog = [];
         s.agentLog.push({ p: compactPercept(p.text), a: JSON.stringify({ 想法: out.thought, action: out.action }) });
         if (s.agentLog.length > 8) s.agentLog.shift();
@@ -387,17 +399,18 @@
     const sayDue = () => { while (said.length && said[0].hour <= world.island.hour + 1e-9) { const i = said.shift(); try { E.instruct(world, i.to === '全体' ? '' : i.to, i.text); } catch { } } };
     sayDue();
     const logs = {}, out = [], fallback = rulePolicy(world), turns = opts.historyTurns ?? 4;
+    const improv = opts.improvise ?? (/referee/.test(String(rec.rules_tag || rec.rules_version || '')) || decisions.some(d => d.action && d.action.type === 'improvise'));
     const decide = (s, p, ctx) => {
       const d = byKey.get(s.id + ':' + s.decisions);
       if (!d) return fallback(s, p, ctx);
       if (s.ai && /^llm:/.test(d.source || '')) {
-        const msgs = buildMessages({ ...s, agentLog: logs[s.id] || [] }, p, { historyTurns: turns });
+        const msgs = buildMessages({ ...s, agentLog: logs[s.id] || [] }, p, { historyTurns: turns, improvise: improv });
         const answer = { 想法: d.thought || '', 记下: d.note || '', action: d.action };
         out.push({ messages: [...msgs, { role: 'assistant', content: JSON.stringify(answer) }], meta: { seed: rec.seed, sid: s.id, name: s.name, hour: d.hour, n: d.n, model: String(d.source).slice(4) } });
         (logs[s.id] = logs[s.id] || []).push({ p: compactPercept(p.text), a: JSON.stringify({ 想法: d.thought || '', action: d.action }) });
         if (logs[s.id].length > 8) logs[s.id].shift();
       }
-      return { action: d.action, meta: { source: 'replay:' + d.source, thought: d.thought, note: d.note } };
+      return { action: d.action, meta: { source: 'replay:' + d.source, thought: d.thought, note: d.note, ruling: d.ruling || null } };
     };
     await E.runUntil(world, decide, until, () => { sayDue(); return true; });
     const alive = new Set(world.survivors.filter(s => s.body.alive).map(s => s.id));
@@ -415,5 +428,5 @@
     return examples.map(x => JSON.stringify(withMeta ? x : { messages: x.messages })).join('\n') + (examples.length ? '\n' : '');
   }
 
-  G.SimPolicies = { RULES, rulePolicy, replayPolicy, llmPolicy, makeCaller, buildMessages, parseAction, stripThinking, isLocalEndpoint, detectProvider, trainingExamples, toJSONL, ACTION_GUIDE };
+  G.SimPolicies = { RULES, rulePolicy, replayPolicy, llmPolicy, makeCaller, buildMessages, parseAction, stripThinking, isLocalEndpoint, detectProvider, trainingExamples, toJSONL, ACTION_GUIDE, ACTION_GUIDE_IMPROVISE, REFEREE_TAG: R_TAG };
 })(globalThis);

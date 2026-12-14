@@ -46,7 +46,7 @@
     const key = local ? '' : $('apiKey').value.trim();
     ls.set('olorua.multi.base', base); ls.set('olorua.multi.model', model);
     if (!base || !model || (!key && !local)) return null;
-    return { endpoint: /\/chat\/completions$/.test(base) ? base : base + '/chat/completions', model, apiKey: key, local, maxTokens: 800, historyTurns: 4,
+    return { endpoint: /\/chat\/completions$/.test(base) ? base : base + '/chat/completions', model, apiKey: key, local, maxTokens: 800, historyTurns: 4, improvise: !!(G.SimReferee && G.SimReferee.uiOn()),
       onCall: (sv, u) => G.CostMeter?.addUsage(u, { local }) };
   }
   function download(name, text, type = 'text/plain') {

@@ -11,6 +11,7 @@
   const FILES = [
     ['sim/engine.js', '世界主循环', '世界每 15 分钟走一步：拼感知、问决策、结算动作、更新身体', ['async function step(', 'function perceive(', 'function resolve(', 'function create(']],
     ['sim/policies.js', '提示词与 AI 调用', '拼提示词、调用模型、读懂回答、答错时规则兜底、导出训练数据', ['const ACTION_GUIDE', 'function buildMessages(', 'function makeCaller(', 'function parseAction(', 'function llmPolicy(', 'const RULES', 'async function trainingExamples(']],
+    ['sim/referee.js', 'AI 裁判（自由行动）', '清单以外的做法：请 AI 裁判翻成统一格式、按硬上限截住、结算时检查条件并掷骰（勾选“允许 AI 自由行动”才用）', ['const HARD', 'function refereePrompt(', 'function normalize(', 'function settle(']],
     ['sim/rules.js', '参数表', '全部规则数字，每个都标了来源（岛屿数据 / 一般参考 / 模拟设定）', ['const BODY', 'const HARVEST', 'const EAT', 'const ACTION']],
     ['sim/body.js', '身体（网站接口）', '把天气和动作送进身体模型，再把身体数字翻成“有点渴”这样的感觉（计算核心在 body_v1_core.js）', ['function step(', 'function feelings(', 'function capacity(', 'function collapseAction(']],
     ['observation.js', '观察文字', '把世界状态翻成六个方向的中文描述', ['function observe(']],

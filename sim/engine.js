@@ -186,7 +186,7 @@
     const net = Math.round(dist([then.e, then.n], s.pos) / 5) * 5;
     if (net >= 60) return null;
     const cnt = {};
-    for (const d of ds) { const k = { move: '走动', goto: '前往', approach: '走近别人', forage: '采集', build_collector: '搭集雨器', distill: '蒸馏海水', say: '说话', give: '递东西', drink: '喝水', eat: '吃东西' }[d.action && d.action.type] || '其他'; cnt[k] = (cnt[k] || 0) + 1; }
+    for (const d of ds) { const k = { move: '走动', goto: '前往', approach: '走近别人', forage: '采集', build_collector: '搭集雨器', distill: '蒸馏海水', improvise: '自由行动', say: '说话', give: '递东西', drink: '喝水', eat: '吃东西' }[d.action && d.action.type] || '其他'; cnt[k] = (cnt[k] || 0) + 1; }
     return { n: ds.length, net, what: Object.entries(cnt).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k}${v}次`).join('、') };
   }
   function perceive(world, s) {
@@ -210,7 +210,9 @@
     const stuck = stuckInfo(world, s);
     const evs = s.memory.events, failText = evs.length ? evs[evs.length - 1].text : '';
     let failRep = 0; if (/失败/.test(failText)) for (let i = evs.length - 1; i >= 0 && evs[i].text === failText; i--) failRep++;
-    const inv = Object.entries(s.inventory).filter(([, v]) => v > 1e-9).map(([k, v]) => `${R.ITEMS[k].name}${round1(v)}${R.ITEMS[k].unit}${k === 'coconut' ? `（嫩椰${youngOf(s)}个、老椰${Math.round(v) - youngOf(s)}个）` : ''}`);
+    const inv = Object.entries(s.inventory).filter(([, v]) => v > 1e-9).map(([k, v]) => `${R.ITEMS[k].name}${round1(v)}${R.ITEMS[k].unit}${k === 'coconut' ? `（嫩椰${youngOf(s)}个、老椰${Math.round(v) - youngOf(s)}个）` : ''}`)
+      .concat(Object.entries(s.crafted || {}).filter(([, v]) => v > 1e-9).map(([k, v]) => `${k}${round1(v)}个（自己做的）`));   // referee-v1：自由行动做出的东西
+    const structs = (world.structures || []).filter(x => dist(x.pos, s.pos) <= 10).map(x => `${x.name}（${x.by === s.id ? '自己' : '别人'}搭的${x.shelter ? '，能遮雨挡晒' : ''}）`);
     const heard = s.memory.heard.splice(0);
     const last = s.memory.events.slice(-6).map(e => e.text);
     const lines = [];
@@ -227,7 +229,7 @@
     const shoreLabels = new Set(Object.values(R.HARVEST).filter(r => r.shore).map(r => r.label));
     const coSite = here.find(site => (world.island.sites.find(x => x.id === site.id).pools || []).some(a => a.resource === 'R03' && a.amount > 1e-9));
     const hereText = hereKinds.map(k => shoreNow && shoreLabels.has(k) ? `${k}（${shoreNow}，现在采不了）` : k === '椰果' && coSite ? `椰果（${maturityWords(youngFrac(world, coSite.id))}）` : k);
-    if (hereKinds.length || nearPool || nearCamp || nearShore) lines.push(`【脚边可动手】${[...hereText, nearPool ? (world.island.water.W01 > 0.01 ? '岩池（低处有积水）' : '岩池（干了）') : '', nearCamp ? (world.island.collector ? (world.island.water.W02 > 0.01 ? '集雨器（里面有水）' : '集雨器（空的）') : '开阔空地（可搭集雨器）') : '', nearShore ? '海水（有枯木、纤维、石块就能生火蒸馏）' : ''].filter(Boolean).join('、')}`);
+    if (hereKinds.length || nearPool || nearCamp || nearShore || structs.length) lines.push(`【脚边可动手】${[...hereText, nearPool ? (world.island.water.W01 > 0.01 ? '岩池（低处有积水）' : '岩池（干了）') : '', nearCamp ? (world.island.collector ? (world.island.water.W02 > 0.01 ? '集雨器（里面有水）' : '集雨器（空的）') : '开阔空地（可搭集雨器）') : '', nearShore ? '海水（有枯木、纤维、石块就能生火蒸馏）' : '', ...structs].filter(Boolean).join('、')}`);
     lines.push(`【看到的人】${people.length ? people.map(p => `${p.name}在${p.dir}约${p.d}米，${p.alive ? p.doing : '一动不动地倒在地上'}`).join('；') : '没有看到别人'}`);
     if (heard.length) lines.push(`【听到】${heard.map(h => `${h.from}：“${h.text}”`).join(' ')}`);
     lines.push(`【随身物品】${inv.length ? inv.join('、') : '空手'}`);
@@ -247,7 +249,7 @@
         stuck: !!stuck || failRep >= 3,   // 原地打转两小时没收获，或同一个失败连续 3 次
         failRepeat: failRep,
         lastFailed: /失败/.test((s.memory.events[s.memory.events.length - 1] || {}).text || ''),
-        places: s.memory.places.map(p => ({ name: p.name, site: p.site || null, d: dist(p.pos, s.pos) })), people, inventory: { ...s.inventory }, heard
+        places: s.memory.places.map(p => ({ name: p.name, site: p.site || null, d: dist(p.pos, s.pos) })), people, inventory: { ...s.inventory }, crafted: { ...(s.crafted || {}) }, structures: structs, heard
       }
     };
   }
@@ -473,8 +475,28 @@
         if (!item || amt <= 1e-9) return fail('递东西', '身上没有这个东西');
         return { ok: true, verb: '递东西', hours: STEP, met: R.MET.rest.value, mode: 'active', give: { to: o.id, item, amt }, text: `把${round1(amt)}${R.ITEMS[item].unit}${R.ITEMS[item].name}递给了${o.name}` };
       }
+      case 'improvise': {
+        // referee-v1：动作清单以外的做法。裁决（要什么、花多久、多难）在 step() 里事先由 AI 裁判给出并缓存；这里按规则检查条件并掷骰。
+        if (!G.SimReferee) return fail('自由行动', '没有载入裁判（sim/referee.js）');
+        const c = siteById.get('01');
+        return G.SimReferee.settle(world, s, action, { fail, weather: w, atShore: M.edgeDist(s.pos) <= A('distill_shore_m'), inWoods: sheltered(s.pos),
+          atCamp: dist([c.east_m, c.north_m], s.pos) <= (c.radius_m || 24) + 5, capacity: Body.capacity(s.body), rng: k => rng(world, k), vary: (k, f) => vary(world, k, f),
+          harvestSpot: (rid, qty) => harvestSpot(world, s, rid, qty, w, h) });
+      }
       default: return fail('发呆', `无法理解的动作“${type}”`);
     }
+  }
+
+  /* referee-v1：自由行动里的采集，地点、潮水、白天、每日上限的检查与固定“采集”相同。 */
+  function harvestSpot(world, s, rid, qty, w, h) {
+    const rule = R.HARVEST[rid];
+    const sites = D.sites.filter(site => dist([site.east_m, site.north_m], s.pos) <= (site.radius_m || 24) + 5)
+      .map(site => world.island.sites.find(x => x.id === site.id)).filter(st => st.pools.some(a => a.resource === rid));
+    if (!sites.length) return { err: '这附近没有' + rule.label };
+    if (rule.shore && (!w.daylight || w.tide > 0)) return { err: w.daylight ? '潮水太高，礁岸被水盖住' : '天黑看不清礁岸' };
+    if (rule.dayCap != null && dailyCount(s, rid, h) + (qty || 0) > rule.dayCap + 1e-9) return { err: `今天${rule.label}已采到上限` };
+    const st = sites.find(x => x.pools.find(a => a.resource === rid).amount > 1e-9);
+    return st ? { site: st.id } : { err: '这里的' + rule.label + '已经被采光了' };
   }
 
   /* 动作开始时立即生效的部分：占用共享资源（先到先得，顺序由种子决定）。 */
@@ -543,6 +565,7 @@
       if (res.give.item === 'coconut') { const yg = Math.min(youngOf(s), Math.round(amt)); s.coconut_young = (s.coconut_young || 0) - yg; o.coconut_young = (o.coconut_young || 0) + yg; }
       addLog(world, o, `${s.name}递给你${round1(amt)}${R.ITEMS[res.give.item].unit}${R.ITEMS[res.give.item].name}`);
     }
+    if (res.improv && G.SimReferee) G.SimReferee.apply(world, s, res, Body, s.pos);
     for (const k of Object.keys(s.inventory)) if (s.inventory[k] < 1e-9) delete s.inventory[k];
     if (s.coconut_young) s.coconut_young = youngOf(s);
     learnPlaces(world, s);
@@ -584,6 +607,11 @@
       return [s.id, action || { type: 'wait' }, meta];
     }));
     const chosen = new Map(choices.map(c => [c[0], c]));
+    // referee-v1：有人选了自由行动（improvise），先取得裁决：本局缓存 → 回放时记录里的裁决 → 请 AI 裁判（只在接了 AI 并打开自由行动时）。
+    if (G.SimReferee) for (const [sid, action, meta] of choices) if (action && action.type === 'improvise') {
+      const ru = await G.SimReferee.prepare(world, world.survivors.find(x => x.id === sid), action, meta, dayIndex);
+      if (ru) meta.ruling = ru;
+    }
     Object.defineProperty(world, '_chosen', { value: chosen, configurable: true, enumerable: false, writable: true }); // 只在本步结算时用，不进存档
     // 2) 按种子决定的顺序逐个结算，先到先得。
     for (const s of orderFor(world)) {
@@ -593,7 +621,7 @@
       const col = Body.collapseAction(s.body);
       const res = col && !(col.mode === 'rest' ? ['rest', 'sleep'] : ['sleep']).includes(action.type) ? col : resolve(world, s, action);
       const note = typeof meta.note === 'string' ? meta.note.trim().slice(0, 120) : '';
-      world.decisions.push({ hour: h, sid: s.id, n: s.decisions, action, source: meta.source || s.strategy, thought: meta.thought || '', note, error: meta.error || '', usage: meta.usage || null, percept_chars: percepts.get(s.id).text.length });
+      world.decisions.push({ hour: h, sid: s.id, n: s.decisions, action, source: meta.source || s.strategy, thought: meta.thought || '', note, error: meta.error || '', usage: meta.usage || null, percept_chars: percepts.get(s.id).text.length, ...(meta.ruling ? { ruling: meta.ruling } : {}) });
       if (note) { if (!s.memory.notes) s.memory.notes = []; s.memory.notes.push({ day: dayIndex(h) - dayIndex(0) + 1, text: note }); if (s.memory.notes.length > 12) s.memory.notes.shift(); }
       s.decisions++; s.stats.actions++;
       if (!res.ok) s.stats.failed++;
@@ -608,7 +636,7 @@
       if (!s.body.alive) continue;
       const w = weatherAt(world, s.pos, h + STEP / 2);
       const act = s.current || { met: R.MET.rest.value, mode: 'rest' };
-      Body.step(s.body, STEP, { temperature: w.temperature, rain: w.rain, daylight: w.daylight, sheltered: sheltered(s.pos), sun_alt: w.sun ? w.sun.alt : 0, cloud: w.cloud || 0, params: world.params || null }, act, h + STEP);
+      Body.step(s.body, STEP, { temperature: w.temperature, rain: w.rain, daylight: w.daylight, sheltered: sheltered(s.pos) || !!(world.structures && G.SimReferee && G.SimReferee.shelterNear(world, s.pos)), sun_alt: w.sun ? w.sun.alt : 0, cloud: w.cloud || 0, params: world.params || null }, act, h + STEP);
       if (!s.body.alive) { releaseOnDeath(world, s); addLog(world, s, `${s.name}死亡（${s.body.death_cause}）`); M.event(I, `${s.name}死亡：${s.body.death_cause}`); s.current = null; }
       // 2.0：干活干到一半倒下——打断动作，开始时占用的采集物、水、建造资格照“人死时”的办法退回；下一步被迫休息。
       else if (s.body.collapse && s.current && !['rest', 'sleep'].includes(s.current.mode) && s.current.end > h + STEP + 1e-9) {
@@ -632,6 +660,7 @@
       if (!s.current || !s.body.alive || s.current.end > I.hour + 1e-9) continue;
       const res = s.current.res;
       if (res.ok) applyEnd(world, s, res);
+      else if (res.improv && G.SimReferee) G.SimReferee.apply(world, s, res, Body, s.pos);   // 自由行动失败时也可能受伤
       addLog(world, s, res.ok ? `${res.text}。` : `${res.verb}失败：${res.reason}。`);
       s.current = null;
     }

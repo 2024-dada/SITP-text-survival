@@ -79,7 +79,7 @@
     const key = local ? '' : $('apiKey').value.trim();
     try { localStorage.setItem('olorua.multi.base', base); localStorage.setItem('olorua.multi.model', model); } catch { }
     if (!base || !model || (!key && !local)) return null;
-    return { endpoint: /\/chat\/completions$/.test(base) ? base : base + '/chat/completions', model, apiKey: key, local, maxTokens: 800, historyTurns: 4,
+    return { endpoint: /\/chat\/completions$/.test(base) ? base : base + '/chat/completions', model, apiKey: key, local, maxTokens: 800, historyTurns: 4, improvise: !!(G.SimReferee && G.SimReferee.uiOn()),
       onStart: sv => { usage.thinking.add(sv.name); showUsage(); },
       onCall: (sv, u, err) => { G.CostMeter?.addUsage(u, { local }); usage.thinking.delete(sv.name); usage.calls += u.calls; usage.prompt += u.prompt_tokens; usage.completion += u.completion_tokens; if (err) usage.errors++; showUsage(); } };
   }
@@ -437,7 +437,7 @@
     $('loadFile').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { world = E.restore(await f.text()); autosave(); render(); renderReview(); status('存档已载入。'); } catch (err) { status('载入失败：' + err.message); } e.target.value = ''; };
     $('csvSummary').onclick = () => world && download(`olorua-multi-summary-seed${world.seed}.csv`, E.toCSV(world.survivors.map(s => ({ seed: world.seed, rules_version: R.version, ...E.survivorSummary(world, s), ai: s.ai }))), 'text/csv');
     $('csvTimeline').onclick = () => world && download(`olorua-multi-timeline-seed${world.seed}.csv`, E.toCSV(world.timeline.map(t => ({ seed: world.seed, name: world.survivors.find(s => s.id === t.sid).name, ...t }))), 'text/csv');
-    $('jsonDecisions').onclick = () => world && download(`olorua-multi-decisions-seed${world.seed}.json`, JSON.stringify({ kind: 'olorua-multi-decisions', seed: world.seed, maxHours: world.config.maxHours, rules_version: R.version, survivors: world.survivors.map(s => ({ id: s.id, name: s.name, strategy: s.strategy, ai: s.ai, persona: s.persona, lessons: s.lessons || '' })), instructions: world.instructions || [], reflections: world.reflections || {}, llm_settings: world.llm_settings || null, model_assumptions: R.ASSUMPTIONS, decisions: world.decisions }, null, 1), 'application/json');
+    $('jsonDecisions').onclick = () => world && download(`olorua-multi-decisions-seed${world.seed}.json`, JSON.stringify({ kind: 'olorua-multi-decisions', seed: world.seed, maxHours: world.config.maxHours, rules_version: world.rules_tag || R.version, referee: world.referee || null, survivors: world.survivors.map(s => ({ id: s.id, name: s.name, strategy: s.strategy, ai: s.ai, persona: s.persona, lessons: s.lessons || '' })), instructions: world.instructions || [], reflections: world.reflections || {}, llm_settings: world.llm_settings || null, model_assumptions: R.ASSUMPTIONS, decisions: world.decisions }, null, 1), 'application/json');
     $('replayFile').onchange = async e => {
       const f = e.target.files[0]; if (!f) return; e.target.value = '';
       try {

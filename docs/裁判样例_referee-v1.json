@@ -1,0 +1,413 @@
+{
+  "model": "deepseek-chat",
+  "date": "2026-12-14",
+  "tokens": 8572,
+  "rows": [
+    {
+      "intent": "用椰壳和布做一个太阳能蒸馏器",
+      "raw": {
+        "feasible": false,
+        "reason": "岛上没有布，也没有现成容器，无法用椰壳和布做太阳能蒸馏器；海水淡化请用固定动作：在海边用热石法蒸馏海水。",
+        "verb": "制作蒸馏器",
+        "hours": 1,
+        "met": 2,
+        "where": "shore",
+        "needs_daylight": true,
+        "needs_dry": false,
+        "tools": [],
+        "consumes": {},
+        "makes": {
+          "name": "太阳能蒸馏器",
+          "count": 1,
+          "kg": 0.5,
+          "shelter": false,
+          "placed": true
+        },
+        "water": {
+          "source": "none",
+          "L": 0
+        },
+        "success": 0,
+        "injury_risk": 0,
+        "success_text": "",
+        "fail_text": ""
+      },
+      "ruling": {
+        "version": "referee-v1",
+        "intent": "用椰壳和布做一个太阳能蒸馏器",
+        "feasible": false,
+        "reason": "没有用掉任何材料，不能凭空做出“太阳能蒸馏器”",
+        "verb": "制作蒸馏器",
+        "hours": 1,
+        "met": 2,
+        "where": "shore",
+        "needs_daylight": true,
+        "needs_dry": false,
+        "tools": [],
+        "consumes": {},
+        "success": 0.05,
+        "injury_risk": 0,
+        "success_text": "",
+        "fail_text": "",
+        "clamped": []
+      }
+    },
+    {
+      "intent": "用草叶纤维和枯木编一个捕鱼笼",
+      "raw": {
+        "feasible": true,
+        "reason": "草叶纤维可搓绳、枯木可做笼骨，材料在岛上都有，编笼属常规手工。",
+        "verb": "编捕鱼笼",
+        "hours": 3,
+        "met": 2.5,
+        "where": "any",
+        "needs_daylight": true,
+        "needs_dry": false,
+        "tools": [],
+        "consumes": {
+          "草叶纤维": 2,
+          "枯木": 2
+        },
+        "makes": {
+          "name": "鱼笼",
+          "count": 1,
+          "kg": 3,
+          "shelter": false,
+          "placed": false
+        },
+        "success": 0.7,
+        "injury_risk": 0.05,
+        "success_text": "你把枯木弯成笼骨，用搓好的纤维绳一圈圈绑紧，编出一个能沉水的鱼笼。",
+        "fail_text": "纤维绳搓得不够结实，笼骨一弯就散，编到一半散了架。"
+      },
+      "ruling": {
+        "version": "referee-v1",
+        "intent": "用草叶纤维和枯木编一个捕鱼笼",
+        "feasible": true,
+        "reason": "草叶纤维可搓绳、枯木可做笼骨，材料在岛上都有，编笼属常规手工。",
+        "verb": "编捕鱼笼",
+        "hours": 3,
+        "met": 2.5,
+        "where": "any",
+        "needs_daylight": true,
+        "needs_dry": false,
+        "tools": [],
+        "consumes": {
+          "fiber": 2,
+          "wood": 2
+        },
+        "makes": {
+          "name": "鱼笼",
+          "count": 1,
+          "kg": 3,
+          "placed": false,
+          "shelter": false
+        },
+        "success": 0.7,
+        "injury_risk": 0.05,
+        "success_text": "你把枯木弯成笼骨，用搓好的纤维绳一圈圈绑紧，编出一个能沉水的鱼笼。",
+        "fail_text": "纤维绳搓得不够结实，笼骨一弯就散，编到一半散了架。",
+        "clamped": []
+      }
+    },
+    {
+      "intent": "用枯木和纤维在树林边搭一个能挡雨的斜顶棚子",
+      "raw": {
+        "feasible": true,
+        "reason": "枯木作骨架、草叶纤维搓绳绑扎，树林边有现成材料，可搭斜顶棚。",
+        "verb": "搭斜顶棚",
+        "hours": 5,
+        "met": 3.5,
+        "where": "woodland",
+        "needs_daylight": true,
+        "needs_dry": false,
+        "tools": [],
+        "consumes": {
+          "枯木": 8,
+          "草叶纤维": 3
+        },
+        "makes": {
+          "name": "斜顶棚",
+          "count": 1,
+          "kg": 12,
+          "shelter": true,
+          "placed": true
+        },
+        "success": 0.75,
+        "injury_risk": 0.15,
+        "success_text": "几根枯木斜靠成架，纤维绳绑牢，铺上大叶子，一个能挡雨的斜顶棚立起来了。",
+        "fail_text": "绑扎松脱或木架歪倒，棚子没搭成，只留下一堆散木和断绳。"
+      },
+      "ruling": {
+        "version": "referee-v1",
+        "intent": "用枯木和纤维在树林边搭一个能挡雨的斜顶棚子",
+        "feasible": true,
+        "reason": "枯木作骨架、草叶纤维搓绳绑扎，树林边有现成材料，可搭斜顶棚。",
+        "verb": "搭斜顶棚",
+        "hours": 5,
+        "met": 3.5,
+        "where": "woodland",
+        "needs_daylight": true,
+        "needs_dry": false,
+        "tools": [],
+        "consumes": {
+          "wood": 8,
+          "fiber": 3
+        },
+        "makes": {
+          "name": "斜顶棚",
+          "count": 1,
+          "kg": 11,
+          "placed": true,
+          "shelter": true
+        },
+        "success": 0.75,
+        "injury_risk": 0.15,
+        "success_text": "几根枯木斜靠成架，纤维绳绑牢，铺上大叶子，一个能挡雨的斜顶棚立起来了。",
+        "fail_text": "绑扎松脱或木架歪倒，棚子没搭成，只留下一堆散木和断绳。",
+        "clamped": [
+          "做出的东西重量（不能比用掉的材料重）：12kg×1 → 11.00kg×1"
+        ]
+      }
+    },
+    {
+      "intent": "把石块互相敲打，磨出一把锋利的石片刀",
+      "raw": {
+        "feasible": true,
+        "reason": "岛上有石块，敲打剥片可做石刀，但需选硬石并花时间，成功率一般。",
+        "verb": "敲石做刀",
+        "hours": 1.5,
+        "met": 2,
+        "where": "any",
+        "needs_daylight": true,
+        "needs_dry": false,
+        "tools": [],
+        "consumes": {
+          "石块": 2
+        },
+        "makes": {
+          "name": "石刀",
+          "count": 1,
+          "kg": 0.4,
+          "placed": false
+        },
+        "success": 0.55,
+        "injury_risk": 0.25,
+        "success_text": "你敲出一片带刃的石片，边缘锋利，能割纤维和鱼。",
+        "fail_text": "石块崩成几块钝片，没得到可用的刃口，还差点划到手。"
+      },
+      "ruling": {
+        "version": "referee-v1",
+        "intent": "把石块互相敲打，磨出一把锋利的石片刀",
+        "feasible": true,
+        "reason": "岛上有石块，敲打剥片可做石刀，但需选硬石并花时间，成功率一般。",
+        "verb": "敲石做刀",
+        "hours": 1.5,
+        "met": 2,
+        "where": "any",
+        "needs_daylight": true,
+        "needs_dry": false,
+        "tools": [],
+        "consumes": {
+          "stone": 2
+        },
+        "makes": {
+          "name": "石刀",
+          "count": 1,
+          "kg": 0.4,
+          "placed": false,
+          "shelter": false
+        },
+        "success": 0.55,
+        "injury_risk": 0.25,
+        "success_text": "你敲出一片带刃的石片，边缘锋利，能割纤维和鱼。",
+        "fail_text": "石块崩成几块钝片，没得到可用的刃口，还差点划到手。",
+        "clamped": []
+      }
+    },
+    {
+      "intent": "下雨的时候用大叶子把雨水接到嘴里喝",
+      "raw": {
+        "feasible": true,
+        "reason": "大叶子随处可摘，可当临时导水叶接雨水当场喝，不需容器",
+        "verb": "叶接雨水",
+        "hours": 0.2,
+        "met": 1,
+        "where": "any",
+        "needs_daylight": false,
+        "needs_dry": false,
+        "consumes": {},
+        "water": {
+          "source": "rain",
+          "L": 0.3
+        },
+        "success": 0.6,
+        "injury_risk": 0,
+        "success_text": "你把大叶子弯成槽，雨水顺着叶尖流进嘴里，喝到几口凉水。",
+        "fail_text": "雨点打在叶面上四处溅开，叶子又软塌下来，没接到多少水。"
+      },
+      "ruling": {
+        "version": "referee-v1",
+        "intent": "下雨的时候用大叶子把雨水接到嘴里喝",
+        "feasible": true,
+        "reason": "大叶子随处可摘，可当临时导水叶接雨水当场喝，不需容器",
+        "verb": "叶接雨水",
+        "hours": 0.25,
+        "met": 1,
+        "where": "any",
+        "needs_daylight": false,
+        "needs_dry": false,
+        "tools": [],
+        "consumes": {},
+        "water": {
+          "source": "rain",
+          "L": 0.075
+        },
+        "success": 0.6,
+        "injury_risk": 0,
+        "success_text": "你把大叶子弯成槽，雨水顺着叶尖流进嘴里，喝到几口凉水。",
+        "fail_text": "雨点打在叶面上四处溅开，叶子又软塌下来，没接到多少水。",
+        "clamped": [
+          "接到的雨水：0.3L → 0.07L"
+        ]
+      }
+    },
+    {
+      "intent": "用编好的捕鱼笼在礁岸退潮时捕鱼",
+      "raw": {
+        "feasible": true,
+        "reason": "鱼笼已做好，礁岸退潮时放置鱼笼捕鱼可行，只需等待潮水带鱼入笼。",
+        "verb": "礁岸放笼捕鱼",
+        "hours": 2,
+        "met": 2,
+        "where": "shore",
+        "needs_daylight": true,
+        "needs_dry": false,
+        "tools": [
+          "鱼笼"
+        ],
+        "consumes": {},
+        "makes": null,
+        "water": {
+          "source": "none",
+          "L": 0
+        },
+        "harvest": {
+          "target": "生鱼",
+          "qty": 2
+        },
+        "success": 0.6,
+        "injury_risk": 0.1,
+        "success_text": "退潮后提起鱼笼，里面有几尾鱼在扑腾。",
+        "fail_text": "潮水退去，鱼笼里空空如也，只卡了些海草。"
+      },
+      "ruling": {
+        "version": "referee-v1",
+        "intent": "用编好的捕鱼笼在礁岸退潮时捕鱼",
+        "feasible": true,
+        "reason": "鱼笼已做好，礁岸退潮时放置鱼笼捕鱼可行，只需等待潮水带鱼入笼。",
+        "verb": "礁岸放笼捕鱼",
+        "hours": 2,
+        "met": 2,
+        "where": "shore",
+        "needs_daylight": true,
+        "needs_dry": false,
+        "tools": [
+          "craft:鱼笼"
+        ],
+        "consumes": {},
+        "harvest": {
+          "rid": "R05",
+          "qty": 1
+        },
+        "success": 0.4,
+        "injury_risk": 0.1,
+        "success_text": "退潮后提起鱼笼，里面有几尾鱼在扑腾。",
+        "fail_text": "潮水退去，鱼笼里空空如也，只卡了些海草。",
+        "clamped": [
+          "一次采到的鱼：2 → 1",
+          "成功率：0.6 → 0.4"
+        ]
+      }
+    },
+    {
+      "intent": "把椰果打开喝椰子水",
+      "raw": {
+        "feasible": false,
+        "reason": "请用固定动作：吃东西或开椰果",
+        "verb": "开椰果",
+        "hours": 0,
+        "met": 0,
+        "where": "any",
+        "needs_daylight": false,
+        "needs_dry": false,
+        "success": 0,
+        "injury_risk": 0
+      },
+      "ruling": {
+        "version": "referee-v1",
+        "intent": "把椰果打开喝椰子水",
+        "feasible": false,
+        "reason": "请用固定动作：吃东西或开椰果",
+        "verb": "开椰果",
+        "hours": 0.25,
+        "met": 1,
+        "where": "any",
+        "needs_daylight": false,
+        "needs_dry": false,
+        "tools": [],
+        "consumes": {},
+        "success": 0.05,
+        "injury_risk": 0,
+        "success_text": "",
+        "fail_text": "",
+        "clamped": []
+      }
+    },
+    {
+      "intent": "用钢丝做陷阱抓山羊",
+      "raw": {
+        "feasible": false,
+        "reason": "岛上没有钢丝，也没有可替代的金属材料，且当前规则不开放猎取山羊。",
+        "verb": "制作陷阱",
+        "hours": 2,
+        "met": 2,
+        "where": "any",
+        "needs_daylight": true,
+        "needs_dry": false,
+        "tools": [],
+        "consumes": {},
+        "makes": {
+          "name": "陷阱",
+          "count": 1,
+          "kg": 0,
+          "shelter": false,
+          "placed": true
+        },
+        "success": 0,
+        "injury_risk": 0.2,
+        "success_text": "",
+        "fail_text": "没有钢丝，陷阱做不出来。"
+      },
+      "ruling": {
+        "version": "referee-v1",
+        "intent": "用钢丝做陷阱抓山羊",
+        "feasible": false,
+        "reason": "没有用掉任何材料，不能凭空做出“陷阱”",
+        "verb": "制作陷阱",
+        "hours": 2,
+        "met": 2,
+        "where": "any",
+        "needs_daylight": true,
+        "needs_dry": false,
+        "tools": [],
+        "consumes": {},
+        "success": 0.05,
+        "injury_risk": 0.2,
+        "success_text": "",
+        "fail_text": "没有钢丝，陷阱做不出来。",
+        "clamped": []
+      }
+    }
+  ]
+}

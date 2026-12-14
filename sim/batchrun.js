@@ -34,7 +34,7 @@
   }
   function newBatch(c) {
     const cfg = config(c);
-    return { kind: 'batch', id: 'B' + Date.now().toString(36), created: new Date().toLocaleString(), rules_version: R.version, cfg,
+    return { kind: 'batch', id: 'B' + Date.now().toString(36), created: new Date().toLocaleString(), rules_version: R.version + (G.SimReferee && G.SimReferee.uiOn() ? '+referee-v1' : ''), cfg,
       jobs: cfg.seeds.map((seed, i) => ({ arm: 'plain', life: i + 1, seed, params: paramsFor(cfg, seed) })), status: cfg.seeds.map(() => 'todo'), rows: [], lib: { items: [] } };
   }
   function estimate(cfg, opts = {}) {

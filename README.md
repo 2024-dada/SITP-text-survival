@@ -13,6 +13,12 @@
 
 规则冻结在 sim-rules-2.0（`sim/`，v7.0 起身体用身体模型 v1），所有局按种子可复现。检查：`node tools/sim-check.js`、`node tools/multi-browser-check.mjs`、`node tools/observation-check.js`。
 
+## v7.9 AI 裁判（referee-v1，试验）：AI 求生者可以尝试动作清单以外的做法
+
+- 新动作 `{"type":"improvise","intent":"用纤维和枯木编一个鱼笼"}`：一句话说想怎么做，由同一个模型当“裁判”（温度 0）翻译成统一格式（耗时、MET、地点、工具、消耗、做出的东西、得水、采集、成功率、受伤风险），再由程序按硬上限截住（不能凭空造物和食物、没有金属塑料布、海水变淡水每 kg 枯木 ≤0.25 L、带工具采集最多固定采集的 2 倍……），结算时检查材料/地点/天气并按种子掷骰。同一句做法一局里只裁决一次（缓存 + 写进决策记录），回放不再调用模型、结果一致。做出的东西能当工具或材料；搭在原地的棚子能遮雨。
+- 模型连接下面勾选“允许 AI 自由行动”才打开（默认关）。**不勾选时提示词和结算与 sim-rules-2.2 一字不差**；勾选后的局记为 `sim-rules-2.2+referee-v1`，不能与 2.2 混训。
+- 代码 `sim/referee.js`；规则说明 `docs/裁判规则.md`；离线检查 `node tools/referee-check.js`（28 项）；真实模型演示 `node tools/referee-demo.cjs`（样例 `docs/裁判样例_referee-v1.json`）；命令行跑局 `OLORUA_IMPROVISE=1 node tools/run-ai.cjs`。sim-check 137、observation-check、multi-browser-check 56 项仍全过。
+
 ## v7.1 恢复“按 Key 自动识别运营商地址”
 
 - v6.0 大幅简化时随旧主页 `survival-agent.js` 一起删掉了，这次恢复到主页、生存日记页、多人页。模型来源选“在线 API”时，粘贴 Key 后按开头自动填 Base URL 并读模型列表：`sk-or-v1-` → OpenRouter，`mgk_` → ModelGo，`gsk_` → Groq，其他 `sk-` → DeepSeek（OpenAI 等也是 sk- 开头，分不出来时手动改地址）。选同济 AGI 或本地 Ollama 时不动。只看 Key 的格式，Key 不发到别处。代码：`sim/policies.js` 的 `detectProvider`，`sim/train-ui.js`、`sim/ui.js` 接上。

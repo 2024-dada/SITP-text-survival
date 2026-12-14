@@ -1,0 +1,306 @@
+/* AI 裁判 referee-v1（初代）：让 AI 求生者可以尝试动作清单以外的做法（做工具、搭棚子、用工具捕鱼……）。
+   分三层，数字的最终决定权在程序，不在 AI：
+   1) 统一行动格式：任何做法都写成同一组字段（耗时、强度 MET、地点、要带的工具、消耗的材料、做出的东西、
+      得到的水、从岛上采到的东西、成功率、受伤风险）。身体模型和岛屿库存只认这组字段。
+   2) AI 裁判：把一句话的意图（如“用纤维和枯木编一个鱼笼”）按常识和岛上实有材料翻译成上面的格式。
+      裁判只定“这种做法一般要什么、花多久、多难”，不看此刻的背包和天气；有没有材料、在不在海边、下不下雨，
+      由引擎在结算时按规则检查，成败按种子掷骰。
+   3) 硬上限（HARD）：裁判给的数字先被程序截到物理上限之内，被截掉的地方写进 ruling.clamped，复盘看得到。
+   同一句意图（去掉空格标点后相同）只裁决一次，结果存进 world.referee.cache，并写进决策记录；
+   同一种子 + 同样的决策 + 同样的裁决 → 同样的结果。 */
+(function (G) {
+  'use strict';
+  const R = G.SimRules;
+  const VERSION = 'referee-v1';
+  const P = (value, unit, kind, note) => ({ value, unit, kind, note });
+
+  /* 硬上限：裁判说多少都不能越过这些线。全部是模拟设定，待组内确认。 */
+  const HARD = {
+    hours_min: P(0.25, 'h', '模拟设定', '一次自由动作最短 15 分钟（世界步长）'),
+    hours_max: P(8, 'h', '模拟设定', '一次最长 8 小时，与休息上限相同；更长的工程要分几次做'),
+    met_min: P(1.0, 'MET', '一般参考', '静坐代谢'),
+    met_max: P(8.0, 'MET', '一般参考', '持续重体力活（挖掘、砍伐、搬重物）的量级上限（Compendium of Physical Activities 约 6–8 MET）'),
+    success_min: P(0.05, '1', '模拟设定', '再难的做法也留 5% 机会'),
+    success_max: P(0.95, '1', '模拟设定', '再简单也有 5% 失手；实际成功率再乘身体行动能力'),
+    injury_max: P(0.3, '1', '模拟设定', '一次自由动作的受伤概率上限'),
+    injury_points: P(15, '点', '模拟设定', '自由动作受一次伤的伤情（比摔一跤的 25 点轻）'),
+    amount_max: P(20, '份', '模拟设定', '一次最多消耗某种材料 20 个/kg'),
+    make_count_max: P(3, '个', '模拟设定', '一次最多做出 3 件东西'),
+    make_kg_max: P(20, 'kg', '模拟设定', '做出的一件东西最重 20 kg'),
+    shelter_min_kg: P(3, 'kg', '模拟设定', '能遮雨挡晒的棚子至少要用掉 3 kg 材料（与集雨器的 3 kg 枯木同量级）'),
+    shelter_radius_m: P(5, 'm', '模拟设定', '人在棚子 5 米内算有遮蔽（与树林同样对待：淋雨减半、不晒太阳）'),
+    sea_water_L_per_wood_kg: P(0.25, 'L/kg', '模拟设定', '从海水里弄出淡水，每烧 1 kg 枯木最多得 0.25 L（固定动作“蒸馏海水”是 0.2 L/kg）'),
+    sea_water_L_max: P(0.5, 'L', '模拟设定', '一次自由动作从海水里最多得 0.5 L 淡水'),
+    rain_water_L_per_h: P(0.3, 'L/h', '模拟设定', '下雨时用叶子、椰壳接雨，每小时最多 0.3 L；只在结算时正在下雨才有'),
+    rain_water_L_max: P(1.0, 'L', '模拟设定', '一次接雨最多 1 L（没有盛水容器，接到的当场喝掉）'),
+    harvest_mult_no_tool: P(1, '×', '模拟设定', '不带工具时，自由动作的采集产量和成功率不能高于固定动作“采集”'),
+    harvest_mult_tool: P(2, '×', '模拟设定', '带了自己做的工具，产量和成功率最多是固定采集的 2 倍（成功率仍不超过 0.95）'),
+    new_rulings_per_day: P(8, '次/人/天', '模拟设定', '每人每天最多请裁判裁决 8 种新做法（已裁决过的做法不限），防止花费失控')
+  };
+  const H = k => HARD[k].value;
+
+  /* 每单位材料的质量，用来检查“做出来的东西不能比用掉的材料还重”。 */
+  const MASS = {
+    wood: P(1, 'kg/kg', '定义', ''), fiber: P(1, 'kg/kg', '定义', ''), stone: P(1, 'kg/kg', '定义', ''), shell_debris: P(1, 'kg/kg', '定义', ''), raw_fish: P(1, 'kg/kg', '定义', ''),
+    coconut: P(1.2, 'kg/个', '模拟设定', '整个椰果连壳带棕约 1–1.5 kg'),
+    shellfish: P(0.05, 'kg/个', '模拟设定', '一个贝连壳'), crab: P(0.1, 'kg/个', '模拟设定', '一只小蟹')
+  };
+
+  const WHERE = { any: '哪里都行', shore: '海边（离岸线 25 米内）', woodland: '树林里', camp: '开阔空地（营地）' };
+  const FORBIDDEN = /金属|铁|钢|铝|铜|塑料|玻璃|打火机|火柴|尼龙|胶带|手机|布料|帆布|塑料布|锅|水壶|瓶子/;
+
+  /* 物品名 → 物品键（与引擎的叫法一致）；认不出的名字当作“自己做的东西”。 */
+  const ITEM_KEY = Object.assign(Object.fromEntries(Object.entries(R.ITEMS).flatMap(([k, v]) => [[v.name, k], [k, k]])), {
+    椰子: 'coconut', 嫩椰果: 'coconut', 老椰果: 'coconut', 嫩椰: 'coconut', 老椰: 'coconut', 椰壳: 'coconut',
+    鱼: 'raw_fish', 贝: 'shellfish', 蟹: 'crab', 螃蟹: 'crab', 甲壳类: 'crab', 木头: 'wood', 木材: 'wood', 树枝: 'wood', 柴: 'wood',
+    纤维: 'fiber', 草: 'fiber', 草叶: 'fiber', 椰棕: 'fiber', 石头: 'stone', 石: 'stone', 空壳: 'shell_debris', 碎屑: 'shell_debris', 贝壳: 'shell_debris'
+  });
+  const RES_KEY = { 椰果: 'R03', 椰子: 'R03', 枯木: 'R01', 木头: 'R01', 纤维: 'R02', 草叶纤维: 'R02', 鱼: 'R05', 生鱼: 'R05', 贝: 'R06', 贝类: 'R06', 甲壳类: 'R07', 小型甲壳类: 'R07', 蟹: 'R07', 螃蟹: 'R07', 石块: 'R09', 石头: 'R09', 空壳碎屑: 'R10' };
+
+  const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+  const q4 = h => Math.max(0.25, Math.ceil(h * 4 - 1e-9) / 4);
+  const num = (x, d) => { const n = Number(x); return Number.isFinite(n) ? n : d; };
+  const str = (x, n) => String(x == null ? '' : x).trim().slice(0, n);
+
+  function keyOf(intent) { return String(intent || '').toLowerCase().replace(/[\s，。、！？!?,.;；：:“”"'‘’（）()【】\[\]…—\-~]/g, '').slice(0, 80); }
+  function itemKey(name) { const n = str(name, 20); return ITEM_KEY[n] || null; }
+  function itemLabel(k) { return R.ITEMS[k] ? R.ITEMS[k].name : k; }
+  function massOf(k, amt, crafts) { return k.startsWith('craft:') ? amt * ((crafts && crafts[k.slice(6)] && crafts[k.slice(6)].kg) || 0) : amt * (MASS[k] ? MASS[k].value : 0); }
+
+  /* ---------- 2) 裁判的提示词 ---------- */
+  function refereePrompt(crafts) {
+    const made = Object.keys(crafts || {});
+    return [
+      '你是荒岛生存模拟的“裁判”。求生者用一句话说他想怎么做，你按物理常识和岛上实有的材料，把这件事翻译成固定格式的参数。你不决定此刻成没成功，只说这种做法一般需要什么、花多久、有多难；程序会检查他手上有没有材料、在不在对的地方，再按成功率掷骰。',
+      '岛上有：枯木、草叶纤维（可搓成细绳）、椰果（连壳带棕）、石块、空壳碎屑（碎贝壳），礁岸的鱼、贝类、小型甲壳类；地形有沙岸、礁岸、灌丛、树林、开阔空地、一个岩池。树叶、椰子叶、大叶子随处都能现摘（不算物品，不用写进 consumes）。岛上有山羊和陆鸟，但当前规则不开放猎取。',
+      '“背包里的东西”和“固定在原地的东西”要分清：鱼笼、石刀、长竿这类能带走的，makes.placed=false；棚子、晾架、大陷阱这类搭在原地的，placed=true，以后只有走到它旁边才能用。',
+      '岛上没有：金属、塑料、布、玻璃、锅碗瓶罐等现成容器、火柴打火机、绳子（只能用纤维搓）。用到这些东西的做法 feasible=false。生火只能钻木，干燥时也常失败。',
+      made.length ? `求生者们已经做出过的东西（可以当工具或材料）：${made.join('、')}。` : '还没有人做出过别的东西。',
+      '物品名请用：枯木、草叶纤维、椰果、石块、空壳碎屑、生鱼、贝类、小型甲壳类，或上面“已经做出过的东西”的名字，或本次 makes 里新做的东西。',
+      '下面这些已有固定动作，求生者应直接用固定动作，你返回 feasible=false，reason 写“请用固定动作：…”：走路/前往、徒手采集上面列出的资源、喝岩池或集雨器的水、吃东西或开椰果、在空地搭集雨器、在海边用热石法蒸馏海水、休息睡觉、说话、递东西。',
+      '规则：1) 做出的东西不能比用掉的材料重，不能凭空出现材料或食物；2) 自由动作不能直接产生热量（吃东西用固定动作）；3) 得到的水只能来自海水（要生火，消耗枯木）或正在下的雨，没有容器时当场喝掉；4) 从岛上采东西要写 harvest，并且通常要先做出工具；5) 数字要符合常识，宁可保守。',
+      '校准样例（固定动作写成这个格式的样子）：',
+      '- 徒手采椰果：{"hours":0.5,"met":3,"where":"any","harvest":{"target":"椰果","qty":1},"success":0.7}',
+      '- 在空地搭集雨器：{"hours":3,"met":2.5,"where":"camp","consumes":{"枯木":3,"草叶纤维":2},"makes":{"name":"集雨器","count":1,"kg":5,"placed":true},"success":0.95}',
+      '- 热石法蒸馏海水：{"hours":1,"met":2.5,"where":"shore","needs_dry":true,"tools":["石块"],"consumes":{"枯木":1,"草叶纤维":0.1},"water":{"source":"sea","L":0.2},"success":0.6}',
+      '只返回一个 JSON，不要其他文字：',
+      '{"feasible":true或false,"reason":"一句话依据","verb":"四到六个字的动作名","hours":数字,"met":数字,"where":"any|shore|woodland|camp","needs_daylight":true或false,"needs_dry":true或false,',
+      ' "tools":["要带着但不消耗的东西"],"consumes":{"物品名":数量},"makes":{"name":"做出的东西","count":1,"kg":数字,"shelter":是否能遮雨挡晒,"placed":是否固定在原地},',
+      ' "water":{"source":"sea|rain|none","L":数字},"harvest":{"target":"资源名","qty":数字},"success":0到1,"injury_risk":0到1,"success_text":"成功时的一句描述","fail_text":"失败时的一句描述"}',
+      '不需要的字段可以省略。'
+    ].join('\n');
+  }
+
+  /* ---------- 3) 校验与硬上限 ---------- */
+  function normalize(raw, intent, crafts) {
+    const clamped = [];
+    const note = (what, from, to) => clamped.push(`${what}：${from} → ${to}`);
+    const r = raw && typeof raw === 'object' ? raw : {};
+    const out = { version: VERSION, intent: str(intent, 200), feasible: r.feasible !== false && r.feasible !== 'false', reason: str(r.reason, 160), verb: str(r.verb, 12) || '自由行动' };
+    const bad = msg => { out.feasible = false; out.reason = msg; };
+
+    let hours = num(r.hours, 1); const h2 = clamp(q4(hours), H('hours_min'), H('hours_max')); if (Math.abs(h2 - hours) > 0.13) note('耗时', hours + 'h', h2 + 'h'); out.hours = h2;
+    let met = num(r.met, 2.5); const m2 = clamp(met, H('met_min'), H('met_max')); if (m2 !== met) note('强度', met + 'MET', m2 + 'MET'); out.met = m2;
+    out.where = WHERE[r.where] ? r.where : 'any';
+    out.needs_daylight = r.needs_daylight === true; out.needs_dry = r.needs_dry === true;
+
+    const names = (arr) => (Array.isArray(arr) ? arr : arr ? [arr] : []).map(x => str(x, 12)).filter(Boolean);
+    const asKey = n => itemKey(n) || ('craft:' + n);
+    out.tools = [...new Set(names(r.tools).map(asKey))].slice(0, 4);
+    out.consumes = {};
+    for (const [n, a] of Object.entries(r.consumes && typeof r.consumes === 'object' ? r.consumes : {})) {
+      const amt = num(a, 0); if (!(amt > 0)) continue;
+      const k = asKey(n), a2 = Math.min(amt, H('amount_max')); if (a2 !== amt) note('消耗' + n, amt, a2);
+      out.consumes[k] = (out.consumes[k] || 0) + a2;
+    }
+    for (const k of [...out.tools, ...Object.keys(out.consumes)]) if (FORBIDDEN.test(k)) bad(`岛上没有“${k.replace(/^craft:/, '')}”这类东西`);
+
+    const inMass = Object.entries(out.consumes).reduce((t, [k, a]) => t + massOf(k, a, crafts), 0);
+    if (r.makes && typeof r.makes === 'object' && str(r.makes.name, 10)) {
+      const name = str(r.makes.name, 10);
+      if (FORBIDDEN.test(name)) bad(`岛上的材料做不出“${name}”`);
+      else if (itemKey(name)) note('做出', name, '（这是岛上的原料，不能“做出来”，已去掉）');
+      else {
+        const count = clamp(Math.round(num(r.makes.count, 1)), 1, H('make_count_max'));
+        let kg = clamp(num(r.makes.kg, 1), 0.01, H('make_kg_max'));
+        if (kg * count > inMass + 1e-9) { const k2 = Math.max(0, inMass / count); note('做出的东西重量（不能比用掉的材料重）', kg + 'kg×' + count, k2.toFixed(2) + 'kg×' + count); kg = k2; }
+        if (kg <= 1e-9) bad(`没有用掉任何材料，不能凭空做出“${name}”`);
+        else {
+          const placed = r.makes.placed === true || r.makes.shelter === true;
+          let shelter = r.makes.shelter === true;
+          if (shelter && kg * count < H('shelter_min_kg')) { note('遮蔽', '能遮雨', `材料不到 ${H('shelter_min_kg')} kg，挡不住雨`); shelter = false; }
+          out.makes = { name, count, kg: +kg.toFixed(3), placed, shelter };
+        }
+      }
+    }
+
+    const wsrc = r.water && ['sea', 'rain'].includes(r.water.source) ? r.water.source : 'none';
+    if (wsrc !== 'none') {
+      let L = Math.max(0, num(r.water.L, 0)), cap;
+      if (wsrc === 'sea') {
+        if (out.where !== 'shore') { note('取海水的地点', WHERE[out.where], WHERE.shore); out.where = 'shore'; }
+        cap = Math.min(H('sea_water_L_max'), H('sea_water_L_per_wood_kg') * (out.consumes.wood || 0));
+      } else cap = Math.min(H('rain_water_L_max'), H('rain_water_L_per_h') * out.hours);
+      if (L > cap + 1e-9) { note(wsrc === 'sea' ? '海水得到的淡水（要烧枯木，每 kg 最多 0.25 L）' : '接到的雨水', L + 'L', cap.toFixed(2) + 'L'); L = cap; }
+      if (L > 1e-9) out.water = { source: wsrc, L: +L.toFixed(3) };
+    }
+
+    if (r.harvest && typeof r.harvest === 'object') {
+      const rid = RES_KEY[str(r.harvest.target, 10)] || (R.HARVEST[r.harvest.target] ? r.harvest.target : null);
+      if (!rid || !R.HARVEST[rid]) bad(`“${str(r.harvest.target, 10)}”不是岛上能采的东西（山羊、陆鸟当前不开放）`);
+      else {
+        const rule = R.HARVEST[rid], mult = out.tools.length ? H('harvest_mult_tool') : H('harvest_mult_no_tool');
+        let qty = Math.max(0, num(r.harvest.qty, rule.yield)); const qcap = rule.yield * mult;
+        if (qty > qcap + 1e-9) { note(`一次采到的${rule.label}${out.tools.length ? '' : '（不带工具不能比徒手采集多）'}`, qty, qcap); qty = qcap; }
+        if (qty > 1e-9) out.harvest = { rid, qty, scap: Math.min(H('success_max'), rule.success * mult) };
+      }
+    }
+
+    let sp = num(r.success, 0.5); let s2 = clamp(sp, H('success_min'), H('success_max'));
+    if (out.harvest && s2 > out.harvest.scap) s2 = out.harvest.scap;
+    if (Math.abs(s2 - sp) > 1e-9) note('成功率', sp, +s2.toFixed(3)); out.success = +s2.toFixed(3);
+    let ir = num(r.injury_risk, 0); const i2 = clamp(ir, 0, H('injury_max')); if (i2 !== ir) note('受伤风险', ir, i2); out.injury_risk = i2;
+    out.success_text = str(r.success_text, 80).replace(/[。.！!]+$/, ''); out.fail_text = str(r.fail_text, 80).replace(/[。.！!]+$/, '');
+    if (out.harvest) delete out.harvest.scap;
+    out.clamped = out.feasible ? clamped : [];
+    if (!out.feasible && !out.reason) out.reason = '裁判认为这样做行不通';
+    return out;
+  }
+
+  /* ---------- 裁判调用（由 AI 策略注册到 world 上；回放时直接用记录里的裁决） ---------- */
+  function looseParse(text) {
+    const t = String(text || '').replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/```(?:json)?/gi, '');
+    const i = t.indexOf('{'), j = t.lastIndexOf('}');
+    if (i < 0 || j < i) throw Error('裁判没有返回 JSON');
+    return JSON.parse(t.slice(i, j + 1).replace(/,\s*([}\]])/g, '$1'));
+  }
+  /* call 是 SimPolicies.makeCaller 造的请求函数（温度应设为 0）。返回 async (intent, crafts) => 裁判原始 JSON。 */
+  function makeReferee(call) {
+    const fn = async (intent, crafts) => {
+      const msgs = [{ role: 'system', content: refereePrompt(crafts) }, { role: 'user', content: '求生者想做：' + intent }];
+      const res = await call(msgs, { maxTokens: 600 });
+      let raw; try { raw = looseParse(res.text); } catch (e) {
+        const again = await call([...msgs, { role: 'assistant', content: String(res.text || '').slice(0, 600) }, { role: 'user', content: '上面的回答不是合法 JSON，请只返回 JSON。' }], { maxTokens: 600 });
+        raw = looseParse(again.text);
+      }
+      return { raw, usage: res.usage || null };
+    };
+    return fn;
+  }
+
+  function state(world) {
+    if (!world.referee) world.referee = { version: VERSION, cache: {}, crafts: {}, daily: {}, calls: 0 };
+    return world.referee;
+  }
+  /* AI 策略调用：给这一局挂上裁判（不进存档）。 */
+  function attach(world, fn) {
+    state(world);
+    Object.defineProperty(world, '_referee', { value: fn, configurable: true, enumerable: false, writable: true });
+  }
+  function setErr(world, s, msg) {
+    if (!world._refErr) Object.defineProperty(world, '_refErr', { value: {}, configurable: true, enumerable: false, writable: true });
+    world._refErr[s.id] = msg;
+  }
+  function rememberCraft(st, ruling) { if (ruling.feasible && ruling.makes && !st.crafts[ruling.makes.name]) st.crafts[ruling.makes.name] = { kg: ruling.makes.kg, shelter: ruling.makes.shelter, placed: ruling.makes.placed }; }
+
+  /* 结算前：为一个 improvise 动作准备好裁决（缓存 → 记录里的裁决 → 请 AI 裁判）。 */
+  async function prepare(world, s, action, meta, dayIndex) {
+    const intent = str(action.intent || action.描述 || action.text || '', 200);
+    const key = keyOf(intent);
+    if (world._refErr) delete world._refErr[s.id];
+    if (!key) return null;
+    const st = state(world);
+    if (st.cache[key]) return st.cache[key];
+    let ruling = null;
+    if (meta && meta.ruling && typeof meta.ruling === 'object') ruling = meta.ruling;   // 回放：用当时记下的裁决（仍按硬上限复核过）
+    else if (world._referee) {
+      const day = dayIndex(world.island.hour), dk = `${s.id}:${day}`;
+      if ((st.daily[dk] || 0) >= H('new_rulings_per_day')) { setErr(world, s, `今天已经想了${H('new_rulings_per_day')}种新办法，先用已经会的做法`); return null; }
+      st.daily[dk] = (st.daily[dk] || 0) + 1;
+      try { const out = await world._referee(intent, st.crafts); st.calls++; ruling = normalize(out.raw, intent, st.crafts); if (out.model) ruling.ruled_by = out.model; }
+      catch (e) { setErr(world, s, '裁判这次没能给出判定（' + String(e.message || e).slice(0, 80) + '）'); return null; }
+    } else return null;
+    if (ruling.version !== VERSION || !Array.isArray(ruling.clamped)) ruling = normalize(ruling, intent, st.crafts);
+    st.cache[key] = ruling; rememberCraft(st, ruling);
+    return ruling;
+  }
+  function lookup(world, action) { const k = keyOf(action && (action.intent || action.描述 || action.text)); return k && world.referee && world.referee.cache[k] || null; }
+
+  /* ---------- 结算（确定性）：env 由引擎提供 ---------- */
+  function settle(world, s, action, env) {
+    const intent = str(action.intent || action.描述 || action.text || '', 200);
+    if (!keyOf(intent)) return env.fail('自由行动', '没有说清楚想做什么（intent 要写一句话）');
+    const ru = lookup(world, action);
+    if (!ru) return env.fail('自由行动', (world._refErr && world._refErr[s.id]) || '没有裁判可以判定这种做法（要接上 AI 模型并打开“自由行动”）');
+    const verb = ru.verb || '自由行动';
+    if (!ru.feasible) return env.fail(verb, ru.reason);
+    const w = env.weather, crafted = s.crafted || {};
+    const has = (k, a) => k.startsWith('craft:') ? (crafted[k.slice(6)] || 0) >= a - 1e-9 : (s.inventory[k] || 0) >= a - 1e-9;
+    // 工具也可以是搭在身边 10 米内的东西（如搭在原地的鱼笼、晾架）
+    const nearBuilt = n => (world.structures || []).some(x => x.name === n && Math.hypot(x.pos[0] - s.pos[0], x.pos[1] - s.pos[1]) <= 10);
+    const hasTool = k => has(k, 1) || (k.startsWith('craft:') && nearBuilt(k.slice(6)));
+    if (ru.where === 'shore' && !env.atShore) return env.fail(verb, '要在海边做（离岸线 25 米内）');
+    if (ru.where === 'woodland' && !env.inWoods) return env.fail(verb, '要在树林里做');
+    if (ru.where === 'camp' && !env.atCamp) return env.fail(verb, '要在开阔空地（营地）做');
+    if (ru.needs_daylight && !w.daylight) return env.fail(verb, '天黑了看不清，做不了');
+    if (ru.needs_dry && w.rain > 0) return env.fail(verb, '下着雨，做不了');
+    const lackT = ru.tools.filter(k => !hasTool(k)).map(k => itemLabel(k.replace(/^craft:/, '')));
+    if (lackT.length) return env.fail(verb, '身上没有' + lackT.join('、'));
+    const lackC = Object.entries(ru.consumes).filter(([k, a]) => !has(k, a)).map(([k, a]) => `${itemLabel(k.replace(/^craft:/, ''))}${+a.toFixed(2)}${R.ITEMS[k] ? R.ITEMS[k].unit : '个'}`);
+    if (lackC.length) return env.fail(verb, '材料不够，需要' + lackC.join('、'));
+    if (ru.water && ru.water.source === 'rain' && !(w.rain > 0)) return env.fail(verb, '现在没下雨，接不到雨水');
+    let harvest = null;
+    if (ru.harvest) { const spot = env.harvestSpot(ru.harvest.rid, ru.harvest.qty); if (spot.err) return env.fail(verb, spot.err); harvest = { site: spot.site, rid: ru.harvest.rid, qty: ru.harvest.qty }; }
+    const hours = q4(ru.hours), roll = env.rng(`improv:${s.id}:${s.decisions}`), hurt = env.rng(`improv-hurt:${s.id}:${s.decisions}`) < ru.injury_risk;
+    const improv = { key: keyOf(intent), consumes: ru.consumes, injury: hurt ? H('injury_points') : 0 };
+    if (roll >= ru.success * env.capacity) {
+      return { ok: false, verb, reason: (ru.fail_text || '没有做成') + (hurt ? '，还弄伤了手' : ''), hours: q4(Math.max(0.25, hours / 2)), met: ru.met, mode: 'active', improv: { ...improv, consumes: {} } };
+    }
+    if (ru.makes) improv.makes = ru.makes;
+    if (ru.water) improv.water = ru.water.L * env.vary(`improv-water:${s.id}:${s.decisions}`, 0.3);
+    const bits = [ru.success_text || `做成了：${verb}`];
+    if (improv.makes) bits.push(`得到${improv.makes.name}${improv.makes.count > 1 ? improv.makes.count + '个' : ''}`);
+    if (improv.water) bits.push(`喝到约${improv.water.toFixed(2)}升淡水`);
+    if (harvest) bits.push(`采到${R.HARVEST[harvest.rid].label}${harvest.qty}`);
+    if (hurt) bits.push('不过弄伤了手');
+    return { ok: true, verb, hours, met: ru.met, mode: 'active', improv, harvest, text: bits.join('，') };
+  }
+
+  /* 引擎在动作结束时调用：消耗材料、放下做好的东西、喝水、受伤。 */
+  function apply(world, s, res, Body, pos) {
+    const im = res.improv; if (!im) return;
+    if (!s.crafted) s.crafted = {};
+    if (res.ok) {
+      for (const [k, a] of Object.entries(im.consumes || {})) {
+        if (k.startsWith('craft:')) { const n = k.slice(6); s.crafted[n] = Math.max(0, (s.crafted[n] || 0) - a); if (s.crafted[n] < 1e-9) delete s.crafted[n]; }
+        else s.inventory[k] = Math.max(0, (s.inventory[k] || 0) - a);
+      }
+      if (im.makes) {
+        if (im.makes.placed) {
+          if (!world.structures) world.structures = [];
+          for (let i = 0; i < im.makes.count; i++) world.structures.push({ name: im.makes.name, pos: [Math.round(pos[0] * 10) / 10, Math.round(pos[1] * 10) / 10], shelter: !!im.makes.shelter, by: s.id, hour: world.island.hour });
+        } else s.crafted[im.makes.name] = (s.crafted[im.makes.name] || 0) + im.makes.count;
+      }
+      if (im.water > 0) { Body.drink(s.body, im.water); s.stats.drunk_L += im.water; }
+    }
+    if (im.injury) Body.injure(s.body, im.injury);
+    if (!Object.keys(s.crafted).length) delete s.crafted;
+  }
+
+  function shelterNear(world, p) { return !!(world.structures || []).some(x => x.shelter && Math.hypot(x.pos[0] - p[0], x.pos[1] - p[1]) <= H('shelter_radius_m')); }
+
+  /* 网页上的“允许 AI 自由行动”勾选框（id=improvise）：记在浏览器里，默认关。 */
+  const LS = 'olorua.referee.on';
+  function uiOn() {
+    const el = G.document && G.document.getElementById('improvise');
+    const on = el ? !!el.checked : false;
+    try { G.localStorage.setItem(LS, on ? '1' : '0'); } catch { }
+    return on;
+  }
+  if (G.document) {
+    const init = () => { const el = G.document.getElementById('improvise'); if (el) { try { el.checked = G.localStorage.getItem(LS) === '1'; } catch { } el.addEventListener('change', uiOn); } };
+    if (G.document.readyState === 'loading') G.document.addEventListener('DOMContentLoaded', init); else init();
+  }
+
+  G.SimReferee = { VERSION, HARD, MASS, WHERE, keyOf, refereePrompt, normalize, makeReferee, attach, prepare, lookup, settle, apply, shelterNear, looseParse, uiOn };
+})(globalThis);
