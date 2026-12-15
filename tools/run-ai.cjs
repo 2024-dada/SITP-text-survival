@@ -3,7 +3,7 @@
    Windows PowerShell：
      $env:OLORUA_API_KEY="你的Key"; node tools/run-ai.cjs
    可选环境变量：OLORUA_BASE_URL（默认 https://api.deepseek.com/v1）、OLORUA_MODEL（默认 deepseek-chat）、
-   OLORUA_DAYS（默认 1）、OLORUA_SEED（默认 42）、OLORUA_OUT（默认 ai-run-out）、OLORUA_IMPROVISE=1（允许自由行动，AI 裁判 referee-v1）。
+   OLORUA_DAYS（默认 1）、OLORUA_SEED（默认 42）、OLORUA_OUT（默认 ai-run-out）、OLORUA_IMPROVISE=1（允许自由行动，AI 裁判 referee-v1）、OLORUA_THINKING=0（不让模型先思考，默认思考）。
    阵容固定为网页上的“3 AI + 2 对照”预设。输出：存档 JSON（可在 multi.html 载入）、决策记录 JSON、每人结果 CSV。 */
 'use strict';
 const fs = require('fs'), path = require('path');
@@ -15,13 +15,13 @@ const base = (process.env.OLORUA_BASE_URL || 'https://api.deepseek.com/v1').repl
 const model = process.env.OLORUA_MODEL || 'deepseek-chat';
 const days = Number(process.env.OLORUA_DAYS || 1), seed = Number(process.env.OLORUA_SEED || 42);
 const out = process.env.OLORUA_OUT || 'ai-run-out';
-const improvise = process.env.OLORUA_IMPROVISE === '1';
+const improvise = process.env.OLORUA_IMPROVISE === '1', thinking = process.env.OLORUA_THINKING !== '0';   // v7.9.3：默认让模型先思考，OLORUA_THINKING=0 关
 const survivors = [['阿岩', 'ai', '谨慎，先找水源和遮蔽，再考虑食物'], ['小林', 'ai', '外向，喜欢和别人合作、分享发现'], ['海生', 'ai', '大胆，愿意走远探索'], ['对照-觅食', 'forager', ''], ['对照-原地', 'passive', '']]
   .map(([name, st, persona]) => ({ name, strategy: st === 'ai' ? 'forager' : st, ai: st === 'ai', persona }));
 const usage = { calls: 0, prompt: 0, completion: 0, errors: 0, streak: 0 };
 (async () => {
   const world = E.create({ seed, maxHours: days * 24, survivors });
-  const pol = P.llmPolicy({ endpoint: base + '/chat/completions', apiKey: key, model, maxTokens: 800, historyTurns: 4, improvise,
+  const pol = P.llmPolicy({ endpoint: base + '/chat/completions', apiKey: key, model, maxTokens: 800, historyTurns: 4, improvise, thinking,
     onCall: (s, u, err) => { usage.calls += u.calls; usage.prompt += u.prompt_tokens; usage.completion += u.completion_tokens; if (err) { usage.errors++; usage.streak++; if (usage.streak >= 5) { console.error('\n模型连续 5 次调用失败，已停止（避免白白继续）：' + String(err.message || err).replace(key, '***') + '\n请检查 Key、Base URL、模型名和网络。'); process.exit(1); } } else usage.streak = 0; } });
   const rule = P.rulePolicy(world);
   const decide = (s, p, c) => s.ai ? pol(s, p, c) : rule(s, p, c);

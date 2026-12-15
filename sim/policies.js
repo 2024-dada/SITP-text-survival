@@ -462,7 +462,7 @@
     return examples.map(x => JSON.stringify(withMeta ? x : { messages: x.messages })).join('\n') + (examples.length ? '\n' : '');
   }
 
-  // v7.9.2：网页“让模型先思考”勾选框（id="thinking"），默认关，记在浏览器里。
+  // v7.9.3：网页“让模型先思考”勾选框（id="thinking"），默认打开（组长 2026-12-15 要求），只有手动取消才记成关。
   const THINK_LS = 'olorua.thinking.on';
   function thinkingOn() {
     const el = G.document && G.document.getElementById('thinking');
@@ -471,7 +471,7 @@
     return !!el.checked;
   }
   if (G.document) {
-    const init = () => { const el = G.document.getElementById('thinking'); if (el) { try { el.checked = G.localStorage.getItem(THINK_LS) === '1'; } catch { } el.addEventListener('change', thinkingOn); } };
+    const init = () => { const el = G.document.getElementById('thinking'); if (el) { try { el.checked = G.localStorage.getItem(THINK_LS) !== '0'; } catch { } el.addEventListener('change', thinkingOn); } };
     if (G.document.readyState === 'loading') G.document.addEventListener('DOMContentLoaded', init); else init();
   }
 

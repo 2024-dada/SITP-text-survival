@@ -13,6 +13,10 @@
 
 规则冻结在 sim-rules-2.0（`sim/`，v7.0 起身体用身体模型 v1），所有局按种子可复现。检查：`node tools/sim-check.js`、`node tools/multi-browser-check.mjs`、`node tools/observation-check.js`。
 
+## v7.9.3 “让模型先思考”默认打开
+
+- 组长要求：用模型时默认都思考。三个页面的勾选框默认勾上，只有手动取消才记成关（浏览器 `olorua.thinking.on` = `0`）；命令行 `tools/run-ai.cjs` 也默认思考，`OLORUA_THINKING=0` 才关。其他不变。
+
 ## v7.9.2 让模型先思考：思考用光额度时交回给它再要动作；滚动思考记忆
 
 - 模型连接下新增勾选框“让模型先思考”（`id="thinking"`，默认关，记在浏览器 `olorua.thinking.on`）。组长要求：同济的 DeepSeek 要开着思考跑。
