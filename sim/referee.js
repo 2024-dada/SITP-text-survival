@@ -244,10 +244,14 @@
     if (ru.where === 'camp' && !env.atCamp) return env.fail(verb, '要在开阔空地（营地）做');
     if (ru.needs_daylight && !w.daylight) return env.fail(verb, '天黑了看不清，做不了');
     if (ru.needs_dry && w.rain > 0) return env.fail(verb, '下着雨，做不了');
-    const lackT = ru.tools.filter(k => !hasTool(k)).map(k => itemLabel(k.replace(/^craft:/, '')));
-    if (lackT.length) return env.fail(verb, '身上没有' + lackT.join('、'));
-    const lackC = Object.entries(ru.consumes).filter(([k, a]) => !has(k, a)).map(([k, a]) => `${itemLabel(k.replace(/^craft:/, ''))}${+a.toFixed(2)}${R.ITEMS[k] ? R.ITEMS[k].unit : '个'}`);
-    if (lackC.length) return env.fail(verb, '材料不够，需要' + lackC.join('、'));
+    // v7.9.2：缺的是岛上没有、也还没人做出过的东西时（实测裁判会写出“开壳椰果”“裂口嫩椰”），说明它得先做出来，免得反复尝试。
+    const known = world.referee && world.referee.crafts || {}, ghosts = [];
+    const lbl = k => { if (!k.startsWith('craft:')) return itemLabel(k); const n = k.slice(6); if (!known[n]) ghosts.push(n); return n; };
+    const ghostTip = () => ghosts.length ? `（“${ghosts.join('、')}”不是岛上现成的东西，也还没人做出来过，得先想办法做出来）` : '';
+    const lackT = ru.tools.filter(k => !hasTool(k)).map(lbl);
+    if (lackT.length) return env.fail(verb, '身上没有' + lackT.join('、') + ghostTip());
+    const lackC = Object.entries(ru.consumes).filter(([k, a]) => !has(k, a)).map(([k, a]) => `${lbl(k)}${+a.toFixed(2)}${R.ITEMS[k] ? R.ITEMS[k].unit : '个'}`);
+    if (lackC.length) return env.fail(verb, '材料不够，需要' + lackC.join('、') + ghostTip());
     if (ru.water && ru.water.source === 'rain' && !(w.rain > 0)) return env.fail(verb, '现在没下雨，接不到雨水');
     let harvest = null;
     if (ru.harvest) { const spot = env.harvestSpot(ru.harvest.rid, ru.harvest.qty); if (spot.err) return env.fail(verb, spot.err); harvest = { site: spot.site, rid: ru.harvest.rid, qty: ru.harvest.qty }; }

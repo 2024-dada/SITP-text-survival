@@ -135,6 +135,22 @@ const strip = w => { const j = JSON.parse(E.serialize(w)); return JSON.stringify
       const d = w2.decisions[0];
       ok(d.source === 'llm:deepseek-chat' && sawDisabled && secondMax >= 2400 && d.usage.calls === 2, '输出上限被思考用光、正文为空时：自动关闭思考并提高上限重发，不再作废这一步');
     }
+    {   // v7.9.2：勾选“让模型先思考”（同济）
+      const bodies = [];
+      const f3 = async (url, opt) => { const b = JSON.parse(opt.body); bodies.push(b);
+        const forcedCall = b.reasoning_effort === 'none';
+        if (!forcedCall) return { ok: true, json: async () => ({ choices: [{ message: { content: '', reasoning_content: `第${bodies.length}次：很渴。去开椰果。去开椰果。去开椰果。去开椰果。` }, finish_reason: 'length' }], usage: { prompt_tokens: 10, completion_tokens: 4000 } }) };
+        return { ok: true, json: async () => ({ choices: [{ message: { content: '{"想法":"按刚才想的休息","action":{"type":"rest","hours":0.25}}' }, finish_reason: 'stop' }], usage: { prompt_tokens: 10, completion_tokens: 20 } }) }; };
+      const w3 = E.create({ seed: 4, survivors: [{ name: 'AI', ai: true }] });
+      const pol3 = P.llmPolicy({ endpoint: 'https://agi.tongji.edu.cn/v1/chat/completions', apiKey: 'x', model: 'DeepSeek-V4.1-Flash', maxTokens: 800, thinking: true, fetchImpl: f3 });
+      for (let i = 0; i < 5; i++) await E.step(w3, pol3);
+      const d = w3.decisions[0], first = bodies[0], forced = bodies[1], lastThink = bodies[bodies.length - 2];
+      ok(first.max_tokens >= 4000 && first.reasoning_effort === undefined, '勾选思考时同济不关思考，输出上限放大到 4000');
+      ok(d.forced && /很渴/.test(d.reasoning) && d.action.type === 'rest' && /你刚才的思考如下/.test(forced.messages[forced.messages.length - 1].content), '思考用光上限时：把思考交回给它、关思考再要一次动作，思考写进决策记录');
+      ok((forced.messages[forced.messages.length - 1].content.match(/去开椰果。/g) || []).length === 2, '交回的思考去掉了反复重复的句子');
+      const mem = lastThink.messages[lastThink.messages.length - 1].content;
+      ok(/【我最近几步的思考（更早的已删掉）】/.test(mem) && (mem.match(/^第[\d.]+小时：/gm) || []).length === 3 && !/第1次/.test(mem), '最近 3 步的思考带进下一步，更早的自动删掉');
+    }
     const r = E.create({ seed: 9, survivors: [{ name: 'AI', ai: true }, { name: '规则', strategy: 'passive' }] });
     await E.runUntil(r, P.replayPolicy(w.decisions), 6);
     const sig = x => JSON.stringify([x.island, x.survivors.map(s => [s.pos, s.body, s.inventory])]);

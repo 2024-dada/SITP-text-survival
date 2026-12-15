@@ -32,6 +32,7 @@ main{max-width:900px}
   <details><summary>地址（一般不用改）</summary><div class="row"><label>接口地址 <input id="baseUrl" type="text" size="36"></label><button id="listModels" type="button">获取模型列表</button></div></details>
   <p id="connMsg" class="hint"></p>
 <div class="row"><label title="打开后 AI 求生者除了动作清单，还可以用一句话尝试清单以外的做法（做工具、搭棚子、用工具捕鱼……）。由同一个模型当裁判判定要花多久、消耗什么、成功率多少，再由程序按硬上限截住、按种子掷骰。每种新做法多花一次模型调用；这样跑的局记为 sim-rules-2.2+referee-v1，不能与 2.2 混训。说明见 docs/裁判规则.md。"><input id="improvise" type="checkbox"> 允许 AI 自由行动（AI 裁判 referee-v1，试验）</label></div>
+<div class="row"><label title="打开后不关模型的思考（同济 AGI 的 DeepSeek 等）：单次输出上限放大到 4000；思考把上限用光、没写出结论时，把这段思考交回给它，要求它据此直接给出动作。每步思考的结尾一段会带进后面几步（只留最近 3 步，旧的自动删掉），思考全文写进决策记录。比不思考慢、花费多几倍。"><input id="thinking" type="checkbox"> 让模型先思考（思考内容记下来、带进后面几步）</label></div>
   <p id="balance" class="hint" aria-live="polite"></p>
   <div id="costMeter" class="costMeter" aria-live="polite"></div>
 </section>

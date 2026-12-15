@@ -108,6 +108,7 @@ async function runActs(w, pol, n) { for (let i = 0; i < n && !w.finished; i++) {
     const s = w.survivors[0]; s.inventory = {};
     await runActs(w, pol, 1);
     ok(/身上没有长竿/.test(w.log.filter(e => e.sid === s.id).slice(-1)[0].text), '没有工具时失败：身上没有长竿');
+    ok(/还没人做出来过，得先想办法做出来/.test(w.log.filter(e => e.sid === s.id).slice(-1)[0].text), '缺的东西还没人做出来过时，提示要先做出来（v7.9.2）');
     const { w: w2, pol: p2 } = fakeWorld([{ type: 'improvise', intent: '用枯木和纤维做一根长竿' }]);
     w2.survivors[0].inventory = {};
     await runActs(w2, p2, 1);

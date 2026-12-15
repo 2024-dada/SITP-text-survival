@@ -218,6 +218,14 @@
   function stripThinking(text) {
     return String(text || '').replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/^[\s\S]*?<\/think>/i, '').replace(/```(?:json)?/gi, '').trim();
   }
+  // v7.9.2：交回给模型的思考：去掉连续重复的句子（同济 DS 会反复写同一句），太长时保留开头和结尾各 1500 字。
+  const THINK_KEEP_STEPS = 3, THINK_KEEP_CHARS = 400;   // 滚动思考记忆：只留最近 3 步，每步留结尾 400 字
+  function squeezeThinking(r) {
+    const parts = String(r || '').split(/(?<=[。！？\n])/).map(x => x.trim()).filter(Boolean), out = [], seen = new Map();
+    for (const x of parts) { const n = (seen.get(x) || 0) + 1; seen.set(x, n); if (n <= 2) out.push(x); }
+    const t = out.join('');
+    return t.length > 3000 ? t.slice(0, 1500) + '\n……（中间省略）……\n' + t.slice(-1500) : t;
+  }
   function firstObject(t) {
     const i = t.indexOf('{'); if (i < 0) return '';
     let depth = 0, inStr = false, esc = false;
@@ -317,7 +325,10 @@
       if (opts.noThinking && isDeepSeek) body.thinking = { type: 'disabled' };
       // v7.9.1：同济 AGI 的 DeepSeek-V4.1-Flash 默认开思考，常把输出上限全花在重复的思考上、正文为空（2026-12-15 实测）；
       // 它认 reasoning_effort:"none" 和 chat_template_kwargs.enable_thinking=false（实测都能关思考），一开始就关。其他服务在“思考用光上限”重试时也加上。
-      if (isTongji || (opts.noThinking && !isDeepSeek && !local)) { body.reasoning_effort = 'none'; body.chat_template_kwargs = { enable_thinking: false }; }
+      // v7.9.2：网页勾选“让模型先思考”（conn.thinking）时同济不关思考，改给足输出上限；思考把上限用光时见下方“接着思考出结论”。
+      const think = !!conn.thinking && !opts.noThinking && !local;
+      if ((isTongji && !think) || (opts.noThinking && !isDeepSeek && !local)) { body.reasoning_effort = 'none'; body.chat_template_kwargs = { enable_thinking: false }; }
+      if (think) { body.max_tokens = Math.max(body.max_tokens, conn.thinkTokens || 4000); if (isTongji && conn.reasoningEffort) body.reasoning_effort = conn.reasoningEffort; }
       if (local && localExtras) { body.reasoning_effort = 'none'; if (opts.json !== false) body.response_format = { type: 'json_object' }; }
       const headers = { 'Content-Type': 'application/json' };
       if (conn.apiKey) headers.Authorization = 'Bearer ' + conn.apiKey;
@@ -330,6 +341,14 @@
         if (lim) { lim.release(); if (r.ok) lim.onSuccess(); else if (r.status === 429) lim.onRateLimit(); }
         if (r.ok) {
           const j = await r.json(), c = j.choices && j.choices[0], text = (c && c.message && c.message.content) || '';
+          const reasoning = (c && c.message && (c.message.reasoning_content || c.message.reasoning)) || '';
+          // v7.9.2：开着思考却没给出正文（思考把上限用光，或思考完没写结论）：把这段思考原样交回给它，
+          // 关掉思考再请求一次，要求它只根据这段思考给出最终 JSON。思考内容随结果返回，写进决策记录。
+          if (think && !stripThinking(text) && reasoning) {
+            const again = await call([...messages, { role: 'user', content: '你刚才的思考如下（还没来得及写出结论）：\n<<<\n' + squeezeThinking(reasoning) + '\n>>>\n根据这段思考，现在直接给出最终决定：只返回一个 JSON（想法、记下、action），不要再从头分析。' }], { ...opts, noThinking: true });
+            return { text: again.text, reasoning, usage: sumUsage(j.usage, again.usage), retried: true, forced: true, local };
+          }
+          if (think) return { text, reasoning, usage: j.usage || null, local };
           // 推理型模型把输出上限全花在思考上时：关闭思考、提高上限再请求一次。
           if (!stripThinking(text) && c && c.finish_reason === 'length' && !opts.noThinking) {
             const again = await call(messages, { ...opts, noThinking: true, maxTokens: Math.min(8192, body.max_tokens * 3) });
@@ -355,12 +374,17 @@
   function llmPolicy(conn, fallbackStrategy = 'forager') {
     const call = makeCaller(conn);
     // referee-v1：打开自由行动时，用同一个模型连接（温度 0）当裁判，挂到这一局上。
-    const referee = conn.improvise && G.SimReferee ? (() => { const rc = makeCaller({ ...conn, temperature: 0, onCall: null, onStart: null }), fn = G.SimReferee.makeReferee(async (m, o) => { const r = await rc(m, o); if (conn.onCall) conn.onCall({ name: '裁判' }, { calls: 1, prompt_tokens: (r.usage && r.usage.prompt_tokens) || 0, completion_tokens: (r.usage && r.usage.completion_tokens) || 0, local: !!rc.local }); return r; }); return async (intent, crafts) => ({ ...(await fn(intent, crafts)), model: conn.model }); })() : null;
+    const referee = conn.improvise && G.SimReferee ? (() => { const rc = makeCaller({ ...conn, thinking: false, temperature: 0, onCall: null, onStart: null }), fn = G.SimReferee.makeReferee(async (m, o) => { const r = await rc(m, o); if (conn.onCall) conn.onCall({ name: '裁判' }, { calls: 1, prompt_tokens: (r.usage && r.usage.prompt_tokens) || 0, completion_tokens: (r.usage && r.usage.completion_tokens) || 0, local: !!rc.local }); return r; }); return async (intent, crafts) => ({ ...(await fn(intent, crafts)), model: conn.model }); })() : null;
     const policy = async (s, p, ctx) => {
       if (referee && ctx && ctx.world && ctx.world._referee !== referee) { G.SimReferee.attach(ctx.world, referee); ctx.world.rules_tag = R_TAG; }
       if (!s.ai) return { action: (RULES[s.strategy] || RULES.forager).decide(s, p, ctx), meta: { source: 'rule:' + s.strategy } };
       if (conn.onStart) conn.onStart(s);
-      const messages = buildMessages(s, p, { ...conn, improvise: !!referee });
+      let messages = buildMessages(s, p, { ...conn, improvise: !!referee });
+      // v7.9.2：开思考时把自己最近几步的思考（每步只留结尾一段）接在这一步的输入后面，最旧的自动删掉，避免越积越长。
+      if (conn.thinking && s.thinkLog && s.thinkLog.length) {
+        const last = messages[messages.length - 1];
+        messages = [...messages.slice(0, -1), { ...last, content: last.content + '\n\n【我最近几步的思考（更早的已删掉）】\n' + s.thinkLog.map(t => `第${t.hour}小时：${t.text}`).join('\n') }];
+      }
       let usage = { prompt_tokens: 0, completion_tokens: 0, calls: 0 };
       const add = (u, extra = 0) => { usage.calls += 1 + extra; usage.local = !!call.local; if (u) { usage.prompt_tokens += u.prompt_tokens || 0; usage.completion_tokens += u.completion_tokens || 0; } };
       try {
@@ -376,8 +400,14 @@
         if (!s.agentLog) s.agentLog = [];
         s.agentLog.push({ p: compactPercept(p.text), a: JSON.stringify({ 想法: out.thought, action: out.action }) });
         if (s.agentLog.length > 8) s.agentLog.shift();
+        if (conn.thinking && res.reasoning) {
+          if (!s.thinkLog) s.thinkLog = [];
+          const sq = squeezeThinking(res.reasoning).replace(/\s+/g, ' ');
+          s.thinkLog.push({ hour: ctx && ctx.world ? ctx.world.island.hour : '', text: sq.length > THINK_KEEP_CHARS ? '……' + sq.slice(-THINK_KEEP_CHARS) : sq });
+          while (s.thinkLog.length > (conn.thinkKeep || THINK_KEEP_STEPS)) s.thinkLog.shift();
+        }
         if (conn.onCall) conn.onCall(s, usage);
-        return { action: out.action, meta: { source: 'llm:' + conn.model, thought: out.thought, note: out.note, usage } };
+        return { action: out.action, meta: { source: 'llm:' + conn.model, thought: out.thought, note: out.note, usage, ...(res.reasoning ? { reasoning: String(res.reasoning).slice(0, 6000), forced: !!res.forced } : {}) } };
       } catch (e) {
         if (conn.onCall) conn.onCall(s, usage, e);
         const r = RULES[fallbackStrategy] || RULES.forager;
@@ -432,5 +462,18 @@
     return examples.map(x => JSON.stringify(withMeta ? x : { messages: x.messages })).join('\n') + (examples.length ? '\n' : '');
   }
 
-  G.SimPolicies = { RULES, rulePolicy, replayPolicy, llmPolicy, makeCaller, buildMessages, parseAction, stripThinking, isLocalEndpoint, detectProvider, trainingExamples, toJSONL, ACTION_GUIDE, ACTION_GUIDE_IMPROVISE, REFEREE_TAG: R_TAG };
+  // v7.9.2：网页“让模型先思考”勾选框（id="thinking"），默认关，记在浏览器里。
+  const THINK_LS = 'olorua.thinking.on';
+  function thinkingOn() {
+    const el = G.document && G.document.getElementById('thinking');
+    if (!el) return false;
+    try { G.localStorage.setItem(THINK_LS, el.checked ? '1' : '0'); } catch { }
+    return !!el.checked;
+  }
+  if (G.document) {
+    const init = () => { const el = G.document.getElementById('thinking'); if (el) { try { el.checked = G.localStorage.getItem(THINK_LS) === '1'; } catch { } el.addEventListener('change', thinkingOn); } };
+    if (G.document.readyState === 'loading') G.document.addEventListener('DOMContentLoaded', init); else init();
+  }
+
+  G.SimPolicies = { RULES, rulePolicy, replayPolicy, llmPolicy, makeCaller, buildMessages, parseAction, stripThinking, squeezeThinking, thinkingOn, isLocalEndpoint, detectProvider, trainingExamples, toJSONL, ACTION_GUIDE, ACTION_GUIDE_IMPROVISE, REFEREE_TAG: R_TAG };
 })(globalThis);
