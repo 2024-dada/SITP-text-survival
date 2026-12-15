@@ -281,6 +281,7 @@
   function makeCaller(conn) {
     const fx = conn.fetchImpl || G.fetch.bind(G);
     const isDeepSeek = (() => { try { return new URL(conn.endpoint).hostname === 'api.deepseek.com'; } catch { return false; } })();
+    const isTongji = (() => { try { return new URL(conn.endpoint).hostname === 'agi.tongji.edu.cn'; } catch { return false; } })();
     const local = conn.local ?? isLocalEndpoint(conn.endpoint);
     let localExtras = true;
     // v5.6.1：本机 Ollama（端口 11434）改走原生 /api/chat：采样参数放进 options（OpenAI 兼容接口会忽略 repeat_penalty、top_k、num_ctx），
@@ -314,6 +315,9 @@
       const body = { model: conn.model, messages: msgs, temperature: sampling.temperature, max_tokens: opts.maxTokens || conn.maxTokens || 800 };
       if (local) { body.top_p = sampling.top_p; body.presence_penalty = sampling.presence_penalty; }
       if (opts.noThinking && isDeepSeek) body.thinking = { type: 'disabled' };
+      // v7.9.1：同济 AGI 的 DeepSeek-V4.1-Flash 默认开思考，常把输出上限全花在重复的思考上、正文为空（2026-12-15 实测）；
+      // 它认 reasoning_effort:"none" 和 chat_template_kwargs.enable_thinking=false（实测都能关思考），一开始就关。其他服务在“思考用光上限”重试时也加上。
+      if (isTongji || (opts.noThinking && !isDeepSeek && !local)) { body.reasoning_effort = 'none'; body.chat_template_kwargs = { enable_thinking: false }; }
       if (local && localExtras) { body.reasoning_effort = 'none'; if (opts.json !== false) body.response_format = { type: 'json_object' }; }
       const headers = { 'Content-Type': 'application/json' };
       if (conn.apiKey) headers.Authorization = 'Bearer ' + conn.apiKey;

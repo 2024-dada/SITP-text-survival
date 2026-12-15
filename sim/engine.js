@@ -10,6 +10,7 @@
   const VERSION = 'multi-sim-1';
   const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
   const round1 = x => Math.round(x * 10) / 10;
+  const round2 = x => Math.round(x * 100) / 100;   // v7.9.1：身上材料与采到的量显示到 0.01，避免 0.98kg 显示成 1kg、蒸馏却报缺柴
   const q4 = h => Math.max(STEP, Math.ceil(h * 4 - 1e-9) / 4);
 
   /* 相对方位：角色没有罗盘，统一以“面前”为参照（与六向观测文字一致：面前=北卡）。 */
@@ -210,7 +211,7 @@
     const stuck = stuckInfo(world, s);
     const evs = s.memory.events, failText = evs.length ? evs[evs.length - 1].text : '';
     let failRep = 0; if (/失败/.test(failText)) for (let i = evs.length - 1; i >= 0 && evs[i].text === failText; i--) failRep++;
-    const inv = Object.entries(s.inventory).filter(([, v]) => v > 1e-9).map(([k, v]) => `${R.ITEMS[k].name}${round1(v)}${R.ITEMS[k].unit}${k === 'coconut' ? `（嫩椰${youngOf(s)}个、老椰${Math.round(v) - youngOf(s)}个）` : ''}`)
+    const inv = Object.entries(s.inventory).filter(([, v]) => v > 1e-9).map(([k, v]) => `${R.ITEMS[k].name}${round2(v)}${R.ITEMS[k].unit}${k === 'coconut' ? `（嫩椰${youngOf(s)}个、老椰${Math.round(v) - youngOf(s)}个）` : ''}`)
       .concat(Object.entries(s.crafted || {}).filter(([, v]) => v > 1e-9).map(([k, v]) => `${k}${round1(v)}个（自己做的）`));   // referee-v1：自由行动做出的东西
     const structs = (world.structures || []).filter(x => dist(x.pos, s.pos) <= 10).map(x => `${x.name}（${x.by === s.id ? '自己' : '别人'}搭的${x.shelter ? '，能遮雨挡晒' : ''}）`);
     const heard = s.memory.heard.splice(0);
@@ -374,7 +375,7 @@
         if (roll >= Math.min(1, rule.success * PX(world, 'harvest_success_mult', 1)) * Body.capacity(s.body)) return { ok: false, verb: '采集' + rule.label, reason: '找了一阵没有收获', hours: q4(hours), met, mode: 'active' };
         const pool = st.pools.find(a => a.resource === rid), qty = Math.min(pool.amount, rule.yield);
         const harvest = { site: st.id, rid, qty };
-        let what = `${R.HARVEST[rid].label}${round1(qty)}${pool.unit}`;
+        let what = `${R.HARVEST[rid].label}${round2(qty)}${pool.unit}${qty < rule.yield - 1e-9 ? '（这里只剩这么多）' : ''}`;
         if (rid === 'R03') {   // 采到的每个椰果按该地点的嫩椰比例决定是嫩是老（结算时确定，可复现）
           const f = youngFrac(world, st.id);
           harvest.young = Array.from({ length: Math.round(qty) }, (_, i) => rng(world, `young:${s.id}:${s.decisions}:${i}`) < f).filter(Boolean).length;
@@ -438,15 +439,15 @@
         if (world.island.collector) return fail('搭集雨器', '已经有集雨器了');
         if (world.collectorBy && world.collectorBy !== s.id) return fail('搭集雨器', `${(world.survivors.find(x => x.id === world.collectorBy) || {}).name || '别人'}正在这里搭集雨器`);
         if ((s.inventory.wood || 0) < A('collector_wood_kg') || (s.inventory.fiber || 0) < A('collector_fiber_kg'))
-          return fail('搭集雨器', `材料不够（需要枯木${A('collector_wood_kg')}kg、纤维${A('collector_fiber_kg')}kg）`);
+          return fail('搭集雨器', `材料不够（需要枯木${A('collector_wood_kg')}kg、纤维${A('collector_fiber_kg')}kg，身上有枯木${round2(s.inventory.wood || 0)}kg、纤维${round2(s.inventory.fiber || 0)}kg）`);
         return { ok: true, verb: '搭集雨器', hours: q4(A('collector_hours')), met: R.MET.craft.value, mode: 'active', build: true, text: '用枯木和纤维搭好了一个简易集雨器' };
       }
       case 'distill': {
         // 2.2：热石法蒸馏海水，得到的淡水当场喝掉（没有盛水容器）。
         if (M.edgeDist(s.pos) > A('distill_shore_m')) return fail('蒸馏海水', '这里离海太远，要走到岸边');
         const need = [];
-        if ((s.inventory.wood || 0) < A('distill_wood_kg') - 1e-9) need.push(`枯木${A('distill_wood_kg')}kg`);
-        if ((s.inventory.fiber || 0) < A('distill_fiber_kg') - 1e-9) need.push(`纤维${A('distill_fiber_kg')}kg（引火）`);
+        if ((s.inventory.wood || 0) < A('distill_wood_kg') - 1e-9) need.push(`枯木${A('distill_wood_kg')}kg（身上只有${round2(s.inventory.wood || 0)}kg）`);
+        if ((s.inventory.fiber || 0) < A('distill_fiber_kg') - 1e-9) need.push(`纤维${A('distill_fiber_kg')}kg（引火，身上只有${round2(s.inventory.fiber || 0)}kg）`);
         if (!((s.inventory.stone || 0) > 0)) need.push('石块（烧热了丢进海水里煮）');
         if (need.length) return fail('蒸馏海水', '材料不够，需要' + need.join('、'));
         const pFire = w.rain > 0 ? A('distill_fire_success_rain') : A('distill_fire_success');

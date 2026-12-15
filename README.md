@@ -13,6 +13,11 @@
 
 规则冻结在 sim-rules-2.0（`sim/`，v7.0 起身体用身体模型 v1），所有局按种子可复现。检查：`node tools/sim-check.js`、`node tools/multi-browser-check.mjs`、`node tools/observation-check.js`。
 
+## v7.9.1 小修：同济 AGI 关思考；材料显示到 0.01kg
+
+- `sim/policies.js`：连同济 AGI（agi.tongji.edu.cn）时一律关思考（`reasoning_effort: none` + `enable_thinking: false`）。原因：同济的模型默认开思考，在思考里绕圈、交空白，跑局卡住。
+- `sim/engine.js`：身上材料和采到的量显示到 0.01（原来到 0.1）；采集点只剩不到一份时注明“这里只剩这么多”；蒸馏、搭集雨器材料不够时说出身上实际有多少。原因：GLM-5.3-Flash 实跑时采到 0.98kg 枯木，显示成“枯木1kg”，蒸馏要满 1kg，于是连报 3 次“需要枯木1kg”，模型以为程序出错。结算规则和数值没改，规则版本仍是 sim-rules-2.2，但感知文字变了，和之前的局对比时注意。
+- `tools/sim-check.js` 加 2 项（139 项全过）；referee-check 28、observation-check 69、multi-browser-check 56 全过。
 ## v7.9 AI 裁判（referee-v1，试验）：AI 求生者可以尝试动作清单以外的做法
 
 - 新动作 `{"type":"improvise","intent":"用纤维和枯木编一个鱼笼"}`：一句话说想怎么做，由同一个模型当“裁判”（温度 0）翻译成统一格式（耗时、MET、地点、工具、消耗、做出的东西、得水、采集、成功率、受伤风险），再由程序按硬上限截住（不能凭空造物和食物、没有金属塑料布、海水变淡水每 kg 枯木 ≤0.25 L、带工具采集最多固定采集的 2 倍……），结算时检查材料/地点/天气并按种子掷骰。同一句做法一局里只裁决一次（缓存 + 写进决策记录），回放不再调用模型、结果一致。做出的东西能当工具或材料；搭在原地的棚子能遮雨。

@@ -241,6 +241,13 @@ const strip = w => { const j = JSON.parse(E.serialize(w)); return JSON.stringify
       ok(camp1(sv).name === before, '离开营地后，标签保持上次亲眼看到的状态，不显示远处实时水量');
       ok(E.perceive(w, sv).text.includes(before), '【记得的地点】里能看到这个标签');
     }
+    {   // v7.9.1：材料差一点时不再被四舍五入成“够了”
+      const w3 = E.create({ seed: 5, maxHours: 4, survivors: [{ name: '丁', strategy: 'forager' }] });
+      const sv = w3.survivors[0]; sv.pos = [camp.east_m, camp.north_m]; sv.inventory = { wood: 2.98, fiber: 2 };
+      ok(/枯木2\.98kg/.test(E.perceive(w3, sv).text), '身上 2.98kg 枯木显示成 2.98kg，不显示成 3kg');
+      await E.runUntil(w3, () => ({ type: 'build_collector' }), 0.25);
+      ok(sv.memory.events.some(e => /身上有枯木2\.98kg/.test(e.text)), '材料不够时说清身上实际有多少');
+    }
 
     let returned = 0, tried = 0;
     for (const sd of [5, 6, 7, 8, 9, 10]) {
