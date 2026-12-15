@@ -13,6 +13,13 @@
 
 规则冻结在 sim-rules-2.0（`sim/`，v7.0 起身体用身体模型 v1），所有局按种子可复现。检查：`node tools/sim-check.js`、`node tools/multi-browser-check.mjs`、`node tools/observation-check.js`。
 
+## v7.9.4 导出训练数据带上思考
+
+- 开思考跑的局，“导出训练 JSONL”时：每步输入接上当时的【我最近几步的思考】（与跑局时发给模型的一字不差，sim-check 逐步比对），回答前面放这一步的思考 `<think>…</think>`（Qwen3 的思考格式），meta 标 `thinking`、`forced`（是否被逼出的结论）。不思考的局导出不变。
+- 修了一处：模型第一次回答格式不对、重问一次时，原来会把第一次的思考丢掉，现在保留。
+- 训练脚本 `脚本/训练/train_qwen3_unsloth.py` 加 `--thinking`：用 `enable_thinking=True` 套模板（已在 WSL 里用 Qwen3 模板实测：不加这个参数，带思考的样本前缀对不上会直接报错）。
+- sim-check 加 2 项（145 项全过）。
+
 ## v7.9.3 “让模型先思考”默认打开
 
 - 组长要求：用模型时默认都思考。三个页面的勾选框默认勾上，只有手动取消才记成关（浏览器 `olorua.thinking.on` = `0`）；命令行 `tools/run-ai.cjs` 也默认思考，`OLORUA_THINKING=0` 才关。其他不变。

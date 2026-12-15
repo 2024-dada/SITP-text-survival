@@ -150,6 +150,11 @@ const strip = w => { const j = JSON.parse(E.serialize(w)); return JSON.stringify
       ok((forced.messages[forced.messages.length - 1].content.match(/去开椰果。/g) || []).length === 2, '交回的思考去掉了反复重复的句子');
       const mem = lastThink.messages[lastThink.messages.length - 1].content;
       ok(/【我最近几步的思考（更早的已删掉）】/.test(mem) && (mem.match(/^第[\d.]+小时：/gm) || []).length === 3 && !/第1次/.test(mem), '最近 3 步的思考带进下一步，更早的自动删掉');
+      // v7.9.4：导出训练数据时，输入与当时发给模型的一字不差，回答前面带 <think> 思考
+      const ex = await P.trainingExamples({ seed: 4, maxHours: w3.maxHours, survivors: [{ name: 'AI', ai: true }], decisions: w3.decisions });
+      const live = bodies.filter(b => b.reasoning_effort !== 'none').map(b => b.messages);
+      ok(ex.length === 5 && ex.every((e, i) => JSON.stringify(e.messages.slice(0, -1)) === JSON.stringify(live[i])), '开思考的局导出训练数据：每步输入（含思考记忆）与当时发给模型的完全一致');
+      ok(ex.every(e => /^<think>\n第\d+次：很渴/.test(e.messages[e.messages.length - 1].content) && e.meta.thinking && e.meta.forced), '导出的回答前面带 <think> 思考，并标出是否是被逼出的结论');
     }
     const r = E.create({ seed: 9, survivors: [{ name: 'AI', ai: true }, { name: '规则', strategy: 'passive' }] });
     await E.runUntil(r, P.replayPolicy(w.decisions), 6);

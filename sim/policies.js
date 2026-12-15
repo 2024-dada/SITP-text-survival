@@ -156,7 +156,7 @@
     const map = new Map(decisions.map(d => [d.sid + ':' + d.n, d]));
     return (s, p, ctx) => {
       const d = map.get(s.id + ':' + s.decisions);
-      if (d) return { action: d.action, meta: { source: 'replay:' + d.source, thought: d.thought, note: d.note, ruling: d.ruling || null } };
+      if (d) return { action: d.action, meta: { source: 'replay:' + d.source, thought: d.thought, note: d.note, ruling: d.ruling || null, ...(d.reasoning ? { reasoning: d.reasoning, forced: !!d.forced } : {}) } };
       return fallback ? fallback(s, p, ctx) : { action: { type: 'wait' }, meta: { source: 'replay:missing' } };
     };
   }
@@ -225,6 +225,19 @@
     for (const x of parts) { const n = (seen.get(x) || 0) + 1; seen.set(x, n); if (n <= 2) out.push(x); }
     const t = out.join('');
     return t.length > 3000 ? t.slice(0, 1500) + '\n……（中间省略）……\n' + t.slice(-1500) : t;
+  }
+  // v7.9.2：开思考时把自己最近几步的思考（每步只留结尾一段）接在这一步的输入后面，最旧的自动删掉，避免越积越长。
+  // v7.9.4：抽成函数，跑局和导出训练数据用同一套，保证训练时看到的输入和当时一模一样。
+  function withThinkMemory(messages, log) {
+    if (!log || !log.length) return messages;
+    const last = messages[messages.length - 1];
+    return [...messages.slice(0, -1), { ...last, content: last.content + '\n\n【我最近几步的思考（更早的已删掉）】\n' + log.map(t => `第${t.hour}小时：${t.text}`).join('\n') }];
+  }
+  function pushThink(holder, hour, reasoning, keep) {
+    if (!holder.thinkLog) holder.thinkLog = [];
+    const sq = squeezeThinking(reasoning).replace(/\s+/g, ' ');
+    holder.thinkLog.push({ hour, text: sq.length > THINK_KEEP_CHARS ? '……' + sq.slice(-THINK_KEEP_CHARS) : sq });
+    while (holder.thinkLog.length > (keep || THINK_KEEP_STEPS)) holder.thinkLog.shift();
   }
   function firstObject(t) {
     const i = t.indexOf('{'); if (i < 0) return '';
@@ -380,15 +393,12 @@
       if (!s.ai) return { action: (RULES[s.strategy] || RULES.forager).decide(s, p, ctx), meta: { source: 'rule:' + s.strategy } };
       if (conn.onStart) conn.onStart(s);
       let messages = buildMessages(s, p, { ...conn, improvise: !!referee });
-      // v7.9.2：开思考时把自己最近几步的思考（每步只留结尾一段）接在这一步的输入后面，最旧的自动删掉，避免越积越长。
-      if (conn.thinking && s.thinkLog && s.thinkLog.length) {
-        const last = messages[messages.length - 1];
-        messages = [...messages.slice(0, -1), { ...last, content: last.content + '\n\n【我最近几步的思考（更早的已删掉）】\n' + s.thinkLog.map(t => `第${t.hour}小时：${t.text}`).join('\n') }];
-      }
+      if (conn.thinking) messages = withThinkMemory(messages, s.thinkLog);
       let usage = { prompt_tokens: 0, completion_tokens: 0, calls: 0 };
       const add = (u, extra = 0) => { usage.calls += 1 + extra; usage.local = !!call.local; if (u) { usage.prompt_tokens += u.prompt_tokens || 0; usage.completion_tokens += u.completion_tokens || 0; } };
       try {
         let res = await call(messages); add(res.usage, res.retried ? 1 : 0);
+        const firstRes = res;   // 格式重试会换掉 res，思考内容取第一次的
         let out;
         try { out = parseAction(res.text); }
         catch (e1) {
@@ -400,14 +410,10 @@
         if (!s.agentLog) s.agentLog = [];
         s.agentLog.push({ p: compactPercept(p.text), a: JSON.stringify({ 想法: out.thought, action: out.action }) });
         if (s.agentLog.length > 8) s.agentLog.shift();
-        if (conn.thinking && res.reasoning) {
-          if (!s.thinkLog) s.thinkLog = [];
-          const sq = squeezeThinking(res.reasoning).replace(/\s+/g, ' ');
-          s.thinkLog.push({ hour: ctx && ctx.world ? ctx.world.island.hour : '', text: sq.length > THINK_KEEP_CHARS ? '……' + sq.slice(-THINK_KEEP_CHARS) : sq });
-          while (s.thinkLog.length > (conn.thinkKeep || THINK_KEEP_STEPS)) s.thinkLog.shift();
-        }
+        const reasoning = res.reasoning || firstRes.reasoning || '', forced = !!(res.forced || firstRes.forced);
+        if (conn.thinking && reasoning) pushThink(s, ctx && ctx.world ? ctx.world.island.hour : '', reasoning, conn.thinkKeep);
         if (conn.onCall) conn.onCall(s, usage);
-        return { action: out.action, meta: { source: 'llm:' + conn.model, thought: out.thought, note: out.note, usage, ...(res.reasoning ? { reasoning: String(res.reasoning).slice(0, 6000), forced: !!res.forced } : {}) } };
+        return { action: out.action, meta: { source: 'llm:' + conn.model, thought: out.thought, note: out.note, usage, ...(reasoning ? { reasoning: String(reasoning).slice(0, 6000), forced } : {}) } };
       } catch (e) {
         if (conn.onCall) conn.onCall(s, usage, e);
         const r = RULES[fallbackStrategy] || RULES.forager;
@@ -434,17 +440,22 @@
     sayDue();
     const logs = {}, out = [], fallback = rulePolicy(world), turns = opts.historyTurns ?? 4;
     const improv = opts.improvise ?? (/referee/.test(String(rec.rules_tag || rec.rules_version || '')) || decisions.some(d => d.action && d.action.type === 'improvise'));
+    const thinkRun = decisions.some(d => d.reasoning), thinkHold = {};
     const decide = (s, p, ctx) => {
       const d = byKey.get(s.id + ':' + s.decisions);
       if (!d) return fallback(s, p, ctx);
       if (s.ai && /^llm:/.test(d.source || '')) {
-        const msgs = buildMessages({ ...s, agentLog: logs[s.id] || [] }, p, { historyTurns: turns, improvise: improv });
+        let msgs = buildMessages({ ...s, agentLog: logs[s.id] || [] }, p, { historyTurns: turns, improvise: improv });
+        // v7.9.4：开思考跑的局，输入里接上当时的【我最近几步的思考】，回答前面放这一步的思考（<think>…</think>，Qwen3 的思考格式）。
+        if (thinkRun) msgs = withThinkMemory(msgs, (thinkHold[s.id] = thinkHold[s.id] || {}).thinkLog);
         const answer = { 想法: d.thought || '', 记下: d.note || '', action: d.action };
-        out.push({ messages: [...msgs, { role: 'assistant', content: JSON.stringify(answer) }], meta: { seed: rec.seed, sid: s.id, name: s.name, hour: d.hour, n: d.n, model: String(d.source).slice(4) } });
+        const content = (thinkRun && opts.withThinking !== false && d.reasoning ? `<think>\n${String(d.reasoning).trim()}\n</think>\n\n` : '') + JSON.stringify(answer);
+        out.push({ messages: [...msgs, { role: 'assistant', content }], meta: { seed: rec.seed, sid: s.id, name: s.name, hour: d.hour, n: d.n, model: String(d.source).slice(4), ...(thinkRun ? { thinking: !!d.reasoning, forced: !!d.forced } : {}) } });
+        if (thinkRun && d.reasoning) pushThink(thinkHold[s.id], d.hour, d.reasoning);
         (logs[s.id] = logs[s.id] || []).push({ p: compactPercept(p.text), a: JSON.stringify({ 想法: d.thought || '', action: d.action }) });
         if (logs[s.id].length > 8) logs[s.id].shift();
       }
-      return { action: d.action, meta: { source: 'replay:' + d.source, thought: d.thought, note: d.note, ruling: d.ruling || null } };
+      return { action: d.action, meta: { source: 'replay:' + d.source, thought: d.thought, note: d.note, ruling: d.ruling || null, ...(d.reasoning ? { reasoning: d.reasoning, forced: !!d.forced } : {}) } };
     };
     await E.runUntil(world, decide, until, () => { sayDue(); return true; });
     const alive = new Set(world.survivors.filter(s => s.body.alive).map(s => s.id));
