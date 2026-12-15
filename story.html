@@ -5,8 +5,21 @@
 <script defer src="data.js"></script><script defer src="model.js"></script><script defer src="observation.js"></script>
 <script defer src="sim/rules.js"></script><script defer src="sim/body_v1_core.js"></script><script defer src="sim/body.js"></script><script defer src="sim/params.js"></script><script defer src="sim/engine.js"></script><script defer src="sim/referee.js"></script><script defer src="sim/policies.js"></script><script defer src="model-picker.js"></script><script defer src="sim/review.js"></script><script defer src="cost-meter.js"></script><script defer src="sim/train-ui.js"></script><script defer src="sim/lives.js"></script><script defer src="key-memory.js"></script><script defer src="story.js"></script>
 <style>
-main{max-width:900px}
+main{max-width:1100px}
 #trainConn .row label{flex-wrap:wrap}
+.agents{display:grid;grid-template-columns:repeat(auto-fit,minmax(310px,1fr));gap:12px;margin-top:8px}
+.agent{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--sunk)}
+.agent h3{margin:0 0 6px;font-size:1rem}
+.agent .row{margin:6px 0}
+.agent input[type=text],.agent input[type=password]{width:170px}
+.boxes{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+.think{height:190px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--sunk);font-size:.86rem;line-height:1.55;white-space:pre-wrap}
+.think .t{margin-bottom:8px;border-bottom:1px dashed var(--line);padding-bottom:6px}
+.think .h{color:var(--mute);font-size:.78rem}
+#talk{height:220px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--sunk);font-size:.88rem;line-height:1.6}
+#talk .m{margin:2px 0}
+#talk .who{font-weight:600;margin-right:6px}
+#talk .survivor .who{color:#338ced}#talk .judge .who{color:#e76624}#talk .island .who{color:#00a888}
 #story{height:calc(100vh - 300px);min-height:360px;overflow:auto;background:var(--sunk);border:1px solid var(--line);border-radius:10px;padding:20px 26px;font-family:"Songti SC","Noto Serif SC","SimSun",serif;font-size:1.03rem;line-height:1.9}
 #story .e{white-space:pre-wrap;margin:0 0 14px}
 #story .step{border-left:2px solid var(--line);padding-left:12px}
@@ -15,35 +28,93 @@ main{max-width:900px}
 #story .alive{color:var(--acc);font-weight:600;margin:16px 0}
 #story .death{color:var(--warn);font-weight:600;margin:16px 0}
 #story .reflect{background:var(--gold-soft);border:1px dashed var(--gold);border-radius:8px;padding:10px 14px;color:var(--gold)}
+#story .island{color:var(--mute);font-style:italic;border-left:2px solid #00a888;padding-left:12px}
 #story .end{color:var(--acc);text-align:center;margin-top:30px}
 #story .empty{color:var(--mute);text-align:center;margin-top:20%}
 #stStatus{margin:8px 2px}
+.chartWrap{position:relative}
+#curve{width:100%;height:260px;display:block;background:var(--sunk);border:1px solid var(--line);border-radius:10px}
+#curveTip{position:absolute;pointer-events:none;background:var(--card,#1d2330);border:1px solid var(--line);border-radius:6px;padding:6px 9px;font-size:.84rem;line-height:1.5;display:none;white-space:nowrap}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:.88rem;margin:6px 2px}
+.legend i{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-right:5px}
+#lifeTable{font-size:.88rem;margin-top:8px}
 </style>
 </head><body>
-<header><a class="brand" href="./">◈ Olorua 荒岛 <small>荒岛生存日记</small></a><nav><a href="./">主页</a><a href="rules.html">规则说明</a><a href="story.html" aria-current="page">生存日记</a><a href="multi.html">单局观察</a><a href="source.html">看源码</a><a href="https://github.com/2024-dada/SITP-text-survival" target="_blank" rel="noopener">代码仓库 ↗</a></nav></header>
+<header><a class="brand" href="./">◈ Olorua 荒岛 <small>荒岛生存日记 · v8.0.0</small></a><nav><a href="./">主页</a><a href="rules.html">规则说明</a><a href="story.html" aria-current="page">生存日记</a><a href="multi.html">单局观察</a><a href="source.html">看源码</a><a href="https://github.com/2024-dada/SITP-text-survival" target="_blank" rel="noopener">代码仓库 ↗</a></nav></header>
 <main>
 <section class="card" id="trainConn">
-  <h2><span class="n">1</span>选模型</h2>
-  <div class="row"><label>模型来源 <select id="provider"><option value="remote">在线 API（DeepSeek 等，要 Key）</option><option value="tongji">同济大学 AGI（要同济 Key）</option><option value="ollama">本地 Ollama（免费）</option></select></label>
-    <label>模型 <input id="modelName" type="text" placeholder="模型名" list="modelList" size="18"><datalist id="modelList"></datalist></label>
-    <label>密钥 Key <input id="apiKey" type="password" autocomplete="off" size="20"></label>
-    <button id="testConn" type="button" class="primary">测试连接</button></div>
-  <div id="ollamaHelp" class="hint" hidden>本地 Ollama 不用 Key，模型名填 <code>ollama list</code> 里的名字，如 <code>qwen3-olorua</code>。页面自动关掉思考、上下文设为 8K。第一次用要先按主页“模型连接”里的说明设置 OLLAMA_ORIGINS。</div>
-  <details><summary>地址（一般不用改）</summary><div class="row"><label>接口地址 <input id="baseUrl" type="text" size="36"></label><button id="listModels" type="button">获取模型列表</button></div></details>
-  <p id="connMsg" class="hint"></p>
-<div class="row"><label title="打开后 AI 求生者除了动作清单，还可以用一句话尝试清单以外的做法（做工具、搭棚子、用工具捕鱼……）。由同一个模型当裁判判定要花多久、消耗什么、成功率多少，再由程序按硬上限截住、按种子掷骰。每种新做法多花一次模型调用；这样跑的局记为 sim-rules-2.2+referee-v1，不能与 2.2 混训。说明见 docs/裁判规则.md。"><input id="improvise" type="checkbox"> 允许 AI 自由行动（AI 裁判 referee-v1，试验）</label></div>
-<div class="row"><label title="打开后不关模型的思考（同济 AGI 的 DeepSeek 等）：单次输出上限放大到 4000；思考把上限用光、没写出结论时，把这段思考交回给它，要求它据此直接给出动作。每步思考的结尾一段会带进后面几步（只留最近 3 步，旧的自动删掉），思考全文写进决策记录。比不思考慢、花费多几倍。"><input id="thinking" type="checkbox" checked> 让模型先思考（思考内容记下来、带进后面几步）</label></div>
+  <h2><span class="n">1</span>三个 AI 的连接</h2>
+  <p class="hint">求生者决定做什么；裁判把它说的话翻成规则动作，清单外的做法由裁判判定花多久、成功率多少；岛屿只负责描述岛上的变化，不改动任何数值（数值全由规则算）。三个可以用同一个 Key、同一个模型。Key 只存在本机浏览器。</p>
+  <div class="agents">
+    <div class="agent">
+      <h3>求生者</h3>
+      <div class="row"><label>来源 <select id="provider"><option value="remote">在线 API（DeepSeek 等）</option><option value="tongji">同济大学 AGI</option><option value="ollama">本地 Ollama（免费）</option></select></label></div>
+      <div class="row"><label>模型 <input id="modelName" type="text" placeholder="点这里选模型" list="modelList"><datalist id="modelList"></datalist></label></div>
+      <div class="row"><label>Key <input id="apiKey" type="password" autocomplete="off"></label><button id="testConn" type="button" class="primary">测试</button></div>
+      <details><summary>地址（一般不用改）</summary><div class="row"><label>接口地址 <input id="baseUrl" type="text" size="30"></label><button id="listModels" type="button">获取模型列表</button></div></details>
+      <div class="row"><label><input id="thinking" type="checkbox" checked> 先思考（思考记下来、带进后面几步）</label></div>
+      <div id="ollamaHelp" class="hint" hidden>本地 Ollama 不用 Key，模型名填 <code>ollama list</code> 里的名字。第一次用要先按主页“模型连接”里的说明设置 OLLAMA_ORIGINS。</div>
+      <p id="connMsg" class="hint"></p>
+    </div>
+    <div class="agent" data-role="j">
+      <h3>裁判</h3>
+      <div class="row"><label><input id="jSame" type="checkbox" checked> 和求生者用同一个连接</label></div>
+      <div class="sub">
+        <div class="row"><label>来源 <select id="jProvider"><option value="remote">在线 API（DeepSeek 等）</option><option value="tongji">同济大学 AGI</option><option value="ollama">本地 Ollama（免费）</option></select></label></div>
+        <div class="row"><label>模型 <input id="jModel" type="text" placeholder="点这里选模型"></label></div>
+        <div class="row"><label>Key <input id="jKey" type="password" autocomplete="off"></label><button id="jTest" type="button">测试</button></div>
+        <details><summary>地址</summary><div class="row"><label>接口地址 <input id="jBase" type="text" size="30"></label></div></details>
+        <div class="row"><label><input id="jThink" type="checkbox"> 先思考（裁判想得更细，但更慢）</label></div>
+        <p id="jMsg" class="hint"></p>
+      </div>
+    </div>
+    <div class="agent" data-role="i">
+      <h3>岛屿</h3>
+      <div class="row"><label><input id="iOn" type="checkbox" checked> 让岛屿 AI 描述岛上的变化</label><label>每 <input id="iEvery" type="number" value="6" min="1" max="24" style="width:52px"> 小时一次</label></div>
+      <div class="row"><label><input id="iSame" type="checkbox" checked> 和求生者用同一个连接</label></div>
+      <div class="sub">
+        <div class="row"><label>来源 <select id="iProvider"><option value="remote">在线 API（DeepSeek 等）</option><option value="tongji">同济大学 AGI</option><option value="ollama">本地 Ollama（免费）</option></select></label></div>
+        <div class="row"><label>模型 <input id="iModel" type="text" placeholder="点这里选模型"></label></div>
+        <div class="row"><label>Key <input id="iKey" type="password" autocomplete="off"></label><button id="iTest" type="button">测试</button></div>
+        <details><summary>地址</summary><div class="row"><label>接口地址 <input id="iBase" type="text" size="30"></label></div></details>
+        <div class="row"><label><input id="iThink" type="checkbox"> 先思考</label></div>
+        <p id="iMsg" class="hint"></p>
+      </div>
+    </div>
+  </div>
+  <div class="row"><label><input id="keepKeys" type="checkbox"> 记住裁判和岛屿的 Key（仅本机浏览器）</label></div>
   <p id="balance" class="hint" aria-live="polite"></p>
   <div id="costMeter" class="costMeter" aria-live="polite"></div>
 </section>
 
 <section class="card">
-  <h2><span class="n">2</span>看它活</h2>
+  <h2><span class="n">2</span>开始最终模拟</h2>
+  <div class="row"><label title="打开后求生者没有动作清单，像真人一样用一句话说要做什么；裁判把它翻成规则里的动作，清单外的做法（做工具、搭棚子……）由裁判判定、程序按硬上限截住、按种子掷骰。这样跑的局记为 sim-rules-2.2+referee-v1+free-v1，不能与别的局混训。"><input id="freeform" type="checkbox" checked> 求生者自由行动（不限动作清单，由裁判翻译和裁决）</label></div>
   <div class="row"><label>几条命 <input id="stLives" type="number" value="5" min="1" max="50"></label><label>每条命最多 <input id="stDays" type="number" value="10" min="1" max="30"> 天</label><label>性格（可选）<input id="stPersona" type="text" placeholder="如：谨慎，先找水源"></label></div>
   <details><summary>更多设置</summary><div class="row"><label>种子 <input id="stSeed" type="number" value="1" step="1"></label><label><input id="stVary" type="checkbox"> 每条命换一座岛（换种子）</label></div></details>
-  <div class="row"><button id="stStart" class="primary" type="button">开始</button><button id="stPause" type="button" disabled>暂停</button><button id="stResume" type="button" disabled>继续</button><button id="stExport" type="button" disabled>导出全文 txt</button><button id="stClear" type="button" disabled>清空</button></div>
+  <div class="row"><button id="stStart" class="primary" type="button">开始最终模拟</button><button id="stPause" type="button" disabled>暂停</button><button id="stResume" type="button" disabled>继续</button><button id="stExport" type="button" disabled>导出全文 txt</button><button id="stClear" type="button" disabled>清空</button></div>
   <p id="stStatus" class="hint" aria-live="polite"></p>
+</section>
+
+<section class="card">
+  <h2><span class="n">3</span>幕后：三个 AI 在想什么、说什么</h2>
+  <p class="hint">每个框只留最近 3 段思考（更早的自动删掉）。沟通框是三方之间的来往：求生者说要做什么 → 裁判怎么翻译、怎么判 → 岛屿报告变化。</p>
+  <div class="boxes">
+    <div><b>求生者的思考</b><div id="thinkSurvivor" class="think"></div></div>
+    <div><b>裁判的思考与理由</b><div id="thinkJudge" class="think"></div></div>
+    <div><b>岛屿的思考</b><div id="thinkIsland" class="think"></div></div>
+  </div>
+  <p style="margin:12px 0 4px"><b>相互沟通</b></p>
+  <div id="talk"></div>
+</section>
+
+<section class="card">
+  <h2><span class="n">4</span>生存日志与生存曲线</h2>
   <div id="story"></div>
+  <h3 style="margin:18px 0 4px">生存曲线（当前这条命）</h3>
+  <div class="legend"><span><i style="background:#338ced"></i>口渴（0 不渴 – 100 极渴）</span><span><i style="background:#e76624"></i>饥饿（0–100）</span><span><i style="background:#00a888"></i>行动能力（100 正常）</span></div>
+  <div class="chartWrap"><canvas id="curve"></canvas><div id="curveTip"></div></div>
+  <div id="lifeTable"></div>
 </section>
 </main>
 </body></html>

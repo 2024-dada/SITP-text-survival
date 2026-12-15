@@ -18,14 +18,150 @@
     return { get: k => tx('readonly', s => s.get(k)), set: (k, v) => tx('readwrite', s => s.put(v, k)), del: k => tx('readwrite', s => s.delete(k)) };
   })();
 
-  let st = null, world = null, running = false, pauseReq = false, lastSave = 0, nodes = [];
+  let st = null, world = null, running = false, pauseReq = false, lastSave = 0, nodes = [], lastPercept = '';
   const percepts = new Map();
 
   function readCfg() {
     return L.config({ lives: +$('stLives').value, maxDays: +$('stDays').value, seed: +$('stSeed').value, seedMode: $('stVary').checked ? 'vary' : 'same', persona: $('stPersona').value.trim(), control: false });
   }
   function newState(cfg) {
-    return { v: 1, created: new Date().toLocaleString(), cfg, life: 1, phase: 'live', finished: false, lib: { items: [] }, entries: [], open: -1, cur: { d: 0, l: 0 }, last: {}, day: 0, results: [] };
+    return { v: 1, created: new Date().toLocaleString(), cfg, life: 1, phase: 'live', finished: false, lib: { items: [] }, entries: [], open: -1, cur: { d: 0, l: 0 }, last: {}, day: 0, results: [], talk: [], think: { survivor: [], judge: [], island: [] }, curve: [], islandAt: -1 };
+  }
+  /* v8.0.0：旧存档没有这些字段，补上空的。 */
+  function upgrade(s) { if (!s) return s; s.talk = s.talk || []; s.think = s.think || { survivor: [], judge: [], island: [] }; s.curve = s.curve || []; if (s.islandAt == null) s.islandAt = -1; return s; }
+
+  /* ---------- v8.0.0：裁判、岛屿各自的连接（可以与求生者相同） ---------- */
+  const PROV = { remote: ['https://api.deepseek.com/v1', 'deepseek-chat'], tongji: ['https://agi.tongji.edu.cn/v1', 'DeepSeek-V4.1-Flash'], ollama: ['http://127.0.0.1:11434/v1', 'qwen3:8b'] };
+  const LSK = 'olorua.story.agents';
+  function agentConn(r) {
+    if ($(r + 'Same').checked) return null;   // null = 用求生者的连接
+    const base = $(r + 'Base').value.trim().replace(/\/+$/, ''), model = $(r + 'Model').value.trim(), local = P.isLocalEndpoint(base), key = local ? '' : $(r + 'Key').value.trim();
+    if (!base || !model || (!key && !local)) return undefined;   // undefined = 没填好
+    return { endpoint: /\/chat\/completions$/.test(base) ? base : base + '/chat/completions', model, apiKey: key, local, maxTokens: 800, thinking: $(r + 'Think').checked };
+  }
+  function saveAgents() {
+    const o = {};
+    for (const r of ['j', 'i']) o[r] = { same: $(r + 'Same').checked, base: $(r + 'Base').value.trim(), model: $(r + 'Model').value.trim(), think: $(r + 'Think').checked, key: $('keepKeys').checked ? $(r + 'Key').value.trim() : '' };
+    o.iOn = $('iOn').checked; o.iEvery = +$('iEvery').value || 6; o.keep = $('keepKeys').checked; o.free = $('freeform').checked;
+    try { localStorage.setItem(LSK, JSON.stringify(o)); } catch { }
+  }
+  function initAgents() {
+    let o = {}; try { o = JSON.parse(localStorage.getItem(LSK) || '{}'); } catch { }
+    if (o.keep) $('keepKeys').checked = true;
+    if (o.iOn === false) $('iOn').checked = false;
+    if (o.iEvery) $('iEvery').value = o.iEvery;
+    if (o.free === false) $('freeform').checked = false;
+    for (const r of ['j', 'i']) {
+      const a = o[r] || {}, prov = $(r + 'Provider');
+      if (a.same === false) $(r + 'Same').checked = false;
+      $(r + 'Base').value = a.base || PROV.tongji[0]; $(r + 'Model').value = a.model || PROV.tongji[1]; $(r + 'Think').checked = !!a.think; if (a.key) $(r + 'Key').value = a.key;
+      const sync = () => { const b = $(r + 'Base').value.trim(); prov.value = P.isLocalEndpoint(b) ? 'ollama' : /agi\.tongji\.edu\.cn/i.test(b) ? 'tongji' : 'remote'; $(r + 'Key').disabled = prov.value === 'ollama'; };
+      const vis = () => { document.querySelector(`.agent[data-role="${r}"] .sub`).hidden = $(r + 'Same').checked; };
+      prov.addEventListener('change', () => { $(r + 'Base').value = PROV[prov.value][0]; $(r + 'Model').value = PROV[prov.value][1]; sync(); saveAgents(); });
+      $(r + 'Same').addEventListener('change', () => { vis(); saveAgents(); });
+      for (const id of ['Base', 'Model', 'Key', 'Think']) $(r + id).addEventListener('change', () => { sync(); saveAgents(); });
+      $(r + 'Test').onclick = () => testAgent(r);
+      sync(); vis();
+      if (G.ModelPicker) G.ModelPicker.attach(r + 'Model', r + 'Base');
+    }
+    for (const id of ['keepKeys', 'iOn', 'iEvery', 'freeform']) $(id).addEventListener('change', saveAgents);
+  }
+  async function testAgent(r) {
+    const c = agentConn(r), msg = $(r + 'Msg');
+    if (c === undefined) { msg.textContent = '请先填好地址、模型和 Key。'; return; }
+    if (c === null) { msg.textContent = '现在用的是求生者的连接，在求生者那里测试即可。'; return; }
+    msg.textContent = '正在测试……';
+    try { const res = await P.makeCaller({ ...c, thinking: false })([{ role: 'user', content: '只回答：好' }], { maxTokens: 20 }); msg.textContent = '连接正常：' + String(P.stripThinking(res.text)).slice(0, 30); }
+    catch (e) { msg.textContent = '连接失败：' + String(e.message || e).slice(0, 100); }
+  }
+
+  /* ---------- v8.0.0：思考框、沟通框 ---------- */
+  const ROLE = { survivor: '求生者', judge: '裁判', island: '岛屿' };
+  const BOX = { survivor: 'thinkSurvivor', judge: 'thinkJudge', island: 'thinkIsland' };
+  const clockNow = () => world ? timeLabel(world.island.hour) : '';
+  function addThink(role, text) {
+    const t = P.squeezeThinking(text).replace(/\s+\n/g, '\n').trim(); if (!t) return;
+    const a = st.think[role]; a.push({ at: `第 ${st.life} 条命 · ${clockNow()}`, t: t.length > 1200 ? '……' + t.slice(-1200) : t });
+    while (a.length > 3) a.shift();   // 只留最近 3 段，旧的删掉
+    paintThink(role);
+  }
+  function paintThink(role) {
+    const box = $(BOX[role]); if (!box) return;
+    const a = (st && st.think[role]) || [];
+    box.innerHTML = a.length ? '' : '<span class="h">（还没有）</span>';
+    for (const x of a) { const d = document.createElement('div'); d.className = 't'; d.innerHTML = '<div class="h"></div><div></div>'; d.firstChild.textContent = x.at; d.lastChild.textContent = x.t; box.appendChild(d); }
+    box.scrollTop = box.scrollHeight;
+  }
+  function addTalk(t) {
+    st.talk.push({ at: clockNow(), from: t.from, to: t.to || '', text: String(t.text || '').slice(0, 400) });
+    if (st.talk.length > 300) st.talk.splice(0, st.talk.length - 300);
+    paintTalk(st.talk.length - 1);
+  }
+  function paintTalk(i) {
+    const box = $('talk'), x = st.talk[i]; if (!box || !x) return;
+    const follow = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
+    const d = document.createElement('div'); d.className = 'm ' + x.from;
+    d.innerHTML = '<span class="h"></span> <span class="who"></span><span class="tx"></span>';
+    d.children[0].textContent = x.at; d.children[1].textContent = `${ROLE[x.from] || x.from}${x.to ? ' → ' + (ROLE[x.to] || x.to) : ''}：`; d.children[2].textContent = x.text;
+    box.appendChild(d); if (follow) box.scrollTop = box.scrollHeight;
+  }
+  function paintTalkAll() { const b = $('talk'); if (!b) return; b.innerHTML = ''; (st ? st.talk : []).forEach((_, i) => paintTalk(i)); for (const r in BOX) paintThink(r); }
+
+  /* ---------- v8.0.0：岛屿 AI 描述变化（只描述，不改任何数值；描述依据是规则算出来的环境文字） ---------- */
+  async function islandNarrate(call) {
+    const sec = sections(lastPercept);   // 用求生者最近一次收到的感知文字，不另外调用 perceive（避免改动世界状态）
+    if (!lastPercept) return;
+    const facts = ['时间', '眼前', '记得的地点'].filter(k => sec[k]).map(k => `【${k}】${sec[k]}`).join('\n').slice(0, 1500);
+    const res = await call([{ role: 'system', content: '你是荒岛 Olorua 的“岛屿”。下面是规则算出的岛上此刻的环境描述。用两三句平实的中文描述最近岛上的变化（天色、天气、潮水、植物和水源等），只能依据给出的描述，不要编造数字或描述里没有的东西，也不要替求生者做决定。只输出这两三句话。' }, { role: 'user', content: facts }], { maxTokens: 300, json: false });
+    meter(res);
+    if (res.reasoning) addThink('island', res.reasoning);
+    const text = P.stripThinking(res.text).trim().slice(0, 300);
+    if (text) { addTalk({ from: 'island', to: '', text }); push('island', '〔岛上〕' + text); }
+  }
+
+  /* ---------- v8.0.0：生存曲线 ---------- */
+  function sampleCurve() {
+    if (!world || !G.SimBody) return;
+    const b = world.survivors[0].body, h = world.island.hour;
+    const last = st.curve[st.curve.length - 1];
+    if (last && last.life === st.life && h - last.h < 0.99) return;   // 每小时取一个点
+    st.curve.push({ life: st.life, h, thirst: G.SimBody.thirst(b), hunger: G.SimBody.hunger(b), cap: Math.round(100 * G.SimBody.capacity(b)), alive: b.alive });
+    if (st.curve.length > 4000) st.curve.splice(0, st.curve.length - 4000);
+    drawCurve();
+  }
+  const SERIES = [['thirst', '口渴', '#338ced'], ['hunger', '饥饿', '#e76624'], ['cap', '行动能力', '#00a888']];
+  let curvePts = [];
+  function drawCurve() {
+    const cv = $('curve'); if (!cv) return;
+    const dpr = G.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+    if (cv.width !== W * dpr) { cv.width = W * dpr; cv.height = H * dpr; }
+    const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+    const life = st ? st.life : 1, pts = st ? st.curve.filter(p => p.life === life) : [];
+    curvePts = pts;
+    const css = getComputedStyle(document.body), ink = css.getPropertyValue('--mute').trim() || '#999', line = css.getPropertyValue('--line').trim() || '#444';
+    const L = 40, R = 12, T = 12, B = 26, x0 = pts.length ? pts[0].h : 0, x1 = Math.max(x0 + 6, pts.length ? pts[pts.length - 1].h : 6);
+    const X = h => L + (W - L - R) * (h - x0) / (x1 - x0), Y = v => T + (H - T - B) * (1 - v / 100);
+    g.font = '12px sans-serif'; g.fillStyle = ink; g.strokeStyle = line; g.lineWidth = 1;
+    for (const v of [0, 50, 100]) { g.beginPath(); g.moveTo(L, Y(v)); g.lineTo(W - R, Y(v)); g.stroke(); g.fillText(String(v), 8, Y(v) + 4); }
+    const span = x1 - x0, stepH = span > 120 ? 24 : span > 48 ? 12 : 6;
+    for (let h = Math.ceil(x0 / stepH) * stepH; h <= x1; h += stepH) g.fillText(`${Math.round(h - x0)}h`, X(h) - 8, H - 8);
+    if (!pts.length) { g.fillText('开始模拟后，这里每过 1 小时画一个点', L + 10, T + 20); return; }
+    g.lineWidth = 2; g.lineJoin = 'round';
+    for (const [k, , col] of SERIES) { g.strokeStyle = col; g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(X(p.h), Y(p[k])) : g.moveTo(X(p.h), Y(p[k]))); g.stroke(); }
+    cv._map = { X, x0, x1, L, R, W };
+  }
+  function curveHover(e) {
+    const cv = $('curve'), tip = $('curveTip'), m = cv._map; if (!m || !curvePts.length) { tip.style.display = 'none'; return; }
+    const r = cv.getBoundingClientRect(), x = e.clientX - r.left, h = m.x0 + (x - m.L) / (m.W - m.L - m.R) * (m.x1 - m.x0);
+    let best = curvePts[0]; for (const p of curvePts) if (Math.abs(p.h - h) < Math.abs(best.h - h)) best = p;
+    tip.textContent = ''; tip.style.display = 'block';
+    tip.append(`${timeLabel(best.h)}（第 ${Math.round(best.h - m.x0)} 小时）`);
+    for (const [k, n] of SERIES) { tip.append(document.createElement('br'), `${n}：${best[k]}`); }
+    tip.style.left = Math.min(Math.max(0, m.X(best.h) + 10), r.width - 170) + 'px'; tip.style.top = '8px';
+  }
+  function paintLives() {
+    const el = $('lifeTable'); if (!el) return;
+    el.textContent = st && st.results.length ? '每条命：' + st.results.map(r => `第${r.life}条 ${r.alive ? '活满' : '活了'} ${fmtHours(r.hours)}${r.alive ? '' : '（' + r.cause + '）'}`).join('；') : '';
   }
   async function persist(withWorld = true) {
     lastSave = Date.now();
@@ -78,6 +214,8 @@
       case 'say': return `开口说：“${a.text || ''}”`;
       case 'give': return `把${a.item || '东西'}递给${a.person || '别人'}`;
       case 'wait': return '原地待着';
+      case 'distill': return '在海边生火蒸馏海水';
+      case 'improvise': return `试着${a.intent || '想个新办法'}`;
       default: return '不知道该做什么，愣在原地';
     }
   }
@@ -113,6 +251,7 @@
       if (/^fallback/.test(d.source || '')) lines.push('心想：（脑子发懵，理不出头绪，只凭本能行事。）');
       else if (d.thought) lines.push('心想：' + d.thought);
       if (d.note) lines.push('记在心里：' + d.note);
+      if (d.intent && d.action && d.action.type !== 'improvise') lines.push(`说要：${d.intent}`);
       lines.push('于是' + actionPhrase(d.action) + '。');
       st.open = push('step', lines.join('\n'));
     }
@@ -136,7 +275,7 @@
   function startLife() {
     const cfg = st.cfg, seed = L.seedFor(cfg, st.life);
     world = L.newWorld({ arm: 'reflect', life: st.life, seed }, cfg, st.lib);
-    st.cur = { d: 0, l: 0 }; st.last = {}; st.day = 0; st.open = -1;
+    st.cur = { d: 0, l: 0 }; st.last = {}; st.day = 0; st.open = -1; st.islandAt = -1; lastPercept = '';
     const lessons = L.libraryText(st.lib);
     let t = `════════　第 ${st.life} 条命　════════\n`;
     if (st.life === 1) t += `${NAME}被海浪推上一座陌生的小岛。四下无人，身上什么也没有。`;
@@ -148,7 +287,7 @@
     const s = world.survivors[0], sm = E.survivorSummary(world, s);
     if (s.body.alive) push('alive', `${timeLabel(world.island.hour)}，观察期满（${st.cfg.maxDays} 天），${NAME}还活着。`);
     st.results.push({ life: st.life, hours: sm.survived_hours, alive: sm.alive_at_end, cause: sm.death_cause });
-    st.open = -1;
+    st.open = -1; paintLives();
   }
   async function reflect(call) {
     setStatus(`${NAME}在回想这一条命……`);
@@ -197,13 +336,24 @@
     const c = G.MultiUI && G.MultiUI.conn();
     if (!c) { setStatus(G.MultiUI && G.MultiUI.isLocal() ? '请先填模型名（如 qwen3-olorua）。' : '请先填好模型和 API Key。'); return; }
     if (c.local) c.maxTokens = 800;
+    // v8.0.0：裁判、岛屿各自的连接；自由行动；沟通框与思考框
+    const jc = agentConn('j'), ic = agentConn('i'), islandOn = $('iOn').checked;
+    if (jc === undefined) { setStatus('裁判的连接没填好（或勾选“和求生者用同一个连接”）。'); return; }
+    if (islandOn && ic === undefined) { setStatus('岛屿的连接没填好（或勾选“和求生者用同一个连接”，或关掉岛屿 AI）。'); return; }
+    c.freeform = $('freeform').checked; c.improvise = c.freeform;
+    if (jc) c.judgeConn = { ...jc, onCall: c.onCall };
+    const judgeThinks = !!(jc && jc.thinking);
+    c.onTalk = t => { addTalk(t); if (t.from === 'judge' && !judgeThinks) addThink('judge', t.text); };   // 裁判不开思考时，框里放它的理由
+    c.onThink = (role, text) => addThink(role, text);
+    const islandCall = islandOn ? P.makeCaller(ic ? ic : { ...c, thinking: c.thinking }) : null;
+    const islandEvery = Math.max(1, +$('iEvery').value || 6);
     const llm = P.llmPolicy(c), call = P.makeCaller(c);
     running = true; pauseReq = false; ui();
     if (!c.local && G.CostMeter) G.CostMeter.startRun('本次故事');
     balance();
     const bt = setInterval(balance, 30000);
     const decide = async (s, p, ctx) => {
-      percepts.set(s.decisions, p.text);
+      percepts.set(s.decisions, p.text); lastPercept = p.text;
       setStatus(`第 ${st.life} 条命 · ${timeLabel(world.island.hour)} · ${NAME}在想下一步……`);
       return llm(s, p, ctx);
     };
@@ -213,7 +363,12 @@
           if (!world) { const saved = await db.get('world').catch(() => null); if (saved) { try { world = E.restore(saved); } catch { world = null; } } }
           if (!world) { startLife(); await persist(); }
           await E.runUntil(world, decide, st.cfg.maxHours, async () => {
-            digest();
+            digest(); sampleCurve();
+            const slot = Math.floor(world.island.hour / islandEvery);
+            if (islandCall && slot !== st.islandAt && world.survivors[0].body.alive) {
+              st.islandAt = slot;
+              try { await islandNarrate(islandCall); } catch (e) { addTalk({ from: 'island', text: '（这次没能描述：' + String(e.message || e).slice(0, 60) + '）' }); }
+            }
             if (Date.now() - lastSave > 8000) await persist();
             if (pauseReq) return false;
             await new Promise(r => setTimeout(r, 0));
@@ -274,18 +429,22 @@
 
   async function init() {
     if (!$('story')) return;
-    st = await db.get('state').catch(() => null) || null;
+    st = upgrade(await db.get('state').catch(() => null) || null);
     if (st && st.v !== 1) st = null;
+    initAgents();
+    $('curve').addEventListener('mousemove', curveHover);
+    $('curve').addEventListener('mouseleave', () => { $('curveTip').style.display = 'none'; });
+    G.addEventListener('resize', () => drawCurve());
     if (st) {
       const c = st.cfg;
       $('stLives').value = c.lives; $('stDays').value = c.maxDays; $('stSeed').value = c.seed; $('stVary').checked = c.seedMode === 'vary'; $('stPersona').value = c.persona || '';
     }
-    paintAll(); ui();
+    paintAll(); paintTalkAll(); drawCurve(); paintLives(); ui();
     $('stStart').onclick = async () => {
       if (st && !st.finished && st.entries.length && !confirm('当前故事还没结束。重新开始会清掉它（已导出的文件不受影响）。继续？')) return;
       st = newState(readCfg()); world = null; percepts.clear();
       await db.del('world').catch(() => { });
-      paintAll(); loop();
+      paintAll(); paintTalkAll(); drawCurve(); paintLives(); loop();
     };
     $('stPause').onclick = () => { if (running) { pauseReq = true; ui(); setStatus('正在停下……（等这一步想完）'); } };
     $('stResume').onclick = () => loop();
@@ -294,7 +453,7 @@
       if (!confirm('清空这段故事？先导出需要的文字。')) return;
       st = null; world = null; percepts.clear();
       await db.del('state').catch(() => { }); await db.del('world').catch(() => { });
-      paintAll(); ui();
+      paintAll(); paintTalkAll(); drawCurve(); paintLives(); ui();
     };
     balance();
     $('provider').addEventListener('change', () => setTimeout(balance, 0));

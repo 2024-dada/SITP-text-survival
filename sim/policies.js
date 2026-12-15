@@ -156,7 +156,7 @@
     const map = new Map(decisions.map(d => [d.sid + ':' + d.n, d]));
     return (s, p, ctx) => {
       const d = map.get(s.id + ':' + s.decisions);
-      if (d) return { action: d.action, meta: { source: 'replay:' + d.source, thought: d.thought, note: d.note, ruling: d.ruling || null, ...(d.reasoning ? { reasoning: d.reasoning, forced: !!d.forced } : {}) } };
+      if (d) return { action: d.action, meta: { source: 'replay:' + d.source, thought: d.thought, note: d.note, ruling: d.ruling || null, ...(d.reasoning ? { reasoning: d.reasoning, forced: !!d.forced } : {}), ...(d.intent ? { intent: d.intent, translated: d.translated } : {}) } };
       return fallback ? fallback(s, p, ctx) : { action: { type: 'wait' }, meta: { source: 'replay:missing' } };
     };
   }
@@ -195,6 +195,51 @@
   const R_TAG = 'sim-rules-2.2+referee-v1';
   const KNOWN_TYPES = new Set(['move', 'goto', 'approach', 'forage', 'drink', 'eat', 'build_collector', 'distill', 'rest', 'sleep', 'wait', 'say', 'give', 'improvise']);
 
+  /* v8.0.0 自由模式（free-v1）：求生者不再从动作清单里选，只用一句话说想做什么；
+     由“裁判”一方先翻译：清单里的事翻成固定动作（结算照旧按规则），清单以外的事交给 referee-v1 裁决。
+     这样跑的局记为 sim-rules-2.2+referee-v1+free-v1，不能与其他局混训。 */
+  const FREE_TAG = 'sim-rules-2.2+referee-v1+free-v1';
+  const ACTION_LINES = ACTION_GUIDE.split('\n').filter(l => /^- \{"type"/.test(l)).join('\n');
+  const FREE_GUIDE = [
+    '你可以像现实中的人一样做任何事：走动、找东西、采东西、吃喝、休息睡觉、说话、做工具、搭东西、试新办法都行。没有动作清单，用一句话具体说清你现在要做什么：往哪个方向走多远、去哪个记得的地点、采什么、吃喝什么、用什么材料做什么。每次只做一件事。',
+    '返回严格 JSON，不要输出其他文字：',
+    '{"想法":"一两句：你在想什么、为什么这样做","记下":"（可选）想长期记住的事，如地点、计划；没有就留空","做什么":"一句话，具体"}',
+    '岛上有：枯木、草叶纤维、椰果、石块、空壳碎屑，礁岸的鱼、贝类、小型甲壳类，一个岩池；树叶随手可摘。岛上没有金属、塑料、布、玻璃、现成容器、火柴和绳子（绳子只能用纤维搓）。',
+    ...ACTION_GUIDE.split('\n').filter(l => /^(常识|贝类|“记得的地点”|走路一次|如果【最近经历】)/.test(l)),
+    '【脚边可动手】里列出的东西就在你脚边，不用再走过去；身上有椰果又口渴，就直接开椰果喝。',
+    '能否成功、花多久、消耗多少由世界规则和裁判决定，你无法决定结果，也不要假设结果。'
+  ].join('\n');
+  function translatorMessages(percept, intent) {
+    return [
+      { role: 'system', content: ['你是荒岛生存模拟的“动作翻译员”（裁判的一部分）。求生者用一句话说了他现在要做什么。你要判断这件事能不能直接用下面的固定动作之一完成：',
+        ACTION_LINES,
+        '能用固定动作完成（走路、去记得的地点、采集、喝水、吃东西、搭集雨器、蒸馏海水、休息睡觉、说话、递东西），就翻成那个固定动作；方向、距离、地点名、物品名照求生者的话和他看到的描述来填，不要替他改主意。',
+        '固定动作做不到的（做工具、搭棚子、用自己做的东西、新办法等），类别写“自由”，交给裁判另行裁决。你不判断成败。',
+        '只返回一个 JSON：{"理由":"一句话","类别":"固定或自由","action":{类别为固定时填固定动作}}'].join('\n') },
+      { role: 'user', content: `求生者此刻看到的：\n${percept}\n\n求生者说要做：${intent}` }
+    ];
+  }
+  function parseFree(text) {
+    const raw = firstObject(stripThinking(text));
+    if (!raw) throw Error('模型没有返回 JSON');
+    const j = looseJSON(raw);
+    const intent = String(j.做什么 || j.行动 || j.intent || (typeof j.action === 'string' ? j.action : '') || '').trim().slice(0, 200);
+    if (!intent) throw Error('JSON 里没有“做什么”');
+    return { intent, thought: String(j.想法 || j.thought || '').slice(0, 300), note: String(j.记下 || j.note || '').slice(0, 120) };
+  }
+  function parseTranslation(text, intent) {
+    const raw = firstObject(stripThinking(text));
+    const j = raw ? looseJSON(raw) : {};
+    const why = String(j.理由 || j.reason || '').slice(0, 160);
+    if (/固定|fixed/i.test(String(j.类别 || j.kind || '')) && j.action) {
+      try {
+        const a = parseAction(JSON.stringify({ action: j.action })).action;
+        if (KNOWN_TYPES.has(a.type) && a.type !== 'improvise') return { action: a, kind: 'fixed', why };
+      } catch { }
+    }
+    return { action: { type: 'improvise', intent }, kind: 'free', why };
+  }
+
   function historyMessages(s, maxTurns) {
     const out = [];
     for (const t of (s.agentLog || []).slice(-maxTurns)) {
@@ -207,7 +252,7 @@
     const persona = s.persona ? `\n你的性格与做事倾向：${s.persona}` : '';
     const lessons = s.lessons ? `\n\n你在之前几局之后自己总结的经验（这是一座新的岛上的新一局，地点和资源分布可能不同）：\n${s.lessons}` : '';
     return [
-      { role: 'system', content: `你是荒岛上的求生者“${s.name}”。你只知道描述里写到的东西：没有地图、没有罗盘、没有精确数字，别人的情况只能靠看和听。你的目标是尽量活下去。${persona}${lessons}\n\n${opts.improvise ? ACTION_GUIDE_IMPROVISE : ACTION_GUIDE}` },
+      { role: 'system', content: `你是荒岛上的求生者“${s.name}”。你只知道描述里写到的东西：没有地图、没有罗盘、没有精确数字，别人的情况只能靠看和听。你的目标是尽量活下去。${persona}${lessons}\n\n${opts.freeform ? FREE_GUIDE : opts.improvise ? ACTION_GUIDE_IMPROVISE : ACTION_GUIDE}` },
       ...historyMessages(s, opts.historyTurns ?? 4),
       { role: 'user', content: p.text + '\n\n现在你要做什么？' }
     ];
@@ -386,12 +431,32 @@
 
   function llmPolicy(conn, fallbackStrategy = 'forager') {
     const call = makeCaller(conn);
-    // referee-v1：打开自由行动时，用同一个模型连接（温度 0）当裁判，挂到这一局上。
-    const referee = conn.improvise && G.SimReferee ? (() => { const rc = makeCaller({ ...conn, thinking: false, temperature: 0, onCall: null, onStart: null }), fn = G.SimReferee.makeReferee(async (m, o) => { const r = await rc(m, o); if (conn.onCall) conn.onCall({ name: '裁判' }, { calls: 1, prompt_tokens: (r.usage && r.usage.prompt_tokens) || 0, completion_tokens: (r.usage && r.usage.completion_tokens) || 0, local: !!rc.local }); return r; }); return async (intent, crafts) => ({ ...(await fn(intent, crafts)), model: conn.model }); })() : null;
+    // v8.0.0：裁判可以用单独的连接（自己的 Key、模型、是否思考）；没给就用求生者的连接。
+    const jc = conn.judgeConn || conn, talk = conn.onTalk || (() => { }), thinkOut = conn.onThink || (() => { });
+    const freeform = !!conn.freeform && !!G.SimReferee;
+    const judgeCall = (G.SimReferee && (conn.improvise || freeform)) ? (() => {
+      const rc = makeCaller({ ...jc, thinking: !!(conn.judgeConn && jc.thinking), temperature: 0, onCall: null, onStart: null });
+      return async (m, o) => {
+        const r = await rc(m, o);
+        if (conn.onCall) conn.onCall({ name: '裁判' }, { calls: 1, prompt_tokens: (r.usage && r.usage.prompt_tokens) || 0, completion_tokens: (r.usage && r.usage.completion_tokens) || 0, local: !!rc.local });
+        if (r.reasoning) thinkOut('judge', r.reasoning);
+        return r;
+      };
+    })() : null;
+    // referee-v1：打开自由行动时，裁判（温度 0）挂到这一局上。
+    const referee = judgeCall ? (() => {
+      const fn = G.SimReferee.makeReferee(judgeCall);
+      return async (intent, crafts) => {
+        const out = await fn(intent, crafts), r = out.raw || {};
+        talk({ from: 'judge', to: 'survivor', text: `裁决“${intent}”：${r.feasible === false ? '做不到' : `能做，约${r.hours ?? '?'}小时`}${r.reason ? '。' + r.reason : ''}` });
+        return { ...out, model: jc.model };
+      };
+    })() : null;
     const policy = async (s, p, ctx) => {
-      if (referee && ctx && ctx.world && ctx.world._referee !== referee) { G.SimReferee.attach(ctx.world, referee); ctx.world.rules_tag = R_TAG; }
+      if (referee && ctx && ctx.world && ctx.world._referee !== referee) { G.SimReferee.attach(ctx.world, referee); ctx.world.rules_tag = freeform ? FREE_TAG : R_TAG; }
       if (!s.ai) return { action: (RULES[s.strategy] || RULES.forager).decide(s, p, ctx), meta: { source: 'rule:' + s.strategy } };
       if (conn.onStart) conn.onStart(s);
+      if (freeform) return freePolicy(s, p, ctx);
       let messages = buildMessages(s, p, { ...conn, improvise: !!referee });
       if (conn.thinking) messages = withThinkMemory(messages, s.thinkLog);
       let usage = { prompt_tokens: 0, completion_tokens: 0, calls: 0 };
@@ -411,7 +476,7 @@
         s.agentLog.push({ p: compactPercept(p.text), a: JSON.stringify({ 想法: out.thought, action: out.action }) });
         if (s.agentLog.length > 8) s.agentLog.shift();
         const reasoning = res.reasoning || firstRes.reasoning || '', forced = !!(res.forced || firstRes.forced);
-        if (conn.thinking && reasoning) pushThink(s, ctx && ctx.world ? ctx.world.island.hour : '', reasoning, conn.thinkKeep);
+        if (conn.thinking && reasoning) { pushThink(s, ctx && ctx.world ? ctx.world.island.hour : '', reasoning, conn.thinkKeep); thinkOut('survivor', reasoning); }
         if (conn.onCall) conn.onCall(s, usage);
         return { action: out.action, meta: { source: 'llm:' + conn.model, thought: out.thought, note: out.note, usage, ...(reasoning ? { reasoning: String(reasoning).slice(0, 6000), forced } : {}) } };
       } catch (e) {
@@ -420,6 +485,43 @@
         return { action: r.decide(s, p, ctx), meta: { source: 'fallback:' + fallbackStrategy, error: String(e.message || e).slice(0, 200), usage } };
       }
     };
+    /* v8.0.0 自由模式：求生者说一句话 → 裁判翻译（固定动作照规则结算；其余交 referee-v1 裁决）。 */
+    async function freePolicy(s, p, ctx) {
+      let messages = buildMessages(s, p, { ...conn, freeform: true });
+      if (conn.thinking) messages = withThinkMemory(messages, s.thinkLog);
+      const usage = { prompt_tokens: 0, completion_tokens: 0, calls: 0 };
+      const add = (u, extra = 0) => { usage.calls += 1 + extra; usage.local = !!call.local; if (u) { usage.prompt_tokens += u.prompt_tokens || 0; usage.completion_tokens += u.completion_tokens || 0; } };
+      try {
+        let res = await call(messages); add(res.usage, res.retried ? 1 : 0);
+        const firstRes = res;
+        let out;
+        try { out = parseFree(res.text); }
+        catch (e1) {
+          res = await call([...messages, { role: 'assistant', content: stripThinking(res.text).slice(0, 800) }, { role: 'user', content: `上面的回答无法使用（${e1.message}）。请只返回一个 JSON，例如 {"想法":"口渴，先开椰果喝","记下":"","做什么":"用石块砸开身上的一个椰果喝水"}` }]);
+          add(res.usage, res.retried ? 1 : 0); out = parseFree(res.text);
+        }
+        const reasoning = res.reasoning || firstRes.reasoning || '', forced = !!(res.forced || firstRes.forced);
+        if (conn.thinking && reasoning) { pushThink(s, ctx && ctx.world ? ctx.world.island.hour : '', reasoning, conn.thinkKeep); thinkOut('survivor', reasoning); }
+        talk({ from: 'survivor', to: 'judge', text: out.intent });
+        let tr;
+        try {
+          const tres = await judgeCall(translatorMessages(compactPercept(p.text) + '\n' + (p.text.match(/【脚边可动手】[^\n]*/) || [''])[0] + '\n' + (p.text.match(/【随身物品】[^\n]*/) || [''])[0] + '\n' + (p.text.match(/【记得的地点】[\s\S]*?(?=\n【|$)/) || [''])[0], out.intent), { maxTokens: 400 });
+          tr = parseTranslation(tres.text, out.intent);
+        } catch (e) { tr = { action: { type: 'improvise', intent: out.intent }, kind: 'free', why: '翻译没成功，整句交给裁判（' + String(e.message || e).slice(0, 60) + '）' }; }
+        const TN = { move: '走动', goto: '前往', approach: '走近', forage: '采集', drink: '喝水', eat: '吃', build_collector: '搭集雨器', distill: '蒸馏海水', rest: '休息', sleep: '睡觉', wait: '等待', say: '说话', give: '给东西' };
+        const desc = a => (TN[a.type] || a.type) + Object.entries(a).filter(([k]) => k !== 'type').map(([, v]) => ' ' + v).join('');
+        talk({ from: 'judge', to: 'survivor', text: tr.kind === 'fixed' ? `按固定动作结算：${desc(tr.action)}${tr.why ? '（' + tr.why + '）' : ''}` : `不是固定动作，按自由做法裁决${tr.why ? '（' + tr.why + '）' : ''}` });
+        if (!s.agentLog) s.agentLog = [];
+        s.agentLog.push({ p: compactPercept(p.text), a: JSON.stringify({ 想法: out.thought, 做什么: out.intent }) });
+        if (s.agentLog.length > 8) s.agentLog.shift();
+        if (conn.onCall) conn.onCall(s, usage);
+        return { action: tr.action, meta: { source: 'llm:' + conn.model, thought: out.thought, note: out.note, intent: out.intent, translated: tr.kind, translate_why: tr.why, usage, ...(reasoning ? { reasoning: String(reasoning).slice(0, 6000), forced } : {}) } };
+      } catch (e) {
+        if (conn.onCall) conn.onCall(s, usage, e);
+        const r = RULES[fallbackStrategy] || RULES.forager;
+        return { action: r.decide(s, p, ctx), meta: { source: 'fallback:' + fallbackStrategy, error: String(e.message || e).slice(0, 200), usage } };
+      }
+    }
     policy.settings = call.settings;
     return policy;
   }
@@ -440,22 +542,22 @@
     sayDue();
     const logs = {}, out = [], fallback = rulePolicy(world), turns = opts.historyTurns ?? 4;
     const improv = opts.improvise ?? (/referee/.test(String(rec.rules_tag || rec.rules_version || '')) || decisions.some(d => d.action && d.action.type === 'improvise'));
-    const thinkRun = decisions.some(d => d.reasoning), thinkHold = {};
+    const thinkRun = decisions.some(d => d.reasoning), thinkHold = {}, freeRun = decisions.some(d => d.intent);   // v8.0.0：自由模式的局，求生者输出的是一句“做什么”
     const decide = (s, p, ctx) => {
       const d = byKey.get(s.id + ':' + s.decisions);
       if (!d) return fallback(s, p, ctx);
       if (s.ai && /^llm:/.test(d.source || '')) {
-        let msgs = buildMessages({ ...s, agentLog: logs[s.id] || [] }, p, { historyTurns: turns, improvise: improv });
+        let msgs = buildMessages({ ...s, agentLog: logs[s.id] || [] }, p, { historyTurns: turns, improvise: improv, freeform: freeRun });
         // v7.9.4：开思考跑的局，输入里接上当时的【我最近几步的思考】，回答前面放这一步的思考（<think>…</think>，Qwen3 的思考格式）。
         if (thinkRun) msgs = withThinkMemory(msgs, (thinkHold[s.id] = thinkHold[s.id] || {}).thinkLog);
-        const answer = { 想法: d.thought || '', 记下: d.note || '', action: d.action };
+        const answer = freeRun ? { 想法: d.thought || '', 记下: d.note || '', 做什么: d.intent || '' } : { 想法: d.thought || '', 记下: d.note || '', action: d.action };
         const content = (thinkRun && opts.withThinking !== false && d.reasoning ? `<think>\n${String(d.reasoning).trim()}\n</think>\n\n` : '') + JSON.stringify(answer);
         out.push({ messages: [...msgs, { role: 'assistant', content }], meta: { seed: rec.seed, sid: s.id, name: s.name, hour: d.hour, n: d.n, model: String(d.source).slice(4), ...(thinkRun ? { thinking: !!d.reasoning, forced: !!d.forced } : {}) } });
         if (thinkRun && d.reasoning) pushThink(thinkHold[s.id], d.hour, d.reasoning);
-        (logs[s.id] = logs[s.id] || []).push({ p: compactPercept(p.text), a: JSON.stringify({ 想法: d.thought || '', action: d.action }) });
+        (logs[s.id] = logs[s.id] || []).push({ p: compactPercept(p.text), a: JSON.stringify(freeRun ? { 想法: d.thought || '', 做什么: d.intent || '' } : { 想法: d.thought || '', action: d.action }) });
         if (logs[s.id].length > 8) logs[s.id].shift();
       }
-      return { action: d.action, meta: { source: 'replay:' + d.source, thought: d.thought, note: d.note, ruling: d.ruling || null, ...(d.reasoning ? { reasoning: d.reasoning, forced: !!d.forced } : {}) } };
+      return { action: d.action, meta: { source: 'replay:' + d.source, thought: d.thought, note: d.note, ruling: d.ruling || null, ...(d.reasoning ? { reasoning: d.reasoning, forced: !!d.forced } : {}), ...(d.intent ? { intent: d.intent, translated: d.translated } : {}) } };
     };
     await E.runUntil(world, decide, until, () => { sayDue(); return true; });
     const alive = new Set(world.survivors.filter(s => s.body.alive).map(s => s.id));
@@ -486,5 +588,5 @@
     if (G.document.readyState === 'loading') G.document.addEventListener('DOMContentLoaded', init); else init();
   }
 
-  G.SimPolicies = { RULES, rulePolicy, replayPolicy, llmPolicy, makeCaller, buildMessages, parseAction, stripThinking, squeezeThinking, thinkingOn, isLocalEndpoint, detectProvider, trainingExamples, toJSONL, ACTION_GUIDE, ACTION_GUIDE_IMPROVISE, REFEREE_TAG: R_TAG };
+  G.SimPolicies = { RULES, rulePolicy, replayPolicy, llmPolicy, makeCaller, buildMessages, parseAction, stripThinking, squeezeThinking, thinkingOn, isLocalEndpoint, detectProvider, trainingExamples, toJSONL, ACTION_GUIDE, ACTION_GUIDE_IMPROVISE, REFEREE_TAG: R_TAG, FREE_GUIDE, FREE_TAG, parseFree, parseTranslation, translatorMessages };
 })(globalThis);
