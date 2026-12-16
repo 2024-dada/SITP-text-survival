@@ -164,7 +164,9 @@
       let parsed = false; try { parsed = JSON.parse((r.text.match(/\{[\s\S]*\}/) || ['{}'])[0].replace(/<think>[\s\S]*?<\/think>/g, '')).ok === true; } catch { }
       $('connMsg').textContent = `连接正常（${((Date.now() - t0) / 1000).toFixed(1)} 秒${parsed ? '' : '，但回答不是规定的 JSON，小模型可能常需重试'}），可以运行 AI 求生者。${c.local ? '本地模型不花钱。' : ''}`;
     } catch (e) {
-      $('connMsg').textContent = '连接失败：' + e.message + (c.local ? '。多半是 Ollama 没在运行，或没把本网站加进 OLLAMA_ORIGINS（见下方设置步骤）。' : /HTTP/.test(e.message) ? '' : '（可能是网络或跨域 CORS 限制）');
+      // v8.0.2：401/403 多半是本页的 Key 和主页不同：key-memory.js 按页面分开记 Key，本页勾过“记住 Key”就用本页自己的那份（可能是旧的）。
+      const keyHint = !c.local && /HTTP 40[13]/.test(e.message) ? '。注意：本页用的是“单局观察”自己记住的 Key，和主页、日记页分开存；请把主页上能用的 Key 重新粘贴到这里再测试' : '';
+      $('connMsg').textContent = '连接失败：' + e.message + keyHint + (c.local ?'。多半是 Ollama 没在运行，或没把本网站加进 OLLAMA_ORIGINS（见下方设置步骤）。' : /HTTP/.test(e.message) ? '' : '（可能是网络或跨域 CORS 限制）');
     }
   }
   /* ---------- Key 余额（仅 DeepSeek 官方地址支持查询）----------
@@ -416,7 +418,7 @@
         const lessons = readJSON(LESSONS_KEY, {});
         const withLessons = $('useLessons').checked ? cfg.survivors.map(x => x.ai && lessons[x.name] ? { ...x, lessons: lessons[x.name].text } : x) : cfg.survivors;
         world = E.create({ seed: cfg.seed, maxHours: cfg.maxDays * 24, survivors: withLessons });
-        if (cfg.survivors.some(x => x.ai) && !conn()) throw Error('有 AI 求生者，请先展开“AI 模型连接”填写 Base URL、模型和 Key（也可以先在主页面勾选“记住 Key”）');
+        if (cfg.survivors.some(x => x.ai) && !conn()) throw Error('有 AI 求生者，请先展开“AI 模型连接”填写 Base URL、模型和 Key（本页的 Key 和主页分开存，可在本页勾选“记住 Key”）');
         localStorage.setItem(SETUP_KEY, JSON.stringify(cfg)); lastPercepts = {};
         setResumeTarget(0); updatePauseControls();
         const carried = world.survivors.filter(s => s.lessons).map(s => s.name);

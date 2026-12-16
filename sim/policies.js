@@ -421,7 +421,7 @@
           await sleep(Number.isFinite(ra) && ra > 0 ? Math.min(60, ra) * 1000 : Math.min(30000, 1500 * (attempt + 1) * (attempt + 1)));
           continue;
         }
-        throw Error('HTTP ' + r.status + (r.status === 401 ? '（Key 无效）' : r.status === 402 ? '（余额不足）' : r.status === 404 ? (local ? '（模型名不对：先在命令行 ollama list 看看）' : '（地址或模型名不对）') : r.status === 403 && local ? '（Ollama 拒绝了这个网页：OLLAMA_ORIGINS 没设好）' : ''));
+        throw Error('HTTP ' + r.status + (r.status === 401 ? '（Key 无效）' : r.status === 402 ? '（余额不足）' : r.status === 404 ? (local ? '（模型名不对：先在命令行 ollama list 看看）' : '（地址或模型名不对）') : r.status === 403 ? (local ? '（Ollama 拒绝了这个网页：OLLAMA_ORIGINS 没设好）' : '（没有权限：Key 不对或已失效，或这个 Key 不能用这个模型）') : ''));
       }
     }
     call.local = local;

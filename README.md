@@ -13,6 +13,12 @@
 
 规则冻结在 sim-rules-2.0（`sim/`，v7.0 起身体用身体模型 v1），所有局按种子可复现。检查：`node tools/sim-check.js`、`node tools/multi-browser-check.mjs`、`node tools/observation-check.js`。
 
+## v8.0.2 单局观察页连接 AI 报 403：说清楚是哪份 Key
+
+- 组长反馈：单局观察页（`multi.html`）连接 AI 报 HTTP 403，其他页面正常。逐行对比三页的连接代码：地址、模型、路径拼接（`/chat/completions`）、请求头、请求函数（`sim/policies.js` 的 `makeCaller`）完全相同；唯一的页面差别是 Key 的来源——`key-memory.js` 按页面分开记 Key，单局观察页勾过“记住 Key”就用本页自己那份（`olorua.sitp.model-api-key.multi`），不用主页那份。所以最可能的原因是本页存的是一份旧的或权限不同的 Key（**推断，没有在组长的浏览器里核实**）。
+- 改动：远程接口返回 403 时说明“没有权限：Key 不对或已失效，或这个 Key 不能用这个模型”（原来只有本地 Ollama 有说明）；单局观察页测试连接遇到 401/403 时提示“本页用的是自己记住的 Key，和主页、日记页分开存，请把主页上能用的 Key 重新粘贴到这里”。改正一句过时提示（原来说可以在主页勾“记住 Key”带过来，v6.1 起其实不会）。结算、请求内容都没变，仍是 sim-rules-2.2。
+- 检查：sim-check 150、referee-check 29、observation-check 69、multi-browser-check 56 全过；用假接口确认远程 403、本地 403 两种提示。
+
 ## v8.0.1 浏览器在后台时跑局不停
 
 - 组长反馈：批量跑局时浏览器放到后台，跑局会自己停下，切回页面才继续。原因：各跑局循环每步用 `setTimeout(0)` 让一下界面，后台标签页里浏览器会把它节流（先每秒一次，后台 5 分钟后每分钟一次）；Edge 睡眠标签页、Chrome 省内存模式还会整页冻结。
