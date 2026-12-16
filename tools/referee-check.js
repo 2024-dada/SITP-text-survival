@@ -125,6 +125,76 @@ async function runActs(w, pol, n) { for (let i = 0; i < n && !w.finished; i++) {
     ok(!w2.referee || !Object.values(w2.referee.cache).some(x => x.makes && x.makes.name === '长竿' && x.makes.kg > 1.2), '长竿重量不超过用掉的材料（1.2 kg）');
   }
 
+  section('referee-v2 基本效果库：火堆、烤/晒、鱼笼、添柴、收取、做法库');
+  {
+    const N = (raw, i) => F.normalize(raw, i, {});
+    const fire = N({ feasible: true, verb: '生火', hours: 0.5, met: 2.5, consumes: { 枯木: 0.2, 草叶纤维: 0.1 }, makes: { name: '火堆', effect: 'fire', kg: 0.3 }, success: 0.9 }, '生一堆火');
+    ok(fire.feasible && fire.makes.effect === 'fire' && fire.makes.placed && fire.consumes.wood === F.HARD.fire_min_wood_kg.value && fire.success === F.HARD.fire_success_max.value && fire.needs_dry, '生火：柴补到至少 0.5 kg、成功率截到 0.6、要不下雨、火堆固定在原地');
+    const trapR = N({ feasible: true, verb: '放鱼笼', hours: 1, where: 'any', consumes: { 草叶纤维: 1, 枯木: 1 }, makes: { name: '鱼笼', effect: 'trap', catches: '贝类', kg: 1.5 }, success: 0.9 }, '编鱼笼放进礁岸抓贝');
+    ok(trapR.feasible && trapR.makes.effect === 'trap' && trapR.makes.catches === 'R06' && trapR.where === 'shore', '鱼笼：地点改成海边、只抓礁岸的贝类');
+    ok(!N({ feasible: true, consumes: { 枯木: 2 }, makes: { name: '套索', effect: 'trap', catches: '山羊', kg: 1 }, success: 0.5 }, '套山羊').feasible, '陷阱抓山羊：没有数量资料，不开放');
+    const roast = N({ feasible: true, verb: '烤鱼', hours: 1, transform: { from: '生鱼', to: '烤鱼', amount: 5, by: 'fire' }, success: 0.9 }, '把鱼烤熟');
+    ok(roast.transform && roast.transform.amount === F.HARD.cook_kg_per_h.value && roast.transform.from === 'raw_fish', '烤鱼：一次 5 kg 截到每小时 1 kg');
+    const dry = N({ feasible: true, verb: '晒鱼干', hours: 1, transform: { from: '生鱼', to: '鱼干', amount: 0.5, by: 'sun' }, success: 0.9 }, '晒鱼干');
+    ok(dry.hours === F.HARD.sun_dry_min_h.value && dry.needs_daylight && dry.needs_dry, '晒鱼干：至少晒 6 小时，要白天、不下雨');
+    ok(!N({ feasible: true, transform: { from: '椰果', to: '烤椰', amount: 1 }, success: 0.9 }, '烤椰子').feasible, '只能烤/晒鱼贝蟹，别的东西不认');
+    ok(JSON.stringify({ ...F.normalize(trapR, '编鱼笼放进礁岸抓贝', {}), clamped: 0 }) === JSON.stringify({ ...trapR, clamped: 0 }),'裁决再过一遍硬上限结果不变（回放、读档时一致）');
+
+    // 火堆随时间烧、取暖、熄灭
+    const w = E.create({ seed: 4, survivors: [{ name: '甲' }] }), s = w.survivors[0];
+    w.structures = [{ id: 'st1', name: '火堆', pos: s.pos.slice(), shelter: false, by: s.id, hour: 0, effect: 'fire', fuel: 1 }];
+    ok(/火堆.*正在烧/.test(E.perceive(w, s).text) && F.warmth(w, s.pos) === F.HARD.fire_warm_c.value, '火堆在脚边：感知里写着正在烧、还能烧多久；身体感受到的气温 +4 ℃');
+    for (let i = 0; i < 16 && w.structures[0].fuel > 0; i++) await E.step(w, () => ({ type: 'wait' }));
+    ok(w.structures[0].fuel === 0 && F.warmth(w, s.pos) === 0 && /熄了/.test(E.perceive(w, s).text), '1 kg 柴烧完火就熄了，不再取暖，感知里写着熄了');
+
+    // 鱼笼按真实存量进东西
+    const shSite = D.sites.find(x => w.island.sites.find(y => y.id === x.id).pools.some(a => a.resource === 'R06' && a.amount > 10));
+    const pool = w.island.sites.find(y => y.id === shSite.id).pools.find(a => a.resource === 'R06'), p0 = pool.amount, l0 = w.island.ledger.harvest.R06 || 0;
+    w.structures.push({ id: 'st2', name: '鱼笼', pos: [shSite.east_m, shSite.north_m], shelter: false, by: s.id, hour: w.island.hour, effect: 'trap', rid: 'R06', site: shSite.id, hold: 0 });
+    for (let i = 0; i < 4 * 72; i++) await E.step(w, () => ({ type: 'wait' }));
+    const tr = w.structures[1], got = tr.hold * R.HARVEST.R06.yield;
+    ok(tr.hold > 0 && tr.hold <= F.HARD.trap_hold_max.value, `鱼笼放 72 小时进了 ${tr.hold} 份（最多 ${F.HARD.trap_hold_max.value} 份）`);
+    ok(Math.abs((p0 - pool.amount) - got) < 1e-6 || pool.amount > p0 - got, '进笼的贝从这个地点的存量里扣（不会凭空多出来）');
+    ok(Math.abs(((w.island.ledger.harvest.R06 || 0) - l0) - got) < 1e-9, '进笼的贝记进岛屿采集账');
+
+    // 收鱼笼、烤、吃（直接调结算，rng 固定为 0 = 一定成功）
+    s.pos = tr.pos.slice();
+    const env = { fail: (v, r) => ({ ok: false, verb: v, reason: r }), weather: { daylight: true, rain: 0 }, atShore: true, inWoods: false, atCamp: false, capacity: 1, rng: () => 0, vary: () => 1, harvestSpot: () => ({ err: 'x' }), siteFor: () => shSite.id };
+    const put = (intent, raw) => { F.attach(w, null); w.referee.cache[F.keyOf(intent)] = F.normalize(raw, intent, {}); };
+    put('收鱼笼', { feasible: true, verb: '收鱼笼', hours: 0.25, collect: '鱼笼', success: 0.95 });
+    const before = s.inventory.shellfish || 0, held = tr.hold;
+    let res = F.settle(w, s, { intent: '收鱼笼' }, env); F.apply(w, s, res, G.SimBody, s.pos);
+    ok(res.ok && (s.inventory.shellfish || 0) - before === held * R.HARVEST.R06.yield && tr.hold === 0, `收鱼笼：取出 ${held * R.HARVEST.R06.yield} 个贝，笼子空了`);
+    put('烤贝', { feasible: true, verb: '烤贝', hours: 0.5, transform: { from: '贝类', to: '烤贝', amount: 4, by: 'fire' }, success: 0.95 });
+    res = F.settle(w, s, { intent: '烤贝' }, env);
+    ok(!res.ok && /没有正在烧的火/.test(res.reason), '没有火时不能烤');
+    w.structures.push({ id: 'st3', name: '火堆', pos: s.pos.slice(), shelter: false, by: s.id, hour: w.island.hour, effect: 'fire', fuel: 2 });
+    const sh0 = s.inventory.shellfish;
+    res = F.settle(w, s, { intent: '烤贝' }, env); F.apply(w, s, res, G.SimBody, s.pos);
+    const baked = s.crafted && s.crafted.烤贝;
+    ok(res.ok && baked > 0 && Math.abs(sh0 - (s.inventory.shellfish || 0) - baked) < 1e-9, `有火时烤好 ${baked} 个烤贝，生贝正好少了这么多`);
+    ok(/烤贝.*烤熟的，能吃/.test(E.perceive(w, s).text), '烤好的东西出现在随身物品里，写着能吃');
+    put('添柴', { feasible: true, verb: '添柴', hours: 0.25, consumes: { 枯木: 3 }, fuel: true, success: 0.95 });
+    s.inventory.wood = 3; const f0 = w.structures[2].fuel;
+    res = F.settle(w, s, { intent: '添柴' }, env); F.apply(w, s, res, G.SimBody, s.pos);
+    ok(res.ok && Math.abs(w.structures[2].fuel - f0 - 3) < 1e-9 && !s.inventory.wood, '往火里添 3 kg 柴，火能多烧 3 小时，身上的柴扣掉');
+    const k0 = s.stats.eaten_kcal;
+    await E.step(w, () => ({ type: 'eat', item: '烤贝', amount: 2 }));
+    while (s.busy_until > w.island.hour + 1e-9) await E.step(w, () => ({ type: 'wait' }));
+    ok(s.stats.eaten_kcal > k0 && (s.crafted ? (s.crafted.烤贝 || 0) : 0) === baked - 2, '能吃烤贝（固定动作“吃”），按贝肉算热量，吃掉 2 个');
+
+    // 跨局做法库（浏览器里用 localStorage；这里用假的）
+    const mem = {}; G.localStorage = { getItem: k => mem[k] == null ? null : mem[k], setItem: (k, v) => { mem[k] = v; }, removeItem: k => { delete mem[k]; } };
+    let calls = 0; const fn = async () => { calls++; return { raw: { feasible: true, verb: '生火', hours: 0.5, consumes: { 枯木: 1 }, makes: { name: '火堆', effect: 'fire', kg: 1 }, success: 0.6 } }; };
+    const dayIndex = h => Math.floor(h / 24);
+    const a = E.create({ seed: 1, survivors: [{ name: '甲' }] }); F.attach(a, fn);
+    const ra = await F.prepare(a, a.survivors[0], { intent: '钻木生一堆火' }, {}, dayIndex);
+    const b = E.create({ seed: 2, survivors: [{ name: '乙' }] }); F.attach(b, fn);
+    const rb = await F.prepare(b, b.survivors[0], { intent: '钻木，生一堆火' }, {}, dayIndex);
+    ok(calls === 1 && rb.from_library && rb.hours === ra.hours && rb.success === ra.success, '做法库：同一句做法第二局直接用库里的结果，不再请裁判，数字完全一样');
+    delete G.localStorage;
+  }
+
   section('没接裁判时');
   {
     const w = E.create({ seed: 2, survivors: [{ name: '甲' }] });
