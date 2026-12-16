@@ -195,6 +195,76 @@ async function runActs(w, pol, n) { for (let i = 0; i < n && !w.finished; i++) {
     delete G.localStorage;
   }
 
+  section('效果基表（sim/effects.js）：裁判只挑编号，数字来自表');
+  {
+    const EF = G.SimEffects;
+    ok(EF.count >= 100, `基表共 ${EF.count} 个基（组长要求上百个起步）`);
+    const bad = EF.BASES.filter(b => Object.keys({ ...b.in, ...(b.out || {}) }).concat(b.tools || []).some(k => !R.ITEMS[k] && !EF.ITEMS[k]) || (b.struct && !EF.STRUCTS[b.struct]) || (b.rid && !R.HARVEST[b.rid] && !EF.ANIMALS[b.rid]));
+    ok(!bad.length, '每个基用到的物品、设施、资源都有定义' + (bad.length ? '：' + bad.map(b => b.id).join('、') : ''));
+    ok(new Set(EF.BASES.map(b => b.id)).size === EF.count, '基的编号不重复');
+    ok(/M01 打制石刀/.test(F.refereePrompt({})) && /"bases"/.test(F.refereePrompt({})), '裁判提示词里列着整张基表和返回格式');
+    const n = F.normalize({ feasible: true, verb: '生火烤鱼', hours: 99, success: 1, bases: [{ id: 's01', times: 1 }, { id: 'F01', times: 2 }, { id: 'ZZ9' }] }, '生火烤鱼', {});
+    ok(n.feasible && n.bases.length === 2 && n.hours === 1.5 && n.success === 0.6 && n.met === 3, '裁判报的 99 小时、成功率 1 都不算：按基表算出 1.5 小时、成功率 0.6（生火）、强度 3');
+    ok(n.clamped.some(x => /ZZ9/.test(x)), '不存在的基编号被去掉并记下');
+    const long = F.normalize({ feasible: true, bases: [{ id: 'F08', times: 5 }] }, '晒很多鱼干', {});
+    ok(long.hours <= 8, '总耗时超过 8 小时时减少份数（晒 5 份鱼干 30 小时 → 8 小时内）');
+
+    // 直接结算（rng=0 一定成功），环境按真实世界给
+    const w = E.create({ seed: 6, survivors: [{ name: '甲' }] }), s = w.survivors[0];
+    const siteNear = rid => { const x = D.sites.find(st => Math.hypot(st.east_m - s.pos[0], st.north_m - s.pos[1]) <= (st.radius_m || 24) + 5 && w.island.sites.find(y => y.id === st.id).pools.some(a => a.resource === rid)); return x ? x.id : null; };
+    const env = (o = {}) => ({ fail: (v, r) => ({ ok: false, verb: v, reason: r }), weather: { daylight: true, rain: 0, tide: -0.3 }, atShore: true, inWoods: true, atCamp: false, capacity: 1, rng: () => 0, vary: () => 1,
+      harvestSpot: (rid, qty) => { const id = siteNear(rid); return id ? { site: id } : { err: '这附近没有' }; }, siteFor: siteNear,
+      poolAt: (site, rid) => w.island.sites.find(y => y.id === site).pools.find(a => a.resource === rid), waterNear: () => ({ key: 'W01', L: w.island.water.W01 }), ...o });
+    const run = (intent, bases, o) => { F.attach(w, null); w.referee.cache[F.keyOf(intent)] = F.normalize({ feasible: true, verb: intent.slice(0, 6), bases }, intent, {}); const res = F.settle(w, s, { intent }, env(o)); if (res.ok) { if (res.harvest) { const it = R.RESOURCE_ITEM[res.harvest.rid]; s.inventory[it] = (s.inventory[it] || 0) + res.harvest.qty; } F.apply(w, s, res, G.SimBody, s.pos); } return res; };
+    s.inventory = { stone: 3, fiber: 2, wood: 6, raw_fish: 1 }; s.crafted = {};
+    let res = run('砸石刀搓绳做长竿', [{ id: 'M01' }, { id: 'M13' }, { id: 'M09' }]);
+    ok(res.ok && s.crafted.石刀 === 1 && s.crafted.长竿 === 1 && !s.crafted.纤维绳 && Math.abs(s.inventory.fiber - 1.7) < 1e-9, '一句话连做三件：石刀、纤维绳、长竿；前一步做出的绳子后一步接着用掉');
+    res = run('烤鱼', [{ id: 'F01' }]);
+    ok(!res.ok && /火/.test(res.reason), '没有火时烤鱼失败：身边要有正在烧的火');
+    res = run('生火烤鱼', [{ id: 'S01' }, { id: 'F01', times: 2 }]);
+    ok(res.ok && s.crafted.烤鱼 === 1 && !s.inventory.raw_fish && w.structures.some(x => x.effect === 'fire' && x.fuel === 1), '生火（烧 1 kg 柴）再烤 2 份鱼：1 kg 生鱼全变成烤鱼');
+    res = run('下雨生火', [{ id: 'S01' }], { weather: { daylight: true, rain: 2, tide: 0 } });
+    ok(!res.ok && /下着雨/.test(res.reason), '下雨时钻木生火不行');
+    const k0 = s.stats.eaten_kcal;
+    await E.step(w, () => ({ type: 'eat', item: '烤鱼', amount: 0.5 })); while (s.busy_until > w.island.hour + 1e-9) await E.step(w, () => ({ type: 'wait' }));
+    ok(s.stats.eaten_kcal - k0 > 150 && Math.abs(s.crafted.烤鱼 - 0.5) < 1e-9, `吃 0.5 kg 烤鱼得到约 ${Math.round(s.stats.eaten_kcal - k0)} kcal（按鱼肉算）`);
+    // 容器装水、喝水
+    s.inventory.coconut = 2;
+    res = run('劈椰壳做碗', [{ id: 'M17', times: 2 }]);
+    ok(res.ok && s.crafted.椰壳碗 === 4 && Math.abs(s.crafted.椰肉 - 0.6) < 1e-9, '劈 2 个椰果：4 个椰壳碗、0.6 kg 椰肉');
+    const W0 = w.island.water.W01;
+    res = run('装水', [{ id: 'U03' }]);
+    ok(res.ok && Math.abs(s.water_L - Math.min(1.2, W0)) < 1e-9 && Math.abs(w.island.water.W01 - (W0 - s.water_L)) < 1e-9, `从岩池装水：4 个碗装满 ${s.water_L.toFixed(2)} 升，岩池正好少了这么多`);
+    ok(/随身容器里的水约/.test(E.perceive(w, s).text), '感知里写着随身带了多少水');
+    G.SimBody.setWaterDeficit(s.body, 2);
+    const d0 = s.body.water_deficit_L, c0 = s.water_L;
+    res = run('喝带的水', [{ id: 'U04' }]);
+    ok(res.ok && (s.water_L || 0) < c0 && s.body.water_deficit_L < d0, '喝随身带的水：容器里的水少了，缺水也少了' + (res.ok ? '' : '（' + res.reason + '）') + ` ${c0}→${s.water_L} ${d0}→${s.body.water_deficit_L}`);
+    // 集雨设施随降雨蓄水
+    res = run('摆椰壳接雨', [{ id: 'S18' }]);
+    const cat = w.structures.find(x => x.effect === 'catch');
+    ok(res.ok && cat && !s.crafted.椰壳碗 && s.water_L <= 1e-9 || (s.water_L || 0) === 0, '椰壳碗摆出去当集雨阵后不在身上了，随身的水也跟着清零（没有容器）');
+    F.tick(w, 1, { rainAt: () => 5, tideAt: () => 0, pool: () => null, rng: () => 1, event: () => {}, ledger: () => {} });
+    ok(Math.abs(cat.water - 0.6) < 1e-9, '下 1 小时 5 mm 雨：0.12 m² 的集雨阵接到 0.6 L');
+    // 猎山羊、下鸟套
+    const goat = D.sites.find(st => w.island.sites.find(y => y.id === st.id).pools.some(a => a.resource === 'R04'));
+    s.pos = [goat.east_m, goat.north_m]; s.crafted.尖矛 = 1;
+    const gp = w.island.sites.find(y => y.id === goat.id).pools.find(a => a.resource === 'R04'), g0 = gp.amount;
+    res = run('围猎山羊', [{ id: 'H01' }]);
+    ok(res.ok && gp.amount === g0 - 1 && s.crafted.生羊肉 === 4 && s.crafted.羊皮 === 1 && s.crafted.骨头 === 2, '在有山羊的地方拿尖矛、石刀围猎：山羊少 1 只，得到羊肉 4 kg、羊皮 1、骨头 2 kg');
+    ok(F.normalize({ feasible: true, bases: [{ id: 'H01' }] }, 'x', {}).success === 0.12, '围猎山羊的成功率按表是 0.12（很难）');
+    res = run('磨骨针缝披风', [{ id: 'M27' }, { id: 'M13' }, { id: 'M13' }, { id: 'M29' }]);
+    ok(res.ok && s.crafted.羊皮披风 === 1, '磨骨针、搓绳、缝羊皮披风');
+    ok(F.warmth(w, s.pos, s, 24) === 2 && F.warmth(w, s.pos, s, 30) === 0, '披着羊皮披风：气温 24 ℃ 时体感 +2 ℃，30 ℃ 时不加（不会热上加热）');
+    // 侦察
+    const w2 = E.create({ seed: 6, survivors: [{ name: '乙' }] }), s2 = w2.survivors[0];
+    F.attach(w2, null); w2.referee.cache[F.keyOf('爬上高处眺望')] = F.normalize({ feasible: true, bases: [{ id: 'X02' }] }, '爬上高处眺望', {});
+    while (!w2.island.daylight && !E.perceive(w2, s2).text.includes('白天') && w2.island.hour < 30) { await E.step(w2, () => ({ type: 'wait' })); if (G.IslandModel.weatherAt ? false : true) break; }
+    let k0p = s2.memory.places.length, grew = false;
+    for (let i = 0; i < 40 && !grew; i++) { await E.step(w2, () => ({ type: 'improvise', intent: '爬上高处眺望' })); while (s2.busy_until > w2.island.hour + 1e-9) await E.step(w2, () => ({ type: 'wait' })); grew = s2.memory.places.length > k0p; }
+    ok(grew, `爬上高处眺望：记得的地点从 ${k0p} 个变成 ${s2.memory.places.length} 个（只记有什么资源，不看存量）`);
+  }
+
   section('没接裁判时');
   {
     const w = E.create({ seed: 2, survivors: [{ name: '甲' }] });
