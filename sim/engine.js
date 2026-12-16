@@ -219,6 +219,7 @@
     const inv = Object.entries(s.inventory).filter(([, v]) => v > 1e-9).map(([k, v]) => `${R.ITEMS[k].name}${round2(v)}${R.ITEMS[k].unit}${k === 'coconut' ? `（嫩椰${youngOf(s)}个、老椰${Math.round(v) - youngOf(s)}个）` : ''}`)
       .concat(Object.entries(s.crafted || {}).filter(([, v]) => v > 1e-9).map(([k, v]) => { const EI = G.SimEffects && G.SimEffects.ITEMS[k], f = G.SimReferee && G.SimReferee.foodDef(world, k); return EI ? `${k}${round2(v)}${EI.unit}（自己做的${EI.kind === 'food' ? '，能吃' : EI.kind === 'container' ? '，能装水' : ''}）` : f ? `${k}${round2(v)}${f.unit}（自己${f.by === 'fire' ? '烤熟' : '晒干'}的，能吃）` : `${k}${round1(v)}个（自己做的）`; }))
       .concat(s.water_L > 0.005 ? [`随身容器里的水约${round2(s.water_L)}升（最多能装${round2(G.SimReferee.capacityL(s.crafted))}升）`] : []);   // referee-v1：自由行动做出的东西
+    const todo = s.todo && s.todo.bases && s.todo.bases.length && G.SimEffects ? s.todo.bases.map(x => G.SimEffects.BY_ID[x.id].name + (x.times > 1 ? '×' + x.times : '')).join('、') : '';
     const structs = (world.structures || []).filter(x => dist(x.pos, s.pos) <= 10).map(x => `${x.name}（${x.by === s.id ? '自己' : '别人'}搭的${x.shelter ? '，能遮雨挡晒' : ''}${x.effect && G.SimReferee ? '，' + G.SimReferee.describe(x) : ''}）`);
     const heard = s.memory.heard.splice(0);
     const last = s.memory.events.slice(-6).map(e => e.text);
@@ -237,6 +238,7 @@
     const coSite = here.find(site => (world.island.sites.find(x => x.id === site.id).pools || []).some(a => a.resource === 'R03' && a.amount > 1e-9));
     const hereText = hereKinds.map(k => shoreNow && shoreLabels.has(k) ? `${k}（${shoreNow}，现在采不了）` : k === '椰果' && coSite ? `椰果（${maturityWords(youngFrac(world, coSite.id))}）` : k);
     if (hereKinds.length || nearPool || nearCamp || nearShore || structs.length) lines.push(`【脚边可动手】${[...hereText, nearPool ? (world.island.water.W01 > 0.01 ? '岩池（低处有积水）' : '岩池（干了）') : '', nearCamp ? (world.island.collector ? (world.island.water.W02 > 0.01 ? '集雨器（里面有水）' : '集雨器（空的）') : '开阔空地（可搭集雨器）') : '', nearShore ? '海水（有枯木、纤维、石块就能生火蒸馏）' : '', ...structs].filter(Boolean).join('、')}`);
+    if (todo) lines.push(`【没做完的事】${todo}（想继续就说“接着做”）`);
     lines.push(`【看到的人】${people.length ? people.map(p => `${p.name}在${p.dir}约${p.d}米，${p.alive ? p.doing : '一动不动地倒在地上'}`).join('；') : '没有看到别人'}`);
     if (heard.length) lines.push(`【听到】${heard.map(h => `${h.from}：“${h.text}”`).join(' ')}`);
     lines.push(`【随身物品】${inv.length ? inv.join('、') : '空手'}`);

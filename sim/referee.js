@@ -11,7 +11,7 @@
 (function (G) {
   'use strict';
   const R = G.SimRules;
-  const VERSION = 'referee-v2';   // v2：加了基本效果库（火堆、烤/晒、鱼笼陷阱、添柴、收取）和跨局做法库
+  const VERSION = 'referee-v3';   // v2：加了基本效果库（火堆、烤/晒、鱼笼陷阱、添柴、收取）和跨局做法库
   const P = (value, unit, kind, note) => ({ value, unit, kind, note });
 
   /* 硬上限：裁判说多少都不能越过这些线。全部是模拟设定，待组内确认。 */
@@ -49,6 +49,8 @@
     sun_dry_min_h: P(6, 'h', '模拟设定', '晒鱼干、晒贝肉一次至少晒 6 小时（白天、不下雨）'),
     trap_p_per_h: { value: { R05: 0.04, R06: 0.06, R07: 0.08 }, unit: '1/h', kind: '模拟设定', note: '放在礁岸的鱼笼/陷阱每小时抓到一份的概率（鱼要涨潮时才进笼）；按真实存量扣除，无本岛资料' },
     trap_hold_max: P(3, '份', '模拟设定', '一个鱼笼/陷阱里最多积 3 份，满了就不再进'),
+    basis_vary: P(0.15, '±比例', '设定', '每个基的耗时、采到的量、得到的水按种子上下浮动 15%（组长 2026-12-16：允许在小范围内波动）'),
+    basis_max: P(40, '个', '设定', '一句话最多列 40 个基（只防裁判乱写，不是限制做法）；一次决策最多做 8 小时，剩下的排进“没做完的事”'),
     sip_L_per_15min: P(0.5, 'L/15min', '模拟设定', '喝随身带的水、集雨设施里的水，每 15 分钟最多喝 0.5 L（与固定动作“喝水”相同）')
   };
   /* 效果库里能做出的东西的“效果种类”。裁判只能写这几种（不认识的当成普通物品）。 */
@@ -99,7 +101,7 @@
   function refereePrompt(crafts) {
     const made = Object.keys(crafts || {});
     return [
-      '你是荒岛生存模拟的“裁判”。求生者用一句话说他想怎么做，你把这件事投影到下面的“效果基”上：挑出用到哪几个基（按顺序，最多 4 个）、每个做几份。每个基要什么、花多久、多难、得到什么都由表里的数字定，你不能改；程序会检查他手上有没有、在不在对的地方，再掷骰。',
+      '你是荒岛生存模拟的“裁判”。求生者用一句话说他想怎么做，你把这件事投影到下面的“效果基”上：把用到的基按先后顺序全部列出来（有几个列几个，不要漏）、每个做几份。程序会一个一个结算：每步单独掷骰，哪一步失败就停在那里；一次最多做 8 小时，剩下的下次接着做。每个基要什么、花多久、多难、得到什么都由表里的数字定，你不能改；程序会检查他手上有没有、在不在对的地方，再掷骰。',
       '岛上有：枯木、草叶纤维、椰果、石块、空壳碎屑，礁岸的鱼、贝类、小型甲壳类，林子里的陆鸟，一处有山羊；地形有沙岸、礁岸、灌丛、树林、开阔空地、一个岩池。树叶随处能摘。岛上没有金属、塑料、布、玻璃、现成容器、火柴、绳子。',
       '效果基表（编号 名称：要用掉→得到〔条件、工具〕）：',
       basisTable(),
@@ -136,14 +138,14 @@
       const EF = G.SimEffects;
       const list = r.bases.map(x => typeof x === 'string' ? { id: x } : x || {}).map(x => ({ id: str(x.id, 6).toUpperCase(), times: clamp(Math.round(num(x.times, 1)), 1, 5) }));
       const unknown = list.filter(x => !EF.BY_ID[x.id]).map(x => x.id);
-      const ok = list.filter(x => EF.BY_ID[x.id]).slice(0, 4);
+      const ok = list.filter(x => EF.BY_ID[x.id]).slice(0, H('basis_max'));
       if (unknown.length) clamped.push('不存在的基已去掉：' + unknown.join('、'));
       if (!ok.length) { bad('裁判挑的基编号都不存在'); out.clamped = []; return out; }
       const bs = ok.map(x => EF.BY_ID[x.id]);
-      let hours = ok.reduce((t, x) => t + EF.BY_ID[x.id].hours * x.times, 0);
-      if (hours > H('hours_max')) { note('总耗时', hours + 'h', H('hours_max') + 'h（份数按比例减少）'); const f = H('hours_max') / hours; ok.forEach(x => { x.times = Math.max(1, Math.floor(x.times * f)); }); hours = Math.min(H('hours_max'), ok.reduce((t, x) => t + EF.BY_ID[x.id].hours * x.times, 0)); }
-      Object.assign(out, { bases: ok, hours: q4(hours), met: Math.max(...bs.map(b => b.met)), where: 'any', needs_daylight: false, needs_dry: false, tools: [], consumes: {},
-        success: +Math.min(...bs.map(b => b.success)).toFixed(3), injury_risk: Math.max(...bs.map(b => b.injury || 0)) });
+      // 下面几项只是估计（显示、记录用）；真正结算时每个基按顺序单独掷骰（settleBases）
+      const hrs = ok.map(x => EF.BY_ID[x.id].hours * x.times), hours = hrs.reduce((t, h) => t + h, 0);
+      Object.assign(out, { bases: ok, hours: q4(hours), met: +(ok.reduce((t, x, i) => t + EF.BY_ID[x.id].met * hrs[i], 0) / hours).toFixed(2), where: 'any', needs_daylight: false, needs_dry: false, tools: [], consumes: {},
+        success: +bs.reduce((t, b) => t * b.success, 1).toFixed(3), injury_risk: +(1 - bs.reduce((t, b) => t * (1 - (b.injury || 0)), 1)).toFixed(3) });
       if (!str(r.verb, 12)) out.verb = bs[0].name.slice(0, 12);
       out.success_text = str(r.success_text, 80).replace(/[。.！!]+$/, ''); out.fail_text = str(r.fail_text, 80).replace(/[。.！!]+$/, '');
       out.clamped = out.feasible ? clamped : [];
@@ -303,6 +305,12 @@
     if (world._refErr) delete world._refErr[s.id];
     if (!key) return null;
     const st = state(world);
+    // 接着做：用这个人“没做完的事”现做一个裁决（不进缓存、不进做法库）
+    if (/^(接着|继续)/.test(intent) && s.todo && s.todo.bases && s.todo.bases.length) {
+      const ru = normalize({ feasible: true, verb: '接着做', bases: s.todo.bases, success_text: '接着做' + (s.todo.verb || '') }, intent, st.crafts);
+      Object.defineProperty(action, '_ruling', { value: ru, enumerable: false, configurable: true });
+      return ru;
+    }
     if (st.cache[key]) return st.cache[key];
     let ruling = null;
     if (meta && meta.ruling && typeof meta.ruling === 'object') ruling = meta.ruling;   // 回放：用当时记下的裁决（仍按硬上限复核过）
@@ -318,7 +326,7 @@
     st.cache[key] = ruling; rememberCraft(st, ruling);
     return ruling;
   }
-  function lookup(world, action) { const k = keyOf(action && (action.intent || action.描述 || action.text)); return k && world.referee && world.referee.cache[k] || null; }
+  function lookup(world, action) { if (action && action._ruling) return action._ruling; const k = keyOf(action && (action.intent || action.描述 || action.text)); return k && world.referee && world.referee.cache[k] || null; }
 
   /* ---------- 结算（确定性）：env 由引擎提供 ---------- */
   function settle(world, s, action, env) {
@@ -401,6 +409,7 @@
 
   /* 引擎在动作结束时调用：消耗材料、放下做好的东西、喝水、受伤。 */
   function apply(world, s, res, Body, pos) {
+    if (res.improv && res.improv.basisRun) { if (res.todo && res.todo.bases.length) s.todo = res.todo; else delete s.todo; }
     const im = res.improv; if (!im) return;
     if (!s.crafted) s.crafted = {};
     if (res.ok && im.basis) applyBases(world, s, im.basis, Body, pos);
@@ -442,6 +451,10 @@
   /* ---------- 效果基的结算（确定性） ---------- */
   const NEEDTXT = { fire: '身边要有正在烧的火', sun: '要白天、不下雨', dry: '下着雨，做不了', daylight: '天黑了看不清', rain: '现在没下雨', dawn: '要在清晨', shore: '要在海边（离岸线 25 米内）', woods: '要在树林里', camp: '要在营地', hearth: '身边要有火塘', 'rack:dry': '身边要有晾晒架', 'rack:smoke': '身边要有熏架' };
   function capacityL(cr) { const EF = G.SimEffects; return Object.entries(cr || {}).reduce((t, [k, n]) => t + (EF.ITEMS[k] && EF.ITEMS[k].kind === 'container' ? EF.ITEMS[k].L * n : 0), 0); }
+  /* referee-v3：一句话投到的所有基按顺序一个一个结算。每个基用自己的成功率掷骰、单独算受伤；
+     失败就停在那一步，前面做成的保留；时间和体力只算到停下为止，强度按时间加权；
+     一次最多做 8 小时，剩下的（连同失败的那一步）记成“没做完的事”，说“接着做”就继续。
+     每步的耗时、采到的量、得到的水按种子上下浮动 basis_vary。 */
   function settleBases(world, s, ru, env, verb) {
     const EF = G.SimEffects, w = env.weather, night = !w.daylight;
     const inv = { ...s.inventory }, cr = { ...(s.crafted || {}) };
@@ -451,76 +464,101 @@
     const give = (k, a) => { if (isRaw(k)) inv[k] = amt(k) + a; else cr[k] = amt(k) + a; };
     const unit = k => isRaw(k) ? R.ITEMS[k].unit : (EF.ITEMS[k] ? EF.ITEMS[k].unit : '个');
     const near = (pred, r) => (world.structures || []).find(x => pred(x) && Math.hypot(x.pos[0] - s.pos[0], x.pos[1] - s.pos[1]) <= r) || null;
+    const vr = k => env.vary(`basis:${s.id}:${s.decisions}:${k}`, H('basis_vary'));
     const built = [];
     let fireNow = !!fireNear(world, s.pos), harvest = null, hunted = false, carried = s.water_L || 0;
-    const steps = [], bits = [];
-    for (const { id, times } of ru.bases) {
-      const b = EF.BY_ID[id], name = b.name, st = { id, times };
+
+    /* 检查一个基能不能做；能做就返回 {st, bit, commit}（commit 在掷骰成功后才调用，改的是虚拟背包） */
+    function check(b, times, i) {
+      const st = { id: b.id, times };
       for (const n of b.needs || []) {
         const ok = n === 'fire' ? fireNow : n === 'sun' ? (w.daylight && !(w.rain > 0)) : n === 'dry' ? !(w.rain > 0) : n === 'daylight' ? w.daylight : n === 'rain' ? w.rain > 0
           : n === 'dawn' ? !!env.dawn : n === 'shore' ? env.atShore : n === 'woods' ? env.inWoods : n === 'camp' ? env.atCamp
           : n === 'hearth' ? (built.includes('火塘') || !!near(x => x.effect === 'hearth', 3))
           : n.startsWith('rack:') ? (built.some(t => EF.STRUCTS[t].rack === n.slice(5)) || !!near(x => x.rack === n.slice(5), 10)) : true;
-        if (!ok) return env.fail(verb, `${name}：${NEEDTXT[n] || n}`);
+        if (!ok) return { err: NEEDTXT[n] || n };
       }
-      if ((b.op === 'hunt' || (b.op === 'gather' && R.HARVEST[b.rid].shore)) && night && !b.night_ok) return env.fail(verb, `${name}：天黑了看不清`);
+      if ((b.op === 'hunt' || (b.op === 'gather' && R.HARVEST[b.rid].shore)) && night && !b.night_ok) return { err: '天黑了看不清' };
       const lackT = (b.tools || []).filter(t => !(amt(t) >= 1 - 1e-9 || (isRaw(t) && amt(t) > 1e-9) || near(x => x.name === t, 10) || built.includes(t))).map(itemLabel);
-      if (lackT.length) return env.fail(verb, `${name}：身上没有${lackT.join('、')}`);
+      if (lackT.length) return { err: '身上没有' + lackT.join('、') };
       const lackC = Object.entries(b.in || {}).filter(([k, a]) => amt(k) < a * times - 1e-9).map(([k, a]) => `${itemLabel(k)}${+(a * times).toFixed(2)}${unit(k)}（身上有${+amt(k).toFixed(2)}）`);
-      if (lackC.length) return env.fail(verb, `${name}：材料不够，需要${lackC.join('、')}`);
-      for (const [k, a] of Object.entries(b.in || {})) take(k, a * times);
+      if (lackC.length) return { err: '材料不够，需要' + lackC.join('、') };
+      const useIn = () => { for (const [k, a] of Object.entries(b.in || {})) take(k, a * times); };
       if (b.op === 'make') {
-        for (const [k, a] of Object.entries(b.out)) give(k, a * times);
-        bits.push(`${name}：得到${Object.entries(b.out).map(([k, a]) => itemLabel(k) + +(a * times).toFixed(2) + unit(k)).join('、')}`);
-        if (b.water_L) { st.water = b.water_L * times; bits.push(`顺手喝了约${st.water.toFixed(2)}升椰子水`); }
-      } else if (b.op === 'build') {
+        if (b.water_L) st.water = b.water_L * times * vr('w' + i);
+        return { st, bit: `得到${Object.entries(b.out).map(([k, a]) => itemLabel(k) + +(a * times).toFixed(2) + unit(k)).join('、')}${st.water ? `，顺手喝了约${st.water.toFixed(2)}升椰子水` : ''}`, commit: () => { useIn(); for (const [k, a] of Object.entries(b.out)) give(k, a * times); } };
+      }
+      if (b.op === 'build') {
         const S = EF.STRUCTS[b.struct];
-        if (S.effect === 'trap') { st.site = env.siteFor ? env.siteFor(S.rid) : null; if (!st.site) return env.fail(verb, `${name}：这附近没有${EF.ANIMALS[S.rid] ? EF.ANIMALS[S.rid].name : R.HARVEST[S.rid].label}，放在这里抓不到东西`); }
-        if (S.effect === 'fire') { st.fuel = (b.in.wood || 0) * times; fireNow = true; }
-        built.push(b.struct);
-        bits.push(S.effect === 'fire' ? `${name}：生起${b.struct}（烧着${+st.fuel.toFixed(2)}kg柴，约能烧${+(st.fuel / H('fire_burn_kg_h')).toFixed(1)}小时）` : `${name}：在原地搭好了${b.struct}`);
-      } else if (b.op === 'use') {
+        if (S.effect === 'trap') { st.site = env.siteFor ? env.siteFor(S.rid) : null; if (!st.site) return { err: `这附近没有${EF.ANIMALS[S.rid] ? EF.ANIMALS[S.rid].name : R.HARVEST[S.rid].label}，放在这里抓不到东西` }; }
+        if (S.effect === 'fire') st.fuel = (b.in.wood || 0) * times;
+        return { st, bit: S.effect === 'fire' ? `生起${b.struct}（烧着${+st.fuel.toFixed(2)}kg柴，约能烧${+(st.fuel / H('fire_burn_kg_h')).toFixed(1)}小时）` : `在原地搭好了${b.struct}`,
+          commit: () => { useIn(); built.push(b.struct); if (S.effect === 'fire') fireNow = true; } };
+      }
+      if (b.op === 'use') {
         const cap = capacityL(cr);
-        if (b.kind === 'fuel') { st.wood = (b.in.wood || 0) * times; bits.push(`往火里添了${st.wood}kg柴`); }
-        else if (b.kind === 'collect') { const ts = (world.structures || []).filter(x => x.effect === 'trap' && Math.hypot(x.pos[0] - s.pos[0], x.pos[1] - s.pos[1]) <= 10); if (!ts.length) return env.fail(verb, `${name}：身边 10 米内没有笼子或套子`); st.ids = ts.map(x => x.id); const n = ts.reduce((t, x) => t + (x.hold || 0), 0); bits.push(n ? `从笼子、套子里取出了东西` : '笼子、套子里还是空的'); }
-        else if (b.kind === 'fill' || b.kind === 'rain_fill') {
-          if (cap < 0.01) return env.fail(verb, `${name}：身上没有能装水的东西（椰壳碗、椰壳水罐、叶片水兜、皮水袋）`);
-          if (cap - carried < 0.01) return env.fail(verb, `${name}：随身容器已经装满了`);
-          if (b.kind === 'rain_fill') { if (!(w.rain > 0)) return env.fail(verb, `${name}：现在没下雨`); st.L = Math.min(cap - carried, w.rain * cap * b.area_per_L * b.hours * times); }
+        if (b.kind === 'fuel') { st.wood = (b.in.wood || 0) * times; return { st, bit: `往火里添了${st.wood}kg柴`, commit: useIn }; }
+        if (b.kind === 'collect') { const ts = (world.structures || []).filter(x => x.effect === 'trap' && Math.hypot(x.pos[0] - s.pos[0], x.pos[1] - s.pos[1]) <= 10); if (!ts.length) return { err: '身边 10 米内没有笼子或套子' }; st.ids = ts.map(x => x.id); const n = ts.reduce((t, x) => t + (x.hold || 0), 0); return { st, bit: n ? '从笼子、套子里取出了东西' : '笼子、套子里还是空的', commit: useIn }; }
+        if (b.kind === 'fill' || b.kind === 'rain_fill') {
+          if (cap < 0.01) return { err: '身上没有能装水的东西（椰壳碗、椰壳水罐、叶片水兜、皮水袋）' };
+          if (cap - carried < 0.01) return { err: '随身容器已经装满了' };
+          if (b.kind === 'rain_fill') { if (!(w.rain > 0)) return { err: '现在没下雨' }; st.L = Math.min(cap - carried, w.rain * cap * b.area_per_L * b.hours * times * vr('r' + i)); }
           else {
-            const c = near(x => x.effect === 'catch' && x.water > 0.01, 10), src = c ? { struct: c.id, L: c.water } : env.waterNear ? env.waterNear() : null;
-            if (!src || src.L < 0.01) return env.fail(verb, `${name}：附近没有能装的水`);
+            const cc = near(x => x.effect === 'catch' && x.water > 0.01, 10), src = cc ? { struct: cc.id, L: cc.water } : env.waterNear ? env.waterNear() : null;
+            if (!src || src.L < 0.01) return { err: '附近没有能装的水' };
             st.src = src; st.L = Math.min(cap - carried, src.L);
           }
-          carried += st.L; bits.push(`装了约${st.L.toFixed(2)}升水带在身上`);
-        } else if (b.kind === 'drink_carried') { if (carried < 0.01) return env.fail(verb, `${name}：随身容器里没有水`); st.L = Math.min(carried, H('sip_L_per_15min') * 4 * b.hours * times); carried -= st.L; bits.push(`喝了随身带的水约${st.L.toFixed(2)}升`); }
-        else if (b.kind === 'drink_catch') { const c = near(x => x.effect === 'catch' && x.water > 0.01, 10); if (!c) return env.fail(verb, `${name}：身边的集雨设施里没有水`); st.struct = c.id; st.L = Math.min(c.water, H('sip_L_per_15min') * 4 * b.hours * times); bits.push(`喝了${c.name}里的雨水约${st.L.toFixed(2)}升`); }
-        else if (b.kind === 'dry_clothes') { st.dry = b.dry_per_h * b.hours * times; bits.push('在火边把衣服烤干了些'); }
-        else if (b.kind === 'soak') bits.push('下海泡了一会儿，全身湿透，凉快了');
-      } else if (b.op === 'gather') {
-        if (harvest || hunted) return env.fail(verb, '一次只能做一种采集或捕猎，分开说');
-        const rule = R.HARVEST[b.rid], qty = rule.yield * Math.min(b.mult, H('harvest_mult_tool')) * times;
-        const spot = env.harvestSpot(b.rid, qty, { night: !!b.night_ok }); if (spot.err) return env.fail(verb, `${name}：${spot.err}`);
-        harvest = { site: spot.site, rid: b.rid, qty }; give(R.RESOURCE_ITEM[b.rid], qty);
-        bits.push(`${name}：采到${rule.label}${+qty.toFixed(2)}${R.ITEMS[R.RESOURCE_ITEM[b.rid]].unit}`);
-      } else if (b.op === 'hunt') {
-        if (harvest || hunted) return env.fail(verb, '一次只能做一种采集或捕猎，分开说');
+          return { st, bit: `装了约${st.L.toFixed(2)}升水带在身上`, commit: () => { useIn(); carried += st.L; } };
+        }
+        if (b.kind === 'drink_carried') { if (carried < 0.01) return { err: '随身容器里没有水' }; st.L = Math.min(carried, H('sip_L_per_15min') * 4 * b.hours * times); return { st, bit: `喝了随身带的水约${st.L.toFixed(2)}升`, commit: () => { useIn(); carried -= st.L; } }; }
+        if (b.kind === 'drink_catch') { const cc = near(x => x.effect === 'catch' && x.water > 0.01, 10); if (!cc) return { err: '身边的集雨设施里没有水' }; st.struct = cc.id; st.L = Math.min(cc.water, H('sip_L_per_15min') * 4 * b.hours * times); return { st, bit: `喝了${cc.name}里的雨水约${st.L.toFixed(2)}升`, commit: useIn }; }
+        if (b.kind === 'dry_clothes') { st.dry = b.dry_per_h * b.hours * times; return { st, bit: '在火边把衣服烤干了些', commit: useIn }; }
+        if (b.kind === 'soak') return { st, bit: '下海泡了一会儿，全身湿透，凉快了', commit: useIn };
+      }
+      if (b.op === 'gather') {
+        if (harvest || hunted) return { err: '一次只能做一种采集或捕猎，这一步留到下次' };
+        const rule = R.HARVEST[b.rid], qty = +(rule.yield * Math.min(b.mult, H('harvest_mult_tool')) * times * vr('q' + i)).toFixed(3);
+        const spot = env.harvestSpot(b.rid, qty, { night: !!b.night_ok }); if (spot.err) return { err: spot.err };
+        return { st, bit: `采到${rule.label}${+qty.toFixed(2)}${R.ITEMS[R.RESOURCE_ITEM[b.rid]].unit}`, commit: () => { useIn(); harvest = { site: spot.site, rid: b.rid, qty }; give(R.RESOURCE_ITEM[b.rid], qty); } };
+      }
+      if (b.op === 'hunt') {
+        if (harvest || hunted) return { err: '一次只能做一种采集或捕猎，这一步留到下次' };
         const A = EF.ANIMALS[b.rid], site = env.siteFor ? env.siteFor(b.rid) : null, pool = site && env.poolAt ? env.poolAt(site, b.rid) : null;
-        if (!pool || pool.amount < 1 - 1e-9) return env.fail(verb, `${name}：这附近没有${A.name}`);
-        hunted = true; st.site = site; for (const [k, a] of Object.entries(A.out)) give(k, a);
-        bits.push(`${name}：猎到一只${A.name}，得到${Object.entries(A.out).map(([k, a]) => k + a + unit(k)).join('、')}`);
-      } else if (b.op === 'water') {
-        st.water = (b.L != null ? b.L : b.L_per_h * b.hours) * times * env.vary(`basis-water:${s.id}:${s.decisions}:${id}`, 0.3);
-        bits.push(`${name}：喝到约${st.water.toFixed(2)}升淡水`);
-      } else if (b.op === 'scout') { st.radius = b.radius; bits.push(`${name}：看清了周围${b.radius}米内的地方`); }
-      steps.push(st);
+        if (!pool || pool.amount < 1 - 1e-9) return { err: `这附近没有${A.name}` };
+        st.site = site;
+        return { st, bit: `猎到一只${A.name}，得到${Object.entries(A.out).map(([k, a]) => k + a + unit(k)).join('、')}`, commit: () => { useIn(); hunted = true; for (const [k, a] of Object.entries(A.out)) give(k, a); } };
+      }
+      if (b.op === 'water') { st.water = (b.L != null ? b.L : b.L_per_h * b.hours) * times * vr('w' + i); return { st, bit: `喝到约${st.water.toFixed(2)}升淡水`, commit: useIn }; }
+      if (b.op === 'scout') { st.radius = b.radius; return { st, bit: `看清了周围${b.radius}米内的地方`, commit: useIn }; }
+      return { err: '不认识的基' };
     }
-    const hours = q4(ru.hours), roll = env.rng(`improv:${s.id}:${s.decisions}`), hurt = env.rng(`improv-hurt:${s.id}:${s.decisions}`) < ru.injury_risk;
-    const improv = { key: keyOf(ru.intent), consumes: {}, injury: hurt ? H('injury_points') : 0 };
-    if (roll >= ru.success * env.capacity) return { ok: false, verb, reason: (ru.fail_text || '没有做成') + (hurt ? '，还弄伤了手' : ''), hours: q4(Math.max(0.25, hours / 2)), met: ru.met, mode: 'active', improv };
+
+    const steps = [], bits = [];
+    let time = 0, energy = 0, hurt = 0, stopAt = -1, why = '';
+    for (let i = 0; i < ru.bases.length; i++) {
+      const { id, times } = ru.bases[i], b = EF.BY_ID[id];
+      const hrs = q4(b.hours * times * vr('h' + i));
+      if (steps.length && time + hrs > H('hours_max') + 1e-9) { stopAt = i; why = ''; break; }   // 时间到了：剩下的留到下次
+      const c = check(b, times, i);
+      if (c.err) { if (!steps.length && !time) return Object.assign(env.fail(verb, `${b.name}：${c.err}`), { improv: { key: keyOf(ru.intent), consumes: {}, injury: 0, basisRun: true }, todo: null }); stopAt = i; why = `${b.name}：${c.err}`; break; }
+      if (env.rng(`improv-hurt:${s.id}:${s.decisions}:${i}`) < (b.injury || 0)) hurt += H('injury_points');
+      if (env.rng(`improv:${s.id}:${s.decisions}:${i}`) >= b.success * env.capacity) {
+        const h2 = q4(Math.max(0.25, hrs / 2)); time += h2; energy += b.met * h2;
+        stopAt = i; why = `${b.name}没做成`; break;
+      }
+      c.commit(); steps.push(c.st); bits.push(`${b.name}：${c.bit}`);
+      time += hrs; energy += b.met * hrs;
+    }
+    const rest = stopAt >= 0 ? ru.bases.slice(stopAt) : [];
+    const todo = rest.length ? { verb, bases: rest } : null;
+    const restTxt = rest.length ? `还有${rest.map(x => EF.BY_ID[x.id].name).join('、')}没做完（想继续就说“接着做”）` : '';
+    const improv = { key: keyOf(ru.intent), consumes: {}, injury: hurt, basisRun: true };
+    const met = time > 0 ? +(energy / time).toFixed(2) : 1.2;
+    if (!steps.length) return { ok: false, verb, reason: [ru.fail_text || why || '没有做成', hurt ? '还弄伤了手' : '', restTxt].filter(Boolean).join('；'), hours: q4(time), met, mode: 'active', improv, todo };
     improv.basis = steps;
     const scout = steps.find(x => x.radius);
-    return { ok: true, verb, hours, met: ru.met, mode: 'active', improv, harvest, ...(scout ? { scoutRadius: scout.radius } : {}), text: [ru.success_text, ...bits, hurt ? '不过弄伤了手' : ''].filter(Boolean).join('；') };
+    return { ok: true, verb, hours: q4(time), met, mode: 'active', improv, harvest, todo, ...(scout ? { scoutRadius: scout.radius } : {}),
+      text: [ru.success_text, ...bits, why ? `接下来${why}，停了下来` : '', hurt ? '不过弄伤了手' : '', restTxt].filter(Boolean).join('；') };
   }
   /* 动作结束时把效果基真正作用到世界上（与 settleBases 的顺序一致）。采集的东西已由引擎先放进背包。 */
   function applyBases(world, s, steps, Body, pos) {

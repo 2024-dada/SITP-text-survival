@@ -204,10 +204,10 @@ async function runActs(w, pol, n) { for (let i = 0; i < n && !w.finished; i++) {
     ok(new Set(EF.BASES.map(b => b.id)).size === EF.count, '基的编号不重复');
     ok(/M01 打制石刀/.test(F.refereePrompt({})) && /"bases"/.test(F.refereePrompt({})), '裁判提示词里列着整张基表和返回格式');
     const n = F.normalize({ feasible: true, verb: '生火烤鱼', hours: 99, success: 1, bases: [{ id: 's01', times: 1 }, { id: 'F01', times: 2 }, { id: 'ZZ9' }] }, '生火烤鱼', {});
-    ok(n.feasible && n.bases.length === 2 && n.hours === 1.5 && n.success === 0.6 && n.met === 3, '裁判报的 99 小时、成功率 1 都不算：按基表算出 1.5 小时、成功率 0.6（生火）、强度 3');
+    ok(n.feasible && n.bases.length === 2 && n.hours === 1.5 && n.success === 0.54 && n.met === 2.2, '裁判报的 99 小时、成功率 1 都不算：按基表估计 1.5 小时、两步都成 0.6×0.9=0.54、强度按时间加权 2.2');
     ok(n.clamped.some(x => /ZZ9/.test(x)), '不存在的基编号被去掉并记下');
-    const long = F.normalize({ feasible: true, bases: [{ id: 'F08', times: 5 }] }, '晒很多鱼干', {});
-    ok(long.hours <= 8, '总耗时超过 8 小时时减少份数（晒 5 份鱼干 30 小时 → 8 小时内）');
+    const many = F.normalize({ feasible: true, bases: ['M01', 'M13', 'M13', 'M09', 'M10', 'M11', 'M05', 'S07'].map(id => ({ id })) }, '一口气做一堆东西', {});
+    ok(many.bases.length === 8, '一句话投到 8 个基也全部保留（不再只留前 4 个）');
 
     // 直接结算（rng=0 一定成功），环境按真实世界给
     const w = E.create({ seed: 6, survivors: [{ name: '甲' }] }), s = w.survivors[0];
@@ -263,6 +263,41 @@ async function runActs(w, pol, n) { for (let i = 0; i < n && !w.finished; i++) {
     let k0p = s2.memory.places.length, grew = false;
     for (let i = 0; i < 40 && !grew; i++) { await E.step(w2, () => ({ type: 'improvise', intent: '爬上高处眺望' })); while (s2.busy_until > w2.island.hour + 1e-9) await E.step(w2, () => ({ type: 'wait' })); grew = s2.memory.places.length > k0p; }
     ok(grew, `爬上高处眺望：记得的地点从 ${k0p} 个变成 ${s2.memory.places.length} 个（只记有什么资源，不看存量）`);
+  }
+
+  section('referee-v3：投到的所有基按顺序逐个结算');
+  {
+    const w = E.create({ seed: 8, survivors: [{ name: '丙' }] }), s = w.survivors[0];
+    let k = 0; const rolls = [];
+    const env = (o = {}) => ({ fail: (v, r) => ({ ok: false, verb: v, reason: r }), weather: { daylight: true, rain: 0, tide: -0.3 }, atShore: false, inWoods: true, atCamp: false, capacity: 1,
+      rng: key => { const r = /^improv:/.test(key) ? (rolls[k++] ?? 0) : 1; return r; }, vary: () => 1, harvestSpot: () => ({ err: 'x' }), siteFor: () => null, ...o });
+    const run = (intent, bases, rr, o) => { rolls.length = 0; rolls.push(...rr); k = 0; F.attach(w, null); w.referee.cache[F.keyOf(intent)] = F.normalize({ feasible: true, verb: '做东西', bases }, intent, {}); const res = F.settle(w, s, { intent }, env(o)); F.apply(w, s, res, G.SimBody, s.pos); return res; };
+    s.inventory = { stone: 2, fiber: 1, wood: 3 }; s.crafted = {};
+    // 第 1 步成，第 2 步掷骰失败：石刀保留，后面的不做，时间只算到失败那一步
+    let res = run('打石刀搓绳做长竿', [{ id: 'M01' }, { id: 'M13' }, { id: 'M09' }], [0, 0.99, 0]);
+    ok(res.ok && s.crafted.石刀 === 1 && !s.crafted.纤维绳 && !s.crafted.长竿 && Math.abs(s.inventory.fiber - 1) < 1e-9, '第 2 步（搓绳）失败：第 1 步做成的石刀保留，搓绳和做长竿都没做，纤维没扣');
+    ok(res.hours === 0.75 && /没做成/.test(res.text), `时间只算到失败那一步：0.5 + 0.25 = ${res.hours} 小时`);
+    ok(s.todo && s.todo.bases.map(x => x.id).join() === 'M13,M09' && /没做完的事】搓纤维绳、做长竿/.test(E.perceive(w, s).text), '失败的那一步和后面的记成“没做完的事”，感知里看得到');
+    // 接着做
+    F.attach(w, null);
+    const act = { type: 'improvise', intent: '接着做' };
+    const ru = await F.prepare(w, s, act, {}, h => Math.floor(h / 24));
+    rolls.length = 0; k = 0; res = F.settle(w, s, act, env()); F.apply(w, s, res, G.SimBody, s.pos);
+    ok(ru && res.ok && s.crafted.长竿 === 1 && !s.todo, '说“接着做”：把没做完的搓绳、做长竿做完，“没做完的事”清空');
+    ok(!w.referee.cache[F.keyOf('接着做')], '“接着做”不进缓存（每个人没做完的事不一样）');
+    // 超过 8 小时：先做 8 小时内的，剩下的留到下次
+    s.inventory = { wood: 20, fiber: 4, stone: 0 }; s.crafted = { 纤维绳: 6, 茅草片: 4, 石刀: 1 };
+    res = run('盖小屋再搭架子', [{ id: 'S09' }, { id: 'S16' }, { id: 'S17' }, { id: 'S07' }], [0, 0, 0, 0]);
+    ok(res.ok && res.hours <= 8 && w.structures.some(x => x.name === '树叶小屋') && s.todo && s.todo.bases.length >= 1, `超过 8 小时的部分不砍掉：这次做了 ${res.hours} 小时，剩下 ${s.todo ? s.todo.bases.length : 0} 个基留到下次`);
+    // 强度按时间加权、受伤每步单独算
+    ok(res.met < 3.01 && res.met > 2.9, '强度按时间加权（三个基都是 3 MET 左右）');
+    // 波动：同一个动作的耗时和产量浮动不超过 ±15%
+    const E2 = E.create({ seed: 9, survivors: [{ name: '丁' }] }), s2 = E2.survivors[0];
+    const hs = [];
+    for (let d = 0; d < 30; d++) { s2.decisions = d; s2.inventory = { stone: 1 }; s2.crafted = {}; F.attach(E2, null); E2.referee.cache[F.keyOf('打石刀')] = F.normalize({ feasible: true, bases: [{ id: 'M04', times: 1 }] }, '打石刀', {});
+      s2.inventory = { stone: 2, wood: 1 }; s2.crafted = { 纤维绳: 1, 石刀: 1 };
+      const r = F.settle(E2, s2, { intent: '打石刀' }, { ...env(), rng: () => 0, vary: (key, f) => 1 + f * (2 * ((key.length * 7919 + d * 104729) % 1000) / 1000 - 1) }); hs.push(r.hours); }
+    ok(Math.min(...hs) >= 1.25 && Math.max(...hs) <= 1.75, `做手斧（1.5 小时）30 次的耗时在 ${Math.min(...hs)}–${Math.max(...hs)} 小时之间（±15% 再取整到 15 分钟）`);
   }
 
   section('没接裁判时');

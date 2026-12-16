@@ -103,7 +103,7 @@
     const ds = world.decisions.filter(d => d.sid === s.id);
     const u = ds.reduce((a, d) => { if (d.usage) { a.calls += d.usage.calls || 0; a.prompt += d.usage.prompt_tokens || 0; a.completion += d.usage.completion_tokens || 0; } return a; }, { calls: 0, prompt: 0, completion: 0 });
     return {
-      arm: job.arm, arm_label: ARMS[job.arm] || job.arm, life: job.life, seed: job.seed, rules_version: R.version + (G.SimReferee && G.SimReferee.uiOn() ? '+referee-v2' : ''), params: world.params ? (G.SimParams ? G.SimParams.describe(world.params) : JSON.stringify(world.params)) : '默认',
+      arm: job.arm, arm_label: ARMS[job.arm] || job.arm, life: job.life, seed: job.seed, rules_version: R.version + (G.SimReferee && G.SimReferee.uiOn() ? '+referee-v3' : ''), params: world.params ? (G.SimParams ? G.SimParams.describe(world.params) : JSON.stringify(world.params)) : '默认',
       alive_at_end: sm.alive_at_end, survived_h: sm.survived_hours, death: sm.death_cause || (sm.alive_at_end ? '活到上限' : ''),
       water_in_L: sm.water_in_L, kcal_in: sm.kcal_in, distance_m: sm.distance_m, actions: sm.actions, failed: sm.failed_actions,
       fallback: ds.filter(d => /^fallback/.test(d.source)).length, calls: u.calls, prompt_tokens: u.prompt, completion_tokens: u.completion,
