@@ -286,7 +286,7 @@
           llm, call, llm_settings: settings,
           shouldPause: () => pauseReq,
           onUsage: r => G.CostMeter?.addUsage(r.usage ? { ...r.usage, calls: 1 } : null, { local: c.local }),
-          onStep: async (w, job) => { if (Date.now() - lastPaint > 400) { lastPaint = Date.now(); $('lvStatus').textContent = `实验 ${exp.id}：第 ${job.life}/${exp.cfg.lives} 条命 · ${ARMS[job.arm]} · 第 ${w.island.hour} 小时${w.survivors[0].body.alive ? '' : '（已死亡）'}`; await new Promise(r => setTimeout(r, 0)); } },
+          onStep: async (w, job) => { if (Date.now() - lastPaint > 400) { lastPaint = Date.now(); $('lvStatus').textContent = `实验 ${exp.id}：第 ${job.life}/${exp.cfg.lives} 条命 · ${ARMS[job.arm]} · 第 ${w.island.hour} 小时${w.survivors[0].body.alive ? '' : '（已死亡）'}`; await (G.KeepAlive ? G.KeepAlive.tick() : new Promise(r => setTimeout(r, 0))); } },
           saveWorld: (i, j) => idb.set(exp.id + ':current', j), loadWorld: () => idb.get(exp.id + ':current'),
           saveRecord: (k, rec) => idb.set(k, rec)
         });

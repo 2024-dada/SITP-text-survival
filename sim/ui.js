@@ -139,7 +139,7 @@
       XP && XP.record(world);
       await E.runUntil(world, decide, target, async w => {
         XP && XP.record(w); // 运行透明：每 15 分钟拍一张快照（只读，不影响结算）
-        if (Math.abs(w.island.hour % 1) < 1e-9 || hours <= 0.25) { render(); if (world.survivors.some(s => s.ai)) refreshBalance(false); await new Promise(r => setTimeout(r, 0)); }
+        if (Math.abs(w.island.hour % 1) < 1e-9 || hours <= 0.25) { render(); if (world.survivors.some(s => s.ai)) refreshBalance(false); await (G.KeepAlive ? G.KeepAlive.tick() : new Promise(r => setTimeout(r, 0))); }
         if (pauseRequested) { paused = true; return false; }
         return running;
       });
@@ -345,7 +345,7 @@
     if (bad.length) { $('batchMsg').textContent = '不认识的策略：' + bad.join('、'); return; }
     if (!seeds.length || !groups.length) { $('batchMsg').textContent = '请填写种子和分组。'; return; }
     setBusy(true); const total = seeds.length * groups.length;
-    batchOut = await X.runBatch({ seeds, groups, hours }, async n => { $('batchMsg').textContent = `进行中 ${n}/${total} 局……`; await new Promise(r => setTimeout(r, 0)); });
+    batchOut = await X.runBatch({ seeds, groups, hours }, async n => { $('batchMsg').textContent = `进行中 ${n}/${total} 局……`; await (G.KeepAlive ? G.KeepAlive.tick() : new Promise(r => setTimeout(r, 0))); });
     setBusy(false); $('batchCsv').disabled = $('batchTimeline').disabled = false;
     const agg = X.aggregate(batchOut.rows);
     $('batchMsg').textContent = `完成 ${total} 局、${batchOut.rows.length} 人次（规则版本 ${R.version}）。`;

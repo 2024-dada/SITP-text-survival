@@ -171,7 +171,7 @@
     try {
       out = await runPool(exp, {
         llm, llm_settings: settings, shouldPause: () => pauseReq,
-        onStep: async (w, job) => { live[job.seed] = w.island.hour; if (Date.now() - lastPaint > 500) { lastPaint = Date.now(); $('brStatus').textContent = `批次 ${exp.id}：已完成 ${exp.status.filter(st => st === 'done').length}/${exp.jobs.length} 局；${limiter.drops ? `服务限流过 ${limiter.drops} 次，同时请求数现为 ${limiter.limit}/${limiter.max}；` : ''}正在跑 ${Object.entries(live).map(([sd, h]) => `种子${sd}@${h}h`).join('、')}`; await new Promise(r => setTimeout(r, 0)); } },
+        onStep: async (w, job) => { live[job.seed] = w.island.hour; if (Date.now() - lastPaint > 500) { lastPaint = Date.now(); $('brStatus').textContent = `批次 ${exp.id}：已完成 ${exp.status.filter(st => st === 'done').length}/${exp.jobs.length} 局；${limiter.drops ? `服务限流过 ${limiter.drops} 次，同时请求数现为 ${limiter.limit}/${limiter.max}；` : ''}正在跑 ${Object.entries(live).map(([sd, h]) => `种子${sd}@${h}h`).join('、')}`; await (G.KeepAlive ? G.KeepAlive.tick() : new Promise(r => setTimeout(r, 0))); } },
         saveWorld: (i, j) => idb().set(`${exp.id}:current:${i}`, j), loadWorld: async i => { const j = await idb().get(`${exp.id}:current:${i}`).catch(() => null); if (j) await idb().del(`${exp.id}:current:${i}`).catch(() => { }); return j; },
         saveRecord: (k, rec) => idb().set(k, rec),
         onDone: async row => { delete live[row.seed]; save(); render(); }

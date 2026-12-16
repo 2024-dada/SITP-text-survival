@@ -371,7 +371,7 @@
             }
             if (Date.now() - lastSave > 8000) await persist();
             if (pauseReq) return false;
-            await new Promise(r => setTimeout(r, 0));
+            await (G.KeepAlive ? G.KeepAlive.tick() : new Promise(r => setTimeout(r, 0)));
             return true;
           });
           digest();
