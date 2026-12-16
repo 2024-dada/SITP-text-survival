@@ -251,6 +251,7 @@
       if (/^fallback/.test(d.source || '')) lines.push('心想：（脑子发懵，理不出头绪，只凭本能行事。）');
       else if (d.thought) lines.push('心想：' + d.thought);
       if (d.note) lines.push('记在心里：' + d.note);
+      if (d.plan) lines.push('定下计划：' + d.plan);
       if (d.intent && d.action && d.action.type !== 'improvise') lines.push(`说要：${d.intent}`);
       lines.push('于是' + actionPhrase(d.action) + '。');
       st.open = push('step', lines.join('\n'));

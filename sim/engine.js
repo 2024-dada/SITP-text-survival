@@ -622,7 +622,7 @@
       const col = Body.collapseAction(s.body);
       const res = col && !(col.mode === 'rest' ? ['rest', 'sleep'] : ['sleep']).includes(action.type) ? col : resolve(world, s, action);
       const note = typeof meta.note === 'string' ? meta.note.trim().slice(0, 120) : '';
-      world.decisions.push({ hour: h, sid: s.id, n: s.decisions, action, source: meta.source || s.strategy, thought: meta.thought || '', note, error: meta.error || '', usage: meta.usage || null, percept_chars: percepts.get(s.id).text.length, ...(meta.ruling ? { ruling: meta.ruling } : {}), ...(meta.reasoning ? { reasoning: meta.reasoning, forced: !!meta.forced } : {}), ...(meta.intent ? { intent: meta.intent, translated: meta.translated || '' } : {}) });
+      world.decisions.push({ hour: h, sid: s.id, n: s.decisions, action, source: meta.source || s.strategy, thought: meta.thought || '', note, error: meta.error || '', usage: meta.usage || null, percept_chars: percepts.get(s.id).text.length, ...(meta.ruling ? { ruling: meta.ruling } : {}), ...(meta.reasoning ? { reasoning: meta.reasoning, forced: !!meta.forced } : {}), ...(meta.intent ? { intent: meta.intent, translated: meta.translated || '', ...(meta.plan ? { plan: meta.plan } : {}) } : {}) });
       if (note) { if (!s.memory.notes) s.memory.notes = []; s.memory.notes.push({ day: dayIndex(h) - dayIndex(0) + 1, text: note }); if (s.memory.notes.length > 12) s.memory.notes.shift(); }
       s.decisions++; s.stats.actions++;
       if (!res.ok) s.stats.failed++;

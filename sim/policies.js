@@ -156,7 +156,7 @@
     const map = new Map(decisions.map(d => [d.sid + ':' + d.n, d]));
     return (s, p, ctx) => {
       const d = map.get(s.id + ':' + s.decisions);
-      if (d) return { action: d.action, meta: { source: 'replay:' + d.source, thought: d.thought, note: d.note, ruling: d.ruling || null, ...(d.reasoning ? { reasoning: d.reasoning, forced: !!d.forced } : {}), ...(d.intent ? { intent: d.intent, translated: d.translated } : {}) } };
+      if (d) return { action: d.action, meta: { source: 'replay:' + d.source, thought: d.thought, note: d.note, ruling: d.ruling || null, ...(d.reasoning ? { reasoning: d.reasoning, forced: !!d.forced } : {}), ...(d.intent ? { intent: d.intent, translated: d.translated, ...(d.plan ? { plan: d.plan } : {}) } : {}) } };
       return fallback ? fallback(s, p, ctx) : { action: { type: 'wait' }, meta: { source: 'replay:missing' } };
     };
   }
@@ -206,9 +206,12 @@
   const FREE_GUIDE = [
     '你就是这个人，像现实中一样想做什么就说什么：找东西、翻找、采摘、吃喝、休息、说话、做工具、搭东西、试新办法都可以。没有动作清单，也不用守什么格式上的规矩。',
     '返回 JSON，不要输出其他文字：',
-    '{"想法":"一两句：你在想什么、为什么这样做","记下":"（可选）想长期记住的事，如地点、计划；没有就留空","做什么":"用一句大白话说你现在要做的事"}',
+    '{"想法":"一两句：你在想什么、为什么这样做","记下":"（可选）想长期记住的事实，如哪里有什么；没有就留空","计划":"（可选）你的生存计划，要改的时候才写，写了就替换旧计划；不改就留空","做什么":"用一句大白话说你现在要做的事"}',
+    '像真正流落荒岛的人那样做事：刚上岛先别急着埋头干一件事，先看清四周、往几个方向走一走，弄清哪里有水和吃的、哪里有材料、哪里适合当营地，然后定一个生存计划（先保住水，再解决吃、搭集雨器、备材料、找营地等，按你自己的判断排）。计划写进“计划”，以后每一步都会给你看。',
+    '每一步先看计划进行到哪了：眼下不渴不饿，就去做计划里的下一件事，不要一直重复同一件事；发现新情况（找到新水源、天气变了、身体变差）就改计划。',
     '“做什么”说得越具体越好（往哪走、多远、用什么、做成什么）。一句话里可以连着两三个小步骤，例如“捡块石头把椰子砸开喝水”；裁判会按顺序拆开结算。',
     '描述里的【脚边可动手】只是你一眼就能看到、伸手就能拿的现成东西，不是全部能做的事。想在附近翻找、换个地方找、用手边东西试试别的办法，直接说就行；找不找得到、要花多久、能不能成，由裁判按岛上的实际情况和常识判定。不成功也没关系，换个办法再试。',
+    '能做的远不止吃椰果：用石块、枯木、纤维做工具（石刀、尖矛、鱼笼、绳子），用工具在礁岸捕鱼抓蟹会比空手好得多；用枯木和树叶搭个棚子挡雨遮阳当营地；在海边生火蒸馏海水；搭集雨器存雨水。这些都由裁判按材料和常识判定。',
     '岛上有：枯木、草叶纤维、椰果、石块、空壳碎屑，礁岸的鱼、贝类、小型甲壳类，一个岩池；树叶随手可摘。岛上没有金属、塑料、布、玻璃、现成容器、火柴和绳子（绳子只能用纤维搓）。',
     '一些你知道的事：空手也能把椰果弄开，只是费劲，有块石头会容易很多；开一个椰果就同时喝到里面的水。嫩椰水多肉少，口渴靠它；老椰水少肉多，饿了靠它。下过雨集雨器里才会有水，岛上只能搭一个。贝、蟹、鱼能充饥但几乎不解渴。海水不能直接喝，得生火蒸馏，很费柴、一次只得小半杯。',
     '“记得的地点”是你上次亲眼看到的样子；附近找不到，就往没去过的方向走远些。时间一刻一刻地过，走几十米也要花上一刻钟，所以要去远处就一次说清方向和大概距离。',
@@ -232,7 +235,13 @@
     const j = looseJSON(raw);
     const intent = String(j.做什么 || j.行动 || j.intent || (typeof j.action === 'string' ? j.action : '') || '').trim().slice(0, 200);
     if (!intent) throw Error('JSON 里没有“做什么”');
-    return { intent, thought: String(j.想法 || j.thought || '').slice(0, 300), note: String(j.记下 || j.note || '').slice(0, 120) };
+    return { intent, thought: String(j.想法 || j.thought || '').slice(0, 300), note: String(j.记下 || j.note || '').slice(0, 120), plan: String(j.计划 || j.plan || '').trim().slice(0, 400) };
+  }
+  /* v8.0.2：自由模式的长期计划。只有求生者写了新计划才替换；每一步接在输入最后给它看。 */
+  function withPlan(messages, plan) {
+    const last = messages[messages.length - 1];
+    const t = plan ? `【我的生存计划】${plan}` : '【我的生存计划】还没定。先看清四周、摸清哪里有水有吃的，再定一个。';
+    return [...messages.slice(0, -1), { ...last, content: last.content.replace(/\n\n现在你要做什么？$/, '') + '\n\n' + t + '\n\n现在你要做什么？' }];
   }
   function parseTranslation(text, intent) {
     const raw = firstObject(stripThinking(text));
@@ -494,7 +503,7 @@
     };
     /* v8.0.0 自由模式：求生者说一句话 → 裁判翻译（固定动作照规则结算；其余交 referee-v1 裁决）。 */
     async function freePolicy(s, p, ctx) {
-      let messages = buildMessages(s, p, { ...conn, freeform: true });
+      let messages = withPlan(buildMessages(s, p, { ...conn, freeform: true }), s.plan);
       if (conn.thinking) messages = withThinkMemory(messages, s.thinkLog);
       const usage = { prompt_tokens: 0, completion_tokens: 0, calls: 0 };
       const add = (u, extra = 0) => { usage.calls += 1 + extra; usage.local = !!call.local; if (u) { usage.prompt_tokens += u.prompt_tokens || 0; usage.completion_tokens += u.completion_tokens || 0; } };
@@ -509,6 +518,7 @@
         }
         const reasoning = res.reasoning || firstRes.reasoning || '', forced = !!(res.forced || firstRes.forced);
         if (conn.thinking && reasoning) { pushThink(s, ctx && ctx.world ? ctx.world.island.hour : '', reasoning, conn.thinkKeep); thinkOut('survivor', reasoning); }
+        if (out.plan) { s.plan = out.plan; talk({ from: 'survivor', to: '', text: '定下计划：' + out.plan }); }
         talk({ from: 'survivor', to: 'judge', text: out.intent });
         let tr;
         try {
@@ -522,7 +532,7 @@
         s.agentLog.push({ p: compactPercept(p.text), a: JSON.stringify({ 想法: out.thought, 做什么: out.intent }) });
         if (s.agentLog.length > 8) s.agentLog.shift();
         if (conn.onCall) conn.onCall(s, usage);
-        return { action: tr.action, meta: { source: 'llm:' + conn.model, thought: out.thought, note: out.note, intent: out.intent, translated: tr.kind, translate_why: tr.why, usage, ...(reasoning ? { reasoning: String(reasoning).slice(0, 6000), forced } : {}) } };
+        return { action: tr.action, meta: { source: 'llm:' + conn.model, thought: out.thought, note: out.note, intent: out.intent, ...(out.plan ? { plan: out.plan } : {}), translated: tr.kind, translate_why: tr.why, usage, ...(reasoning ? { reasoning: String(reasoning).slice(0, 6000), forced } : {}) } };
       } catch (e) {
         if (conn.onCall) conn.onCall(s, usage, e);
         const r = RULES[fallbackStrategy] || RULES.forager;
@@ -549,22 +559,24 @@
     sayDue();
     const logs = {}, out = [], fallback = rulePolicy(world), turns = opts.historyTurns ?? 4;
     const improv = opts.improvise ?? (/referee/.test(String(rec.rules_tag || rec.rules_version || '')) || decisions.some(d => d.action && d.action.type === 'improvise'));
-    const thinkRun = decisions.some(d => d.reasoning), thinkHold = {}, freeRun = decisions.some(d => d.intent);   // v8.0.0：自由模式的局，求生者输出的是一句“做什么”
+    const thinkRun = decisions.some(d => d.reasoning), thinkHold = {}, freeRun = decisions.some(d => d.intent), planHold = {};   // v8.0.0：自由模式的局，求生者输出的是一句“做什么”
     const decide = (s, p, ctx) => {
       const d = byKey.get(s.id + ':' + s.decisions);
       if (!d) return fallback(s, p, ctx);
       if (s.ai && /^llm:/.test(d.source || '')) {
         let msgs = buildMessages({ ...s, agentLog: logs[s.id] || [] }, p, { historyTurns: turns, improvise: improv, freeform: freeRun });
+        if (freeRun) msgs = withPlan(msgs, (planHold[s.id] || ''));
         // v7.9.4：开思考跑的局，输入里接上当时的【我最近几步的思考】，回答前面放这一步的思考（<think>…</think>，Qwen3 的思考格式）。
         if (thinkRun) msgs = withThinkMemory(msgs, (thinkHold[s.id] = thinkHold[s.id] || {}).thinkLog);
-        const answer = freeRun ? { 想法: d.thought || '', 记下: d.note || '', 做什么: d.intent || '' } : { 想法: d.thought || '', 记下: d.note || '', action: d.action };
+        const answer = freeRun ? { 想法: d.thought || '', 记下: d.note || '', ...(d.plan ? { 计划: d.plan } : {}), 做什么: d.intent || '' } : { 想法: d.thought || '', 记下: d.note || '', action: d.action };
         const content = (thinkRun && opts.withThinking !== false && d.reasoning ? `<think>\n${String(d.reasoning).trim()}\n</think>\n\n` : '') + JSON.stringify(answer);
         out.push({ messages: [...msgs, { role: 'assistant', content }], meta: { seed: rec.seed, sid: s.id, name: s.name, hour: d.hour, n: d.n, model: String(d.source).slice(4), ...(thinkRun ? { thinking: !!d.reasoning, forced: !!d.forced } : {}) } });
+        if (freeRun && d.plan) planHold[s.id] = d.plan;
         if (thinkRun && d.reasoning) pushThink(thinkHold[s.id], d.hour, d.reasoning);
         (logs[s.id] = logs[s.id] || []).push({ p: compactPercept(p.text), a: JSON.stringify(freeRun ? { 想法: d.thought || '', 做什么: d.intent || '' } : { 想法: d.thought || '', action: d.action }) });
         if (logs[s.id].length > 8) logs[s.id].shift();
       }
-      return { action: d.action, meta: { source: 'replay:' + d.source, thought: d.thought, note: d.note, ruling: d.ruling || null, ...(d.reasoning ? { reasoning: d.reasoning, forced: !!d.forced } : {}), ...(d.intent ? { intent: d.intent, translated: d.translated } : {}) } };
+      return { action: d.action, meta: { source: 'replay:' + d.source, thought: d.thought, note: d.note, ruling: d.ruling || null, ...(d.reasoning ? { reasoning: d.reasoning, forced: !!d.forced } : {}), ...(d.intent ? { intent: d.intent, translated: d.translated, ...(d.plan ? { plan: d.plan } : {}) } : {}) } };
     };
     await E.runUntil(world, decide, until, () => { sayDue(); return true; });
     const alive = new Set(world.survivors.filter(s => s.body.alive).map(s => s.id));

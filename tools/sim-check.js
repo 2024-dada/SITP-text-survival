@@ -160,7 +160,7 @@ const strip = w => { const j = JSON.parse(E.serialize(w)); return JSON.stringify
       // v8.0.0 自由模式：求生者只说一句话，裁判（单独的连接）翻成固定动作；清单外的事交 referee-v1
       const sv = [], jd = [], talks = [];
       const fs = async (url, opt) => { const b = JSON.parse(opt.body); sv.push(b); const say = sv.length === 1 ? '坐下来歇一会儿' : '用纤维搓一根绳子';
-        return { ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ 想法: '先缓一缓', 记下: '', 做什么: say }) } }], usage: { prompt_tokens: 5, completion_tokens: 5 } }) }; };
+        return { ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ 想法: '先缓一缓', 记下: '', ...(sv.length === 1 ? { 计划: '先摸清四周，再搭集雨器' } : {}), 做什么: say }) } }], usage: { prompt_tokens: 5, completion_tokens: 5 } }) }; };
       const fj = async (url, opt) => { const b = JSON.parse(opt.body); jd.push(b); const u = b.messages[b.messages.length - 1].content;
         const out = /动作翻译员/.test(b.messages[0].content) ? (/歇/.test(u) ? { 理由: '就是休息', 类别: '固定', action: { type: 'rest', hours: 0.5 } } : { 理由: '清单里没有搓绳', 类别: '自由' })
           : { feasible: false, reason: '身上没有纤维', verb: '搓绳', hours: 0.5, met: 1.5, where: 'any' };
@@ -175,6 +175,9 @@ const strip = w => { const j = JSON.parse(E.serialize(w)); return JSON.stringify
       ok(d2 && d2.action.type === 'improvise' && /搓/.test(d2.action.intent) && wf.rules_tag === P.FREE_TAG, '清单外的事交给 referee-v1 裁决，这一局标成 ' + P.FREE_TAG);
       ok(talks.some(t => t.from === 'survivor' && t.to === 'judge') && talks.some(t => t.from === 'judge' && /裁决/.test(t.text)), '求生者与裁判的来往都发到沟通框');
       const exf = await P.trainingExamples({ seed: 5, maxHours: wf.maxHours, survivors: [{ name: 'AI', ai: true }], decisions: wf.decisions, rules_tag: wf.rules_tag });
+      const lastIn = m => m.messages[m.messages.length - 1].content;
+      ok(/【我的生存计划】还没定/.test(lastIn(sv[0])) && /【我的生存计划】先摸清四周，再搭集雨器/.test(lastIn(sv[1])) && d1.plan && wf.survivors[0].plan === '先摸清四周，再搭集雨器', '自由模式：求生者定下的生存计划记住，以后每一步都给它看');
+      ok(exf.length === 2 && JSON.stringify(exf[1].messages.slice(0, -1)) === JSON.stringify(sv[1].messages) && /"计划":"先摸清四周/.test(exf[0].messages[2].content), '导出训练数据时计划也一模一样带上');
       ok(exf.length === 2 && JSON.stringify(exf[0].messages.slice(0, -1)) === JSON.stringify(sv[0].messages) && /"做什么":"坐下来歇一会儿"/.test(exf[0].messages[2].content), '自由模式的局导出训练数据：输入与当时一致，回答是那句“做什么”');
     }
     const r = E.create({ seed: 9, survivors: [{ name: 'AI', ai: true }, { name: '规则', strategy: 'passive' }] });
