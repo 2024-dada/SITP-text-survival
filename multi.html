@@ -31,7 +31,7 @@
     </div>
     <div class="row"><label>接口地址 <input id="baseUrl" type="text" placeholder="如 https://api.deepseek.com/v1"></label><label>模型 <input id="modelName" type="text" placeholder="模型名" list="modelList"><datalist id="modelList"></datalist></label><button id="listModels" type="button" title="向当前地址读取可用模型（要先填 Key；本地 Ollama 不用）">获取模型列表</button></div>
     <div class="row"><label>密钥 Key <input id="apiKey" type="password" autocomplete="off"></label><button id="testConn" type="button">测试连接</button> <button type="button" class="tjLink" title="在新标签页打开同济大学 AGI 平台（申请或查看同济 Key）" onclick="window.open('https://agi.tongji.edu.cn','_blank','noopener')">同济 AGI ↗</button><span id="connMsg" class="hint"></span></div>
-<div class="row"><label title="打开后 AI 求生者除了动作清单，还可以用一句话尝试清单以外的做法（做工具、搭棚子、用工具捕鱼……）。由同一个模型当裁判判定要花多久、消耗什么、成功率多少，再由程序按硬上限截住、按种子掷骰。每种新做法多花一次模型调用；这样跑的局记为 sim-rules-2.3.3+referee-v3，不能与其他版本混训。说明见 docs/裁判规则.md。"><input id="improvise" type="checkbox"> 允许 AI 自由行动（AI 裁判 referee-v3，试验）</label></div>
+<div class="row"><label title="打开后 AI 求生者除了动作清单，还可以用一句话尝试清单以外的做法（做工具、搭棚子、用工具捕鱼……）。由同一个模型当裁判判定要花多久、消耗什么、成功率多少，再由程序按硬上限截住、按种子掷骰。每种新做法多花一次模型调用；这样跑的局记为 sim-rules-2.3.4+referee-v3，不能与其他版本混训。说明见 docs/裁判规则.md。"><input id="improvise" type="checkbox"> 允许 AI 自由行动（AI 裁判 referee-v3，试验）</label></div>
 <div class="row"><label title="打开后不关模型的思考（同济 AGI 的 DeepSeek 等）：单次输出上限放大到 4000；思考把上限用光、没写出结论时，把这段思考交回给它，要求它据此直接给出动作。每步思考的结尾一段会带进后面几步（只留最近 3 步，旧的自动删掉），思考全文写进决策记录。比不思考慢、花费多几倍。"><input id="thinking" type="checkbox" checked> 让模型先思考（思考内容记下来、带进后面几步）</label></div>
     <p class="hint">每个 AI 求生者是独立的 Agent：只在空闲、需要决定下一步时调用一次模型（约每人每模拟日 40 次），输入是自己的感知文字、最近 4 轮经历和自己的笔记。遇到 429/5xx 自动等待重试。</p>
   </details>
