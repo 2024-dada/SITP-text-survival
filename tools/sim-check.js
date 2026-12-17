@@ -357,7 +357,7 @@ const strip = w => { const j = JSON.parse(E.serialize(w)); return JSON.stringify
 
   section('6h 规则 2.1：吃喝效果按种子波动');
   {
-    ok(/^sim-rules-2\.[123]$/.test(R.version) && !('coconut_mixed' in R.EAT) && R.VARY && R.VARY.coconut_water.value === 0.25, '规则 2.1：去掉嫩老平均值，新增波动参数');
+    ok(/^sim-rules-2\.(?:[123]|3\.1)$/.test(R.version) && !('coconut_mixed' in R.EAT) && R.VARY && R.VARY.coconut_water.value === 0.25, '规则 2.1：去掉嫩老平均值，新增波动参数');
     const openN = (seed, n) => { const w = E.create({ seed, maxHours: 48, survivors: [{ name: '甲', strategy: 'forager' }] }), s = w.survivors[0], out = [];
       for (let i = 0; i < n; i++) { s.inventory = { coconut: 1, stone: 1 }; s.coconut_young = 1; const r = E.resolve(w, s, { type: 'eat', item: '嫩椰果' }); s.decisions++; out.push(r.eat); } return out; };
     const a = openN(5, 200), b = openN(5, 200), c = openN(6, 200);

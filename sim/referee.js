@@ -541,6 +541,7 @@
         if (!env.meal) return { err: '不能吃' };
         const r = env.meal(b.food, times, inv, cr, young);
         if (!r.ok) return { err: r.reason };
+        if (r.harvest) return { err: '材料不足，需要先采集再吃' };
         st.eat = r.eat; st.hours = r.hours;
         return { st, bit: r.text, commit: () => { meal = r.eat; if (r.eat.item) take(r.eat.item, r.eat.used); else take(r.eat.craft, r.eat.used); young = Math.max(0, young - (r.eat.young || 0)); if (r.eat.item === 'coconut') give('fiber', 1.05); } };
       }
@@ -572,9 +573,19 @@
     for (let i = 0; i < list.length; i++) {
       if (!list[i].filled && !list[i].auto) { list[i].filled = true; if (fill(EF.BY_ID[list[i].id], list[i].times, i)) { i--; continue; } }
       const { id, times } = list[i], b = EF.BY_ID[id];
-      const hrs = b.op === 'eat' ? 0 : q4(b.hours * times * vr('h' + i));
-      if (steps.length && time + hrs > H('hours_max') + 1e-9) { stopAt = i; why = ''; break; }   // 时间到了：剩下的留到下次
+      const limit = H('hours_max');
+      let hrs = b.op === 'eat' ? 0 : q4(b.hours * times * vr('h' + i));
+      if (time + hrs > limit + 1e-9) {
+        if (steps.length) { stopAt = i; break; }
+        // 首批过长时按整份拆开，余量沿用待办机制，不缩短单份工时。
+        let count = times;
+        while (count > 1 && hrs > limit + 1e-9) hrs = q4(b.hours * --count * vr('h' + i));
+        if (hrs > limit + 1e-9) return Object.assign(env.fail(verb, b.name + '单份超过时限，请改用更短的步骤'), { todo: null });
+        list.splice(i, 1, { ...list[i], times: count }, { id, times: times - count });
+        i--; continue;
+      }
       const c = check(b, times, i);
+      if (!c.err && b.op === 'eat' && time + c.st.hours > limit + 1e-9) { stopAt = i; break; }
       if (c.err) { if (!steps.length && !time) return Object.assign(env.fail(verb, `${b.name}：${c.err}`), { improv: { key: keyOf(ru.intent), consumes: {}, injury: 0, basisRun: true }, todo: null }); stopAt = i; why = `${b.name}：${c.err}`; break; }
       if (env.rng(`improv-hurt:${s.id}:${s.decisions}:${i}`) < (b.injury || 0)) hurt += H('injury_points');
       if (env.rng(`improv:${s.id}:${s.decisions}:${i}`) >= b.success * env.capacity) {

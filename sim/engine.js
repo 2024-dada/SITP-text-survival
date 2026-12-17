@@ -425,15 +425,14 @@
         let have = s.inventory[item] || 0, pick = null;
         // v8.0.3：身上没有、脚边就有（岛上描述过的东西），先捡起来再吃，不用另说一句
         if (have < rule.per - 1e-9 && R.ITEMS[item].from && R.HARVEST[R.ITEMS[item].from]) {
-          const rid = R.ITEMS[item].from, fr = R.HARVEST[rid], spot = harvestSpot(world, s, rid, fr.yield, w, h, { night: true });
-          if (!spot.err) {
-            if (rng(world, `pick:${s.id}:${s.decisions}`) >= Math.min(1, fr.success * PX(world, 'harvest_success_mult', 1)) * Body.capacity(s.body))
-              return { ok: false, verb: '捡' + R.ITEMS[item].name, reason: `在脚边找了一阵，没捡到能吃的${R.ITEMS[item].name}`, hours: q4(fr.minutes / 60), met: R.MET[fr.met].value, mode: 'active' };
-            const pool = world.island.sites.find(x => x.id === spot.site).pools.find(a => a.resource === rid);
-            pick = { site: spot.site, rid, qty: Math.min(pool.amount, fr.yield), minutes: fr.minutes };
-            if (rid === 'R03') { const f = youngFrac(world, spot.site); const wantOld = /老|成熟/.test(String(action.item || '')); pick.young = wantOld ? 0 : Array.from({ length: Math.round(pick.qty) }, (_, i) => rng(world, `young:${s.id}:${s.decisions}:${i}`) < f).filter(Boolean).length; }
-            have += pick.qty;
-          }
+          const rid = R.ITEMS[item].from, fr = R.HARVEST[rid], spot = harvestSpot(world, s, rid, fr.yield, w, h);
+          if (spot.err) return fail('进食', spot.err.startsWith('这附近没有') ? '身上没有' + R.ITEMS[item].name + '，脚边也没有' : spot.err);
+          if (rng(world, `pick:${s.id}:${s.decisions}`) >= Math.min(1, fr.success * PX(world, 'harvest_success_mult', 1)) * Body.capacity(s.body))
+            return { ok: false, verb: '捡' + R.ITEMS[item].name, reason: `在脚边找了一阵，没捡到能吃的${R.ITEMS[item].name}`, hours: q4(fr.minutes / 60), met: R.MET[fr.met].value, mode: 'active' };
+          const pool = world.island.sites.find(x => x.id === spot.site).pools.find(a => a.resource === rid);
+          pick = { site: spot.site, rid, qty: Math.min(pool.amount, fr.yield), minutes: fr.minutes };
+          if (rid === 'R03') { const f = youngFrac(world, spot.site); const wantOld = /老|成熟/.test(String(action.item || '')); pick.young = wantOld ? 0 : Array.from({ length: Math.round(pick.qty) }, (_, i) => rng(world, `young:${s.id}:${s.decisions}:${i}`) < f).filter(Boolean).length; }
+          have += pick.qty;
         }
         if (have < rule.per - 1e-9) return fail('进食', '身上没有' + R.ITEMS[item].name + '，脚边也没有');
         const units = Math.max(1, Math.min(Math.floor(have / rule.per + 1e-9), Math.floor((Number(action.amount) || rule.per) / rule.per + 1e-9) || 1, 4));
@@ -459,9 +458,10 @@
         // 2.1：每份食物的可食肉按种子波动（R.VARY.animal_meat）。
         let kcal = 0;
         for (let i = 0; i < units; i++) kcal += rule.meat_kg * vary(world, `am:${s.id}:${s.decisions}:${i}`, R.VARY.animal_meat.value) * R.FOOD[rule.kcal_key].value;
-        const water = 0;
-        return { ok: true, verb: '吃' + R.ITEMS[item].name, hours: q4(units * rule.minutes / 60), met: R.MET.eat.value, mode: 'active',
-          eat: { item, used: units * rule.per, kcal, water }, text: `吃了${units * rule.per}${R.ITEMS[item].unit}${R.ITEMS[item].name}${water ? `，喝到约${water.toFixed(2)}升椰子水` : ''}（生食）` };
+        const eatHours = q4(units * rule.minutes / 60), pickHours = pick ? pick.minutes / 60 : 0;
+        const met = pick ? (pickHours * R.MET[R.HARVEST[pick.rid].met].value + eatHours * R.MET.eat.value) / (pickHours + eatHours) : R.MET.eat.value;
+        return { ok: true, verb: '吃' + R.ITEMS[item].name, hours: pickHours + eatHours, met, mode: 'active', ...(pick ? { harvest: pick } : {}),
+          eat: { item, used: units * rule.per, kcal, water: 0 }, text: `${pick ? '先在附近采集，' : ''}吃了${units * rule.per}${R.ITEMS[item].unit}${R.ITEMS[item].name}（生食）` };
       }
       case 'build_collector': {
         const x = siteById.get('01');
@@ -470,7 +470,7 @@
         if (world.collectorBy && world.collectorBy !== s.id) return fail('搭集雨器', `${(world.survivors.find(x => x.id === world.collectorBy) || {}).name || '别人'}正在这里搭集雨器`);
         if ((s.inventory.wood || 0) < A('collector_wood_kg') || (s.inventory.fiber || 0) < A('collector_fiber_kg'))
           return fail('搭集雨器', `材料不够（需要枯木${A('collector_wood_kg')}kg、纤维${A('collector_fiber_kg')}kg，身上有枯木${round2(s.inventory.wood || 0)}kg、纤维${round2(s.inventory.fiber || 0)}kg）`);
-        return { ok: true, verb: '搭集雨器', hours: q4(A('collector_hours')), met: R.MET.craft.value, mode: 'active', build: true, text: '用枯木和纤维搭好了一个简易集雨器' };
+        return { ok: true, verb: '搭集雨器', hours: q4(A('collector_hours')), met: R.MET.craft.value, mode: 'active', build: true, text: '用枯木和纤维搭好了一个简易集雨器，完工后才开始接雨' };
       }
       case 'distill': {
         // 2.2：热石法蒸馏海水，得到的淡水当场喝掉（没有盛水容器）。
@@ -513,7 +513,7 @@
         return G.SimReferee.settle(world, s, action, { fail, weather: w, atShore: M.edgeDist(s.pos) <= A('distill_shore_m'), inWoods: sheltered(s.pos),
           atCamp: dist([c.east_m, c.north_m], s.pos) <= (c.radius_m || 24) + 5, capacity: Body.capacity(s.body), rng: k => rng(world, k), vary: (k, f) => vary(world, k, f),
           harvestSpot: (rid, qty, o) => harvestSpot(world, s, rid, qty, w, h, o),
-          dawn: w.daylight && w.sun && w.sun.alt < 20 && ((h % 24) + 24) % 24 < 12,
+          dawn: w.daylight && w.sun && w.sun.alt < 20 && w.date.getUTCHours() < 12,
           youngCount: (site, qty) => { const f = youngFrac(world, site); return Array.from({ length: Math.round(qty) }, (_, i) => rng(world, `young:${s.id}:${s.decisions}:${i}`) < f).filter(Boolean).length; },
           // 链里的“吃”：在虚拟背包上照固定动作“吃”结算（前面步骤采到、做出的东西都算）
           meal: (food, amount, inv, cr, young) => { const keep = [s.inventory, s.crafted, s.coconut_young]; s.inventory = { ...inv }; s.crafted = { ...cr }; s.coconut_young = young;

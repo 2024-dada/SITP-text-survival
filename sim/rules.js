@@ -143,5 +143,5 @@
     calibration: '采集成功率、产量、生态库存与再生、天气与潮汐参数都是模拟设定或区域代理数据，不是本岛测量；数值校准待岛屿组、身体组确认。'
   };
 
-  G.SimRules = { BODY, MET, FOOD, HARVEST, ITEMS, RESOURCE_ITEM, EAT, VARY, ACTION, ASSUMPTIONS, version: 'sim-rules-2.3' }; // 2.3：天气换成组员做的 4 套全年天气底板，每局按种子随机选一套；湿度、风速也取自底板（改动记录第 22 条）； // 2.2：新增蒸馏海水（热石法）； // 2.1：每个椰果、每份食物、每口水的效果按种子波动（VARY）； // 2.0：身体换成 Olorua 身体模型 v1（sim/body.js），开局日期按种子随机；与 1.x 的局不能混训
+  G.SimRules = { BODY, MET, FOOD, HARVEST, ITEMS, RESOURCE_ITEM, EAT, VARY, ACTION, ASSUMPTIONS, version: 'sim-rules-2.3.1' }; // 2.3：天气换成组员做的 4 套全年天气底板，每局按种子随机选一套；湿度、风速也取自底板（改动记录第 22 条）； // 2.2：新增蒸馏海水（热石法）； // 2.1：每个椰果、每份食物、每口水的效果按种子波动（VARY）； // 2.0：身体换成 Olorua 身体模型 v1（sim/body.js），开局日期按种子随机；与 1.x 的局不能混训
 })(globalThis);
