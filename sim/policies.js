@@ -219,12 +219,33 @@
     '“记得的地点”是你上次亲眼看到的样子；附近找不到，就往没去过的方向走远些。时间一刻一刻地过，走几十米也要花上一刻钟，所以要去远处就一次说清方向和大概距离。',
     '如果【最近经历】里同一个办法接连失败，就换别的办法。结果由世界和裁判决定，你不用、也不能替结果做主。'
   ].join('\n');
-  function translatorMessages(percept, intent) {
+  // 先处理明确的行走意图。到达前不在起点执行目的地采集，也不假定那里一定有收获。
+  function firstFieldAction(intent) {
+    const start = intent.split(/[，,；;。]/)[0];
+    const motion = /走|前往|前进|移向|去往|靠近|走近|沿|移动|到达|^(?:先)?(?:到|去|往|向)/;
+    const direction = start.match(/左前|左后|右前|右后|正前|正后|前方|后方|左|右|向前|向后|往前|往后/);
+    const metres = start.match(/(\d+(?:\.\d+)?)\s*米/);
+    if (motion.test(start) && direction && metres && !/^(?:先)?(?:捡|采|砍|摘|制作|不走|不去)/.test(start)) {
+      const dir = direction[0].replace(/^[正向往]|方$/g, '');
+      const resource = /椰[果子]/.test(intent) ? 'R03' : /枯[枝木]|细枝/.test(intent) ? 'R01' : /宽叶|纤维/.test(intent) ? 'R02' : undefined;
+      return { kind: 'fixed', action: { type:'move', direction:dir, distance_m:Number(metres[1]), observeFirst:true, resource }, why:'先走近并观察，再决定后续行动' };
+    }
+    if (/^(?:先|在附近|在脚边|在原地|就地|徒手|弯腰|仔细|用手|从地上|在地上)*(?:采集|收集|捡|拾|摘|捋|翻找|寻找|搜集|采摘)/.test(start)
+        && !/制作|加工|编织|搭建|劈开|砸开|拆解|生火|开椰|吃|喝/.test(intent)) {
+      const material = start.match(/宽叶|阔叶|树皮|草叶|纤维|枯枝|细枝|枯木|干柴|椰果|椰子|石块/);
+      if (material) {
+        const target = /叶|树皮|纤维/.test(material[0]) ? '草叶纤维' : /枝|木|柴/.test(material[0]) ? '枯木' : material[0];
+        return { kind:'fixed', action:{type:'forage',target}, why:'先从环境采集第一种原料，未加工制作' };
+      }
+    }
+    return null;
+  }
+  function translatorMessages(percept, intent, field = false) {
     return [
       { role: 'system', content: ['你是荒岛生存模拟的“动作翻译员”（裁判的一部分）。求生者用一句话说了他现在要做什么。你要判断这件事能不能直接用下面的固定动作之一完成：',
         ACTION_LINES,
         '只有整句话就是一件事、并且能用一个固定动作完成（走路、去记得的地点、采集、喝水、吃东西、搭集雨器、蒸馏海水、休息睡觉、说话、递东西），就翻成那个固定动作；方向、距离、地点名、物品名照求生者的话和他看到的描述来填，不要替他改主意。',
-        '如果他一句话里连着两个以上的步骤（如“捡块石头把椰子砸开喝，再抱捆柴去空地搭棚”），整句交给裁判：类别写“自由”，不要只翻其中一步，也不要拆开。',
+        field ? '跨地点的请求先翻译成移动或前往记得的地点，抵达后由求生者重新看。不能在出发地采集目的地的东西。就地捡细枝、摘取宽叶或剥树皮是采集枯木或草叶纤维，不能当作制作物品。同地点多个步骤才交给自由裁判。' : '如果他一句话里连着两个以上的步骤（如“捡块石头把椰子砸开喝，再抱捆柴去空地搭棚”），整句交给裁判：类别写“自由”，不要只翻其中一步，也不要拆开。',
         '要采的东西不在【脚边可动手】里、而他想在附近翻找或换个办法弄到（如“在砂砾里翻找石头”），不要硬翻成固定采集（那一定失败），类别写“自由”，由裁判按岛上实际有没有来判定。',
         '固定动作做不到的（做工具、搭棚子、用自己做的东西、新办法等），类别写“自由”，交给裁判另行裁决。你不判断成败。',
         '他说“接着做”“继续做”（接着做【没做完的事】）时，类别写“自由”，原话照抄。',
@@ -246,16 +267,20 @@
     const t = plan ? `【我的生存计划】${plan}` : '【我的生存计划】还没定。先看清四周、摸清哪里有水有吃的，再定一个。';
     return [...messages.slice(0, -1), { ...last, content: last.content.replace(/\n\n现在你要做什么？$/, '') + '\n\n' + t + '\n\n现在你要做什么？' }];
   }
-  function parseTranslation(text, intent) {
+  function parseTranslation(text, intent, field = false) {
     const raw = firstObject(stripThinking(text));
     const j = raw ? looseJSON(raw) : {};
     const why = String(j.理由 || j.reason || '').slice(0, 160);
-    // 保险：一句话里明显有好几步（先…再…、然后、接着、分号或多个逗号），不管翻译员怎么说都整句交裁判，免得只做了其中一步
+    // 同地复合动作交给裁判，跨地点先移动。
     const multi = /先.{1,40}(再|然后|接着|之后)|然后|接着|随后|；|;/.test(intent) || (String(intent).match(/[，,、]/g) || []).length >= 2;
-    if (!multi && /固定|fixed/i.test(String(j.类别 || j.kind || '')) && j.action) {
+    if ((!multi || field) && /固定|fixed/i.test(String(j.类别 || j.kind || '')) && j.action) {
       try {
         const a = parseAction(JSON.stringify({ action: j.action })).action;
-        if (KNOWN_TYPES.has(a.type) && a.type !== 'improvise') return { action: a, kind: 'fixed', why };
+        if (field && ['move','goto'].includes(a.type)) {
+          if (a.type === 'move') a.observeFirst = true;
+          return { action:a, kind:'fixed', why:'先移动，到达后重新观察' };
+        }
+        if (!multi && KNOWN_TYPES.has(a.type) && a.type !== 'improvise') return { action: a, kind: 'fixed', why };
       } catch { }
     }
     return { action: { type: 'improvise', intent }, kind: 'free', why };
@@ -271,6 +296,7 @@
   }
   const SOLO_GOAL = '你清楚，除你以外的人类已经灭绝。没有人会来，没有外部补给。求救、等船或离岛寻找他人都没有意义。你的目标是在岛上一直生活下去。你只有自己的经历和眼前的感知，知道一般野外常识，但不知道岛上有哪些资源或它们的位置。区别亲眼见过的、推测的和可能已经变化的事。权衡今天的消耗和以后的补给，留意资源能否恢复、设施能否维持，条件变化时重新判断。性格和旧计划不能改变这些事实。';
   const SOLO_FREE = [
+    '行动前先核对眼前、脚边和随身物品。远处看见的东西要先走近，没看见的只能说打算寻找。一次只在一个地点做事，移动时只说方向和米数，到达后重新观察。把见闻和猜测分开，找一次没找到不能推断整片区域没有。枯枝、细枝归为枯木，宽叶和树皮只按纤维原料计，不保证适合特定用途。',
     '自己决定下一步。说清要在哪里、用什么、做什么，不要替环境决定结果。失败后根据实际反馈修改计划。计划留空时沿用原计划。',
     '只返回 JSON：{"想法":"简述行动理由","记下":"可选，写明线索和不确定性","计划":"可选，更新长期安排","做什么":"一句话描述当前行动"}'
   ].join('\n');
@@ -481,7 +507,7 @@
       };
     })() : null;
     const policy = async (s, p, ctx) => {
-      if (referee && ctx && ctx.world && ctx.world._referee !== referee) { G.SimReferee.attach(ctx.world, referee); ctx.world.rules_tag = (freeform ? FREE_TAG : R_TAG) + (conn.scenario ? '+' + conn.scenario : ''); }
+      if (referee && ctx && ctx.world && ctx.world._referee !== referee) { G.SimReferee.attach(ctx.world, referee); ctx.world.rules_tag = (freeform ? FREE_TAG : R_TAG) + (conn.scenario ? '+' + conn.scenario : '') + (ctx.world.island.scatter ? '+ground-v1' : ''); }
       if (!s.ai) return { action: (RULES[s.strategy] || RULES.forager).decide(s, p, ctx), meta: { source: 'rule:' + s.strategy } };
       if (conn.onStart) conn.onStart(s);
       if (freeform) return freePolicy(s, p, ctx);
@@ -532,13 +558,14 @@
         if (conn.thinking && reasoning) { pushThink(s, ctx && ctx.world ? ctx.world.island.hour : '', reasoning, conn.thinkKeep); thinkOut('survivor', reasoning); }
         if (out.plan) { s.plan = out.plan; talk({ from: 'survivor', to: '', text: '定下计划：' + out.plan }); }
         talk({ from: 'survivor', to: 'judge', text: out.intent });
-        let tr;
-        try {
-          const tres = await judgeCall(translatorMessages(compactPercept(p.text) + '\n' + (p.text.match(/【脚边可动手】[^\n]*/) || [''])[0] + '\n' + (p.text.match(/【随身物品】[^\n]*/) || [''])[0] + '\n' + (p.text.match(/【记得的地点】[\s\S]*?(?=\n【|$)/) || [''])[0], out.intent), { maxTokens: 400 });
-          tr = parseTranslation(tres.text, out.intent);
+        const field = conn.scenario === 'last-human-v1';
+        let tr = field && firstFieldAction(out.intent);
+        if (!tr) try {
+          const tres = await judgeCall(translatorMessages((p.text.match(/【眼前】[\s\S]*?(?=\n【|$)/) || [''])[0] + '\n' + compactPercept(p.text) + '\n' + (p.text.match(/【脚边可动手】[^\n]*/) || [''])[0] + '\n' + (p.text.match(/【随身物品】[^\n]*/) || [''])[0] + '\n' + (p.text.match(/【记得的地点】[\s\S]*?(?=\n【|$)/) || [''])[0], out.intent, field), { maxTokens: 400 });
+          tr = parseTranslation(tres.text, out.intent, field);
         } catch (e) { tr = { action: { type: 'improvise', intent: out.intent }, kind: 'free', why: '翻译没成功，整句交给裁判（' + String(e.message || e).slice(0, 60) + '）' }; }
         const TN = { move: '走动', goto: '前往', approach: '走近', forage: '采集', drink: '喝水', eat: '吃', build_collector: '搭集雨器', distill: '蒸馏海水', rest: '休息', sleep: '睡觉', wait: '等待', say: '说话', give: '给东西' };
-        const desc = a => (TN[a.type] || a.type) + Object.entries(a).filter(([k]) => k !== 'type').map(([, v]) => ' ' + v).join('');
+        const desc = a => (TN[a.type] || a.type) + Object.entries(a).filter(([k]) => !['type','observeFirst','resource'].includes(k)).map(([, v]) => ' ' + v).join('');
         talk({ from: 'judge', to: 'survivor', text: tr.kind === 'fixed' ? `按固定动作结算：${desc(tr.action)}${tr.why ? '（' + tr.why + '）' : ''}` : `不是固定动作，按自由做法裁决${tr.why ? '（' + tr.why + '）' : ''}` });
         if (!s.agentLog) s.agentLog = [];
         s.agentLog.push({ p: compactPercept(p.text), a: JSON.stringify({ 想法: out.thought, 做什么: out.intent }) });

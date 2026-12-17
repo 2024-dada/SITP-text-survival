@@ -101,6 +101,69 @@
   for(const rid of rids)if(day%30===0){let m=eco.monthly[rid],st=populationStages(s,rid,day),label=ECOLOGY_CONFIG.species[rid].name,unit=D.pools[rid].unit,decimals=rid==='R05'?1:0,format=n=>`${n.toFixed(decimals)} ${unit}`;if(m.births||m.matured||m.deaths)event(s,`${label}生态月报：新增幼体 ${format(m.births)}、成熟 ${format(m.matured)}、自然损失 ${format(m.deaths)}；当前幼体 ${format(st.young)}、亚成体 ${format(st.juvenile+st.subadult)}、成体 ${format(st.adult)}（模拟）`);m.births=0;m.matured=0;m.deaths=0;}
   eco.dayRainMm=0;eco.dayTemperature=0;eco.dayHours=0;
  }
+ // 新日记的地表散料。分配比例、网格尺度与露出节奏均为模拟设定。
+ const GROUND_SHARE = .15, GROUND_IDS = ['R01','R02','R09'];
+ const cellId = ([x,y]) => 'ground:' + Math.floor(x / 32) + ':' + Math.floor(y / 32);
+ function spreadMaterials(s) {
+   if (s.scatter) return;
+   const cells = s.scatter = {};
+   const [west,south,east,north] = D.bounds;
+   for (let x=west; x<east; x+=8) for (let y=south; y<north; y+=8) {
+     if (!inside([x,y])) continue;
+     const id = cellId([x,y]);
+     cells[id] ||= { id, pools: [] };
+   }
+   const list = Object.values(cells);
+   for (const rid of GROUND_IDS) {
+     let stock=0, capacity=0, daily=0;
+     for (const site of s.sites) for (const a of site.pools) if (a.resource===rid) {
+       stock += a.amount * GROUND_SHARE;
+       capacity += a.capacity * GROUND_SHARE;
+       daily += a.daily_input * GROUND_SHARE;
+       a.amount *= 1-GROUND_SHARE;
+       a.capacity *= 1-GROUND_SHARE;
+       a.daily_input *= 1-GROUND_SHARE;
+     }
+     const weights = list.map(c => {
+       const n = rnd(s.seed, 'scatter:'+c.id+':'+rid+':stock');
+       return n < .03 ? 0 : .8 + .4*n;
+     });
+     const sum = weights.reduce((v,n)=>v+n,0);
+     list.forEach((cell,i) => {
+       const local = stock*weights[i]/sum;
+       // 一部分石块暂时被土石遮住，露出时从同格储备扣回。
+       const buried = rid==='R09' ? local*.25 : 0;
+       cell.pools.push({ resource:rid, unit:'kg', amount:local-buried, buried,
+         capacity:local+(capacity-stock)/list.length, daily_input:daily/list.length });
+     });
+   }
+ }
+ function renewGround(s, day) {
+   // 只分配已经模拟过的时长。每日随机次序，分批落入未满的格子。
+   const list = Object.values(s.scatter);
+   const elapsed = Math.min(24,s.hour)/24;
+   for (let i=0;i<GROUND_IDS.length;i++) {
+     const rid = GROUND_IDS[i];
+     const random = key => rnd(s.seed,'renew:'+key+':'+rid+':'+day+':order');
+     if (rid==='R09') {
+       for (const c of list) {
+         const a = c.pools[i];
+         if (a.buried>0 && a.amount<.01 && random(c.id)<.2*elapsed) {
+           a.amount += a.buried; a.buried=0;
+         }
+       }
+       continue;
+     }
+     let remaining = list[0].pools[i].daily_input*list.length*elapsed;
+     const order = list.map(c=>({pool:c.pools[i],rank:random(c.id)})).sort((a,b)=>a.rank-b.rank);
+     for (const {pool} of order) {
+       if (remaining<=0) break;
+       const gain = Math.min(remaining,.1,pool.capacity-pool.amount);
+       pool.amount += gain;
+       remaining -= gain;
+     }
+   }
+ }
  function tick(s,n=1){if(!Number.isInteger(n*4)||n<.25||n>24*366*5)throw Error('单次推进15分钟至5年');for(let h=0;h<n*4;h++){const dt=.25;
   let rainTotal=0,tempTotal=0;for(const p of ecoWeatherPoints){const w=weather(s.hour+dt/2,s.seed,p);rainTotal+=w.rain/ecoWeatherPoints.length;tempTotal+=w.temperature/ecoWeatherPoints.length;}s.ecology.dayRainMm+=rainTotal*dt;s.ecology.dayTemperature+=tempTotal*dt;s.ecology.dayHours+=dt;
   for(const k of ['W01','W02']){if(k==='W02'&&!s.collector)continue;let point=siteConfig.get(k==='W01'?'08':'01'),w=weather(s.hour+dt/2,s.seed,[point.east_m,point.north_m]);let c=D.water[k],loss=Math.min(s.water[k],w.rain?0:c.loss_base_L_per_day/24*dt*clamp(w.temperature/26,.5,1.5)),incoming=w.rain*dt*c.rain_L_per_mm,raw=s.water[k]-loss+incoming,spill=Math.max(0,raw-c.capacity_L);s.water[k]=clamp(raw-spill,0,c.capacity_L);s.ledger.rain_L+=incoming;s.ledger.evaporated_L+=loss;s.ledger.overflow_L+=spill;}
@@ -109,13 +172,19 @@
     if(['个','只'].includes(a.unit)){a.credit+=input;input=Math.floor(a.credit);a.credit-=input;}a.amount=Math.min(a.capacity,a.amount+input);if(a.amount===a.capacity)a.credit=0;
   }}s.hour+=dt;
   if((s.hour+9)%24===0){
-   const day=Math.floor((s.hour+9)/24);updateEcosystem(s,day);
+   const day=Math.floor((s.hour+9)/24);updateEcosystem(s,day);if(s.scatter)renewGround(s,day);
   }
  }return s;}
  function harvest(s,siteId,rid,actor='研究者'){let p=s.sites.find(x=>x.id===siteId),a=p?.pools.find(x=>x.resource===rid);if(!a||rid==='R08')throw Error('该对象当前不可采集');if(['R05','R06','R07'].includes(rid)){let point=siteConfig.get(siteId),w=weather(s.hour,s.seed,[point.east_m,point.north_m]);if(!w.daylight||w.tide>0)throw Error('当前模拟潮位或昼夜不允许岸边采集');}let q=Math.min(a.amount,['个','只'].includes(a.unit)?1:.5);if(q<=0)throw Error('库存已耗尽');a.amount-=q;s.ledger.harvest[rid]=(s.ledger.harvest[rid]||0)+q;if(actor==='求生者'){event(s,actor+'在'+siteId+'采集'+D.pools[rid].name+' '+q+' '+a.unit+'，放入随身物品；未直接摄入');}else{event(s,siteId+' 试采 '+D.pools[rid].name+' '+q+' '+a.unit+'；仅是研究者扰动，不代表人物动作');}return q;}
- function totals(s){let out={};for(const p of s.sites)for(const a of p.pools){let o=out[a.resource]||(out[a.resource]={amount:0,capacity:0,unit:a.unit});o.amount+=a.amount+(ECOLOGY_CONFIG.species[a.resource]?a.young.reduce((v,c)=>v+c[1],0):0);o.capacity+=a.capacity;}return out;}
+ function totals(s){let out={};for(const p of s.scatter ? s.sites.concat(Object.values(s.scatter)) : s.sites)for(const a of p.pools){let o=out[a.resource]||(out[a.resource]={amount:0,capacity:0,unit:a.unit});o.amount+=a.amount+(a.buried||0)+(ECOLOGY_CONFIG.species[a.resource]?a.young.reduce((v,c)=>v+c[1],0):0);o.capacity+=a.capacity;}return out;}
  function ecologySummary(s){const day=currentDay(s),items=[];for(const rid of ['R04','R08','R05','R06','R07']){const cfg=ECOLOGY_CONFIG.species[rid],base=ECOLOGY_CONFIG.habitats[cfg.habitat],h=s.ecology.habitats[cfg.habitat],st=populationStages(s,rid,day);items.push({rid,name:cfg.name,foodName:base.name,stock:h.stock,foodCapacity:base.capacity,condition:h.condition,carrying:ecologicalCarrying(s,rid,day),hardCap:hardPopulationCap(s,rid),populationUnit:D.pools[rid].unit,...st,growth:s.ecology.lastDaily.growth[cfg.habitat]||0,consumption:s.ecology.lastDaily.consumption[cfg.habitat]||0,unit:base.unit,foodAdequacy:s.ecology.lastDaily.foodAdequacy[rid]??1});}return items;}
  function validate(x){
+  if(x?.scatter){
+   const cells=Object.entries(x.scatter);
+   if(!cells.length || cells.some(([id,c])=>c.id!==id || !Array.isArray(c.pools) || c.pools.length!==GROUND_IDS.length ||
+     c.pools.some((a,i)=>a.resource!==GROUND_IDS[i] || ![a.amount,a.capacity,a.buried,a.daily_input].every(v=>Number.isFinite(v)&&v>=0) ||
+       a.amount+a.buried>a.capacity+1e-9)))throw Error('地表散料存档不合法');
+  }
   const legacy=x?.version==='observation-v3';
   if(!x||(!legacy&&x.version!=='observation-v4')||!Number.isInteger(x.hour*4)||x.hour<0||x.hour>24*366*100||!Number.isInteger(x.seed)||!Array.isArray(x.sites)||x.sites.length!==D.sites.length||typeof x.collector!=='boolean')throw Error('存档格式或版本不匹配');
   for(let i=0;i<D.sites.length;i++){
@@ -123,11 +192,12 @@
    if(!p||p.id!==base.id||!Number.isFinite(p.wet)||p.wet<0||p.wet>1||!Array.isArray(p.pools)||p.pools.length!==base.stocks.length)throw Error('资源点不合法');
    for(let j=0;j<p.pools.length;j++){
     let a=p.pools[j],b=base.stocks[j];
+    const factor=x.scatter && GROUND_IDS.includes(b.resource) ? 1-GROUND_SHARE : 1;
     const oldAnimalCapacity=legacy&&((a?.resource==='R04'&&a.capacity===8)||(a?.resource==='R08'&&a.capacity===12));
-    if(!a||a.resource!==b.resource||a.daily_input!==b.daily_input||!Number.isFinite(a.capacity)||a.capacity<0||(a.capacity!==b.capacity&&!oldAnimalCapacity)||!Number.isFinite(a.amount)||a.amount<0||a.amount>a.capacity||!Number.isFinite(a.credit)||a.credit<0||!Array.isArray(a.young))throw Error('资源值不合法');
+    if(!a||a.resource!==b.resource||a.daily_input!==b.daily_input*factor||!Number.isFinite(a.capacity)||a.capacity<0||(a.capacity!==b.capacity*factor&&!oldAnimalCapacity)||!Number.isFinite(a.amount)||a.amount<0||a.amount>a.capacity||!Number.isFinite(a.credit)||a.credit<0||!Array.isArray(a.young))throw Error('资源值不合法');
     for(const c of a.young){const fractional=a.resource==='R05';if(!Array.isArray(c)||c.length<(legacy?2:4)||!Number.isInteger(c[0])||(!fractional&&!Number.isInteger(c[1]))||!Number.isFinite(c[1])||c[1]<0||c[0]<0||(!legacy&&(!Number.isFinite(c[2])||c[2]<0||!Number.isInteger(c[3]))))throw Error('幼体数据不合法');}
     if(a.amount+a.young.reduce((v,k)=>v+k[1],0)>a.capacity)throw Error('种群超过容量');
-    if(a.capacity<b.capacity)a.capacity=b.capacity;
+    if(a.capacity<b.capacity*factor)a.capacity=b.capacity*factor;
    }
   }
   for(const p of x.sites)for(const a of p.pools){if(!['credit','deathCredit','decay'].every(k=>Number.isFinite(a[k])&&a[k]>=0)||!['kg','个','只'].includes(a.unit))throw Error('资源累积值不合法');}
@@ -141,5 +211,5 @@
   for(const k of ['dayRainMm','dayTemperature','dayHours'])if(!Number.isFinite(x.ecology[k])||x.ecology[k]<0)throw Error('天气累计值不合法');
   return x;
  }
- G.IslandModel={D,create,tick,weather,harvest,totals,ecologySummary,inside,terrain,zone,edgeDist,validate,rnd,event,RAIN_CROSSING_HOURS,setCalendar,calendar,startOffsetH,dateOf,setWeatherBase,weatherBases,weatherBaseOf:seed=>{const b=weatherBaseOf(seed);return b?{id:b.id,label:b.label,enso:b.enso}:null;}};
+ G.IslandModel={D,create,spreadMaterials,cellId,tick,weather,harvest,totals,ecologySummary,inside,terrain,zone,edgeDist,validate,rnd,event,RAIN_CROSSING_HOURS,setCalendar,calendar,startOffsetH,dateOf,setWeatherBase,weatherBases,weatherBaseOf:seed=>{const b=weatherBaseOf(seed);return b?{id:b.id,label:b.label,enso:b.enso}:null;}};
 })(globalThis);

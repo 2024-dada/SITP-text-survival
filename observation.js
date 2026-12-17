@@ -72,7 +72,7 @@ function local(s,p){
       v.amount+=population*fall;v.capacity+=a.capacity*fall;v.coverage+=fall;
       if(fall>=.5){
         const n=nearResources[a.resource]||(nearResources[a.resource]={amount:0,capacity:0,coverage:0});
-        n.amount+=population*fall;n.capacity+=a.capacity*fall;n.coverage+=fall;
+        n.amount+=s.scatter && a.resource==='R03' ? Math.floor(a.amount)*fall : population*fall;n.capacity+=a.capacity*fall;n.coverage+=fall;
       }
     }
   }
@@ -251,7 +251,7 @@ function amountOf(state){
    返回带资源键的条目，方便同一张卡去重，避免两条“枯枝”重复。 */
 function siteClauses(state,f,limit){
   const a=amountOf(state),out=[];
-  if(a.R03>0)out.push({key:'R03',text:a.R03>4?'树根与落叶间散着数个椰果，成熟度不一致。':'树根旁能辨认零星椰果，不能只看外壳判断。'});
+  if(a.R03>=1)out.push({key:'R03',text:a.R03>4?'树根与落叶间散着数个椰果，成熟度不一致。':'树根旁能辨认零星椰果，不能只看外壳判断。'});
   if(a.R01>.2)out.push({key:'R01',text:a.R01>5?'倒木和枯枝堆成几处可接近的小堆。':'地面散着少量可捡的枯枝。'});
   if(a.R02>.1)out.push({key:'R02',text:f.shrub>.55?'灌草间可割取纤维，但枝条纠缠。':'开阔草叶间能找到纤维材料。'});
   if(a.R09>.2)out.push({key:'R09',text:'土石间有可搬取的小石块，尚不能据此认定适合做工具。'});
@@ -404,6 +404,8 @@ function observe(s,p){
           if(c.keys.some(k=>used.has(k))||usedSites.size>=2)continue;
           for(const k of c.keys)used.add(k);
           usedSites.add(c.siteId);parts.push(c.text);
+          // 只关联真正写进观察文字的目标，扇区内的左右随后换成角色方向。
+          (fact.landmarks ||= []).push({ id:c.siteId, side:c.text.split('约')[0], metres:Math.round(c.d/5)*5, keys:c.keys });
         }
         fact.targets.push(...usedSites);
       }

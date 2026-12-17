@@ -40,7 +40,7 @@
     return { dir: relDir(p, tgt), d: Math.max(0, Math.round(bd - 10)) };
   }
 
-  const RES_NAMES = { 椰果: 'R03', 椰子: 'R03', 枯木: 'R01', 木头: 'R01', 木材: 'R01', 纤维: 'R02', 草叶纤维: 'R02', 草: 'R02', 鱼: 'R05', 生鱼: 'R05', 贝: 'R06', 贝类: 'R06', 甲壳类: 'R07', 蟹: 'R07', 螃蟹: 'R07', 小型甲壳类: 'R07', 石块: 'R09', 石头: 'R09', 空壳碎屑: 'R10', 碎屑: 'R10', 空壳: 'R10' };
+  const RES_NAMES = { 细枝: 'R01', 枯枝: 'R01', 宽叶: 'R02', 树皮: 'R02', 椰果: 'R03', 椰子: 'R03', 枯木: 'R01', 木头: 'R01', 木材: 'R01', 纤维: 'R02', 草叶纤维: 'R02', 草: 'R02', 鱼: 'R05', 生鱼: 'R05', 贝: 'R06', 贝类: 'R06', 甲壳类: 'R07', 蟹: 'R07', 螃蟹: 'R07', 小型甲壳类: 'R07', 石块: 'R09', 石头: 'R09', 空壳碎屑: 'R10', 碎屑: 'R10', 空壳: 'R10' };
   const ITEM_NAMES = Object.fromEntries(Object.entries(R.ITEMS).flatMap(([k, v]) => [[v.name, k], [k, k]]));
   Object.assign(ITEM_NAMES, { 椰子: 'coconut', 鱼: 'raw_fish', 贝: 'shellfish', 蟹: 'crab', 螃蟹: 'crab', 甲壳类: 'crab', 木头: 'wood', 纤维: 'fiber', 石头: 'stone' });
   const siteById = new Map(D.sites.map(s => [s.id, s]));
@@ -129,8 +129,8 @@
     }
     const st = world.island.sites.find(x => x.id === site.id);
     const pools = st.pools.filter(a => R.HARVEST[a.resource]);
-    const have = pools.filter(a => a.amount > 1e-9).map(a => R.HARVEST[a.resource].label);
-    const gone = pools.filter(a => a.amount <= 1e-9).map(a => R.HARVEST[a.resource].label);
+    const have = pools.filter(a => available(world,a) > 1e-9).map(a => R.HARVEST[a.resource].label);
+    const gone = pools.filter(a => available(world,a) <= 1e-9).map(a => R.HARVEST[a.resource].label);
     if (!have.length && !gone.length) return null;
     const day = dayIndex(world.island.hour) - dayIndex(0) + 1;
     return (have.length ? have.join('、') + '地带' : '空地') + (gone.length ? `（第${day}天来看时${gone.join('、')}已采光）` : '');
@@ -204,11 +204,16 @@
     if (obs.facts) for (const d of obs.facts.directions) for (const id of d.targets) {
       const site = siteById.get(id), q = [site.east_m, site.north_m];
       const st = world.island.sites.find(x => x.id === id);
-      const kinds = st.pools.filter(a => R.HARVEST[a.resource] && a.amount > 0).map(a => a.resource);
+      const kinds = st.pools.filter(a => R.HARVEST[a.resource] && available(world,a) > 0).map(a => a.resource);
       seen.push({ dir: relDir(s.pos, q), d: Math.round(dist(q, s.pos)), kinds, water: id === '08' ? world.island.water.W01 > 0.2 : false, camp: id === '01' });
     }
     const here = D.sites.filter(site => dist([site.east_m, site.north_m], s.pos) <= (site.radius_m || 24) + 5);
-    const hereKinds = [...new Set(here.flatMap(site => (world.island.sites.find(x => x.id === site.id).pools || []).filter(a => R.HARVEST[a.resource] && a.amount > 1e-9).map(a => R.HARVEST[a.resource].label)))];
+    const hereKinds = [...new Set(here.flatMap(site => (world.island.sites.find(x => x.id === site.id).pools || []).filter(a => R.HARVEST[a.resource] && available(world, a) > 1e-9).map(a => R.HARVEST[a.resource].label)))];
+    const ground = world.island.scatter?.[M.cellId(s.pos)];
+    if (ground) for (const pool of ground.pools) {
+      const label = R.HARVEST[pool.resource].label;
+      if (pool.amount > 1e-9 && !hereKinds.includes(label)) hereKinds.push(label);
+    }
     const nearPool = here.some(x => x.id === '08'), nearCamp = here.some(x => x.id === '01');
     const shoreD = M.edgeDist(s.pos), nearShore = shoreD <= A('distill_shore_m');
     // v5.6.1：人已经在某个地点的范围里（与【脚边可动手】同一个范围）就说“就在这一带”，免得小模型对着 5 米外的中心点来回挪。
@@ -235,14 +240,20 @@
     // v5.3.3：礁岸的鱼贝蟹天黑或涨潮时标明“现在采不了”，免得摸黑、涨潮时一遍遍白试。
     const shoreNow = !w.daylight ? '天黑看不清礁岸' : w.tide > 0 ? '潮水盖着礁岸' : '';
     const shoreLabels = new Set(Object.values(R.HARVEST).filter(r => r.shore).map(r => r.label));
-    const coSite = here.find(site => (world.island.sites.find(x => x.id === site.id).pools || []).some(a => a.resource === 'R03' && a.amount > 1e-9));
+    const coSite = here.find(site => (world.island.sites.find(x => x.id === site.id).pools || []).some(a => a.resource === 'R03' && available(world,a) > 1e-9));
     const hereText = hereKinds.map(k => shoreNow && shoreLabels.has(k) ? `${k}（${shoreNow}，现在采不了）` : k === '椰果' && coSite ? `椰果（${maturityWords(youngFrac(world, coSite.id))}）` : k);
+    if (ground && hereKinds.length) {
+      const loose = { R01: '细枝（可作枯木）', R02: '草叶、树皮纤维', R09: '散落石块' };
+      const names = ground.pools.filter(a => a.amount > 1e-9).map(a => loose[a.resource]);
+      if (names.length) lines.push('【地表散料】' + names.join('、') + '，数量有限。');
+    }
     if (hereKinds.length || nearPool || nearCamp || nearShore || structs.length) lines.push(`【脚边可动手】${[...hereText, nearPool ? (world.island.water.W01 > 0.01 ? '岩池（低处有积水）' : '岩池（干了）') : '', nearCamp ? (world.island.collector ? (world.island.water.W02 > 0.01 ? '集雨器（里面有水）' : '集雨器（空的）') : '开阔空地（可搭集雨器）') : '', nearShore ? '海水（有枯木、纤维、石块就能生火蒸馏）' : '', ...structs].filter(Boolean).join('、')}`);
     if (todo) lines.push(`【没做完的事】${todo}（想继续就说“接着做”）`);
     lines.push(`【看到的人】${people.length ? people.map(p => `${p.name}在${p.dir}约${p.d}米，${p.alive ? p.doing : '一动不动地倒在地上'}`).join('；') : '没有看到别人'}`);
     if (heard.length) lines.push(`【听到】${heard.map(h => `${h.from}：“${h.text}”`).join(' ')}`);
     lines.push(`【随身物品】${inv.length ? inv.join('、') : '空手'}`);
     const notes = s.memory.notes || [];
+    if (notes.length && world.island.scatter) lines.push('【回忆提醒】笔记可能有误或已经过时，以现在观察和实际结果为准。');
     if (notes.length) lines.push(`【我自己记下的笔记】\n- ${notes.map(n => `（第${n.day}天）${n.text}`).join('\n- ')}`);
     lines.push(`【记得的地点】${places.map(p => `${p.name}（${p.d < 5 ? '就在这里' : p.inside ? '就在这一带，这里的东西脚边就能采' : p.dir + '约' + p.d + '米'}）`).join('；')}`);
     if (last.length) lines.push(`【最近经历】\n- ${last.join('\n- ')}`);
@@ -322,6 +333,21 @@
     return s.daily.counts[rid] || 0;
   }
 
+  function visibleDestination(world, s, direction, metres, resource) {
+    const dirs = M.observe(world.island, s.pos).facts?.directions || [];
+    const matches = [];
+    dirs.forEach((d,i) => {
+      const sector = ['面前','右侧','身后','左侧'][i];
+      for (const mark of d.landmarks || []) {
+        const side = SECTOR_DIRS[sector]?.[mark.side] || mark.side;
+        const label = side.replace(/^正/, '').replace(/方$/, '');
+        if (label !== direction || Math.abs(mark.metres - metres) > 2.5) continue;
+        if (resource && !mark.keys.includes(resource)) continue;
+        matches.push(siteById.get(mark.id));
+      }
+    });
+    return matches.length === 1 ? [matches[0].east_m, matches[0].north_m] : null;
+  }
   function resolve(world, s, action) {
     const h = world.island.hour, type = String(action && action.type || '').trim();
     const w = weatherAt(world, s.pos);
@@ -330,6 +356,13 @@
         const v = dirVec(String(action.direction || '').trim());
         if (!v) return fail('移动', '方向无法理解（可用：前、右前、右、右后、后、左后、左、左前）');
         const m = clamp(Number(action.distance_m) || 50, 5, 2000);
+        if (action.observeFirst) {
+          const landmark = visibleDestination(world, s, action.direction, m, action.resource);
+          const dest = landmark || [s.pos[0] + v[0] * m, s.pos[1] + v[1] * m];
+          const result = moveTo(world, s, dest, '走近查看');
+          if (result.ok) result.text += '；' + (dist(result.moveTo, dest) < 2 ? (landmark ? '已走近刚才看见的位置' : '已走到指定位置') : '尚未到达') + '，先确认脚边情况，尚未采集或制作';
+          return result;
+        }
         return moveTo(world, s, [s.pos[0] + v[0] * m, s.pos[1] + v[1] * m], `向${DIR_ALIASES[action.direction] || action.direction}走`);
       }
       case 'goto': {
@@ -370,12 +403,10 @@
         const rid = RES_NAMES[String(action.target || '').trim()] || (R.HARVEST[action.target] ? action.target : null);
         if (!rid || !R.HARVEST[rid]) return fail('采集', `“${action.target}”不是能采集的东西（山羊、陆鸟当前无法猎取）`);
         const rule = R.HARVEST[rid];
-        const sites = D.sites.filter(site => dist([site.east_m, site.north_m], s.pos) <= (site.radius_m || 24) + 5)
-          .map(site => world.island.sites.find(x => x.id === site.id)).filter(st => st.pools.some(a => a.resource === rid));
-        if (!sites.length) return fail('采集' + rule.label, '这附近没有' + rule.label);
+        const sites = sources(world, s, rid);
+        if (!sites.length) return fail('采集' + rule.label, '脚边没找到可采的' + rule.label + '，远处需要先走近查看');
         if (rule.shore && (!w.daylight || w.tide > 0)) return fail('采集' + rule.label, w.daylight ? '潮水太高，礁岸被水盖住' : '天黑看不清礁岸');
         if (rule.dayCap != null && dailyCount(s, rid, h) + rule.yield > rule.dayCap + 1e-9) return fail('采集' + rule.label, `今天${rule.label}已采到上限`);
-        sites.sort((a, b) => dist(s.pos, [siteById.get(a.id).east_m, siteById.get(a.id).north_m]) - dist(s.pos, [siteById.get(b.id).east_m, siteById.get(b.id).north_m]));
         const st = sites.find(x => available(world, x.pools.find(a => a.resource === rid)) > 1e-9);
         const met = R.MET[rule.met].value, hours = rule.minutes / 60;
         if (!st) return fail('采集' + rule.label, '这里的' + rule.label + '已经被采光了', hours, met);
@@ -427,7 +458,7 @@
         // v8.0.3：身上没有、脚边就有（岛上描述过的东西），先捡起来再吃，不用另说一句
         if (have < rule.per - 1e-9 && R.ITEMS[item].from && R.HARVEST[R.ITEMS[item].from]) {
           const rid = R.ITEMS[item].from, fr = R.HARVEST[rid], spot = harvestSpot(world, s, rid, fr.yield, w, h);
-          if (spot.err) return fail('进食', spot.err.startsWith('这附近没有') ? '身上没有' + R.ITEMS[item].name + '，脚边也没有' : spot.err);
+          if (spot.err) return fail('进食', spot.err.startsWith('脚边没找到') ? '身上没有' + R.ITEMS[item].name + '，脚边也没有' : spot.err);
           if (rng(world, `pick:${s.id}:${s.decisions}`) >= Math.min(1, fr.success * PX(world, 'harvest_success_mult', 1)) * Body.capacity(s.body))
             return { ok: false, verb: '捡' + R.ITEMS[item].name, reason: `在脚边找了一阵，没捡到能吃的${R.ITEMS[item].name}`, hours: q4(fr.minutes / 60), met: R.MET[fr.met].value, mode: 'active' };
           const pool = world.island.sites.find(x => x.id === spot.site).pools.find(a => a.resource === rid);
@@ -519,7 +550,7 @@
           // 链里的“吃”：在虚拟背包上照固定动作“吃”结算（前面步骤采到、做出的东西都算）
           meal: (food, amount, inv, cr, young) => { const keep = [s.inventory, s.crafted, s.coconut_young]; s.inventory = { ...inv }; s.crafted = { ...cr }; s.coconut_young = young;
             try { return resolve(world, s, { type: 'eat', item: food, amount }); } finally { [s.inventory, s.crafted, s.coconut_young] = keep; if (s.crafted === undefined) delete s.crafted; } },
-          poolAt: (site, rid) => { const x = world.island.sites.find(y => y.id === site); return x && x.pools.find(a => a.resource === rid); },
+          poolAt: (site, rid) => { const x = siteAt(world.island, site); return x && x.pools.find(a => a.resource === rid); },
           waterNear: () => { const nr = id => { const x = siteById.get(id); return dist([x.east_m, x.north_m], s.pos) <= (x.radius_m || 24) + 5; }; if (nr('08') && world.island.water.W01 > 0.01) return { key: 'W01', L: world.island.water.W01 }; if (world.island.collector && nr('01') && world.island.water.W02 > 0.01) return { key: 'W02', L: world.island.water.W02 }; return null; },
           siteFor: rid => { const x = D.sites.filter(site => dist([site.east_m, site.north_m], s.pos) <= (site.radius_m || 24) + 5).map(site => world.island.sites.find(y => y.id === site.id)).find(st => st.pools.some(a => a.resource === rid)); return x ? x.id : null; } });
       }
@@ -527,16 +558,26 @@
     }
   }
 
-  /* referee-v1：自由行动里的采集，地点、潮水、白天、每日上限的检查与固定“采集”相同。 */
+  function siteAt(I, id) {
+    return I.scatter?.[id] || I.sites.find(x => x.id === id);
+  }
+  function sources(world, s, rid) {
+    const I = world.island;
+    const sites = D.sites.filter(site => dist([site.east_m, site.north_m], s.pos) <= (site.radius_m || 24) + 5)
+      .sort((a,b) => dist(s.pos,[a.east_m,a.north_m]) - dist(s.pos,[b.east_m,b.north_m]))
+      .map(site => siteAt(I, site.id));
+    const cell = I.scatter?.[M.cellId(s.pos)];
+    if (cell) sites.push(cell);
+    return sites.filter(st => st.pools.some(a => a.resource === rid));
+  }
   function available(world, pool) {
     const item = R.ITEMS[R.RESOURCE_ITEM[pool.resource]];
     return world.config?.scenario === 'last-human-v1' && item?.unit === '个' ? Math.floor(pool.amount) : pool.amount;
   }
   function harvestSpot(world, s, rid, qty, w, h, opts) {
     const rule = R.HARVEST[rid];
-    const sites = D.sites.filter(site => dist([site.east_m, site.north_m], s.pos) <= (site.radius_m || 24) + 5)
-      .map(site => world.island.sites.find(x => x.id === site.id)).filter(st => st.pools.some(a => a.resource === rid));
-    if (!sites.length) return { err: '这附近没有' + rule.label };
+    const sites = sources(world, s, rid);
+    if (!sites.length) return { err: '脚边没找到可采的' + rule.label + '，远处需要先走近查看' };
     if (rule.shore && !w.daylight && !(opts && opts.night)) return { err: '天黑看不清礁岸' };
     if (rule.shore && w.tide > 0) return { err: '潮水太高，礁岸被水盖住' };
     if (rule.dayCap != null && dailyCount(s, rid, h) + (qty || 0) > rule.dayCap + 1e-9) return { err: `今天${rule.label}已采到上限` };
@@ -550,7 +591,7 @@
   function applyStart(world, s, res) {
     const I = world.island;
     for (const hv of harvestsOf(res)) {
-      const st = I.sites.find(x => x.id === hv.site), pool = st.pools.find(a => a.resource === hv.rid);
+      const st = siteAt(I, hv.site), pool = st.pools.find(a => a.resource === hv.rid);
       const qty = Math.min(pool.amount, hv.qty);
       pool.amount -= qty; hv.qty = qty;
       I.ledger.harvest[hv.rid] = (I.ledger.harvest[hv.rid] || 0) + qty;
@@ -564,7 +605,7 @@
     const res = s.current && s.current.res, I = world.island;
     if (!res || !res.ok) return;
     for (const hv of harvestsOf(res)) if (hv.qty > 0) {
-      const st = I.sites.find(x => x.id === hv.site), pool = st.pools.find(a => a.resource === hv.rid);
+      const st = siteAt(I, hv.site), pool = st.pools.find(a => a.resource === hv.rid);
       pool.amount += hv.qty;
       I.ledger.harvest[hv.rid] = (I.ledger.harvest[hv.rid] || 0) - hv.qty;
       M.event(I, `${s.name}死时没采完的${D.pools[hv.rid].name} ${round1(hv.qty)} ${pool.unit}留在${st.id}`);

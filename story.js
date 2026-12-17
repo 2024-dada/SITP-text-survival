@@ -196,7 +196,7 @@
     const lines = String(t || '').split('\n').map(x => x.trim()).filter(Boolean);
     if (!lines.length) return '';
     const sky = lines[0];
-    const tidy = x => x.replace(/[；，]?(看到不等于[^；。]*|仍需靠近[^；。]*|不能只看外壳判断|这不代表[^；。]*)/g, '').replace(/[；，]+。?$/, '').replace(/([^。])$/, '$1。');
+    const tidy = x => x.replace(/([^。])$/, '$1。');
     const useful = lines.slice(1).filter(x => /椰|枯枝|倒木|纤维|鱼|贝|蟹|岩池|积水|石块|淡水/.test(x) && !/不能分辨|没有配置|不能凭|暂未看到|只有零散/.test(x)).slice(0, 2).map(tidy);
     return [sky, ...useful].join(' ');
   }
@@ -242,8 +242,9 @@
       const see = seeText(sec['眼前']);
       if (see && see !== st.last.see) lines.push('看见：' + see);
       st.last.see = see || st.last.see;
-      const foot = (sec['脚边可动手'] || '').trim();
+      const foot = [sec['脚边可动手'], sec['地表散料']].filter(Boolean).map(x => x.trim()).join('；');
       if (foot && foot !== st.last.foot) lines.push('脚边：' + foot);
+      if (!foot && st.last.foot) lines.push('脚边：当前没有确认可操作的目标。');
       st.last.foot = foot;
       if (sec['看到的人'] && !/没有看到别人/.test(sec['看到的人'])) lines.push('看到有人：' + sec['看到的人']);
       if (sec['听到']) lines.push('听到：' + sec['听到']);
@@ -311,7 +312,8 @@
     world = L.newWorld({ arm: solo ? 'control' : 'reflect', life: st.life, seed }, cfg, st.lib);
     if (solo) {
       world.config.scenario = cfg.scenario;
-      world.rules_tag = world.rules_version + '+' + cfg.scenario;
+      G.IslandModel.spreadMaterials(world.island);
+      world.rules_tag = world.rules_version + '+' + cfg.scenario + '+ground-v1';
     }
     st.cur = { d: 0, l: 0 }; st.last = {}; st.day = 0; st.open = -1; st.islandAt = -1; lastPercept = '';
     const lessons = L.libraryText(st.lib);
@@ -323,7 +325,7 @@
     recordMap();
     const entry = push('life', t);
     const base = G.IslandModel.weather(world.island.hour, world.seed).weatherBase;
-    st.entries[entry].environment = `${world.rules_version} · 种子 ${world.seed} · 天气底板 ${base ? base.id + ' ' + base.label : '旧日历'}`;
+    st.entries[entry].environment = `${world.rules_tag || world.rules_version} · 种子 ${world.seed} · 天气底板 ${base ? base.id + ' ' + base.label : '旧日历'}`;
   }
   function endLife() {
     const s = world.survivors[0], sm = E.survivorSummary(world, s);
