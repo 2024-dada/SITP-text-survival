@@ -112,7 +112,7 @@
       '岛上没有：金属、塑料、布、玻璃、锅碗瓶罐等现成容器、火柴打火机、绳子（只能用纤维搓）。用到这些东西的做法 feasible=false。生火只能钻木，干燥时也常失败。',
       made.length ? `求生者们已经做出过的东西（可以当工具或材料）：${made.join('、')}。` : '还没有人做出过别的东西。',
       '物品名请用：枯木、草叶纤维、椰果、石块、空壳碎屑、生鱼、贝类、小型甲壳类，或上面“已经做出过的东西”的名字，或本次 makes 里新做的东西。',
-      '徒手采集、捡东西也有对应的基（G21–G28），一句话里带着这些就照样投到基上，不要拒绝。只有整句话纯粹是走路去别处、吃东西、喝岩池或集雨器的水、休息睡觉、说话、递东西时（这些由程序直接处理），才返回 feasible=false，reason 写“请用固定动作：…”。',
+      '表里有合适的基就直接用（捡东西、吃喝、搭棚、生火都有），不要拒绝，也不要叫求生者换个说法或改用别的动作；棚子、火堆在哪儿都能搭，搭在他当时站的地方。只有岛上根本没有那种材料、或者违背常识时才 feasible=false。reason、success_text、fail_text 是给求生者看的，里面不要出现编号。',
       '规则：1) 做出的东西不能比用掉的材料重，不能凭空出现材料或食物；2) 自由动作不能直接产生热量（吃东西用固定动作）；3) 得到的水只能来自海水（要生火，消耗枯木）或正在下的雨，没有容器时当场喝掉；4) 从岛上采东西要写 harvest，并且通常要先做出工具；5) 数字要符合常识，宁可保守。',
       '校准样例（固定动作写成这个格式的样子）：',
       '- 徒手采椰果：{"hours":0.5,"met":3,"where":"any","harvest":{"target":"椰果","qty":1},"success":0.7}',
@@ -133,6 +133,13 @@
     const r = raw && typeof raw === 'object' ? raw : {};
     const out = { version: VERSION, intent: str(intent, 200), feasible: r.feasible !== false && r.feasible !== 'false', reason: str(r.reason, 160), verb: str(r.verb, 12) || '自由行动' };
     const bad = msg => { out.feasible = false; out.reason = msg; };
+    // 裁判有时回“feasible=false，请用 S07”：既然点了基，就照这些基做
+    if (G.SimEffects && !out.feasible && !(Array.isArray(r.bases) && r.bases.length)) {
+      const ids = [...new Set(String(r.reason || '').toUpperCase().match(/\b[A-Z]\d{2}\b/g) || [])].filter(id => G.SimEffects.BY_ID[id]);
+      if (ids.length) { r.bases = ids.map(id => ({ id, times: 1 })); out.feasible = true; out.reason = ''; }
+    }
+    const noId = t => String(t || '').replace(/[（(]?\b[A-Z]\d{2}\b[)）]?/g, '').replace(/请用固定动作[:：]?/g, '').replace(/\s+/g, ' ').trim();
+    out.reason = noId(out.reason);
     // 效果基：裁判只给编号和份数，耗时、强度、成功率、地点全部按基表算
     if (Array.isArray(r.bases) && r.bases.length && G.SimEffects) {
       const EF = G.SimEffects;
@@ -147,7 +154,7 @@
       Object.assign(out, { bases: ok, hours: q4(hours), met: +(ok.reduce((t, x, i) => t + EF.BY_ID[x.id].met * hrs[i], 0) / hours).toFixed(2), where: 'any', needs_daylight: false, needs_dry: false, tools: [], consumes: {},
         success: +bs.reduce((t, b) => t * b.success, 1).toFixed(3), injury_risk: +(1 - bs.reduce((t, b) => t * (1 - (b.injury || 0)), 1)).toFixed(3) });
       if (!str(r.verb, 12)) out.verb = bs[0].name.slice(0, 12);
-      out.success_text = str(r.success_text, 80).replace(/[。.！!]+$/, ''); out.fail_text = str(r.fail_text, 80).replace(/[。.！!]+$/, '');
+      out.success_text = noId(str(r.success_text, 80)).replace(/[。.！!]+$/, ''); out.fail_text = noId(str(r.fail_text, 80)).replace(/[。.！!]+$/, '');
       out.clamped = out.feasible ? clamped : [];
       if (!out.feasible && !out.reason) out.reason = '裁判认为这样做行不通';
       return out;

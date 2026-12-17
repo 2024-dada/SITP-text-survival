@@ -249,7 +249,9 @@
     const raw = firstObject(stripThinking(text));
     const j = raw ? looseJSON(raw) : {};
     const why = String(j.理由 || j.reason || '').slice(0, 160);
-    if (/固定|fixed/i.test(String(j.类别 || j.kind || '')) && j.action) {
+    // 保险：一句话里明显有好几步（先…再…、然后、接着、分号或多个逗号），不管翻译员怎么说都整句交裁判，免得只做了其中一步
+    const multi = /先.{1,40}(再|然后|接着|之后)|然后|接着|随后|；|;/.test(intent) || (String(intent).match(/[，,、]/g) || []).length >= 2;
+    if (!multi && /固定|fixed/i.test(String(j.类别 || j.kind || '')) && j.action) {
       try {
         const a = parseAction(JSON.stringify({ action: j.action })).action;
         if (KNOWN_TYPES.has(a.type) && a.type !== 'improvise') return { action: a, kind: 'fixed', why };

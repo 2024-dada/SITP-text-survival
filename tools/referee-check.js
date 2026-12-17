@@ -332,6 +332,15 @@ async function runActs(w, pol, n) { for (let i = 0; i < n && !w.finished; i++) {
     }
   }
 
+  section('裁判回“请用 S07”时照基去做、给人看的文字不带编号（组长 12-17 实跑）');
+  {
+    const n = F.normalize({ feasible: false, reason: '请用固定动作：走路/前往；搭斜顶棚请用S07' }, '在这里搭个斜顶棚', {});
+    ok(n.feasible && n.bases && n.bases[0].id === 'S07', '裁判拒绝但点了 S07：照 S07 搭斜顶棚');
+    const m = F.normalize({ feasible: false, reason: '请用固定动作：吃椰果' }, '吃椰子', {});
+    ok(!/请用固定动作|[A-Z]\d{2}/.test(m.reason), '拒绝理由里不出现“请用固定动作”和编号：' + m.reason);
+    ok(!/请用固定动作/.test(F.refereePrompt({})), '裁判提示词不再让它回“请用固定动作”');
+  }
+
   section('没接裁判时');
   {
     const w = E.create({ seed: 2, survivors: [{ name: '甲' }] });
