@@ -319,3 +319,15 @@ details.xpd>summary{color:var(--acc)}
 :root:not([data-theme="cyber"]):not([data-theme="terminal"]) .steps li{background:var(--sunk);border:1px solid var(--line)}
 :root:not([data-theme="cyber"]):not([data-theme="terminal"]) .steps li::before{background:linear-gradient(135deg,var(--acc),var(--acc2))}
 
+
+#mapBar{margin:10px 0 14px;line-height:1.8}#mapOpen{margin-right:8px}
+.mapKey{position:fixed;bottom:34px;left:16px;z-index:20;max-width:calc(100vw - 32px);box-sizing:border-box;border:1px solid #ffffff36;color:#f8fafc;background:#0b2132ed;padding:10px 14px;border-radius:14px;box-shadow:0 5px 22px #06121e33;font-size:13px;line-height:1.65;pointer-events:none}
+.mapKey strong{display:block;font-size:14px}.mapKey span{margin-right:10px;white-space:nowrap}
+.mapKey span:nth-of-type(1){color:#ffb79e}.mapKey span:nth-of-type(2){color:#6be7ff}.mapKey span:nth-of-type(3){color:#81efb8}.mapKey span:nth-of-type(4){color:#ffd36d}
+
+@media(min-width:1600px){
+  html:has(#mapBar){font-size:clamp(16px,1.08vw,23px)}
+  body:has(#mapBar) main{max-width:clamp(1180px,74vw,1660px)}
+}
+.mapKey[hidden],#mapBar[hidden],.cyHud button[hidden]{display:none!important}
+.cyHud [data-act="locate"]{font-weight:700;color:var(--acc)}

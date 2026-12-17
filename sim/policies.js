@@ -28,7 +28,7 @@
     // 2.2：材料齐了、人在海边，就生火蒸馏海水
     const canDistill = has(f.inventory, 'wood', 1) && has(f.inventory, 'fiber', 0.1) && has(f.inventory, 'stone');
     const pool = placeWith(p, /岩池/); if (pool && !s._poolDry) return { type: 'goto', place: pool.name };
-    if (f.collector) { const c = placeWith(p, /候选营地/); if (c) return { type: 'goto', place: c.name }; }
+    if (f.collector) { const c = placeWith(p, /集雨器/); if (c) return { type: 'goto', place: c.name }; }
     const seen = seenWith(p, 'R03'); if (seen) return { type: 'move', direction: strip(seen.dir), distance_m: seen.d };
     const known = placeWith(p, /椰果/); if (known) return { type: 'goto', place: known.name };
     if (canDistill && f.nearShore) return { type: 'distill' };
@@ -93,7 +93,7 @@
         if (night(p)) return { type: 'sleep', hours: 2 };
         if (!f.collector) {
           const needWood = (inv.wood || 0) < R.collector_wood_kg.value, needFiber = (inv.fiber || 0) < R.collector_fiber_kg.value;
-          if (!needWood && !needFiber) { if (f.nearCamp) return { type: 'build_collector' }; const c = placeWith(p, /候选营地/); if (c) return { type: 'goto', place: c.name }; }
+          if (!needWood && !needFiber) { if (f.nearCamp) return { type: 'build_collector' }; return { type:'move', direction:'前', distance_m:25 }; }
           if (needWood && f.here.includes('枯木')) return { type: 'forage', target: '枯木' };
           if (needFiber && f.here.includes('草叶纤维')) return { type: 'forage', target: '纤维' };
           const want = needWood ? 'R01' : 'R02', seen = seenWith(p, want);
@@ -175,7 +175,7 @@
     '- {"type":"forage","target":"椰果|枯木|纤维|鱼|贝类|甲壳类|石块|空壳碎屑"}  只能采【脚边可动手】列出的东西；礁岸的鱼贝蟹要白天且潮水退下',
     '- {"type":"drink","source":"岩池|集雨器"}  人要在旁边',
     '- {"type":"eat","item":"椰果|嫩椰果|老椰果|生鱼|贝类|甲壳类","amount":数字}  开椰果会同时喝到椰子水（只说“椰果”时先开嫩椰）；身上有石块更容易打开',
-    '- {"type":"build_collector"}  在开阔空地，用枯木3kg+纤维2kg搭集雨器，所有人都能用',
+    '- {"type":"build_collector"}  在离岸平缓地面，用枯木3kg+纤维2kg搭集雨器，所有人都能用',
     '- {"type":"distill"}  在海边，身上有枯木1kg、纤维0.1kg、石块：生火烧石块煮海水，用纤维收水汽，约1小时得到小半杯淡水当场喝掉；下雨难生火',
     '- {"type":"rest","hours":数字} / {"type":"sleep","hours":数字}  0.25–8小时',
     '- {"type":"say","text":"说的话"}  附近的人能听到',

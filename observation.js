@@ -384,7 +384,7 @@ function observe(s,p){
           if(d<LAND_NEAR||d>Math.min(reach,LAND_MAX))continue;
           if(w.rain>0&&d>25)continue;
           if(!lineClear(p,q,eye))continue;
-          if(!site.stocks.length&&!['01','08'].includes(site.id))continue;
+          if(site.id==='01'||(!site.stocks.length&&site.id!=='08'))continue;
           nearSites.push({site,d,q});
         }
         nearSites.sort((a,b)=>a.d-b.d);
@@ -393,8 +393,6 @@ function observe(s,p){
           const b=bearingText(p,q,dir),where=`${b.side}约${Math.round(d/5)*5}米外`;
           if(site.id==='08'){
             cands.push({d,keys:['08'],siteId:site.id,text:`${where}，${s.water.W01>.2?'岩面低处有小片积水，外观不能证明水质安全。':'低处岩池露出较多池底，水量很少或已干涸。'}`});
-          }else if(site.id==='01'){
-            cands.push({d,keys:['01'],siteId:site.id,text:`${where}，${s.collector?'有人工集雨设施。':'有一片较开阔的候选营地。'}`});
           }else{
             const st=s.sites.find(x=>x.id===site.id),clauses=siteClauses(st,local(s,q),2);
             if(clauses.length)cands.push({d,keys:clauses.map(c=>c.key),siteId:site.id,text:`${where}，${clauses.map(c=>c.text.replace(/。$/,'')).join('；')}。`});

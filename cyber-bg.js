@@ -23,7 +23,7 @@
   const smooth = (x, a, b) => { const t = clamp((x - a) / (b - a || 1), 0, 1); return t * t * (3 - 2 * t); };
   const lerp = (a, b, t) => a + (b - a) * t;
 
-  const MIN_ZOOM = 0.55;
+  const MIN_ZOOM = 0.85;
   const MAX_ZOOM = 9.0;
   const MIN_PITCH = 0.22;
   const MAX_PITCH = 1.48;
@@ -796,10 +796,11 @@
     const [x,z] = m.trail[m.trail.length-1];
     // 投影含地形高程，沿相机纵轴补偿，避免山顶人物被工具栏挡住。
     prepare();
+    view.pitch = DEFAULT_VIEW.pitch;
     const offset = (groundHeight(x,z) + 1.5) / Math.tan(view.pitch);
     view.tx = x + offset * Math.sin(view.yaw);
     view.tz = z + offset * Math.cos(view.yaw);
-    view.zoom = Math.max(1.9, view.zoom);
+    view.zoom = 2.1;
     requestDraw();
   }
 
@@ -1040,6 +1041,7 @@
     if (!window.storyMap && midAlpha > 0.05 && waterMarks.length) {
       for (let i = 0; i < waterMarks.length; i++) {
         const wm = waterMarks[i];
+        if (wm.siteId === '01') continue;
         if (!proj(wm.x, wm.y + 1.5, wm.z, o)) continue;
         const bx = o[0], by = o[1];
         if (bx < -60 || bx > W + 60 || by < -60 || by > H + 60) continue;
@@ -1088,6 +1090,7 @@
       const iconSize = clamp(3.2 + (z - 2.5) * 0.75, 3.2, 6.8);
       for (let i = 0; i < siteMarks.length; i++) {
         const sm = siteMarks[i];
+        if (sm.id === '01') continue;
         sm._vis = false;
         if (sm.isWater) continue; // 水源点已由水文层专门绘制
         if (!proj(sm.x, sm.y + 1.5, sm.z, o)) continue;
@@ -1236,6 +1239,7 @@
     if (cam.zoom >= 2.55) {
       for (let i = 0; i < siteMarks.length; i++) {
         const s = siteMarks[i];
+        if (s.id === '01') continue;
         if (!s._vis) continue;
         const d = Math.hypot(s._sx - sx, s._sy - sy);
         if (d < bestD) { bestD = d; best = s; }
@@ -1273,7 +1277,7 @@
     cv.style.display = '';
     hud.hidden = false;
     refreshMap();
-    btn.textContent = '退出查看背景';
+    btn.textContent = '退出地图';
     btn.setAttribute('aria-pressed', 'true');
     resize();
     requestDraw();
@@ -1335,8 +1339,9 @@
       if (peekMode) e.preventDefault();
     });
 
-    // 滚轮：以鼠标所在位置为中心缩放（设定 MIN_ZOOM=0.55，MAX_ZOOM=9.0）
+    // 滚轮：以鼠标所在位置为中心缩放（设定 MIN_ZOOM=0.85，MAX_ZOOM=9.0）
     cv.addEventListener('wheel', e => {
+      if (e.ctrlKey || e.metaKey) return;
       if (!peekMode) return;
       e.preventDefault();
       const raw = e.deltaMode === 1 ? e.deltaY * 18 : e.deltaMode === 2 ? e.deltaY * 120 : e.deltaY;
@@ -1439,12 +1444,13 @@
     locateBtn = document.createElement('button');
     locateBtn.type = 'button';
     locateBtn.textContent = '定位人物';
+    locateBtn.dataset.act = 'locate';
     locateBtn.onclick = locatePerson;
-    if (document.getElementById('story')) hud.insertBefore(locateBtn, modeBtn);
+    if (document.getElementById('mapBar')) hud.insertBefore(locateBtn, modeBtn);
     mapKey = document.createElement('div');
     mapKey.className = 'mapKey';
     mapKey.innerHTML = '<strong></strong><span>● 人物</span><span>━ 最近 24 段</span><span>● 已探索</span><span>▲ 营地设施</span>';
-    if (document.getElementById('story')) document.body.appendChild(mapKey);
+    if (document.getElementById('mapBar')) document.body.appendChild(mapKey);
     window.addEventListener('story-map', refreshMap);
     window.addEventListener('story-locate', locatePerson);
     refreshMap();

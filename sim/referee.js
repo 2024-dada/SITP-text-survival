@@ -351,7 +351,7 @@
     const hasTool = k => has(k, 1) || (k.startsWith('craft:') && nearBuilt(k.slice(6)));
     if (ru.where === 'shore' && !env.atShore) return env.fail(verb, '要在海边做（离岸线 25 米内）');
     if (ru.where === 'woodland' && !env.inWoods) return env.fail(verb, '要在树林里做');
-    if (ru.where === 'camp' && !env.atCamp) return env.fail(verb, '要在开阔空地（营地）做');
+    if ((ru.where === 'camp' && !env.atCamp) || (ru.makes?.shelter && env.canBuild === false)) return env.fail(verb, '这里太靠近岸线或坡度过大，换块平缓地面');
     if (ru.needs_daylight && !w.daylight) return env.fail(verb, '天黑了看不清，做不了');
     if (ru.needs_dry && w.rain > 0) return env.fail(verb, '下着雨，做不了');
     // v7.9.2：缺的是岛上没有、也还没人做出过的东西时（实测裁判会写出“开壳椰果”“裂口嫩椰”），说明它得先做出来，免得反复尝试。
@@ -456,7 +456,7 @@
   }
 
   /* ---------- 效果基的结算（确定性） ---------- */
-  const NEEDTXT = { fire: '身边要有正在烧的火', sun: '要白天、不下雨', dry: '下着雨，做不了', daylight: '天黑了看不清', rain: '现在没下雨', dawn: '要在清晨', shore: '要在海边（离岸线 25 米内）', woods: '要在树林里', camp: '要在营地', hearth: '身边要有火塘', 'rack:dry': '身边要有晾晒架', 'rack:smoke': '身边要有熏架' };
+  const NEEDTXT = { fire: '身边要有正在烧的火', sun: '要白天、不下雨', dry: '下着雨，做不了', daylight: '天黑了看不清', rain: '现在没下雨', dawn: '要在清晨', shore: '要在海边（离岸线 25 米内）', woods: '要在树林里', camp: '要在离岸的平缓地面', hearth: '身边要有火塘', 'rack:dry': '身边要有晾晒架', 'rack:smoke': '身边要有熏架' };
   function capacityL(cr) { const EF = G.SimEffects; return Object.entries(cr || {}).reduce((t, [k, n]) => t + (EF.ITEMS[k] && EF.ITEMS[k].kind === 'container' ? EF.ITEMS[k].L * n : 0), 0); }
   /* referee-v3：一句话投到的所有基按顺序一个一个结算。每个基用自己的成功率掷骰、单独算受伤；
      失败就停在那一步，前面做成的保留；时间和体力只算到停下为止，强度按时间加权；
@@ -501,6 +501,7 @@
         return { st, bit: `得到${Object.entries(b.out).map(([k, a]) => itemLabel(k) + +(a * times).toFixed(2) + unit(k)).join('、')}${st.water ? `，顺手喝了约${st.water.toFixed(2)}升椰子水` : ''}`, commit: () => { useIn(); for (const [k, a] of Object.entries(b.out)) give(k, a * times); } };
       }
       if (b.op === 'build') {
+        if (EF.STRUCTS[b.struct]?.shelter && env.canBuild === false) return { err: '这里太靠近岸线或坡度过大，换块平缓地面' };
         const S = EF.STRUCTS[b.struct];
         if (S.effect === 'trap') { st.site = env.siteFor ? env.siteFor(S.rid) : null; if (!st.site) return { err: `这附近没有${EF.ANIMALS[S.rid] ? EF.ANIMALS[S.rid].name : R.HARVEST[S.rid].label}，放在这里抓不到东西` }; }
         if (S.effect === 'fire') st.fuel = (b.in.wood || 0) * times;

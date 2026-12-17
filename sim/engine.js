@@ -118,14 +118,27 @@
   /* 记住走到过的资源点/水源（只在亲自到过附近时学到）。
      每次走到记得的地点附近，都按“现在亲眼看到的”更新标签：采光了的资源会标成“已采光”，
      不再一直显示当初的“椰果地带”误导自己（v5.3 修：AI 反复回到被采空的“椰果地带”找不到椰果）。 */
+  // 模拟判据：内陆、坡度适中。旧存档没有建造坐标时才使用原设施位置。
+  function suitable(world, pos) {
+    return M.inside(pos) && M.edgeDist(pos) >= 5 && M.localFields(world.island,pos).slope <= .35;
+  }
+  function collectorPos(I) {
+    if (!I.collector) return null;
+    const legacy = siteById.get('01');
+    return I.collectorPos || [legacy.east_m,legacy.north_m];
+  }
+  function atCollector(world, pos) {
+    const q = collectorPos(world.island);
+    return !!q && dist(q,pos) <= 10;
+  }
   function placeLabel(world, site) {
     if (site.id === '08') return '岩池';
     // v7.2 修（框架 RSI-01）：集雨器建成后，营地标签写明“有集雨器”和上次亲眼看到时里面有没有水；
     // 只在走到营地附近时更新（learnPlaces 只在附近调用），离开后不显示远处的实时水量。
     if (site.id === '01') {
-      if (!world.island.collector) return '开阔空地（候选营地）';
+      if (!world.island.collector) return null;
       const h = world.island.hour;
-      return `营地（有集雨器，第${dayIndex(h) - dayIndex(0) + 1}天${clockWords(h)}来看时${world.island.water.W02 > 0.01 ? '里面有水' : '是空的'}）`;
+      return `这里有集雨器（第${dayIndex(h) - dayIndex(0) + 1}天${clockWords(h)}来看时${world.island.water.W02 > 0.01 ? '里面有水' : '是空的'}）`;
     }
     const st = world.island.sites.find(x => x.id === site.id);
     const pools = st.pools.filter(a => R.HARVEST[a.resource]);
@@ -140,8 +153,8 @@
     const list = far ? D.sites.slice().sort((a, b) => dist([a.east_m, a.north_m], s.pos) - dist([b.east_m, b.north_m], s.pos)) : D.sites;
     let added = 0;
     for (const site of list) {
-      const q = [site.east_m, site.north_m];
-      if (dist(q, s.pos) > (site.radius_m || 24) + 5 + (far || 0)) continue;
+      const q = site.id === '01' ? collectorPos(world.island) : [site.east_m, site.north_m];
+      if (!q || dist(q, s.pos) > (site.id === '01' ? 10 : (site.radius_m || 24) + 5 + (far || 0))) continue;
       if (far && added >= 6 && !s.memory.places.find(p => p.site === site.id)) continue;
       if (far && !s.memory.places.find(p => p.site === site.id)) added++;
       const label = placeLabel(world, site);
@@ -214,10 +227,10 @@
       const label = R.HARVEST[pool.resource].label;
       if (pool.amount > 1e-9 && !hereKinds.includes(label)) hereKinds.push(label);
     }
-    const nearPool = here.some(x => x.id === '08'), nearCamp = here.some(x => x.id === '01');
+    const nearPool = here.some(x => x.id === '08'), nearCamp = world.island.collector ? atCollector(world,s.pos) : suitable(world,s.pos);
     const shoreD = M.edgeDist(s.pos), nearShore = shoreD <= A('distill_shore_m');
     // v5.6.1：人已经在某个地点的范围里（与【脚边可动手】同一个范围）就说“就在这一带”，免得小模型对着 5 米外的中心点来回挪。
-    const places = s.memory.places.map(p => { const st = p.site && siteById.get(p.site); return { name: p.name, dir: relDir(s.pos, p.pos), d: Math.round(dist(p.pos, s.pos) / 5) * 5, inside: !!st && dist(p.pos, s.pos) <= (st.radius_m || 24) + 5 }; });
+    const places = s.memory.places.map(p => { const st = p.site && siteById.get(p.site); return { name: p.name, dir: relDir(s.pos, p.pos), d: Math.round(dist(p.pos, s.pos) / 5) * 5, inside: p.site === '01' ? atCollector(world,s.pos) : !!st && dist(p.pos, s.pos) <= (st.radius_m || 24) + 5 }; });
     const stuck = stuckInfo(world, s);
     const evs = s.memory.events, failText = evs.length ? evs[evs.length - 1].text : '';
     let failRep = 0; if (/失败/.test(failText)) for (let i = evs.length - 1; i >= 0 && evs[i].text === failText; i--) failRep++;
@@ -247,7 +260,7 @@
       const names = ground.pools.filter(a => a.amount > 1e-9).map(a => loose[a.resource]);
       if (names.length) lines.push('【地表散料】' + names.join('、') + '，数量有限。');
     }
-    if (hereKinds.length || nearPool || nearCamp || nearShore || structs.length) lines.push(`【脚边可动手】${[...hereText, nearPool ? (world.island.water.W01 > 0.01 ? '岩池（低处有积水）' : '岩池（干了）') : '', nearCamp ? (world.island.collector ? (world.island.water.W02 > 0.01 ? '集雨器（里面有水）' : '集雨器（空的）') : '开阔空地（可搭集雨器）') : '', nearShore ? '海水（有枯木、纤维、石块就能生火蒸馏）' : '', ...structs].filter(Boolean).join('、')}`);
+    if (hereKinds.length || nearPool || nearCamp || nearShore || structs.length) lines.push(`【脚边可动手】${[...hereText, nearPool ? (world.island.water.W01 > 0.01 ? '岩池（低处有积水）' : '岩池（干了）') : '', nearCamp ? (world.island.collector ? (world.island.water.W02 > 0.01 ? '集雨器（里面有水）' : '集雨器（空的）') : '此处地势可搭集雨器') : '', nearShore ? '海水（有枯木、纤维、石块就能生火蒸馏）' : '', ...structs].filter(Boolean).join('、')}`);
     if (todo) lines.push(`【没做完的事】${todo}（想继续就说“接着做”）`);
     lines.push(`【看到的人】${people.length ? people.map(p => `${p.name}在${p.dir}约${p.d}米，${p.alive ? p.doing : '一动不动地倒在地上'}`).join('；') : '没有看到别人'}`);
     if (heard.length) lines.push(`【听到】${heard.map(h => `${h.from}：“${h.text}”`).join(' ')}`);
@@ -430,10 +443,10 @@
         let key = null;
         if (/岩池|水池|积水|W01/.test(src)) key = 'W01';
         else if (/集雨|雨水|W02/.test(src)) key = 'W02';
-        else key = near('08') ? 'W01' : (world.island.collector && near('01')) ? 'W02' : null;
+        else key = near('08') ? 'W01' : (world.island.collector && atCollector(world,s.pos)) ? 'W02' : null;
         if (!key) return fail('喝水', '附近没有能喝的水');
         if (key === 'W01' && !near('08')) return fail('喝水', '岩池不在身边');
-        if (key === 'W02' && (!world.island.collector || !near('01'))) return fail('喝水', world.island.collector ? '集雨器不在身边' : '还没有集雨器');
+        if (key === 'W02' && (!world.island.collector || !atCollector(world,s.pos))) return fail('喝水', world.island.collector ? '集雨器不在身边' : '还没有集雨器');
         // 2.1：一次能喝下多少按种子波动（R.VARY.drink_sip）。
         const want = Math.min(A('drink_L_per_15min') * vary(world, `sip:${s.id}:${s.decisions}`, R.VARY.drink_sip.value), s.body.water_deficit_L + 0.2);
         const got = Math.min(world.island.water[key], want);
@@ -496,8 +509,7 @@
           eat: { item, used: units * rule.per, kcal, water: 0 }, text: `${pick ? '先在附近采集，' : ''}吃了${units * rule.per}${R.ITEMS[item].unit}${R.ITEMS[item].name}（生食）` };
       }
       case 'build_collector': {
-        const x = siteById.get('01');
-        if (dist([x.east_m, x.north_m], s.pos) > (x.radius_m || 24) + 5) return fail('搭集雨器', '这里不适合搭（需要在开阔空地）');
+        if (!suitable(world,s.pos)) return fail('搭集雨器', '这里太靠近岸线或坡度过大，换块平缓地面');
         if (world.island.collector) return fail('搭集雨器', '已经有集雨器了');
         if (world.collectorBy && world.collectorBy !== s.id) return fail('搭集雨器', `${(world.survivors.find(x => x.id === world.collectorBy) || {}).name || '别人'}正在这里搭集雨器`);
         if ((s.inventory.wood || 0) < A('collector_wood_kg') || (s.inventory.fiber || 0) < A('collector_fiber_kg'))
@@ -541,9 +553,9 @@
       case 'improvise': {
         // referee-v1：动作清单以外的做法。裁决（要什么、花多久、多难）在 step() 里事先由 AI 裁判给出并缓存；这里按规则检查条件并掷骰。
         if (!G.SimReferee) return fail('自由行动', '没有载入裁判（sim/referee.js）');
-        const c = siteById.get('01');
+        const canBuild = suitable(world,s.pos);
         return G.SimReferee.settle(world, s, action, { fail, weather: w, atShore: M.edgeDist(s.pos) <= A('distill_shore_m'), inWoods: sheltered(s.pos),
-          atCamp: dist([c.east_m, c.north_m], s.pos) <= (c.radius_m || 24) + 5, capacity: Body.capacity(s.body), rng: k => rng(world, k), vary: (k, f) => vary(world, k, f),
+          atCamp: canBuild, canBuild, capacity: Body.capacity(s.body), rng: k => rng(world, k), vary: (k, f) => vary(world, k, f),
           harvestSpot: (rid, qty, o) => harvestSpot(world, s, rid, qty, w, h, o),
           dawn: w.daylight && w.sun && w.sun.alt < 20 && w.date.getUTCHours() < 12,
           youngCount: (site, qty) => { const f = youngFrac(world, site); return Array.from({ length: Math.round(qty) }, (_, i) => rng(world, `young:${s.id}:${s.decisions}:${i}`) < f).filter(Boolean).length; },
@@ -551,7 +563,7 @@
           meal: (food, amount, inv, cr, young) => { const keep = [s.inventory, s.crafted, s.coconut_young]; s.inventory = { ...inv }; s.crafted = { ...cr }; s.coconut_young = young;
             try { return resolve(world, s, { type: 'eat', item: food, amount }); } finally { [s.inventory, s.crafted, s.coconut_young] = keep; if (s.crafted === undefined) delete s.crafted; } },
           poolAt: (site, rid) => { const x = siteAt(world.island, site); return x && x.pools.find(a => a.resource === rid); },
-          waterNear: () => { const nr = id => { const x = siteById.get(id); return dist([x.east_m, x.north_m], s.pos) <= (x.radius_m || 24) + 5; }; if (nr('08') && world.island.water.W01 > 0.01) return { key: 'W01', L: world.island.water.W01 }; if (world.island.collector && nr('01') && world.island.water.W02 > 0.01) return { key: 'W02', L: world.island.water.W02 }; return null; },
+          waterNear: () => { const nr = id => { const x = siteById.get(id); return dist([x.east_m, x.north_m], s.pos) <= (x.radius_m || 24) + 5; }; if (nr('08') && world.island.water.W01 > 0.01) return { key: 'W01', L: world.island.water.W01 }; if (world.island.collector && atCollector(world,s.pos) && world.island.water.W02 > 0.01) return { key: 'W02', L: world.island.water.W02 }; return null; },
           siteFor: rid => { const x = D.sites.filter(site => dist([site.east_m, site.north_m], s.pos) <= (site.radius_m || 24) + 5).map(site => world.island.sites.find(y => y.id === site.id)).find(st => st.pools.some(a => a.resource === rid)); return x ? x.id : null; } });
       }
       default: return fail('发呆', `无法理解的动作“${type}”`);
@@ -643,7 +655,8 @@
       world.collectorBy = null;
       if (!world.island.collector) {
         s.inventory.wood -= A('collector_wood_kg'); s.inventory.fiber -= A('collector_fiber_kg');
-        world.island.collector = true; M.event(world.island, `${s.name}在营地搭起集雨器（W02启用）`);
+        world.island.collectorPos = s.pos.slice();
+        world.island.collector = true; M.event(world.island, `${s.name}在这里搭起集雨器（W02启用）`);
         for (const o of world.survivors) learnPlaces(world, o);   // v7.2：在场的人当场看到集雨器建成，营地标签立刻更新（不在附近的人不变）
       }
     }
@@ -777,6 +790,9 @@
     const w = typeof json === 'string' ? JSON.parse(json) : json;
     if (!w || w.version !== VERSION) throw Error('存档版本不匹配（需要 ' + VERSION + '）');
     M.validate(w.island);
+    for (const s of w.survivors || []) if (s.memory?.places) {
+      s.memory.places = s.memory.places.filter(p => p.site !== '01' || w.island.collector);
+    }
     if (!Array.isArray(w.survivors) || !w.survivors.length) throw Error('存档缺少求生者');
     for (const s of w.survivors) if (!s.body || !Array.isArray(s.pos) || !M.inside(s.pos)) throw Error('求生者数据不合法：' + s.name);
     return w;
@@ -802,5 +818,5 @@
     return '﻿' + [cols.join(','), ...rows.map(r => cols.map(c => esc(r[c])).join(','))].join('\n');
   }
 
-  G.SimEngine = { VERSION, STEP, walkPath, instruct, create, step, runUntil, perceive, resolve, serialize, restore, survivorSummary, toCSV, relDir, dayIndex, clockWords };
+  G.SimEngine = { collectorPos, VERSION, STEP, walkPath, instruct, create, step, runUntil, perceive, resolve, serialize, restore, survivorSummary, toCSV, relDir, dayIndex, clockWords };
 })(globalThis);

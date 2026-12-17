@@ -130,6 +130,7 @@
     const saved = deps.loadWorld ? await deps.loadWorld(idx) : null;
     if (saved) world = E.restore(saved);
     if (!world) world = newWorld(job, cfg, exp.lib || { items: [] });
+    if (deps.onWorld) deps.onWorld(world, job);
     const decide = job.arm === 'rule' ? P.rulePolicy(world) : deps.llm;
     let paused = false;
     await E.runUntil(world, decide, cfg.maxHours, async w => {
@@ -232,7 +233,36 @@
     </body></html>`;
   }
 
-  G.SimLives = { NAME, ARMS, METRICS, DEFAULTS, config, plan, seedFor, estimate, addLessons, libraryText, libraryChars, needsMerge, mergeMessages, parseMerged, newWorld, lifeRow, newExperiment, runJob, runNext, chartSVG, armStats, csvRows, reportHTML, decisionsRecord };
+  function showMap(data) {
+    if (!$('mapBar')) return;
+    if (data?.places) delete data.places['01'];
+    $('mapBar').hidden = !data;
+    $('mapSummary').textContent = data ? data.summary : '';
+    G.storyMap = data;
+    G.dispatchEvent(new Event('story-map'));
+  }
+  function recordMap(st, world, title) {
+    const s = world.survivors[0], hour = world.island.hour;
+    const m = st.map || (st.map = { trail: [], places: {} });
+    const last = m.trail[m.trail.length - 1];
+    if (!last || last[0] !== s.pos[0] || last[1] !== s.pos[1]) {
+      m.trail.push(s.pos.slice());
+      if (m.trail.length > 25) m.trail.shift();
+    }
+    for (const p of s.memory.places) {
+      if (p.site && p.site !== '01') m.places[p.site] = { pos: p.pos.slice(), name: p.name.replace(/^地点\d+：/, '') };
+    }
+    m.buildings = (world.structures || []).map(x => ({ pos: x.pos.slice(), name: x.name, shelter: x.shelter }));
+    if (world.island.collector) {
+      m.buildings.push({ pos: E.collectorPos(world.island).slice(), name: '集雨器' });
+    }
+    m.hour = hour;
+    m.person = s.name + (s.body.alive ? '' : ' · 最后位置');
+    m.summary = `${title} · 已探索 ${Object.keys(m.places).length} 处 · 建成 ${m.buildings.length} 处`;
+    showMap(m);
+  }
+
+  G.SimLives = { showMap, recordMap, NAME, ARMS, METRICS, DEFAULTS, config, plan, seedFor, estimate, addLessons, libraryText, libraryChars, needsMerge, mergeMessages, parseMerged, newWorld, lifeRow, newExperiment, runJob, runNext, chartSVG, armStats, csvRows, reportHTML, decisionsRecord };
 
   /* ---------- 页面（多人页“7 轮回实验”） ---------- */
   if (typeof document === 'undefined') return;
@@ -280,13 +310,19 @@
     running = true; pauseReq = false; render();
     if (!c.local) G.CostMeter?.startRun('轮回实验');
     let out = 'done', lastPaint = 0;
+    const mapStep = (w, job) => {
+      const key = job.arm + ':' + job.life;
+      if (exp.mapJob !== key) { exp.map = null; exp.mapJob = key; }
+      recordMap(exp, w, `第 ${job.life} 次 · ${ARMS[job.arm]} · ${E.clockWords(w.island.hour)}`);
+    };
     try {
       while (out === 'done') {
         out = await runNext(exp, {
           llm, call, llm_settings: settings,
           shouldPause: () => pauseReq,
           onUsage: r => G.CostMeter?.addUsage(r.usage ? { ...r.usage, calls: 1 } : null, { local: c.local }),
-          onStep: async (w, job) => { if (Date.now() - lastPaint > 400) { lastPaint = Date.now(); $('lvStatus').textContent = `实验 ${exp.id}：第 ${job.life}/${exp.cfg.lives} 条命 · ${ARMS[job.arm]} · 第 ${w.island.hour} 小时${w.survivors[0].body.alive ? '' : '（已死亡）'}`; await (G.KeepAlive ? G.KeepAlive.tick() : new Promise(r => setTimeout(r, 0))); } },
+          onWorld: mapStep,
+          onStep: async (w, job) => { mapStep(w, job); if (Date.now() - lastPaint > 400) { lastPaint = Date.now(); $('lvStatus').textContent = `实验 ${exp.id}：第 ${job.life}/${exp.cfg.lives} 条命 · ${ARMS[job.arm]} · 第 ${w.island.hour} 小时${w.survivors[0].body.alive ? '' : '（已死亡）'}`; await (G.KeepAlive ? G.KeepAlive.tick() : new Promise(r => setTimeout(r, 0))); } },
           saveWorld: (i, j) => idb.set(exp.id + ':current', j), loadWorld: () => idb.get(exp.id + ':current'),
           saveRecord: (k, rec) => idb.set(k, rec)
         });
@@ -301,13 +337,21 @@
   function init() {
     if (!$('lives')) return;
     exp = load();
+    showMap(exp?.map || null);
+    if ($('mapOpen')) $('mapOpen').onclick = () => G.dispatchEvent(new Event('story-locate'));
+    if (exp?.current && !exp.map) {
+      const old = exp;
+      idb.get(exp.id + ':current').then(json => {
+        if (json && old === exp && !running && !exp.map) recordMap(exp, E.restore(json), '已暂停');
+      }).catch(() => {});
+    }
     if (exp) { const c = exp.cfg; $('lvLives').value = c.lives; $('lvSeed').value = c.seed; $('lvSeedMode').value = c.seedMode; $('lvDays').value = c.maxDays; $('lvControl').checked = c.control; $('lvItems').value = c.maxItems; $('lvChars').value = c.maxChars; $('lvPersona').value = c.persona || ''; }
     for (const id of ['lvLives', 'lvSeed', 'lvSeedMode', 'lvDays', 'lvControl', 'lvItems', 'lvChars', 'lvPriceIn', 'lvPriceOut']) $(id).addEventListener('input', showEstimate);
     $('lvMetric').onchange = render;
     $('lvNew').onclick = async () => {
       if (exp && exp.next < exp.jobs.length && !confirm('当前实验还没跑完，开始新实验会替换它（已导出的文件不受影响）。继续？')) return;
       if (exp) await idb.del(exp.id + ':current').catch(() => { });
-      exp = newExperiment(readCfg()); save(); render(); loop();
+      showMap(null); exp = newExperiment(readCfg()); save(); render(); loop();
     };
     $('lvPause').onclick = () => { if (running) { pauseReq = true; render(); } };
     $('lvResume').onclick = loop;
@@ -322,7 +366,7 @@
       if (!exp || !confirm('清除这个轮回实验（进度、经验库和本机保存的决策记录）？先导出需要的文件。')) return;
       const keys = await idb.keys().catch(() => []);
       for (const k of keys) if (String(k).startsWith(exp.id + ':')) await idb.del(k).catch(() => { });
-      exp = null; localStorage.removeItem(KEY); render();
+      showMap(null); exp = null; localStorage.removeItem(KEY); render();
     };
     render();
   }

@@ -277,32 +277,9 @@
   }
 
   // 仅保存研究者地图所需的足迹与见闻，不传入角色的感知或提示词。
-  function showMap(data) {
-    $('mapBar').hidden = !data;
-    $('mapSummary').textContent = data ? data.summary : '';
-    G.storyMap = data;
-    G.dispatchEvent(new Event('story-map'));
-  }
+  function showMap(data) { L.showMap(data); }
   function recordMap() {
-    const s = world.survivors[0], hour = world.island.hour;
-    const m = st.map || (st.map = { trail: [], places: {} });
-    const last = m.trail[m.trail.length - 1];
-    if (!last || last[0] !== s.pos[0] || last[1] !== s.pos[1]) {
-      m.trail.push(s.pos.slice());
-      if (m.trail.length > 25) m.trail.shift();
-    }
-    for (const p of s.memory.places) {
-      if (p.site) m.places[p.site] = { pos: p.pos.slice(), name: p.name.replace(/^地点\d+：/, '') };
-    }
-    m.buildings = (world.structures || []).map(x => ({ pos: x.pos.slice(), name: x.name, shelter: x.shelter }));
-    if (world.island.collector) {
-      const camp = G.IslandModel.D.sites.find(x => x.id === '01');
-      m.buildings.push({ pos: [camp.east_m, camp.north_m], name: '集雨器' });
-    }
-    m.hour = hour;
-    m.person = s.name + (s.body.alive ? '' : ' · 最后位置');
-    m.summary = `第 ${st.life} 次 · ${timeLabel(hour)} · 已探索 ${Object.keys(m.places).length} 处 · 建成 ${m.buildings.length} 处`;
-    showMap(m);
+    L.recordMap(st, world, `第 ${st.life} 次 · ${timeLabel(world.island.hour)}`);
   }
 
   function startLife() {
