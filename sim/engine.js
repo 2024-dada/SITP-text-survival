@@ -422,14 +422,26 @@
             text: `吃了${round2(used)}${cf.unit}${cname}` };
         }
         if (!rule) return fail('进食', `“${action.item}”不能直接吃`);
-        const have = s.inventory[item] || 0;
-        if (have < rule.per - 1e-9) return fail('进食', '身上没有' + R.ITEMS[item].name);
+        let have = s.inventory[item] || 0, pick = null;
+        // v8.0.3：身上没有、脚边就有（岛上描述过的东西），先捡起来再吃，不用另说一句
+        if (have < rule.per - 1e-9 && R.ITEMS[item].from && R.HARVEST[R.ITEMS[item].from]) {
+          const rid = R.ITEMS[item].from, fr = R.HARVEST[rid], spot = harvestSpot(world, s, rid, fr.yield, w, h, { night: true });
+          if (!spot.err) {
+            if (rng(world, `pick:${s.id}:${s.decisions}`) >= Math.min(1, fr.success * PX(world, 'harvest_success_mult', 1)) * Body.capacity(s.body))
+              return { ok: false, verb: '捡' + R.ITEMS[item].name, reason: `在脚边找了一阵，没捡到能吃的${R.ITEMS[item].name}`, hours: q4(fr.minutes / 60), met: R.MET[fr.met].value, mode: 'active' };
+            const pool = world.island.sites.find(x => x.id === spot.site).pools.find(a => a.resource === rid);
+            pick = { site: spot.site, rid, qty: Math.min(pool.amount, fr.yield), minutes: fr.minutes };
+            if (rid === 'R03') { const f = youngFrac(world, spot.site); const wantOld = /老|成熟/.test(String(action.item || '')); pick.young = wantOld ? 0 : Array.from({ length: Math.round(pick.qty) }, (_, i) => rng(world, `young:${s.id}:${s.decisions}:${i}`) < f).filter(Boolean).length; }
+            have += pick.qty;
+          }
+        }
+        if (have < rule.per - 1e-9) return fail('进食', '身上没有' + R.ITEMS[item].name + '，脚边也没有');
         const units = Math.max(1, Math.min(Math.floor(have / rule.per + 1e-9), Math.floor((Number(action.amount) || rule.per) / rule.per + 1e-9) || 1, 4));
         if (item === 'coconut' && !(s.inventory.stone > 0) && !['石刀', '石锤', '手斧', '骨刀'].some(k => (s.crafted || {})[k] > 0) && rng(world, `open:${s.id}:${s.decisions}`) >= A('open_coconut_no_stone_success'))
           return { ok: false, verb: '开椰果', reason: '没有石块，砸了半天没打开', hours: STEP, met: R.MET.craft.value, mode: 'active' };
         if (item === 'coconut') {
           // 说了“老椰”就先开老椰，否则先开嫩椰（水多）。
-          const wantOld = /老|成熟/.test(String(action.item || '')), y = youngOf(s), o = Math.round(have) - y;
+          const wantOld = /老|成熟/.test(String(action.item || '')), y = youngOf(s) + (pick ? pick.young || 0 : 0), o = Math.round(have) - y;
           const nOld = wantOld ? Math.min(units, o) : Math.max(0, units - y), nYoung = units - nOld;
           const RY = R.EAT.coconut_young, RO = R.EAT.coconut, kw = R.FOOD.coconut_water_kcal_L.value;
           const wm = PX(world, 'coconut_water_mult', 1);
@@ -441,8 +453,8 @@
             const m1 = RR.meat_kg * vary(world, `cm:${s.id}:${s.decisions}:${i}`, R.VARY.coconut_meat.value);
             water += w1; kcal += m1 * R.FOOD[RR.kcal_key].value + w1 * kw;
           }
-          return { ok: true, verb: '开椰果吃喝', hours: q4(units * rule.minutes / 60), met: R.MET.eat.value, mode: 'active',
-            eat: { item, used: units, young: nYoung, kcal, water }, text: `开了${[nYoung ? `嫩椰${nYoung}个` : '', nOld ? `老椰${nOld}个` : ''].filter(Boolean).join('、')}，喝到约${water.toFixed(2)}升椰子水，吃了椰肉` };
+          return { ok: true, verb: '开椰果吃喝', hours: q4(units * rule.minutes / 60 + (pick ? pick.minutes / 60 : 0)), met: R.MET.eat.value, mode: 'active', ...(pick ? { harvest: pick } : {}),
+            eat: { item, used: units, young: nYoung, kcal, water }, text: `${pick ? '从脚边捡起椰果，' : ''}开了${[nYoung ? `嫩椰${nYoung}个` : '', nOld ? `老椰${nOld}个` : ''].filter(Boolean).join('、')}，喝到约${water.toFixed(2)}升椰子水，吃了椰肉` };
         }
         // 2.1：每份食物的可食肉按种子波动（R.VARY.animal_meat）。
         let kcal = 0;

@@ -366,6 +366,24 @@ async function runActs(w, pol, n) { for (let i = 0; i < n && !w.finished; i++) {
     ok(G.SimEffects.BY_ID.S24 && G.SimEffects.BY_ID.S24.tools.length === 0, '有不用容器、不用营地的集雨坑（S24）');
   }
 
+  section('固定“吃”：身上没有、脚边有就先捡再吃（组长 12-17 日记里 20 次“身上没有椰果”）');
+  {
+    let got = null;
+    for (let seed = 1; seed <= 40 && !got; seed++) {
+      const w = E.create({ seed, survivors: [{ name: '戊' }] }), s = w.survivors[0];
+      const site = w.island.sites.find(x => x.pools.some(p => p.resource === 'R03' && p.amount > 3));
+      const sd = site && D.sites.find(x => x.id === site.id);
+      if (!sd) continue;
+      s.pos = [sd.east_m, sd.north_m]; s.inventory = { stone: 1 }; w.island.hour = 9;
+      for (let d = 0; d < 10 && !got; d++) { s.decisions = d; const r = E.resolve(w, s, { type: 'eat', item: '嫩椰果' }); if (r.ok) got = r; }
+    }
+    ok(got && got.harvest && got.harvest.rid === 'R03' && got.eat && got.eat.water > 0 && /从脚边捡起椰果/.test(got.text), '脚边有椰果时“吃椰果”直接捡起来开了吃：' + (got ? got.text : '没成功'));
+    const w2 = E.create({ seed: 3, survivors: [{ name: '己' }] }), s2 = w2.survivors[0]; s2.inventory = {}; s2.pos = [9999, 9999];
+    const r2 = E.resolve(w2, s2, { type: 'eat', item: '椰果' });
+    ok(!r2.ok && /脚边也没有/.test(r2.reason), '脚边也没有时照样失败：' + r2.reason);
+    ok(G.SimEffects.BY_ID.W05 && G.SimEffects.BY_ID.W07, '有挖渗水坑、翻树洞积水的基');
+  }
+
   section('没接裁判时');
   {
     const w = E.create({ seed: 2, survivors: [{ name: '甲' }] });

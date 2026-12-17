@@ -179,6 +179,9 @@
   eat('E10', '吃椰肉', '椰肉'); eat('E11', '吃烤椰肉', '烤椰肉'); eat('E12', '吃椰干', '椰干'); eat('E13', '吃烤羊肉', '烤羊肉'); eat('E14', '吃烤鸟肉', '烤鸟肉');
 
   // —— 当场得水（water）
+  add('W05', 'water', '在沙岸高潮线以上挖渗水坑', { needs: ['shore'], hours: 1.5, met: 4, success: 0.6, L: 0.4, note: '沙里渗出的水略咸，能小口喝；挖坑费力（模拟设定）' });
+  add('W06', 'water', '用挖掘棒挖渗水坑', { needs: ['shore'], tools: ['挖掘棒'], hours: 1, met: 3.5, success: 0.7, L: 0.5 });
+  add('W07', 'water', '翻找树洞石缝里的积水', { needs: ['woods'], hours: 0.5, met: 2, success: 0.25, L: 0.08, note: '没下过雨时多半是干的，量很少（模拟设定）' });
   add('W01', 'water', '用椰壳碗收集蒸馏水', { in: { wood: 1, fiber: 0.1 }, tools: ['stone', '椰壳碗'], needs: ['shore', 'dry'], hours: 1, met: 2.5, success: 0.6, L: 0.25, note: '热石煮海水，椰壳碗盖着收水汽，比纤维团拧（0.2 L）略多' });
   add('W02', 'water', '在火边用热石煮海水', { in: { wood: 1 }, tools: ['stone', '椰壳碗'], needs: ['shore', 'fire'], hours: 1, met: 2.5, success: 0.9, L: 0.25, note: '已有火，不用再钻木' });
   add('W03', 'water', '张开嘴和叶子接雨喝', { needs: ['rain'], hours: 0.5, met: 1.2, success: 0.95, L_per_h: 0.3 });

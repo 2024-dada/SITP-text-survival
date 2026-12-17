@@ -112,7 +112,7 @@
       '岛上没有：金属、塑料、布、玻璃、锅碗瓶罐等现成容器、火柴打火机、绳子（只能用纤维搓）。用到这些东西的做法 feasible=false。生火只能钻木，干燥时也常失败。',
       made.length ? `求生者们已经做出过的东西（可以当工具或材料）：${made.join('、')}。` : '还没有人做出过别的东西。',
       '物品名请用：枯木、草叶纤维、椰果、石块、空壳碎屑、生鱼、贝类、小型甲壳类，或上面“已经做出过的东西”的名字，或本次 makes 里新做的东西。',
-      '表里有合适的基就直接用（捡东西、吃喝、搭棚、生火都有），不要拒绝，也不要叫求生者换个说法或改用别的动作；棚子、火堆在哪儿都能搭，搭在他当时站的地方。只有岛上根本没有那种材料、或者违背常识时才 feasible=false。reason、success_text、fail_text 是给求生者看的，里面不要出现编号。',
+      '表里有合适的基就直接用（捡东西、吃喝、搭棚、生火都有），不要拒绝，也不要叫求生者换个说法或改用别的动作；棚子、火堆在哪儿都能搭，搭在他当时站的地方。只有岛上根本没有那种材料、或者违背常识时才 feasible=false。reason、success_text、fail_text 是给求生者看的，里面不要出现编号，也不能写他看到、发现、找到了什么（看到什么由世界决定，你不知道）。',
       '规则：1) 做出的东西不能比用掉的材料重，不能凭空出现材料或食物；2) 自由动作不能直接产生热量（吃东西用固定动作）；3) 得到的水只能来自海水（要生火，消耗枯木）或正在下的雨，没有容器时当场喝掉；4) 从岛上采东西要写 harvest，并且通常要先做出工具；5) 数字要符合常识，宁可保守。',
       '校准样例（固定动作写成这个格式的样子）：',
       '- 徒手采椰果：{"hours":0.5,"met":3,"where":"any","harvest":{"target":"椰果","qty":1},"success":0.7}',
@@ -593,7 +593,7 @@
     improv.basis = steps;
     const scout = steps.find(x => x.radius);
     return { ok: true, verb, hours: q4(time), met, mode: 'active', improv, ...(harvests.length ? { harvests } : {}), todo, ...(meal ? { eat: meal } : {}), ...(scout ? { scoutRadius: scout.radius } : {}),
-      text: [ru.success_text, ...bits, why ? `接下来${why}，停了下来` : '', hurt ? '不过弄伤了手' : '', restTxt].filter(Boolean).join('；') };
+      text: [...bits, why ? `接下来${why}，停了下来` : '', hurt ? '不过弄伤了手' : '', restTxt].filter(Boolean).join('；') };
   }
   /* 动作结束时把效果基真正作用到世界上（与 settleBases 的顺序一致）。采集的东西已由引擎先放进背包。 */
   function applyBases(world, s, steps, Body, pos) {
