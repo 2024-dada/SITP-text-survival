@@ -679,7 +679,7 @@
       if (!s.body.alive) continue;
       const w = weatherAt(world, s.pos, h + STEP / 2);
       const act = s.current || { met: R.MET.rest.value, mode: 'rest' };
-      Body.step(s.body, STEP, { temperature: w.temperature + (G.SimReferee ? G.SimReferee.warmth(world, s.pos, s, w.temperature) : 0), rain: w.rain, daylight: w.daylight, sheltered: sheltered(s.pos) || !!(world.structures && G.SimReferee && G.SimReferee.shelterNear(world, s.pos)), sun_alt: w.sun ? w.sun.alt : 0, cloud: w.cloud || 0, params: world.params || null }, act, h + STEP);
+      Body.step(s.body, STEP, { temperature: w.temperature + (G.SimReferee ? G.SimReferee.warmth(world, s.pos, s, w.temperature) : 0), rain: w.rain, daylight: w.daylight, sheltered: sheltered(s.pos) || !!(world.structures && G.SimReferee && G.SimReferee.shelterNear(world, s.pos)), sun_alt: w.sun ? w.sun.alt : 0, cloud: w.cloud || 0, humidity: w.humidity, wind: w.wind, params: world.params || null }, act, h + STEP);
       if (!s.body.alive) { releaseOnDeath(world, s); addLog(world, s, `${s.name}死亡（${s.body.death_cause}）`); M.event(I, `${s.name}死亡：${s.body.death_cause}`); s.current = null; }
       // 2.0：干活干到一半倒下——打断动作，开始时占用的采集物、水、建造资格照“人死时”的办法退回；下一步被迫休息。
       else if (s.body.collapse && s.current && !['rest', 'sleep'].includes(s.current.mode) && s.current.end > h + STEP + 1e-9) {

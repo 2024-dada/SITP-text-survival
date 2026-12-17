@@ -10,23 +10,38 @@
  function sun(date){let day=Math.floor((date-Date.UTC(date.getUTCFullYear(),0,0))/86400000),decl=23.44*Math.sin(2*Math.PI*(day-81)/365)*Math.PI/180,lat=D.origin.latitude*Math.PI/180,h=(date.getUTCHours()-12)*15*Math.PI/180,alt=Math.asin(Math.sin(lat)*Math.sin(decl)+Math.cos(lat)*Math.cos(decl)*Math.cos(h));let az=(Math.atan2(Math.sin(h),Math.cos(h)*Math.sin(lat)-Math.tan(decl)*Math.cos(lat))*180/Math.PI+180)%360;return{alt:alt*180/Math.PI,az};}
  const byDay=new Map(D.weather.map(r=>[r[0].slice(5),r]));
  // Rain onset uses a seeded 15-minute slot per simulated date; daily amount and duration stay unchanged.
- function uncachedWeather(hour,seed){const date=dateOf(hour,seed),seededCal=CALENDAR.mode==='seeded',y=date.getUTCFullYear(),m=date.getUTCMonth(),day=date.getUTCDate(),days=new Date(Date.UTC(y,m+1,0)).getUTCDate(),shift=y===2027&&!seededCal?0:Math.floor(rnd(seed,`rain-shift:${y}:${m}`)*5)-2,refDay=((day-1+shift)%days+days)%days+1,key=`${String(m+1).padStart(2,'0')}-${String(refDay).padStart(2,'0')}`;let row=byDay.get(key)||byDay.get('02-28'),phase=(date.getUTCHours()+date.getUTCMinutes()/60-14)*Math.PI/12,yearFactor=y===2027&&!seededCal?1:.8+rnd(seed,`rain-scale:${y}`)*.4,duration=Number(row[7])||0,latestStart=Math.max(0,24-duration),slots=Math.floor(latestStart*4+1e-9)+1,startHour=row[3]>0&&duration>0?Math.floor(rnd(seed,`rain-start:${y}:${m}:${day}`)*slots)/4:-1,dayHour=date.getUTCHours()+date.getUTCMinutes()/60,mm=dayHour>=startHour&&dayHour<startHour+duration?row[3]/duration*yearFactor:0,cloud=mm>0?.92:rnd(seed,`cloud:${y}:${m}:${day}:${Math.floor(dayHour/4)}`)*.7;
+ // 天气底板（sim-rules-2.3，改动记录第 22 条）：seeded 日历下每局按种子从 D.weatherBases（组员做的 4 套全年逐日底板）里抽一套；
+ // 日雨量、最高/最低温、湿度、云量、风速等取自底板；雨日内逐小时雨量取自 ERA5 订正雨型（见 脚本/天气底板/build_weather_bases.py）。
+ // fixed 日历（1.3 兼容）仍用上面的旧 D.weather 表，行为不变。
+ const BASES=(D.weatherBases||[]).map(b=>({id:b.id,label:b.label,enso:b.enso,byDay:new Map(b.days.map(r=>[r[0],r]))}));
+ function weatherBaseOf(seed){if(!BASES.length||CALENDAR.mode!=='seeded')return null;if(CALENDAR.base){const f=BASES.find(b=>b.id===CALENDAR.base);if(f)return f;}return BASES[Math.floor(rnd(seed,'weather-base')*BASES.length)];}
+ function baseDayWeather(hour,seed,base){const date=dateOf(hour,seed),y=date.getUTCFullYear(),m=date.getUTCMonth(),day=date.getUTCDate(),days=new Date(Date.UTC(y,m+1,0)).getUTCDate(),shift=Math.floor(rnd(seed,`rain-shift:${y}:${m}`)*5)-2,refDay=((day-1+shift)%days+days)%days+1,key=`${String(m+1).padStart(2,'0')}-${String(refDay).padStart(2,'0')}`;
+  const row=base.byDay.get(key)||base.byDay.get('02-28'),[,dayRain,tmax,tmin,rh,dayCloud,pressure,wind,gust,windDir,radiation,wave,sst,shape]=row,dayHour=date.getUTCHours()+date.getUTCMinutes()/60,mm=shape?shape[Math.floor(dayHour)]/100:0,phase=(dayHour-14)*Math.PI/12;
+  const cloud=mm>0?Math.max(.85,dayCloud):clamp(dayCloud+(rnd(seed,`cloud:${y}:${m}:${day}:${Math.floor(dayHour/4)}`)-.5)*.3,.02,.98),humidityDry=clamp(rh-13*Math.cos(phase),40,100),s=sun(date),tide=.5*Math.cos(2*Math.PI*hour/12.416667),season=[11,0,1].includes(m)?'湿季盛期':[2,3,4].includes(m)?'湿转干过渡':[5,6,7].includes(m)?'干季阶段':'干转湿过渡';
+  return{date,rain:mm,temperature:(tmax+tmin)/2+(tmax-tmin)/2*Math.cos(phase),cloud,sun:s,tide,daylight:s.alt>0,label:mm>5?'较强降雨':mm>0?'降雨':cloud>.5?'多云':'晴间多云',season,yearFactor:1,
+   humidity:mm>0?Math.max(95,humidityDry):humidityDry,humidityDry,wind,gust,windDir,pressure,radiationDayMJ:radiation,wave,sst,dayRainMm:dayRain,weatherBase:{id:base.id,label:base.label,enso:base.enso}};}
+ function uncachedWeather(hour,seed){const base=weatherBaseOf(seed);if(base)return baseDayWeather(hour,seed,base);const date=dateOf(hour,seed),seededCal=CALENDAR.mode==='seeded',y=date.getUTCFullYear(),m=date.getUTCMonth(),day=date.getUTCDate(),days=new Date(Date.UTC(y,m+1,0)).getUTCDate(),shift=y===2027&&!seededCal?0:Math.floor(rnd(seed,`rain-shift:${y}:${m}`)*5)-2,refDay=((day-1+shift)%days+days)%days+1,key=`${String(m+1).padStart(2,'0')}-${String(refDay).padStart(2,'0')}`;let row=byDay.get(key)||byDay.get('02-28'),phase=(date.getUTCHours()+date.getUTCMinutes()/60-14)*Math.PI/12,yearFactor=y===2027&&!seededCal?1:.8+rnd(seed,`rain-scale:${y}`)*.4,duration=Number(row[7])||0,latestStart=Math.max(0,24-duration),slots=Math.floor(latestStart*4+1e-9)+1,startHour=row[3]>0&&duration>0?Math.floor(rnd(seed,`rain-start:${y}:${m}:${day}`)*slots)/4:-1,dayHour=date.getUTCHours()+date.getUTCMinutes()/60,mm=dayHour>=startHour&&dayHour<startHour+duration?row[3]/duration*yearFactor:0,cloud=mm>0?.92:rnd(seed,`cloud:${y}:${m}:${day}:${Math.floor(dayHour/4)}`)*.7;
  let s=sun(date),tide=.5*Math.cos(2*Math.PI*hour/12.416667),season=[11,0,1].includes(m)?'湿季盛期':[2,3,4].includes(m)?'湿转干过渡':[5,6,7].includes(m)?'干季阶段':'干转湿过渡';return{date,rain:mm,temperature:(row[4]+row[5])/2+(row[4]-row[5])/2*Math.cos(phase),cloud,sun:s,tide,daylight:s.alt>0,label:mm>5?'较强降雨':mm>0?'降雨':cloud>.5?'多云':'晴间多云',season,yearFactor};}
  const weatherCache=new Map();
  // 开局日期日历。sim-rules-2.0 起默认 seeded；fixed＝1.3 的 2027-05-01 09:00 固定开局（setCalendar({mode:'fixed'}) 可切回）。
  // seeded：开局日期按种子在一年 365 天里抽（仍是当地 09:00），雨日平移 ±2 天、年雨量 ×0.8–1.2 对所有年份生效。（改动记录第 7、8 条）
+ // sim-rules-2.3 起 seeded 改用天气底板（上面 weatherBaseOf）：仍保留按种子的雨日 ±2 天平移，不再乘 0.8–1.2 年雨量系数（底板本身就是不同年景）。
  let CALENDAR={mode:'seeded'};
  function startOffsetH(seed){return CALENDAR.mode==='seeded'?Math.floor(rnd(seed,'start-day')*365)*24:0;}
  function dateOf(hour,seed){return new Date(EPOCH+(hour+startOffsetH(seed))*H);}
- function setCalendar(c){CALENDAR={mode:c&&c.mode==='seeded'?'seeded':'fixed'};weatherCache.clear();return CALENDAR.mode;}
+ function setCalendar(c){CALENDAR={mode:c&&c.mode==='seeded'?'seeded':'fixed',base:c&&c.base||null};weatherCache.clear();return CALENDAR.mode;}
+ // 检查和复现用：setWeatherBase('B2023') 强制所有局用某套底板；setWeatherBase(null) 恢复按种子随机。
+ function setWeatherBase(id){CALENDAR={...CALENDAR,base:id||null};weatherCache.clear();return CALENDAR.base;}
+ function weatherBases(){return BASES.map(b=>({id:b.id,label:b.label,enso:b.enso}));}
  function calendar(){return CALENDAR.mode;}
  function baseWeather(hour,seed){let bucket=Math.floor(hour*4+1e-9),h=bucket/4,key=CALENDAR.mode+':'+seed+':'+bucket;if(!weatherCache.has(key)){if(weatherCache.size>4096)weatherCache.clear();weatherCache.set(key,uncachedWeather(h,seed));}return weatherCache.get(key);}
  // A slow east-to-west rain-band translation; speed is a scenario setting, not measured wind.
  const RAIN_CROSSING_HOURS=2;
  function weather(hour,seed,p){let cached=baseWeather(hour,seed),w={...cached,date:dateOf(hour,seed)};if(!p)return w;let delay=clamp((D.bounds[2]-p[0])/(D.bounds[2]-D.bounds[0]),0,1)*RAIN_CROSSING_HOURS;
  let rain=0;for(let i=0;i<4;i++)rain+=baseWeather(hour-delay-i*.125,seed).rain/4;
- let approaching=baseWeather(hour-delay+.5,seed).rain>0;let cloud=rain>0?.94:approaching?Math.max(.78,w.cloud):Math.min(w.cloud,.7);
- return{...w,rain,cloud,label:rain>5?'局地较强降雨':rain>0?'局地降雨':approaching?'雨云接近':'当地无雨',rainDelay:delay};}
+ let approaching=baseWeather(hour-delay+.5,seed).rain>0;let cloud=rain>0?.94:approaching?Math.max(.78,w.cloud):w.weatherBase?w.cloud:Math.min(w.cloud,.7);
+ const local=w.weatherBase?{humidity:rain>0?Math.max(95,w.humidityDry):w.humidityDry}:{};
+ return{...w,...local,rain,cloud,label:rain>5?'局地较强降雨':rain>0?'局地降雨':approaching?'雨云接近':'当地无雨',rainDelay:delay};}
  const ECOLOGY_CONFIG={
   habitats:{
    browse:{name:'山羊可食植被折算量',stock:12000,capacity:22000,annualRegrowth:15000,usable:.55,condition:.9,unit:'kg干物质'},
@@ -126,5 +141,5 @@
   for(const k of ['dayRainMm','dayTemperature','dayHours'])if(!Number.isFinite(x.ecology[k])||x.ecology[k]<0)throw Error('天气累计值不合法');
   return x;
  }
- G.IslandModel={D,create,tick,weather,harvest,totals,ecologySummary,inside,terrain,zone,edgeDist,validate,rnd,event,RAIN_CROSSING_HOURS,setCalendar,calendar,startOffsetH,dateOf};
+ G.IslandModel={D,create,tick,weather,harvest,totals,ecologySummary,inside,terrain,zone,edgeDist,validate,rnd,event,RAIN_CROSSING_HOURS,setCalendar,calendar,startOffsetH,dateOf,setWeatherBase,weatherBases,weatherBaseOf:seed=>{const b=weatherBaseOf(seed);return b?{id:b.id,label:b.label,enso:b.enso}:null;}};
 })(globalThis);

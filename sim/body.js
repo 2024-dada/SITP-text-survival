@@ -92,13 +92,16 @@
     if (env.rain > 0) b.wetness = clamp(b.wetness + v('wet_gain_h') * (env.sheltered ? 0.5 : 1) * dt, 0, 1);
     else b.wetness = clamp(b.wetness - v('wet_dry_h') * dt, 0, 1);
     const local = (((hourNow - dt / 2) + 9) % 24 + 24) % 24;
-    const rh = env.rain > 0 ? 95 : 78 - 13 * Math.cos((local - 14) * Math.PI / 12);
+    // sim-rules-2.3：有天气底板时湿度、风速用底板（env.humidity / env.wind，开阔海岸风；遮蔽处 × 0.36，
+    // 取自底板参考表 Lakeba 机场风速计与 ERA5 的月比值 0.34–0.39 的中间值，模拟设定）。没有底板（fixed 日历）时沿用旧设定。
+    const rh = Number.isFinite(env.humidity) ? env.humidity : env.rain > 0 ? 95 : 78 - 13 * Math.cos((local - 14) * Math.PI / 12);
+    const wind = Number.isFinite(env.wind) ? env.wind * (env.sheltered ? 0.36 : 1) : env.sheltered ? 0.8 : 3;
     const alt = env.sun_alt || 0;
     const solar = !env.sheltered && alt > 0 ? 200 * Math.sin(alt * Math.PI / 180) * (1 - 0.75 * (env.cloud || 0)) : 0;
     b.intake24 = b.intake24.filter(x => x.h > hourNow - 24);
     const ext = {
       ambient_temp_c: env.temperature, exercise_intensity_met: act.met, clothing_wetness: b.wetness,
-      relative_humidity_pct: rh, air_velocity_m_s: env.sheltered ? 0.8 : 3, solar_load_w: solar,
+      relative_humidity_pct: rh, air_velocity_m_s: wind, solar_load_w: solar,
       sleeping: act.mode === 'sleep' ? 1 : 0, fluid_intake_l_day: b.intake24.reduce((a, x) => a + x.L, 0)
     };
     for (const k in ext) set(b, 'external', k, ext[k]);

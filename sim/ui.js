@@ -259,7 +259,7 @@
     if (!world) { $('cards').innerHTML = '<p class="hint">还没有实验。先在上方设置并点“新建这一局”。</p>'; return; }
     if (XP && xpWorld !== world) { XP.reset(); XP.record(world); xpWorld = world; }
     const w = M.weather(world.island.hour, world.seed, world.survivors[0].pos);
-    $('clock').textContent = `${hourLabel(world.island.hour)} · ${w.label} · ${w.temperature.toFixed(1)}℃ · 岩池 ${world.island.water.W01.toFixed(2)} L${world.island.collector ? ` · 集雨器 ${world.island.water.W02.toFixed(2)} L` : ''} · 种子 ${world.seed}`;
+    $('clock').textContent = `${hourLabel(world.island.hour)} · ${w.label} · ${w.temperature.toFixed(1)}℃${w.weatherBase ? ' · 风 ' + w.wind.toFixed(1) + ' m/s · 湿度 ' + Math.round(w.humidity) + '% · 天气底板：' + w.weatherBase.label : ''} · 岩池 ${world.island.water.W01.toFixed(2)} L${world.island.collector ? ` · 集雨器 ${world.island.water.W02.toFixed(2)} L` : ''} · 种子 ${world.seed}`;
     renderCards();
     const opts = '<option value="">全体</option>' + world.survivors.filter(s => s.body.alive).map(s => `<option>${esc(s.name)}</option>`).join('');
     if ($('sayTo').dataset.opts !== opts) { const keep = $('sayTo').value; $('sayTo').innerHTML = opts; $('sayTo').dataset.opts = opts; $('sayTo').value = keep; }

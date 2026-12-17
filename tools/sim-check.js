@@ -357,7 +357,7 @@ const strip = w => { const j = JSON.parse(E.serialize(w)); return JSON.stringify
 
   section('6h 规则 2.1：吃喝效果按种子波动');
   {
-    ok(/^sim-rules-2\.[12]$/.test(R.version) && !('coconut_mixed' in R.EAT) && R.VARY && R.VARY.coconut_water.value === 0.25, '规则 2.1：去掉嫩老平均值，新增波动参数');
+    ok(/^sim-rules-2\.[123]$/.test(R.version) && !('coconut_mixed' in R.EAT) && R.VARY && R.VARY.coconut_water.value === 0.25, '规则 2.1：去掉嫩老平均值，新增波动参数');
     const openN = (seed, n) => { const w = E.create({ seed, maxHours: 48, survivors: [{ name: '甲', strategy: 'forager' }] }), s = w.survivors[0], out = [];
       for (let i = 0; i < n; i++) { s.inventory = { coconut: 1, stone: 1 }; s.coconut_young = 1; const r = E.resolve(w, s, { type: 'eat', item: '嫩椰果' }); s.decisions++; out.push(r.eat); } return out; };
     const a = openN(5, 200), b = openN(5, 200), c = openN(6, 200);
@@ -542,6 +542,28 @@ const strip = w => { const j = JSON.parse(E.serialize(w)); return JSON.stringify
     const csv = E.toCSV(out.rows);
     ok(csv.startsWith('﻿') && /survived_hours/.test(csv) && /death_cause/.test(csv), 'CSV 带 BOM（Excel 不乱码），含存活时长和死因');
     ok(out.timelines.length > 0 && 'thirst' in out.timelines[0], '逐小时身体时间线可导出');
+  }
+
+  section('8 天气底板（sim-rules-2.3）');
+  {
+    const IM = M, bases = IM.weatherBases();
+    ok(bases.length === 4 && bases.every(b => b.id && b.label), '4 套天气底板都已载入');
+    const seen = new Set(); for (let s = 1; s <= 60; s++) seen.add(IM.weatherBaseOf(s).id);
+    ok(seen.size === 4, '按种子随机选底板，60 个种子里 4 套都会出现');
+    ok(IM.weatherBaseOf(17).id === IM.weatherBaseOf(17).id, '同一种子总是同一套底板（可复现）');
+    const byId = Object.fromEntries(IM.D.weatherBases.map(b => [b.id, b]));
+    let allMatch = true;
+    for (const b of IM.D.weatherBases) for (const r of b.days) if (r[13] && Math.abs(r[13].reduce((a, x) => a + x, 0) / 100 - r[1]) > 0.006) allMatch = false;
+    ok(allMatch, '每个雨日的逐小时雨量加起来等于底板日雨量');
+    IM.setWeatherBase('B2023'); let tot = 0; for (let h = 0; h < 24 * 365; h += 0.25) tot += IM.weather(h, 3).rain * 0.25;
+    const want = byId.B2023.days.reduce((a, r) => a + r[1], 0);
+    ok(Math.abs(tot - want) / want < 0.03, `强制用 2023 底板跑一整年，雨量 ${tot.toFixed(0)} mm ≈ 底板 ${want.toFixed(0)} mm（雨日 ±2 天平移，误差 <3%）`);
+    const w = IM.weather(10, 3, [0, 0]);
+    ok(Number.isFinite(w.humidity) && Number.isFinite(w.wind) && w.weatherBase.id === 'B2023', '天气里带底板湿度、风速和底板名');
+    IM.setWeatherBase(null);
+    IM.setCalendar({ mode: 'fixed' }); const wf = IM.weather(10, 3, [0, 0]);
+    ok(!wf.weatherBase && wf.humidity === undefined, 'fixed 日历（1.3 兼容）不用底板，仍是旧天气表');
+    IM.setCalendar({ mode: 'seeded' });
   }
 
   console.log(`\n通过 ${pass} 项，失败 ${fail} 项`);
