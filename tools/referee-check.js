@@ -341,6 +341,31 @@ async function runActs(w, pol, n) { for (let i = 0; i < n && !w.finished; i++) {
     ok(!/请用固定动作/.test(F.refereePrompt({})), '裁判提示词不再让它回“请用固定动作”');
   }
 
+  section('脚边有的东西自动先捡起来、搭东西不限营地、每天新办法上限（组长 12-17 日记）');
+  {
+    let spot = null;
+    for (let seed = 1; seed <= 40 && !spot; seed++) {
+      const w = E.create({ seed, survivors: [{ name: '乙' }] }), s = w.survivors[0];
+      const site = w.island.sites.find(x => ['R03', 'R01'].every(r => x.pools.some(p => p.resource === r && p.amount > 6)));
+      const sd = site && D.sites.find(x => x.id === site.id);
+      if (sd) { s.pos = [sd.east_m, sd.north_m]; s.inventory = {}; s.crafted = { 石刀: 1 }; w.island.hour = 9; spot = { w, s }; }
+    }
+    ok(spot, '找到一个脚边有椰果和枯木的地方');
+    if (spot) {
+      const { w, s } = spot; F.attach(w, null);
+      const go = (intent, bases) => { w.referee.cache[F.keyOf(intent)] = F.normalize({ feasible: true, verb: 'x', bases }, intent, {}); s.decisions++; return E.resolve(w, s, { type: 'improvise', intent }); };
+      let res = go('砸开脚边的椰子喝', [{ id: 'E01' }]);
+      ok((res.ok && res.eat && /徒手摘捡椰果/.test(res.text)) || /徒手摘捡椰果没做成/.test(res.reason || ''), '只说“砸开脚边的椰子喝”：自动先捡椰果再吃' + (res.ok ? '' : '（' + res.reason + '）'));
+      s.decisions++;
+      res = go('搭个斜顶棚', [{ id: 'S07' }]);
+      ok(res.ok && /徒手捡枯木/.test(res.text) && /搭斜顶棚：在原地搭好/.test(res.text), '搭棚缺枯木：自动先在脚边捡枯木' + (res.ok ? '：' + res.text.slice(0, 60) : '（' + res.reason + '）'));
+    }
+    const n = F.normalize({ feasible: true, hours: 2, met: 3, where: 'camp', consumes: { 枯木: 3 }, makes: { name: '集雨架', kg: 2, placed: true } }, '在这里搭集雨架', {});
+    ok(n.where === 'any', '裁判写“要在营地”也不再限定位置');
+    ok(F.HARD.new_rulings_per_day.value >= 100, '每天新办法上限放宽（自由模式几乎每句都是新的）');
+    ok(G.SimEffects.BY_ID.S24 && G.SimEffects.BY_ID.S24.tools.length === 0, '有不用容器、不用营地的集雨坑（S24）');
+  }
+
   section('没接裁判时');
   {
     const w = E.create({ seed: 2, survivors: [{ name: '甲' }] });

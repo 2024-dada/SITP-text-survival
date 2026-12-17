@@ -215,7 +215,7 @@
       case 'give': return `把${a.item || '东西'}递给${a.person || '别人'}`;
       case 'wait': return '原地待着';
       case 'distill': return '在海边生火蒸馏海水';
-      case 'improvise': return `试着${a.intent || '想个新办法'}`;
+      case 'improvise': return `试着${String(a.intent || '想个新办法').replace(/[。.！!；;，,\s]+$/, '')}`;
       default: return '不知道该做什么，愣在原地';
     }
   }

@@ -35,7 +35,7 @@
     rain_water_L_max: P(1.0, 'L', '模拟设定', '一次接雨最多 1 L（没有盛水容器，接到的当场喝掉）'),
     harvest_mult_no_tool: P(1, '×', '模拟设定', '不带工具时，自由动作的采集产量和成功率不能高于固定动作“采集”'),
     harvest_mult_tool: P(2, '×', '模拟设定', '带了自己做的工具，产量和成功率最多是固定采集的 2 倍（成功率仍不超过 0.95）'),
-    new_rulings_per_day: P(8, '次/人/天', '模拟设定', '每人每天最多请裁判裁决 8 种新做法（已裁决过的做法不限），防止花费失控'),
+    new_rulings_per_day: P(200, '次/人/天', '模拟设定', '每人每天最多请裁判裁决 200 种新做法（已裁决过的做法不限），只防程序出错时无限调用；原来 8 次在自由模式里一天就用完（组长 12-17 实跑）'),
     /* referee-v2 基本效果库（2026-12-17，组长要求世界通用地开放）：裁判只能从这几种效果里挑、组合，效果的数字由下面的公式给，裁判不能改。全部是模拟设定，待组内确认。 */
     fire_min_wood_kg: P(0.5, 'kg', '模拟设定', '生起一堆火至少要烧掉 0.5 kg 枯木'),
     fire_success_max: P(0.6, '1', '模拟设定', '钻木生火一次成功率上限（与固定动作“蒸馏海水”的生火 0.6 相同）'),
@@ -162,7 +162,7 @@
 
     let hours = num(r.hours, 1); const h2 = clamp(q4(hours), H('hours_min'), H('hours_max')); if (Math.abs(h2 - hours) > 0.13) note('耗时', hours + 'h', h2 + 'h'); out.hours = h2;
     let met = num(r.met, 2.5); const m2 = clamp(met, H('met_min'), H('met_max')); if (m2 !== met) note('强度', met + 'MET', m2 + 'MET'); out.met = m2;
-    out.where = WHERE[r.where] ? r.where : 'any';
+    out.where = WHERE[r.where] && r.where !== 'camp' ? r.where : 'any';   // 搭东西在哪儿都行（组长 12-17：安营扎寨不该限定位置）
     out.needs_daylight = r.needs_daylight === true; out.needs_dry = r.needs_dry === true;
 
     const names = (arr) => (Array.isArray(arr) ? arr : arr ? [arr] : []).map(x => str(x, 12)).filter(Boolean);
@@ -549,10 +549,29 @@
       return { err: '不认识的基' };
     }
 
-    const steps = [], bits = [];
+    const steps = [], bits = [], list = ru.bases.map(x => ({ ...x }));
+    const BARE = { wood: 'G21', fiber: 'G22', coconut: 'G23', raw_fish: 'G24', shellfish: 'G25', crab: 'G26', stone: 'G27', shell_debris: 'G28' };
+    const NAME2KEY = Object.fromEntries(Object.entries(R.ITEMS).map(([k, v]) => [v.name, k]));
+    // 缺的原料（含当工具用的石块、要吃的椰果）脚边就有时，先自动插一步“徒手捡”，不用求生者另说一句
+    const fill = (b, times, i) => {
+      const lack = {};
+      for (const [k, a] of Object.entries(b.in || {})) if (isRaw(k) && amt(k) < a * times - 1e-9) lack[k] = a * times - amt(k);
+      if (b.op !== 'eat') for (const t of b.tools || []) if (isRaw(t) && !(amt(t) > 1e-9) && !(t === 'stone' && ['石刀', '石锤', '手斧'].some(x => amt(x) >= 1))) lack[t] = 1e-6;
+      if (b.op === 'eat' && NAME2KEY[b.food] && amt(NAME2KEY[b.food]) < times - 1e-9) lack[NAME2KEY[b.food]] = times - amt(NAME2KEY[b.food]);
+      const add = [];
+      for (const [k, need] of Object.entries(lack)) {
+        const id = BARE[k]; if (!id) continue;
+        const rid = EF.BY_ID[id].rid, y = R.HARVEST[rid].yield;
+        if (env.harvestSpot(rid, y, { night: false }).err) continue;
+        add.push({ id, times: Math.min(6, Math.max(1, Math.ceil(need / (y * (1 - H('basis_vary'))) - 1e-9))), auto: true });
+      }
+      if (add.length) list.splice(i, 0, ...add);
+      return add.length;
+    };
     let time = 0, energy = 0, hurt = 0, stopAt = -1, why = '';
-    for (let i = 0; i < ru.bases.length; i++) {
-      const { id, times } = ru.bases[i], b = EF.BY_ID[id];
+    for (let i = 0; i < list.length; i++) {
+      if (!list[i].filled && !list[i].auto) { list[i].filled = true; if (fill(EF.BY_ID[list[i].id], list[i].times, i)) { i--; continue; } }
+      const { id, times } = list[i], b = EF.BY_ID[id];
       const hrs = b.op === 'eat' ? 0 : q4(b.hours * times * vr('h' + i));
       if (steps.length && time + hrs > H('hours_max') + 1e-9) { stopAt = i; why = ''; break; }   // 时间到了：剩下的留到下次
       const c = check(b, times, i);
@@ -565,7 +584,7 @@
       c.commit(); steps.push(c.st); bits.push(`${b.name}：${c.bit}`);
       const h2 = b.op === 'eat' ? c.st.hours : hrs; time += h2; energy += b.met * h2;
     }
-    const rest = stopAt >= 0 ? ru.bases.slice(stopAt) : [];
+    const rest = stopAt >= 0 ? list.slice(stopAt).map(x => ({ id: x.id, times: x.times })) : [];
     const todo = rest.length ? { verb, bases: rest } : null;
     const restTxt = rest.length ? `还有${rest.map(x => EF.BY_ID[x.id].name).join('、')}没做完（想继续就说“接着做”）` : '';
     const improv = { key: keyOf(ru.intent), consumes: {}, injury: hurt, basisRun: true };
