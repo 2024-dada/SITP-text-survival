@@ -10,6 +10,7 @@ const section = t => console.log('\n## ' + t);
 
 /* 假裁判：按意图里的关键词给出“AI 会给的原始 JSON”（故意有几条越界，看硬上限能不能截住）。 */
 const RAW = {
+  '在树根旁拿起老椰用石块打开取水肉': { feasible: true, reason: '石块砸开椰壳', verb: '砸开椰果', hours: 0.25, met: 2, tools: ['石块'], consumes: { 椰果: 1 }, makes: { name: '椰肉', count: 1, kg: 0.3 }, success: 0.9 },
   '用纤维和枯木编一个鱼笼': { feasible: true, reason: '纤维搓绳把细枝绑成漏斗笼', verb: '编鱼笼', hours: 2, met: 2, where: 'any', consumes: { 草叶纤维: 1, 枯木: 1 }, makes: { name: '鱼笼', count: 1, kg: 1.5 }, success: 0.7, injury_risk: 0.02, success_text: '编好了一个鱼笼' },
   '用枯木和纤维做一根长竿': { feasible: true, reason: '绑接两根枯枝', verb: '做长竿', hours: 0.5, met: 2, consumes: { 枯木: 1, 草叶纤维: 0.2 }, makes: { name: '长竿', count: 1, kg: 1 }, success: 0.95 },
   '用长竿打树上的椰果': { feasible: true, reason: '长竿能够到低处的果', verb: '竿打椰果', hours: 0.5, met: 3.5, tools: ['长竿'], harvest: { target: '椰果', qty: 5 }, success: 0.99, injury_risk: 0.05 },
@@ -382,6 +383,19 @@ async function runActs(w, pol, n) { for (let i = 0; i < n && !w.finished; i++) {
     const r2 = E.resolve(w2, s2, { type: 'eat', item: '椰果' });
     ok(!r2.ok && /脚边也没有/.test(r2.reason), '脚边也没有时照样失败：' + r2.reason);
     ok(G.SimEffects.BY_ID.W05 && G.SimEffects.BY_ID.W07, '有挖渗水坑、翻树洞积水的基');
+  }
+
+  section('自由行动要用的原料脚边就有时先捡（组长 12-17：“在树根旁拿起老椰……打开”报“材料不够，需要椰果1个”）');
+  {
+    const { w, pol } = fakeWorld([{ type: 'improvise', intent: '在树根旁拿起老椰用石块打开取水肉' }], 7);
+    const s = w.survivors[0];
+    const site = D.sites.find(x => G.IslandModel.inside([x.east_m, x.north_m]) && w.island.sites.find(y => y.id === x.id).pools.some(p => p.resource === 'R03' && p.amount >= 3) && w.island.sites.find(y => y.id === x.id).pools.some(p => p.resource === 'R09' && p.amount >= 2));
+    s.pos = [site.east_m, site.north_m]; s.inventory = {}; s.coconut_young = 0;
+    await runActs(w, pol, 1);
+    const last = w.log.filter(e => e.sid === s.id).slice(-1)[0].text;
+    ok(!/材料不够|身上没有/.test(last), '脚边有椰果和石块：先捡起来再打开，不再报材料不够：' + last.slice(0, 60));
+    ok(/先在脚边捡起/.test(last) || /失败/.test(last), '结果里说明先捡了什么（或按种子没做成）');
+    ok((s.coconut_young || 0) <= Math.round(s.inventory.coconut || 0), '用掉椰果后嫩椰个数不超过剩下的椰果数');
   }
 
   section('裁判一口气写几样采集（组长 12-17：“枯木、石块、草叶纤维”被判成不是岛上能采的东西）');

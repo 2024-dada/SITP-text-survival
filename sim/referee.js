@@ -366,9 +366,27 @@
     const known = world.referee && world.referee.crafts || {}, ghosts = [];
     const lbl = k => { if (!k.startsWith('craft:')) return itemLabel(k); const n = k.slice(6); if (!known[n]) ghosts.push(n); return n; };
     const ghostTip = () => ghosts.length ? `（“${ghosts.join('、')}”不是岛上现成的东西，也还没人做出来过，得先想办法做出来）` : '';
-    const lackT = ru.tools.filter(k => !hasTool(k)).map(lbl);
+    // 12-17 修（组长：“在树根旁拿起老椰……打开”仍报“材料不够，需要椰果1个”）：
+    // 要用掉的岛上原料、当工具用的石块，身上不够而脚边就有时，先就地捡起来（和固定动作“吃”、效果基的自动先捡一样），多花捡的时间。
+    const picks = [];
+    let pickHours = 0;
+    const pickUp = (k, need) => {
+      const rid = R.ITEMS[k] && R.ITEMS[k].from;
+      if (!rid || !R.HARVEST[rid] || !env.harvestSpot) return false;
+      const fr = R.HARVEST[rid], qty = Math.max(fr.yield, Math.ceil(need / fr.yield - 1e-9) * fr.yield);
+      const spot = env.harvestSpot(rid, qty);
+      if (spot.err) return false;
+      const young = rid === 'R03' && env.youngCount ? env.youngCount(spot.site, qty) : 0;
+      picks.push({ site: spot.site, rid, qty, ...(young ? { young } : {}) });
+      pickHours += fr.minutes / 60;
+      return true;
+    };
+    for (const k of ru.tools) if (!hasTool(k) && !k.startsWith('craft:')) pickUp(k, 1);
+    for (const [k, a] of Object.entries(ru.consumes)) if (!k.startsWith('craft:') && !has(k, a)) pickUp(k, a - (s.inventory[k] || 0));
+    const picked = k => picks.some(p => R.RESOURCE_ITEM[p.rid] === k);
+    const lackT = ru.tools.filter(k => !hasTool(k) && !picked(k)).map(lbl);
     if (lackT.length) return env.fail(verb, '身上没有' + lackT.join('、') + ghostTip());
-    const lackC = Object.entries(ru.consumes).filter(([k, a]) => !has(k, a)).map(([k, a]) => `${lbl(k)}${+a.toFixed(2)}${R.ITEMS[k] ? R.ITEMS[k].unit : '个'}`);
+    const lackC = Object.entries(ru.consumes).filter(([k, a]) => !has(k, a) && !picked(k)).map(([k, a]) => `${lbl(k)}${+a.toFixed(2)}${R.ITEMS[k] ? R.ITEMS[k].unit : '个'}（身上有${+((k.startsWith('craft:') ? crafted[k.slice(6)] : s.inventory[k]) || 0).toFixed(2)}）`);
     if (lackC.length) return env.fail(verb, '材料不够，需要' + lackC.join('、') + ghostTip());
     if (ru.water && ru.water.source === 'rain' && !(w.rain > 0)) return env.fail(verb, '现在没下雨，接不到雨水');
     // referee-v2 基本效果的条件
@@ -398,7 +416,7 @@
     }
     let harvest = null;
     if (ru.harvest) { const spot = env.harvestSpot(ru.harvest.rid, ru.harvest.qty); if (spot.err) return env.fail(verb, spot.err); harvest = { site: spot.site, rid: ru.harvest.rid, qty: ru.harvest.qty }; }
-    const hours = q4(ru.hours), roll = env.rng(`improv:${s.id}:${s.decisions}`), hurt = env.rng(`improv-hurt:${s.id}:${s.decisions}`) < ru.injury_risk;
+    const hours = q4(ru.hours + pickHours), roll = env.rng(`improv:${s.id}:${s.decisions}`), hurt = env.rng(`improv-hurt:${s.id}:${s.decisions}`) < ru.injury_risk;
     const improv = { key: keyOf(intent), consumes: ru.consumes, injury: hurt ? H('injury_points') : 0 };
     if (roll >= ru.success * env.capacity) {
       return { ok: false, verb, reason: (ru.fail_text || '没有做成') + (hurt ? '，还弄伤了手' : ''), hours: q4(Math.max(0.25, hours / 2)), met: ru.met, mode: 'active', improv: { ...improv, consumes: {} } };
@@ -418,8 +436,9 @@
     if (collect) { const t = world.structures.find(x => x.id === collect.id); bits.push(t.hold > 0 ? `从${t.name}里取出${R.HARVEST[t.rid].label}${+(t.hold * R.HARVEST[t.rid].yield).toFixed(2)}` : `${t.name}里还是空的`); }
     if (improv.water) bits.push(`喝到约${improv.water.toFixed(2)}升淡水`);
     if (harvest) bits.push(`采到${R.HARVEST[harvest.rid].label}${harvest.qty}`);
+    if (picks.length) bits.unshift(`先在脚边捡起${picks.map(p => R.HARVEST[p.rid].label + +p.qty.toFixed(2) + R.ITEMS[R.RESOURCE_ITEM[p.rid]].unit).join('、')}`);
     if (hurt) bits.push('不过弄伤了手');
-    return { ok: true, verb, hours, met: ru.met, mode: 'active', improv, harvest, text: bits.join('，') };
+    return { ok: true, verb, hours, met: ru.met, mode: 'active', improv, ...(picks.length ? { harvests: [...picks, ...(harvest ? [harvest] : [])] } : { harvest }), text: bits.join('，') };
   }
 
   /* 引擎在动作结束时调用：消耗材料、放下做好的东西、喝水、受伤。 */
@@ -433,6 +452,7 @@
         if (k.startsWith('craft:')) { const n = k.slice(6); s.crafted[n] = Math.max(0, (s.crafted[n] || 0) - a); if (s.crafted[n] < 1e-9) delete s.crafted[n]; }
         else s.inventory[k] = Math.max(0, (s.inventory[k] || 0) - a);
       }
+      if (s.coconut_young) s.coconut_young = Math.min(s.coconut_young, Math.round(s.inventory.coconut || 0));   // 用掉的椰果里嫩椰数不能比剩下的椰果还多
       if (im.makes) {
         if (im.makes.placed) {
           if (!world.structures) world.structures = [];
