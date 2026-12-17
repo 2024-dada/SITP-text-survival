@@ -28,6 +28,14 @@ section('硬上限（normalize）');
   const n = i => F.normalize(RAW[i], i, {});
   const trap = n('用纤维和枯木编一个鱼笼');
   ok(trap.feasible && trap.makes.name === '鱼笼' && trap.consumes.fiber === 1 && trap.consumes.wood === 1 && trap.makes.kg === 1.5, '正常的做法原样通过：鱼笼用纤维1kg+枯木1kg，重1.5kg');
+  {
+    const legacy = F.normalize({ feasible: true, verb: '做碗', hours: 0.5, consumes: { 椰果: 1 }, makes: { name: '椰壳碗', count: 2 }, success: 0.9 }, '把椰果劈开做两个碗', {});
+    ok(legacy.bases && legacy.bases.length === 1 && G.SimEffects.BY_ID[legacy.bases[0].id].out.椰壳碗, '12-17：旧格式“做椰壳碗”改按劈椰壳的基结算（有肉有水、会扣椰果）');
+    const rc = F.normalize({ feasible: true, verb: '做集雨器', hours: 1, consumes: { 椰果: 2 }, makes: { name: '椰壳集雨器' }, water: { source: 'rain', L: 1 }, success: 0.9 }, '用椰壳做集雨器', {});
+    ok(rc.bases && rc.bases[0].id === 'S18', '12-17：旧格式“椰壳集雨器”改按椰壳接雨的基（S18），建好后真的会接雨');
+    const rs = F.normalize({ feasible: false, reason: '不是表里的动作。' }, 'x', {});
+    ok(!/表里/.test(rs.reason) && !/。$/.test(rs.reason), '12-17：裁判理由里不再出现“表里”这种内部说法，句末不留句号（免得“。。”）：' + rs.reason);
+  }
   const shed = n('用枯木和纤维搭一个挡雨的棚子');
   ok(shed.hours === 8 && shed.makes.kg === 5 && shed.makes.shelter && shed.clamped.length >= 2, '棚子：耗时 12h 截到 8h，50kg 截到用掉的材料 5kg，仍能遮雨');
   ok(!n('做一个太阳能蒸馏器').feasible, '裁判说做不到的（没有塑料布）就是做不到');
@@ -233,6 +241,22 @@ async function runActs(w, pol, n) { for (let i = 0; i < n && !w.finished; i++) {
     s.inventory.coconut = 2;
     res = run('劈椰壳做碗', [{ id: 'M17', times: 2 }]);
     ok(res.ok && s.crafted.椰壳碗 === 4 && Math.abs(s.crafted.椰肉 - 0.6) < 1e-9, '劈 2 个椰果：4 个椰壳碗、0.6 kg 椰肉');
+    // 12-17 日记：身上只有嫩椰时按嫩椰的水和肉算，并且嫩椰个数跟着减
+    {
+      const bowls = s.crafted.椰壳碗, meat = s.crafted.椰肉;
+      s.inventory.coconut = 1; s.coconut_young = 1;
+      res = run('劈嫩椰做碗', [{ id: 'M17', times: 1 }]);
+      ok(res.ok && !s.coconut_young && s.crafted.椰肉 - meat < 0.2 && s.crafted.椰肉 - meat > 0.05 && /椰子水/.test(res.text), '12-17：劈嫩椰按嫩椰算（肉 ' + R.EAT.coconut_young.meat_kg + ' kg、多喝到椰子水），嫩椰个数减为 0：' + res.text.slice(0, 60));
+      s.crafted.椰壳碗 = bowls; s.crafted.椰肉 = meat;
+    }
+    // 12-17 日记：身上有石刀时，要“石块”当工具的步骤不再报缺石块；已有的工具不重做
+    {
+      const inv0 = { ...s.inventory }, cr0 = { ...s.crafted };
+      s.inventory = { wood: 2 }; s.crafted = { 石刀: 1, 纤维绳: 1, 钻火弓: 1 };
+      res = run('做钻火弓', [{ id: 'M12' }]);
+      ok(res.ok && s.crafted.钻火弓 === 1 && s.crafted.纤维绳 === 1 && /已经有钻火弓/.test(res.text), '12-17：已经有钻火弓时不再重做，材料不扣：' + (res.text || res.reason || '').slice(0, 60));
+      s.inventory = inv0; s.crafted = cr0;
+    }
     const W0 = w.island.water.W01;
     res = run('装水', [{ id: 'U03' }]);
     ok(res.ok && Math.abs(s.water_L - Math.min(1.2, W0)) < 1e-9 && Math.abs(w.island.water.W01 - (W0 - s.water_L)) < 1e-9, `从岩池装水：4 个碗装满 ${s.water_L.toFixed(2)} 升，岩池正好少了这么多`);
@@ -394,7 +418,8 @@ async function runActs(w, pol, n) { for (let i = 0; i < n && !w.finished; i++) {
     await runActs(w, pol, 1);
     const last = w.log.filter(e => e.sid === s.id).slice(-1)[0].text;
     ok(!/材料不够|身上没有/.test(last), '脚边有椰果和石块：先捡起来再打开，不再报材料不够：' + last.slice(0, 60));
-    ok(/先在脚边捡起/.test(last) || /失败/.test(last), '结果里说明先捡了什么（或按种子没做成）');
+    ok(/先在脚边捡起|捡椰果|摘捡椰果/.test(last) || /失败/.test(last), '结果里说明先捡了什么（或按种子没做成）');
+    ok(/椰肉/.test(last) || /失败/.test(last), '12-17：旧格式“打开取水肉”改按劈椰壳的基结算，得到椰肉而不是只有碗');
     ok((s.coconut_young || 0) <= Math.round(s.inventory.coconut || 0), '用掉椰果后嫩椰个数不超过剩下的椰果数');
   }
 

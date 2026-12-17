@@ -139,7 +139,8 @@
       if (ids.length) { r.bases = ids.map(id => ({ id, times: 1 })); out.feasible = true; out.reason = ''; }
     }
     const noId = t => String(t || '').replace(/[（(]?\b[A-Z]\d{2}\b[)）]?/g, '').replace(/请用固定动作[:：]?/g, '').replace(/\s+/g, ' ').trim();
-    out.reason = noId(out.reason);
+    // 12-17 修：裁判理由里的“表里没有…”“不是表里的动作”是内部说法，改成平常话；去掉句末标点免得日记里出现“。。”
+    out.reason = noId(out.reason).replace(/不是表里的(动作|做法)/g, '做不到').replace(/表里(没有|也没有)/g, '没有').replace(/(按|在)?(基)?表里的?/g, '').replace(/[。.！!]+$/, '');
     // 12-17 修：裁判没给基、却在 harvest 里一口气写了几样（如“枯木、石块、草叶纤维”）时，拆开改成对应的徒手采集基逐样结算，
     // 不再整串当成一个名字去查、报“不是岛上能采的东西”。
     if (G.SimEffects && !(Array.isArray(r.bases) && r.bases.length) && r.harvest && typeof r.harvest === 'object') {
@@ -147,6 +148,15 @@
       const rids = [...new Set(names.map(n => RES_KEY[n] || (R.HARVEST[n] ? n : null)).filter(Boolean))];
       const bare = rid => G.SimEffects.BASES.find(b => b.op === 'gather' && b.rid === rid && !(b.tools || []).length);
       if (names.length > 1 && rids.length && rids.every(bare)) { r.bases = rids.map(rid => ({ id: bare(rid).id, times: 1 })); delete r.harvest; out.feasible = true; }
+    }
+    // 12-17 修：裁判没挑基、用旧格式写“做出某样东西”时，如果基表里有做这样东西的基，就改按那个基结算。
+    // 日记里旧格式做出的“椰壳集雨器”没有接雨的功能，劈老椰只得到碗、没有椰肉和椰子水，“没有用掉任何材料不能凭空做出椰壳碗”也是这条路径。
+    if (G.SimEffects && r.feasible !== false && r.feasible !== 'false' && !(Array.isArray(r.bases) && r.bases.length) && r.makes && r.makes.name && !r.makes.effect) {
+      const EF = G.SimEffects, nm = str(r.makes.name, 12), all = nm + JSON.stringify(r.consumes || {}) + String(intent || '');
+      // 只换旧格式结算不对的两类：做物品（如椰壳碗）、接雨的东西；鱼笼、棚子这类旧格式本来就有效果，不动
+      let b = EF.BASES.find(x => x.op === 'make' && x.out && x.out[nm] != null);
+      if (!b && /集雨|接雨/.test(nm)) b = EF.BY_ID[/椰壳|碗/.test(all) ? 'S18' : 'S24'];
+      if (b) { r.bases = [{ id: b.id, times: 1 }]; delete r.harvest; }
     }
     // 效果基：裁判只给编号和份数，耗时、强度、成功率、地点全部按基表算
     if (Array.isArray(r.bases) && r.bases.length && G.SimEffects) {
@@ -388,7 +398,9 @@
     if (lackT.length) return env.fail(verb, '身上没有' + lackT.join('、') + ghostTip());
     const lackC = Object.entries(ru.consumes).filter(([k, a]) => !has(k, a) && !picked(k)).map(([k, a]) => `${lbl(k)}${+a.toFixed(2)}${R.ITEMS[k] ? R.ITEMS[k].unit : '个'}（身上有${+((k.startsWith('craft:') ? crafted[k.slice(6)] : s.inventory[k]) || 0).toFixed(2)}）`);
     if (lackC.length) return env.fail(verb, '材料不够，需要' + lackC.join('、') + ghostTip());
-    if (ru.water && ru.water.source === 'rain' && !(w.rain > 0)) return env.fail(verb, '现在没下雨，接不到雨水');
+    // 12-17 修：搭接雨的东西时不要求正在下雨（日记里材料够了却报“现在没下雨”），只是这次接不到水
+    const noRain = !!(ru.water && ru.water.source === 'rain' && !(w.rain > 0));
+    if (noRain && !ru.makes) return env.fail(verb, '现在没下雨，接不到雨水');
     // referee-v2 基本效果的条件
     const near = (x, r) => Math.hypot(x.pos[0] - s.pos[0], x.pos[1] - s.pos[1]) <= r;
     const fire = fireNear(world, s.pos), makesFire = ru.makes && ru.makes.effect === 'fire';
@@ -426,7 +438,7 @@
     if (ru.fuel) improv.fuel = { id: fire.id, wood: ru.consumes.wood || 0 };
     if (transform) improv.transform = transform;
     if (collect) improv.collect = collect;
-    if (ru.water) improv.water = ru.water.L * env.vary(`improv-water:${s.id}:${s.decisions}`, 0.3);
+    if (ru.water && !noRain) improv.water = ru.water.L * env.vary(`improv-water:${s.id}:${s.decisions}`, 0.3);
     const bits = [ru.success_text || `做成了：${verb}`];
     if (improv.makes && improv.makes.effect === 'fire') bits.push(`生起一堆火（烧着${+(ru.consumes.wood || 0).toFixed(2)}kg柴，大约能烧${+((ru.consumes.wood || 0) / H('fire_burn_kg_h')).toFixed(1)}小时）`);
     else if (improv.makes && improv.makes.effect === 'trap') bits.push(`把${improv.makes.name}放进了礁岸，等${R.HARVEST[trap.rid].label}进去`);
@@ -435,7 +447,7 @@
     if (transform) bits.push(`把${+transform.amount.toFixed(2)}${R.ITEMS[transform.from].unit}${itemLabel(transform.from)}${transform.by === 'fire' ? '烤成了' : '晒成了'}${transform.to}`);
     if (collect) { const t = world.structures.find(x => x.id === collect.id); bits.push(t.hold > 0 ? `从${t.name}里取出${R.HARVEST[t.rid].label}${+(t.hold * R.HARVEST[t.rid].yield).toFixed(2)}` : `${t.name}里还是空的`); }
     if (improv.water) bits.push(`喝到约${improv.water.toFixed(2)}升淡水`);
-    if (harvest) bits.push(`采到${R.HARVEST[harvest.rid].label}${harvest.qty}`);
+    if (harvest) bits.push(`采到${R.HARVEST[harvest.rid].label}${+harvest.qty.toFixed(2)}${R.ITEMS[R.RESOURCE_ITEM[harvest.rid]].unit}`);
     if (picks.length) bits.unshift(`先在脚边捡起${picks.map(p => R.HARVEST[p.rid].label + +p.qty.toFixed(2) + R.ITEMS[R.RESOURCE_ITEM[p.rid]].unit).join('、')}`);
     if (hurt) bits.push('不过弄伤了手');
     return { ok: true, verb, hours, met: ru.met, mode: 'active', improv, ...(picks.length ? { harvests: [...picks, ...(harvest ? [harvest] : [])] } : { harvest }), text: bits.join('，') };
@@ -484,7 +496,7 @@
   }
 
   /* ---------- 效果基的结算（确定性） ---------- */
-  const NEEDTXT = { fire: '身边要有正在烧的火', sun: '要白天、不下雨', dry: '下着雨，做不了', daylight: '天黑了看不清', rain: '现在没下雨', dawn: '要在清晨', shore: '要在海边（离岸线 25 米内）', woods: '要在树林里', camp: '要在离岸的平缓地面', hearth: '身边要有火塘', 'rack:dry': '身边要有晾晒架', 'rack:smoke': '身边要有熏架' };
+  const NEEDTXT = { fire: '身边要有正在烧的火', sun: '要白天、不下雨', dry: '下着雨，做不了', daylight: '天黑了看不清', rain: '现在没下雨', dawn: '要等天亮以后的清晨，太阳刚升起、叶上还有露水时', shore: '要在海边（离岸线 25 米内）', woods: '要在树林里', camp: '要在离岸的平缓地面', hearth: '身边要有火塘', 'rack:dry': '身边要有晾晒架', 'rack:smoke': '身边要有熏架' };
   function capacityL(cr) { const EF = G.SimEffects; return Object.entries(cr || {}).reduce((t, [k, n]) => t + (EF.ITEMS[k] && EF.ITEMS[k].kind === 'container' ? EF.ITEMS[k].L * n : 0), 0); }
   /* referee-v3：一句话投到的所有基按顺序一个一个结算。每个基用自己的成功率掷骰、单独算受伤；
      失败就停在那一步，前面做成的保留；时间和体力只算到停下为止，强度按时间加权；
@@ -519,14 +531,27 @@
         if (!ok) return { err: NEEDTXT[n] || n };
       }
       if ((b.op === 'hunt' || (b.op === 'gather' && R.HARVEST[b.rid].shore)) && night && !b.night_ok) return { err: '天黑了看不清' };
-      const lackT = (b.tools || []).filter(t => !(amt(t) >= 1 - 1e-9 || (isRaw(t) && amt(t) > 1e-9) || near(x => x.name === t, 10) || built.includes(t))).map(itemLabel);
+      const lackT = (b.tools || []).filter(t => !(amt(t) >= 1 - 1e-9 || (t === 'stone' && ['石刀', '石锤', '手斧'].some(x => amt(x) >= 1)) || (isRaw(t) && amt(t) > 1e-9) || near(x => x.name === t, 10) || built.includes(t))).map(itemLabel);
       if (lackT.length) return { err: '身上没有' + lackT.join('、') };
       const lackC = Object.entries(b.in || {}).filter(([k, a]) => amt(k) < a * times - 1e-9).map(([k, a]) => `${itemLabel(k)}${+(a * times).toFixed(2)}${unit(k)}（身上有${+amt(k).toFixed(2)}）`);
       if (lackC.length) return { err: '材料不够，需要' + lackC.join('、') };
       const useIn = () => { for (const [k, a] of Object.entries(b.in || {})) take(k, a * times); };
       if (b.op === 'make') {
-        if (b.water_L) st.water = b.water_L * times * vr('w' + i);
-        return { st, bit: `得到${Object.entries(b.out).map(([k, a]) => itemLabel(k) + +(a * times).toFixed(2) + unit(k)).join('、')}${st.water ? `，顺手喝了约${st.water.toFixed(2)}升椰子水` : ''}`, commit: () => { useIn(); for (const [k, a] of Object.entries(b.out)) give(k, a * times); } };
+        // 12-17 修：劈椰壳要用掉椰果时，先用老椰；身上只有嫩椰就按嫩椰的水和肉算（日记里嫩椰被当成老椰，只喝到 0.12 L）
+        const outs = Object.fromEntries(Object.entries(b.out).map(([k, a]) => [k, a * times]));
+        let wL = b.water_L || 0;
+        if (b.in && b.in.coconut) {
+          const useYoung = Math.max(0, times - Math.max(0, Math.round(amt('coconut')) - young));
+          if (useYoung) {
+            st.youngUsed = useYoung;
+            const Y = R.EAT.coconut_young, O = R.EAT.coconut;
+            if (wL) wL = (Y.water_L * useYoung + O.water_L * (times - useYoung)) / times;
+            if (outs.椰肉) outs.椰肉 = +(outs.椰肉 / times * ((times - useYoung) + useYoung * Y.meat_kg / O.meat_kg)).toFixed(3);
+          }
+        }
+        if (wL) st.water = wL * times * vr('w' + i);
+        st.out = outs;
+        return { st, bit: `得到${Object.entries(outs).map(([k, a]) => itemLabel(k) + +a.toFixed(2) + unit(k)).join('、')}${st.water ? `，顺手喝了约${st.water.toFixed(2)}升椰子水` : ''}`, commit: () => { useIn(); young = Math.max(0, young - (st.youngUsed || 0)); for (const [k, a] of Object.entries(outs)) give(k, a); } };
       }
       if (b.op === 'build') {
         if (EF.STRUCTS[b.struct]?.shelter && env.canBuild === false) return { err: '这里太靠近岸线或坡度过大，换块平缓地面' };
@@ -559,8 +584,9 @@
       if (b.op === 'gather') {
         const rule = R.HARVEST[b.rid], before = harvests.filter(x => x.rid === b.rid).reduce((t, x) => t + x.qty, 0);
         let qty = +(rule.yield * Math.min(b.mult, H('harvest_mult_tool')) * times * vr('q' + i)).toFixed(3);
-        const whole = solo && R.ITEMS[R.RESOURCE_ITEM[b.rid]].unit === '个';
-        if (whole) qty = Math.round(qty);
+        // 12-17 修：按个数的东西（椰果）多人局也取整，不再出现“采到椰果1.72个”
+        const whole = R.ITEMS[R.RESOURCE_ITEM[b.rid]].unit === '个';
+        if (whole) qty = Math.max(1, Math.round(qty));
         const spot = env.harvestSpot(b.rid, before + qty, { night: !!b.night_ok }); if (spot.err) return { err: spot.err };
         if (solo) {
           const pool = env.poolAt(spot.site, b.rid);
@@ -616,6 +642,8 @@
     for (let i = 0; i < list.length; i++) {
       if (!list[i].filled && !list[i].auto) { list[i].filled = true; if (fill(EF.BY_ID[list[i].id], list[i].times, i)) { i--; continue; } }
       const { id, times } = list[i], b = EF.BY_ID[id];
+      // 12-17 修：要做的工具身上已经有了（日记里拿着钻火弓还在做钻火弓），这一步跳过，接着做后面的
+      if (b.op === 'make' && Object.keys(b.out).every(k => EF.ITEMS[k] && EF.ITEMS[k].kind === 'tool' && amt(k) >= 1)) { bits.push(`已经有${Object.keys(b.out).join('、')}，不用再做`); continue; }
       const limit = H('hours_max');
       let hrs = b.op === 'eat' ? 0 : q4(b.hours * times * vr('h' + i));
       if (time + hrs > limit + 1e-9) {
@@ -643,6 +671,7 @@
     const restTxt = rest.length ? `还有${rest.map(x => EF.BY_ID[x.id].name).join('、')}没做完（想继续就说“接着做”）` : '';
     const improv = { key: keyOf(ru.intent), consumes: {}, injury: hurt, basisRun: true };
     const met = time > 0 ? +(energy / time).toFixed(2) : 1.2;
+    if (!steps.length && !why && bits.length && stopAt < 0) return { ok: true, verb, hours: 0.25, met: 1.2, mode: 'active', improv, text: bits.join('；') };
     if (!steps.length) return { ok: false, verb, reason: [ru.fail_text || why || '没有做成', hurt ? '还弄伤了手' : '', restTxt].filter(Boolean).join('；'), hours: q4(time), met, mode: 'active', improv, todo };
     improv.basis = steps;
     const scout = steps.find(x => x.radius);
@@ -659,7 +688,11 @@
     for (const st of steps) {
       const b = EF.BY_ID[st.id];
       for (const [k, a] of Object.entries(b.in || {})) take(k, a * st.times);
-      if (b.op === 'make') { for (const [k, a] of Object.entries(b.out)) give(k, a * st.times); drink(st.water || 0); }
+      if (b.op === 'make') {
+        for (const [k, a] of Object.entries(st.out || Object.fromEntries(Object.entries(b.out).map(([k2, a2]) => [k2, a2 * st.times])))) give(k, a);
+        if (st.youngUsed) s.coconut_young = Math.max(0, (s.coconut_young || 0) - st.youngUsed);
+        drink(st.water || 0);
+      }
       else if (b.op === 'build') {
         if (!world.structures) world.structures = [];
         const S = EF.STRUCTS[b.struct], x = { id: 'st' + (world.structures.length + 1), name: b.struct, pos: [Math.round(pos[0] * 10) / 10, Math.round(pos[1] * 10) / 10], shelter: !!S.shelter, by: s.id, hour: I.hour, basis: b.id };

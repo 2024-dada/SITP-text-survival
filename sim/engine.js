@@ -424,7 +424,7 @@
         const met = R.MET[rule.met].value, hours = rule.minutes / 60;
         if (!st) return fail('采集' + rule.label, '这里的' + rule.label + '已经被采光了', hours, met);
         const roll = rng(world, `forage:${s.id}:${s.decisions}:${rid}`);
-        if (roll >= Math.min(1, rule.success * PX(world, 'harvest_success_mult', 1)) * Body.capacity(s.body)) return { ok: false, verb: '采集' + rule.label, reason: '找了一阵没有收获', hours: q4(hours), met, mode: 'active' };
+        if (roll >= Math.min(1, rule.success * PX(world, 'harvest_success_mult', 1)) * Body.capacity(s.body)) return { ok: false, verb: '采集' + rule.label, reason: Body.capacity(s.body) < 0.6 ? '身体太虚，手脚不听使唤，找了一阵没有收获' : '找了一阵没有收获', hours: q4(hours), met, mode: 'active' };
         const pool = st.pools.find(a => a.resource === rid), qty = Math.min(available(world, pool), rule.yield);
         if (!qty) return fail('采集', '这里暂时没有完整的' + rule.label);
         const harvest = { site: st.id, rid, qty };
@@ -460,7 +460,7 @@
         const cname = String(action.item || '').trim(), cf = !rule && G.SimReferee && G.SimReferee.foodDef(world, cname);
         if (cf && ((s.crafted || {})[cname] || 0) > 1e-9) {
           const hv = s.crafted[cname];
-          const n = Math.max(1, Math.min(Math.ceil(hv / cf.per - 1e-9) || 1, Math.floor((Number(action.amount) || cf.per) / cf.per + 1e-9) || 1, 4));
+          const n = Math.max(1, Math.min(Math.ceil(hv / cf.per - 1e-9) || 1, Math.ceil((Number(action.amount) || cf.per) / cf.per - 0.05) || 1, 4));
           const used = Math.min(hv, n * cf.per);
           let kc = 0; for (let i = 0; i < n; i++) kc += cf.kcal * (used / n) * vary(world, `am:${s.id}:${s.decisions}:${i}`, R.VARY.animal_meat.value);
           return { ok: true, verb: '吃' + cname, hours: q4(n * cf.minutes / 60), met: R.MET.eat.value, mode: 'active', eat: { item: null, craft: cname, used, kcal: kc, water: 0 },
