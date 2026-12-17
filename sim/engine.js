@@ -502,6 +502,10 @@
           atCamp: dist([c.east_m, c.north_m], s.pos) <= (c.radius_m || 24) + 5, capacity: Body.capacity(s.body), rng: k => rng(world, k), vary: (k, f) => vary(world, k, f),
           harvestSpot: (rid, qty, o) => harvestSpot(world, s, rid, qty, w, h, o),
           dawn: w.daylight && w.sun && w.sun.alt < 20 && ((h % 24) + 24) % 24 < 12,
+          youngCount: (site, qty) => { const f = youngFrac(world, site); return Array.from({ length: Math.round(qty) }, (_, i) => rng(world, `young:${s.id}:${s.decisions}:${i}`) < f).filter(Boolean).length; },
+          // 链里的“吃”：在虚拟背包上照固定动作“吃”结算（前面步骤采到、做出的东西都算）
+          meal: (food, amount, inv, cr, young) => { const keep = [s.inventory, s.crafted, s.coconut_young]; s.inventory = { ...inv }; s.crafted = { ...cr }; s.coconut_young = young;
+            try { return resolve(world, s, { type: 'eat', item: food, amount }); } finally { [s.inventory, s.crafted, s.coconut_young] = keep; if (s.crafted === undefined) delete s.crafted; } },
           poolAt: (site, rid) => { const x = world.island.sites.find(y => y.id === site); return x && x.pools.find(a => a.resource === rid); },
           waterNear: () => { const nr = id => { const x = siteById.get(id); return dist([x.east_m, x.north_m], s.pos) <= (x.radius_m || 24) + 5; }; if (nr('08') && world.island.water.W01 > 0.01) return { key: 'W01', L: world.island.water.W01 }; if (world.island.collector && nr('01') && world.island.water.W02 > 0.01) return { key: 'W02', L: world.island.water.W02 }; return null; },
           siteFor: rid => { const x = D.sites.filter(site => dist([site.east_m, site.north_m], s.pos) <= (site.radius_m || 24) + 5).map(site => world.island.sites.find(y => y.id === site.id)).find(st => st.pools.some(a => a.resource === rid)); return x ? x.id : null; } });
@@ -523,15 +527,17 @@
     return st ? { site: st.id } : { err: '这里的' + rule.label + '已经被采光了' };
   }
 
+  /* referee-v3：自由行动一句话里可以采好几样（res.harvests）；固定采集仍是 res.harvest 一样。 */
+  function harvestsOf(res) { return res.harvests || (res.harvest ? [res.harvest] : []); }
   /* 动作开始时立即生效的部分：占用共享资源（先到先得，顺序由种子决定）。 */
   function applyStart(world, s, res) {
     const I = world.island;
-    if (res.harvest) {
-      const st = I.sites.find(x => x.id === res.harvest.site), pool = st.pools.find(a => a.resource === res.harvest.rid);
-      const qty = Math.min(pool.amount, res.harvest.qty);
-      pool.amount -= qty; res.harvest.qty = qty;
-      I.ledger.harvest[res.harvest.rid] = (I.ledger.harvest[res.harvest.rid] || 0) + qty;
-      M.event(I, `${s.name}在${st.id}采集${D.pools[res.harvest.rid].name} ${round1(qty)} ${pool.unit}`);
+    for (const hv of harvestsOf(res)) {
+      const st = I.sites.find(x => x.id === hv.site), pool = st.pools.find(a => a.resource === hv.rid);
+      const qty = Math.min(pool.amount, hv.qty);
+      pool.amount -= qty; hv.qty = qty;
+      I.ledger.harvest[hv.rid] = (I.ledger.harvest[hv.rid] || 0) + qty;
+      M.event(I, `${s.name}在${st.id}采集${D.pools[hv.rid].name} ${round1(qty)} ${pool.unit}`);
     }
     if (res.drink) { I.water[res.drink.key] = Math.max(0, I.water[res.drink.key] - res.drink.L); }
     if (res.build) world.collectorBy = s.id;   // v5.6：占住建造资格，别人不能同时再搭一个
@@ -540,12 +546,12 @@
   function releaseOnDeath(world, s) {
     const res = s.current && s.current.res, I = world.island;
     if (!res || !res.ok) return;
-    if (res.harvest && res.harvest.qty > 0) {
-      const st = I.sites.find(x => x.id === res.harvest.site), pool = st.pools.find(a => a.resource === res.harvest.rid);
-      pool.amount += res.harvest.qty;
-      I.ledger.harvest[res.harvest.rid] = (I.ledger.harvest[res.harvest.rid] || 0) - res.harvest.qty;
-      M.event(I, `${s.name}死时没采完的${D.pools[res.harvest.rid].name} ${round1(res.harvest.qty)} ${pool.unit}留在${st.id}`);
-      res.harvest.qty = 0;
+    for (const hv of harvestsOf(res)) if (hv.qty > 0) {
+      const st = I.sites.find(x => x.id === hv.site), pool = st.pools.find(a => a.resource === hv.rid);
+      pool.amount += hv.qty;
+      I.ledger.harvest[hv.rid] = (I.ledger.harvest[hv.rid] || 0) - hv.qty;
+      M.event(I, `${s.name}死时没采完的${D.pools[hv.rid].name} ${round1(hv.qty)} ${pool.unit}留在${st.id}`);
+      hv.qty = 0;
     }
     if (res.drink) { I.water[res.drink.key] += res.drink.L; M.event(I, `${s.name}死时没喝到的 ${res.drink.L.toFixed(2)} L 水留在原处`); res.drink.L = 0; }
     if (res.build && world.collectorBy === s.id) world.collectorBy = null;
@@ -555,12 +561,12 @@
     const b = s.body;
     if (res.moveTo) { s.stats.distance_m += res.distance; s.pos = res.moveTo; }
     if (res.injury) { Body.injure(b, res.injury); s.stats.falls++; }
-    if (res.harvest) {
-      const item = R.RESOURCE_ITEM[res.harvest.rid];
-      s.inventory[item] = (s.inventory[item] || 0) + res.harvest.qty;
-      if (res.harvest.young) s.coconut_young = (s.coconut_young || 0) + res.harvest.young;
-      s.stats.harvested[res.harvest.rid] = (s.stats.harvested[res.harvest.rid] || 0) + res.harvest.qty;
-      dailyCount(s, res.harvest.rid, world.island.hour); s.daily.counts[res.harvest.rid] = (s.daily.counts[res.harvest.rid] || 0) + res.harvest.qty;
+    for (const hv of harvestsOf(res)) {
+      const item = R.RESOURCE_ITEM[hv.rid];
+      s.inventory[item] = (s.inventory[item] || 0) + hv.qty;
+      if (hv.young) s.coconut_young = (s.coconut_young || 0) + Math.min(hv.young, Math.round(hv.qty));
+      s.stats.harvested[hv.rid] = (s.stats.harvested[hv.rid] || 0) + hv.qty;
+      dailyCount(s, hv.rid, world.island.hour); s.daily.counts[hv.rid] = (s.daily.counts[hv.rid] || 0) + hv.qty;
     }
     if (res.drink) { Body.drink(b, res.drink.L); s.stats.drunk_L += res.drink.L; }
     if (res.distill) {

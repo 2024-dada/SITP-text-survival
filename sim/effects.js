@@ -165,6 +165,17 @@
   gat('G19', '举着火把夜里扎鱼', 'R05', '尖矛', 1, 0.25, { met: 4, night_ok: true, injury: 0.06, tools: ['尖矛', '火把'] });
   gat('G20', '提着篮子捡空壳碎屑', 'R10', '篮子', 2, 0.95, { met: 2.5 });
 
+  // —— 徒手采集（与固定动作“采集”的产量、成功率相同；让一句话里的“顺手捡点”也能投到基上）
+  const bare = (id, name, rid) => add(id, 'gather', name, { rid, tools: [], mult: 1, success: R.HARVEST[rid].success, hours: R.HARVEST[rid].minutes / 60, met: R.MET[R.HARVEST[rid].met].value });
+  bare('G21', '徒手捡枯木', 'R01'); bare('G22', '徒手扯草叶纤维', 'R02'); bare('G23', '徒手摘捡椰果', 'R03'); bare('G24', '徒手在礁岸摸鱼', 'R05');
+  bare('G25', '徒手在礁岸摸贝', 'R06'); bare('G26', '徒手抓小蟹', 'R07'); bare('G27', '捡石块', 'R09'); bare('G28', '捡空壳碎屑', 'R10');
+
+  // —— 吃喝（eat）：与固定动作“吃”同一套算法（椰子水、椰肉、热量按规则和种子算），让一句话里的“砸开椰子喝了”也能投到基上
+  const eat = (id, name, food, o = {}) => add(id, 'eat', name, { food, hours: 0.25, met: 1.5, success: 1, ...o });
+  eat('E01', '砸开椰果喝水吃肉', '椰果', { note: '身上没石块等硬工具时按规则可能砸不开' }); eat('E02', '吃生贝', '贝类'); eat('E03', '吃小蟹', '小型甲壳类'); eat('E04', '吃生鱼', '生鱼');
+  eat('E05', '吃烤鱼', '烤鱼'); eat('E06', '吃烤贝', '烤贝'); eat('E07', '吃烤蟹', '烤蟹'); eat('E08', '吃鱼干', '鱼干'); eat('E09', '吃熏鱼', '熏鱼');
+  eat('E10', '吃椰肉', '椰肉'); eat('E11', '吃烤椰肉', '烤椰肉'); eat('E12', '吃椰干', '椰干'); eat('E13', '吃烤羊肉', '烤羊肉'); eat('E14', '吃烤鸟肉', '烤鸟肉');
+
   // —— 当场得水（water）
   add('W01', 'water', '用椰壳碗收集蒸馏水', { in: { wood: 1, fiber: 0.1 }, tools: ['stone', '椰壳碗'], needs: ['shore', 'dry'], hours: 1, met: 2.5, success: 0.6, L: 0.25, note: '热石煮海水，椰壳碗盖着收水汽，比纤维团拧（0.2 L）略多' });
   add('W02', 'water', '在火边用热石煮海水', { in: { wood: 1 }, tools: ['stone', '椰壳碗'], needs: ['shore', 'fire'], hours: 1, met: 2.5, success: 0.9, L: 0.25, note: '已有火，不用再钻木' });

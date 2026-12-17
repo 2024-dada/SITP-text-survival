@@ -300,6 +300,38 @@ async function runActs(w, pol, n) { for (let i = 0; i < n && !w.finished; i++) {
     ok(Math.min(...hs) >= 1.25 && Math.max(...hs) <= 1.75, `做手斧（1.5 小时）30 次的耗时在 ${Math.min(...hs)}–${Math.max(...hs)} 小时之间（±15% 再取整到 15 分钟）`);
   }
 
+  section('一整句多步：捡石头、砸椰子吃喝、捡椰果抱柴、搭棚（组长 12-17 实跑的例子）');
+  {
+    const P = G.SimPolicies;
+    const sys = P.translatorMessages ? P.translatorMessages('…', '用石块砸开脚边一个嫩椰喝掉椰水吃掉椰肉；再捡三四个嫩椰、抱一捆干枯枝和草叶纤维，去空地搭个矮窝棚')[0].content : '';
+    ok((/整句交给裁判/.test(sys) && !/只翻第一个/.test(sys)), '翻译员不再只翻多步骤里的第一步，整句交给裁判');
+    const rp = F.refereePrompt ? F.refereePrompt('x') : '';
+    ok(rp && !/徒手采集上面列出的资源、喝岩池/.test(rp), '裁判提示词不再把含捡东西的整句话推回“请用固定动作”');
+    // 在椰林、身上什么都没有：G27 捡石块 → G23 摘椰果 → E01 砸开喝 → G21 捡枯木 → G22 扯纤维 → S…
+    let found = null;
+    for (let seed = 1; seed <= 40 && !found; seed++) {
+      const w = E.create({ seed, survivors: [{ name: '甲' }] }), s = w.survivors[0];
+      const site = w.island.sites.find(x => ['R03', 'R09', 'R01', 'R02'].every(r => x.pools.some(a => a.resource === r && a.amount > 3)));
+      if (!site) continue;
+      const sd = D.sites.find(x => x.id === site.id); if (!sd) continue;
+      s.pos = [sd.east_m, sd.north_m]; s.inventory = {}; s.crafted = {};
+      w.island.hour = 9; found = { w, s };
+    }
+    ok(found, '找到一个同时有椰果、石块、枯木、纤维的地方');
+    if (found) {
+      const { w, s } = found; F.attach(w, null);
+      const intent = '砸开嫩椰喝水吃肉再捡椰果抱柴';
+      w.referee.cache[F.keyOf(intent)] = F.normalize({ feasible: true, verb: '吃喝备料', bases: [{ id: 'G27' }, { id: 'G23' }, { id: 'E01' }] }, intent, {});
+      s.decisions = 5; s.inventory = {}; s.body.water_deficit_L = 1.5;
+      const kc0 = s.stats.eaten_kcal, dr0 = s.stats.drunk_L;
+      const r = E.step ? null : null;
+      s.current = null;
+      const act = { type: 'improvise', intent };
+      const res = E.resolve ? E.resolve(w, s, act) : null;
+      ok((res.ok && res.eat && res.eat.item === 'coconut'), '捡石块→摘椰果→砸开吃喝：前面采到的石块和椰果，后面那一步能用上' + (res && !res.ok ? '（' + res.reason + '）' : res && !res.eat ? '（' + res.text + '）' : ''));
+    }
+  }
+
   section('没接裁判时');
   {
     const w = E.create({ seed: 2, survivors: [{ name: '甲' }] });
