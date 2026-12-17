@@ -22,7 +22,9 @@
   const percepts = new Map();
 
   function readCfg() {
-    return L.config({ lives: +$('stLives').value, maxDays: +$('stDays').value, seed: +$('stSeed').value, seedMode: $('stVary').checked ? 'vary' : 'same', persona: $('stPersona').value.trim(), control: false });
+    const autoSeed = $('stSeed').value === '';
+    const seed = autoSeed ? 1 + Math.floor(Math.random() * 2147483647) : +$('stSeed').value;
+    return L.config({ lives: +$('stLives').value, maxDays: +$('stDays').value, seed, autoSeed, seedMode: $('stVary').checked ? 'vary' : 'same', persona: $('stPersona').value.trim(), control: false });
   }
   function newState(cfg) {
     return { v: 1, created: new Date().toLocaleString(), cfg, life: 1, phase: 'live', finished: false, lib: { items: [] }, entries: [], open: -1, cur: { d: 0, l: 0 }, last: {}, day: 0, results: [], talk: [], think: { survivor: [], judge: [], island: [] }, curve: [], islandAt: -1 };
@@ -282,7 +284,9 @@
     if (st.life === 1) t += `${NAME}被海浪推上一座陌生的小岛。四下无人，身上什么也没有。`;
     else t += `${NAME}又一次在海岸上睁开眼。${cfg.seedMode === 'vary' ? '这一回，岛上的东西分布得不太一样。' : '还是那片海滩。'}` + (lessons ? `\n上一条命留下的教训，还记在心里：\n${lessons}` : '\n上一条命什么也没留下。');
     if (cfg.persona) t += `\n（性格：${cfg.persona}）`;
-    push('life', t);
+    const entry = push('life', t);
+    const base = G.IslandModel.weather(world.island.hour, world.seed).weatherBase;
+    st.entries[entry].environment = `种子 ${world.seed} · 天气底板 ${base ? base.id + ' ' + base.label : '旧日历'}`;
   }
   function endLife() {
     const s = world.survivors[0], sm = E.survivorSummary(world, s);
@@ -424,7 +428,7 @@
   }
   function exportTxt() {
     const head = `OLORUA 荒岛生存日记\n求生者：${NAME}　·　${st.cfg.lives} 条命　·　每条命最多 ${st.cfg.maxDays} 天　·　开始于 ${st.created}\n\n`;
-    const body = st.entries.map(e => e.t).join('\n\n');
+    const body = st.entries.map(e => e.environment ? e.t + '\n【实验记录】' + e.environment : e.t).join('\n\n');
     G.MultiUI.download(`olorua-生存日记-${new Date().toISOString().slice(0, 10)}.txt`, '﻿' + head + body + '\n', 'text/plain;charset=utf-8');
   }
 
@@ -438,7 +442,7 @@
     G.addEventListener('resize', () => drawCurve());
     if (st) {
       const c = st.cfg;
-      $('stLives').value = c.lives; $('stDays').value = c.maxDays; $('stSeed').value = c.seed; $('stVary').checked = c.seedMode === 'vary'; $('stPersona').value = c.persona || '';
+      $('stLives').value = c.lives; $('stDays').value = c.maxDays; $('stSeed').value = c.autoSeed ? '' : c.seed; $('stVary').checked = c.seedMode === 'vary'; $('stPersona').value = c.persona || '';
     }
     paintAll(); paintTalkAll(); drawCurve(); paintLives(); ui();
     $('stStart').onclick = async () => {
