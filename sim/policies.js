@@ -269,11 +269,18 @@
     }
     return out;
   }
+  const SOLO_GOAL = '你清楚，除你以外的人类已经灭绝。没有人会来，没有外部补给。求救、等船或离岛寻找他人都没有意义。你的目标是在岛上一直生活下去。你只有自己的经历和眼前的感知，知道一般野外常识，但不知道岛上有哪些资源或它们的位置。区别亲眼见过的、推测的和可能已经变化的事。权衡今天的消耗和以后的补给，留意资源能否恢复、设施能否维持，条件变化时重新判断。性格和旧计划不能改变这些事实。';
+  const SOLO_FREE = [
+    '自己决定下一步。说清要在哪里、用什么、做什么，不要替环境决定结果。失败后根据实际反馈修改计划。计划留空时沿用原计划。',
+    '只返回 JSON：{"想法":"简述行动理由","记下":"可选，写明线索和不确定性","计划":"可选，更新长期安排","做什么":"一句话描述当前行动"}'
+  ].join('\n');
   function buildMessages(s, p, opts = {}) {
+    const solo = opts.scenario === 'last-human-v1';
     const persona = s.persona ? `\n你的性格与做事倾向：${s.persona}` : '';
-    const lessons = s.lessons ? `\n\n你在之前几局之后自己总结的经验（这是一座新的岛上的新一局，地点和资源分布可能不同）：\n${s.lessons}` : '';
+    const lessons = !solo && s.lessons ? `\n\n你在之前几局之后自己总结的经验（这是一座新的岛上的新一局，地点和资源分布可能不同）：\n${s.lessons}` : '';
+    const guide = opts.freeform ? (solo ? SOLO_FREE : FREE_GUIDE) : opts.improvise ? ACTION_GUIDE_IMPROVISE : ACTION_GUIDE;
     return [
-      { role: 'system', content: `你是荒岛上的求生者“${s.name}”。你只知道描述里写到的东西：没有地图、没有罗盘、没有精确数字，别人的情况只能靠看和听。你的目标是尽量活下去。${persona}${lessons}\n\n${opts.freeform ? FREE_GUIDE : opts.improvise ? ACTION_GUIDE_IMPROVISE : ACTION_GUIDE}` },
+      { role: 'system', content: `你是荒岛上的求生者“${s.name}”。${solo ? SOLO_GOAL : "你只知道描述里写到的东西：没有地图、没有罗盘、没有精确数字，别人的情况只能靠看和听。你的目标是尽量活下去。"}${persona}${lessons}\n\n${guide}` },
       ...historyMessages(s, opts.historyTurns ?? 4),
       { role: 'user', content: p.text + '\n\n现在你要做什么？' }
     ];
@@ -474,7 +481,7 @@
       };
     })() : null;
     const policy = async (s, p, ctx) => {
-      if (referee && ctx && ctx.world && ctx.world._referee !== referee) { G.SimReferee.attach(ctx.world, referee); ctx.world.rules_tag = freeform ? FREE_TAG : R_TAG; }
+      if (referee && ctx && ctx.world && ctx.world._referee !== referee) { G.SimReferee.attach(ctx.world, referee); ctx.world.rules_tag = (freeform ? FREE_TAG : R_TAG) + (conn.scenario ? '+' + conn.scenario : ''); }
       if (!s.ai) return { action: (RULES[s.strategy] || RULES.forager).decide(s, p, ctx), meta: { source: 'rule:' + s.strategy } };
       if (conn.onStart) conn.onStart(s);
       if (freeform) return freePolicy(s, p, ctx);
@@ -569,7 +576,7 @@
       const d = byKey.get(s.id + ':' + s.decisions);
       if (!d) return fallback(s, p, ctx);
       if (s.ai && /^llm:/.test(d.source || '')) {
-        let msgs = buildMessages({ ...s, agentLog: logs[s.id] || [] }, p, { historyTurns: turns, improvise: improv, freeform: freeRun });
+        let msgs = buildMessages({ ...s, agentLog: logs[s.id] || [] }, p, { historyTurns: turns, improvise: improv, freeform: freeRun, scenario: rec.config?.scenario || (rec.rules_tag?.includes('+last-human-v1') ? 'last-human-v1' : undefined) });
         if (freeRun) msgs = withPlan(msgs, (planHold[s.id] || ''));
         // v7.9.4：开思考跑的局，输入里接上当时的【我最近几步的思考】，回答前面放这一步的思考（<think>…</think>，Qwen3 的思考格式）。
         if (thinkRun) msgs = withThinkMemory(msgs, (thinkHold[s.id] = thinkHold[s.id] || {}).thinkLog);

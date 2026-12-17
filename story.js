@@ -24,7 +24,7 @@
   function readCfg() {
     const autoSeed = $('stSeed').value === '';
     const seed = autoSeed ? 1 + Math.floor(Math.random() * 2147483647) : +$('stSeed').value;
-    return L.config({ lives: +$('stLives').value, maxDays: +$('stDays').value, seed, autoSeed, seedMode: $('stVary').checked ? 'vary' : 'same', persona: $('stPersona').value.trim(), control: false });
+    return L.config({ scenario: 'last-human-v1', lives: +$('stLives').value, maxDays: +$('stDays').value, seed, autoSeed, seedMode: $('stVary').checked ? 'vary' : 'same', persona: $('stPersona').value.trim(), control: false });
   }
   function newState(cfg) {
     return { v: 1, created: new Date().toLocaleString(), cfg, life: 1, phase: 'live', finished: false, lib: { items: [] }, entries: [], open: -1, cur: { d: 0, l: 0 }, last: {}, day: 0, results: [], talk: [], think: { survivor: [], judge: [], island: [] }, curve: [], islandAt: -1 };
@@ -277,16 +277,22 @@
 
   function startLife() {
     const cfg = st.cfg, seed = L.seedFor(cfg, st.life);
-    world = L.newWorld({ arm: 'reflect', life: st.life, seed }, cfg, st.lib);
+    const solo = cfg.scenario === 'last-human-v1';
+    world = L.newWorld({ arm: solo ? 'control' : 'reflect', life: st.life, seed }, cfg, st.lib);
+    if (solo) {
+      world.config.scenario = cfg.scenario;
+      world.rules_tag = world.rules_version + '+' + cfg.scenario;
+    }
     st.cur = { d: 0, l: 0 }; st.last = {}; st.day = 0; st.open = -1; st.islandAt = -1; lastPercept = '';
     const lessons = L.libraryText(st.lib);
     let t = `════════　第 ${st.life} 条命　════════\n`;
-    if (st.life === 1) t += `${NAME}被海浪推上一座陌生的小岛。四下无人，身上什么也没有。`;
+    if (solo) t += `${NAME}被海浪推上陌生的海岸，身无长物。他知道自己是世上最后一个人，必须靠岛上的资源长期生活。`;
+    else if (st.life === 1) t += `${NAME}被海浪推上一座陌生的小岛。四下无人，身上什么也没有。`;
     else t += `${NAME}又一次在海岸上睁开眼。${cfg.seedMode === 'vary' ? '这一回，岛上的东西分布得不太一样。' : '还是那片海滩。'}` + (lessons ? `\n上一条命留下的教训，还记在心里：\n${lessons}` : '\n上一条命什么也没留下。');
     if (cfg.persona) t += `\n（性格：${cfg.persona}）`;
     const entry = push('life', t);
     const base = G.IslandModel.weather(world.island.hour, world.seed).weatherBase;
-    st.entries[entry].environment = `种子 ${world.seed} · 天气底板 ${base ? base.id + ' ' + base.label : '旧日历'}`;
+    st.entries[entry].environment = `${world.rules_version} · 种子 ${world.seed} · 天气底板 ${base ? base.id + ' ' + base.label : '旧日历'}`;
   }
   function endLife() {
     const s = world.survivors[0], sm = E.survivorSummary(world, s);
@@ -345,6 +351,7 @@
     const jc = agentConn('j'), ic = agentConn('i'), islandOn = $('iOn').checked;
     if (jc === undefined) { setStatus('裁判的连接没填好（或勾选“和求生者用同一个连接”）。'); return; }
     if (islandOn && ic === undefined) { setStatus('岛屿的连接没填好（或勾选“和求生者用同一个连接”，或关掉岛屿 AI）。'); return; }
+    c.scenario = st.cfg.scenario;
     c.freeform = $('freeform').checked; c.improvise = c.freeform;
     if (jc) c.judgeConn = { ...jc, onCall: c.onCall };
     const judgeThinks = !!(jc && jc.thinking);
@@ -365,8 +372,20 @@
     try {
       while (!st.finished && !pauseReq) {
         if (st.phase === 'live') {
-          if (!world) { const saved = await db.get('world').catch(() => null); if (saved) { try { world = E.restore(saved); } catch { world = null; } } }
-          if (!world) { startLife(); await persist(); }
+          if (!world) {
+            const started = st.entries.filter(e => e.k === 'life').length >= st.life;
+            if (started) {
+              const saved = await db.get('world');
+              if (!saved) throw Error('未找到对应的岛屿存档，已停止续跑');
+              const restored = E.restore(saved);
+              if (restored.config.scenario !== st.cfg.scenario || restored.seed !== L.seedFor(st.cfg, st.life))
+                throw Error('保存的岛屿与当前实验不匹配，已停止续跑');
+              world = restored;
+            } else {
+              startLife();
+              await persist();
+            }
+          }
           await E.runUntil(world, decide, st.cfg.maxHours, async () => {
             digest(); sampleCurve();
             const slot = Math.floor(world.island.hour / islandEvery);
@@ -384,7 +403,7 @@
           endLife(); st.phase = 'reflect'; await persist();
         }
         if (st.phase === 'reflect' && !pauseReq) {
-          await reflect(call);
+          if (!st.cfg.scenario) await reflect(call);
           if (st.life >= st.cfg.lives) finish();
           else { st.life++; st.phase = 'live'; world = null; }
           await persist();
@@ -427,7 +446,7 @@
     if (!running) setStatus(!has ? '准备好了。' : done ? `全部 ${st.cfg.lives} 条命已结束。可以导出全文。` : `已暂停：第 ${st.life}/${st.cfg.lives} 条命${world ? ' · ' + timeLabel(world.island.hour) : ''}。点“继续”接着看。`);
   }
   function exportTxt() {
-    const head = `OLORUA 荒岛生存日记\n求生者：${NAME}　·　${st.cfg.lives} 条命　·　每条命最多 ${st.cfg.maxDays} 天　·　开始于 ${st.created}\n\n`;
+    const head = `OLORUA 荒岛生存日记 · ${st.cfg.scenario || "旧情景"}\n求生者：${NAME}　·　${st.cfg.lives} 条命　·　每条命最多 ${st.cfg.maxDays} 天　·　开始于 ${st.created}\n\n`;
     const body = st.entries.map(e => e.environment ? e.t + '\n【实验记录】' + e.environment : e.t).join('\n\n');
     G.MultiUI.download(`olorua-生存日记-${new Date().toISOString().slice(0, 10)}.txt`, '﻿' + head + body + '\n', 'text/plain;charset=utf-8');
   }

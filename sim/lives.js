@@ -15,7 +15,7 @@
   function config(c = {}) {
     const x = { ...DEFAULTS, ...c };
     x.lives = Math.max(1, Math.min(50, Math.round(x.lives) || 1));
-    x.maxDays = Math.max(1, Math.min(30, Number(x.maxDays) || 10));
+    x.maxDays = Math.max(1, Math.min(x.scenario === 'last-human-v1' ? 365 : 30, Number(x.maxDays) || 10));
     x.maxHours = x.maxDays * 24;
     x.seed = Math.round(Number(x.seed) || 1);
     x.maxItems = Math.max(3, Math.min(20, Math.round(x.maxItems) || 10));

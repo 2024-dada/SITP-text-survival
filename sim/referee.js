@@ -479,6 +479,10 @@
     /* 检查一个基能不能做；能做就返回 {st, bit, commit}（commit 在掷骰成功后才调用，改的是虚拟背包） */
     function check(b, times, i) {
       const st = { id: b.id, times };
+      const solo = world.config?.scenario === 'last-human-v1';
+      // 这些来源尚无可扣减的水量及水质记录，不能凭一次成功判定增加体液。
+      if (solo && ['W05', 'W06', 'W07'].includes(b.id))
+        return { err: '这里没有确认过的可饮用存水，不能直接喝' };
       for (const n of b.needs || []) {
         const ok = n === 'fire' ? fireNow : n === 'sun' ? (w.daylight && !(w.rain > 0)) : n === 'dry' ? !(w.rain > 0) : n === 'daylight' ? w.daylight : n === 'rain' ? w.rain > 0
           : n === 'dawn' ? !!env.dawn : n === 'shore' ? env.atShore : n === 'woods' ? env.inWoods : n === 'camp' ? env.atCamp
@@ -524,8 +528,18 @@
         if (b.kind === 'soak') return { st, bit: '下海泡了一会儿，全身湿透，凉快了', commit: useIn };
       }
       if (b.op === 'gather') {
-        const rule = R.HARVEST[b.rid], before = harvests.filter(x => x.rid === b.rid).reduce((t, x) => t + x.qty, 0), qty = +(rule.yield * Math.min(b.mult, H('harvest_mult_tool')) * times * vr('q' + i)).toFixed(3);
+        const rule = R.HARVEST[b.rid], before = harvests.filter(x => x.rid === b.rid).reduce((t, x) => t + x.qty, 0);
+        let qty = +(rule.yield * Math.min(b.mult, H('harvest_mult_tool')) * times * vr('q' + i)).toFixed(3);
+        const whole = solo && R.ITEMS[R.RESOURCE_ITEM[b.rid]].unit === '个';
+        if (whole) qty = Math.round(qty);
         const spot = env.harvestSpot(b.rid, before + qty, { night: !!b.night_ok }); if (spot.err) return { err: spot.err };
+        if (solo) {
+          const pool = env.poolAt(spot.site, b.rid);
+          const reserved = harvests.filter(x => x.rid === b.rid && x.site === spot.site).reduce((sum, x) => sum + x.qty, 0);
+          qty = Math.min(qty, pool.amount - reserved);
+          if (whole) qty = Math.floor(qty);
+          if (!(qty > 0)) return { err: '这里已经没有足够的' + rule.label };
+        }
         const yg = b.rid === 'R03' && env.youngCount ? env.youngCount(spot.site, qty) : 0;
         return { st, bit: `采到${rule.label}${+qty.toFixed(2)}${R.ITEMS[R.RESOURCE_ITEM[b.rid]].unit}${b.rid === 'R03' ? `（嫩椰${yg}个、老椰${Math.round(qty) - yg}个）` : ''}`, commit: () => { useIn(); harvests.push({ site: spot.site, rid: b.rid, qty, ...(yg ? { young: yg } : {}) }); give(R.RESOURCE_ITEM[b.rid], qty); young += yg; } };
       }

@@ -376,12 +376,13 @@
         if (rule.shore && (!w.daylight || w.tide > 0)) return fail('采集' + rule.label, w.daylight ? '潮水太高，礁岸被水盖住' : '天黑看不清礁岸');
         if (rule.dayCap != null && dailyCount(s, rid, h) + rule.yield > rule.dayCap + 1e-9) return fail('采集' + rule.label, `今天${rule.label}已采到上限`);
         sites.sort((a, b) => dist(s.pos, [siteById.get(a.id).east_m, siteById.get(a.id).north_m]) - dist(s.pos, [siteById.get(b.id).east_m, siteById.get(b.id).north_m]));
-        const st = sites.find(x => x.pools.find(a => a.resource === rid).amount > 1e-9);
+        const st = sites.find(x => available(world, x.pools.find(a => a.resource === rid)) > 1e-9);
         const met = R.MET[rule.met].value, hours = rule.minutes / 60;
         if (!st) return fail('采集' + rule.label, '这里的' + rule.label + '已经被采光了', hours, met);
         const roll = rng(world, `forage:${s.id}:${s.decisions}:${rid}`);
         if (roll >= Math.min(1, rule.success * PX(world, 'harvest_success_mult', 1)) * Body.capacity(s.body)) return { ok: false, verb: '采集' + rule.label, reason: '找了一阵没有收获', hours: q4(hours), met, mode: 'active' };
-        const pool = st.pools.find(a => a.resource === rid), qty = Math.min(pool.amount, rule.yield);
+        const pool = st.pools.find(a => a.resource === rid), qty = Math.min(available(world, pool), rule.yield);
+        if (!qty) return fail('采集', '这里暂时没有完整的' + rule.label);
         const harvest = { site: st.id, rid, qty };
         let what = `${R.HARVEST[rid].label}${round2(qty)}${pool.unit}${qty < rule.yield - 1e-9 ? '（这里只剩这么多）' : ''}`;
         if (rid === 'R03') {   // 采到的每个椰果按该地点的嫩椰比例决定是嫩是老（结算时确定，可复现）
@@ -430,7 +431,7 @@
           if (rng(world, `pick:${s.id}:${s.decisions}`) >= Math.min(1, fr.success * PX(world, 'harvest_success_mult', 1)) * Body.capacity(s.body))
             return { ok: false, verb: '捡' + R.ITEMS[item].name, reason: `在脚边找了一阵，没捡到能吃的${R.ITEMS[item].name}`, hours: q4(fr.minutes / 60), met: R.MET[fr.met].value, mode: 'active' };
           const pool = world.island.sites.find(x => x.id === spot.site).pools.find(a => a.resource === rid);
-          pick = { site: spot.site, rid, qty: Math.min(pool.amount, fr.yield), minutes: fr.minutes };
+          pick = { site: spot.site, rid, qty: Math.min(available(world, pool), fr.yield), minutes: fr.minutes };
           if (rid === 'R03') { const f = youngFrac(world, spot.site); const wantOld = /老|成熟/.test(String(action.item || '')); pick.young = wantOld ? 0 : Array.from({ length: Math.round(pick.qty) }, (_, i) => rng(world, `young:${s.id}:${s.decisions}:${i}`) < f).filter(Boolean).length; }
           have += pick.qty;
         }
@@ -527,6 +528,10 @@
   }
 
   /* referee-v1：自由行动里的采集，地点、潮水、白天、每日上限的检查与固定“采集”相同。 */
+  function available(world, pool) {
+    const item = R.ITEMS[R.RESOURCE_ITEM[pool.resource]];
+    return world.config?.scenario === 'last-human-v1' && item?.unit === '个' ? Math.floor(pool.amount) : pool.amount;
+  }
   function harvestSpot(world, s, rid, qty, w, h, opts) {
     const rule = R.HARVEST[rid];
     const sites = D.sites.filter(site => dist([site.east_m, site.north_m], s.pos) <= (site.radius_m || 24) + 5)
@@ -535,7 +540,7 @@
     if (rule.shore && !w.daylight && !(opts && opts.night)) return { err: '天黑看不清礁岸' };
     if (rule.shore && w.tide > 0) return { err: '潮水太高，礁岸被水盖住' };
     if (rule.dayCap != null && dailyCount(s, rid, h) + (qty || 0) > rule.dayCap + 1e-9) return { err: `今天${rule.label}已采到上限` };
-    const st = sites.find(x => x.pools.find(a => a.resource === rid).amount > 1e-9);
+    const st = sites.find(x => available(world, x.pools.find(a => a.resource === rid)) > 1e-9);
     return st ? { site: st.id } : { err: '这里的' + rule.label + '已经被采光了' };
   }
 
