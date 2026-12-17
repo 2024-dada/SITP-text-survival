@@ -275,8 +275,38 @@
     }
   }
 
+  // 仅保存研究者地图所需的足迹与见闻，不传入角色的感知或提示词。
+  function showMap(data) {
+    $('mapBar').hidden = !data;
+    $('mapSummary').textContent = data ? data.summary : '';
+    G.storyMap = data;
+    G.dispatchEvent(new Event('story-map'));
+  }
+  function recordMap() {
+    const s = world.survivors[0], hour = world.island.hour;
+    const m = st.map || (st.map = { trail: [], places: {} });
+    const last = m.trail[m.trail.length - 1];
+    if (!last || last[0] !== s.pos[0] || last[1] !== s.pos[1]) {
+      m.trail.push(s.pos.slice());
+      if (m.trail.length > 25) m.trail.shift();
+    }
+    for (const p of s.memory.places) {
+      if (p.site) m.places[p.site] = { pos: p.pos.slice(), name: p.name.replace(/^地点\d+：/, '') };
+    }
+    m.buildings = (world.structures || []).map(x => ({ pos: x.pos.slice(), name: x.name, shelter: x.shelter }));
+    if (world.island.collector) {
+      const camp = G.IslandModel.D.sites.find(x => x.id === '01');
+      m.buildings.push({ pos: [camp.east_m, camp.north_m], name: '集雨器' });
+    }
+    m.hour = hour;
+    m.person = s.name + (s.body.alive ? '' : ' · 最后位置');
+    m.summary = `第 ${st.life} 次 · ${timeLabel(hour)} · 已探索 ${Object.keys(m.places).length} 处 · 建成 ${m.buildings.length} 处`;
+    showMap(m);
+  }
+
   function startLife() {
     const cfg = st.cfg, seed = L.seedFor(cfg, st.life);
+    st.map = null;
     const solo = cfg.scenario === 'last-human-v1';
     world = L.newWorld({ arm: solo ? 'control' : 'reflect', life: st.life, seed }, cfg, st.lib);
     if (solo) {
@@ -290,6 +320,7 @@
     else if (st.life === 1) t += `${NAME}被海浪推上一座陌生的小岛。四下无人，身上什么也没有。`;
     else t += `${NAME}又一次在海岸上睁开眼。${cfg.seedMode === 'vary' ? '这一回，岛上的东西分布得不太一样。' : '还是那片海滩。'}` + (lessons ? `\n上一条命留下的教训，还记在心里：\n${lessons}` : '\n上一条命什么也没留下。');
     if (cfg.persona) t += `\n（性格：${cfg.persona}）`;
+    recordMap();
     const entry = push('life', t);
     const base = G.IslandModel.weather(world.island.hour, world.seed).weatherBase;
     st.entries[entry].environment = `${world.rules_version} · 种子 ${world.seed} · 天气底板 ${base ? base.id + ' ' + base.label : '旧日历'}`;
@@ -381,13 +412,14 @@
               if (restored.config.scenario !== st.cfg.scenario || restored.seed !== L.seedFor(st.cfg, st.life))
                 throw Error('保存的岛屿与当前实验不匹配，已停止续跑');
               world = restored;
+              recordMap();
             } else {
               startLife();
               await persist();
             }
           }
           await E.runUntil(world, decide, st.cfg.maxHours, async () => {
-            digest(); sampleCurve();
+            recordMap(); digest(); sampleCurve();
             const slot = Math.floor(world.island.hour / islandEvery);
             if (islandCall && slot !== st.islandAt && world.survivors[0].body.alive) {
               st.islandAt = slot;
@@ -398,7 +430,7 @@
             await (G.KeepAlive ? G.KeepAlive.tick() : new Promise(r => setTimeout(r, 0)));
             return true;
           });
-          digest();
+          recordMap(); digest();
           if (!world.finished) break;
           endLife(); st.phase = 'reflect'; await persist();
         }
@@ -464,9 +496,12 @@
       $('stLives').value = c.lives; $('stDays').value = c.maxDays; $('stSeed').value = c.autoSeed ? '' : c.seed; $('stVary').checked = c.seedMode === 'vary'; $('stPersona').value = c.persona || '';
     }
     paintAll(); paintTalkAll(); drawCurve(); paintLives(); ui();
+    showMap(st?.map || null);
+    $('mapOpen').onclick = () => G.dispatchEvent(new Event('story-locate'));
     $('stStart').onclick = async () => {
       if (st && !st.finished && st.entries.length && !confirm('当前故事还没结束。重新开始会清掉它（已导出的文件不受影响）。继续？')) return;
       st = newState(readCfg()); world = null; percepts.clear();
+      showMap(null);
       await db.del('world').catch(() => { });
       paintAll(); paintTalkAll(); drawCurve(); paintLives(); loop();
     };
@@ -476,6 +511,7 @@
     $('stClear').onclick = async () => {
       if (!confirm('清空这段故事？先导出需要的文字。')) return;
       st = null; world = null; percepts.clear();
+      showMap(null);
       await db.del('state').catch(() => { }); await db.del('world').catch(() => { });
       paintAll(); paintTalkAll(); drawCurve(); paintLives(); ui();
     };

@@ -109,6 +109,7 @@
   }
 
   /* ---------- 一次性读取 data.js 并预计算分级细节几何 ---------- */
+  let groundHeight, mapKey, locateBtn;
   function prepare() {
     if (prepared) return;
     prepared = true;
@@ -163,6 +164,7 @@
         }
       }
     }
+    groundHeight = (x, z) => sampleHS(x, z)[0] * EX;
     function sampleHS(x, z) {
       if (!dem) return [0, 0];
       const fx = clamp((x - GX0) / GS, 0, GNX - 1.001), fz = clamp((z - GZ0) / GS, 0, GNZ - 1.001);
@@ -703,6 +705,117 @@
     return '特写近景（斑块范围·细分小地名）';
   }
 
+  // 与地形使用同一相机，路线按实际记录的位置连线。
+  function drawStoryMap(m) {
+    const project = ([x, z]) => {
+      const out = [];
+      return proj(x, groundHeight(x, z) + 1.5, z, out) ? out : null;
+    };
+    const points = m.trail.map(project), person = points[points.length - 1];
+    const label = makeLabelPlacer();
+    g.save();
+    g.globalAlpha = 1;
+    g.lineCap = g.lineJoin = 'round';
+    const disk = (x, y, r, color) => {
+      g.fillStyle = color;
+      g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+    };
+    const line = (a, b, width, color) => {
+      g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]);
+      g.lineWidth = width; g.strokeStyle = color; g.stroke();
+    };
+    const ink = '#082738', gold = '#ffd16a', green = '#68f5ad';
+    const caption = (x, y, name, color) => drawHaloText(name, x, y, color, ink, 'bold 13px system-ui');
+    for (let i = 1; i < points.length; i++) {
+      const a = points[i - 1], b = points[i];
+      if (!a || !b) continue;
+      g.globalAlpha = .52 + .48 * i / (points.length - 1);
+      line(a, b, 5, ink); line(a, b, 2.6, '#63e5ff');
+      disk(a[0], a[1], 3, '#ddfbff');
+    }
+    g.globalAlpha = 1;
+    if (person) label(person[0], person[1] - 24, m.person, 16, 12);
+    // 同地点设施合并，和人重叠时用引线错开。
+    const groups = new Map();
+    for (const b of m.buildings) {
+      const key = b.pos.join(',');
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(b);
+    }
+    for (const group of groups.values()) {
+      const pt = project(group[0].pos);
+      if (!pt) continue;
+      const [x, y] = pt;
+      const dx = person && Math.hypot(person[0]-x, person[1]-y) < 35 ? 40 : 0;
+      const name = group.map(b => b.name).join(' · ');
+      if (dx) line(pt, [x+dx,y], 2, gold);
+      disk(x+dx, y, 13, ink);
+      g.save(); g.translate(x+dx, y);
+      if (group.some(b => b.shelter)) {
+        g.beginPath(); g.moveTo(-10,6); g.lineTo(0,-9); g.lineTo(10,6);
+        g.lineTo(4,6); g.lineTo(0,-2); g.lineTo(-4,6); g.closePath();
+        g.fillStyle = gold; g.fill();
+      } else {
+        line([-6,6],[-6,-4],3,gold); line([6,6],[6,-4],3,gold); line([-8,-5],[8,-5],3,gold);
+      }
+      g.restore();
+      if (label(x+dx,y+24,name,13,3)) caption(x+dx,y+24,name,gold);
+    }
+    const names = new Set();
+    for (const place of Object.values(m.places).reverse()) {
+      const pt = project(place.pos);
+      if (!pt) continue;
+      const [x,y] = pt;
+      if (x < 0 || x > W || y < 0 || y > H) continue;
+      const name = place.name.split('（')[0];
+      const color = name === '岩池' ? '#84d6ff' : green;
+      if (groups.has(place.pos.join(','))) continue;
+      disk(x,y,5,ink); disk(x,y,3.3,color);
+      if (!peekMode || cam.zoom < 1.4 || y < 165 || (cam.zoom < 3 && names.has(name))) continue;
+      const items = name.replace(/地带$/, '').split('、');
+      const short = items.length > 2 ? items.slice(0,2).join('、') + ' +' + (items.length - 2) : name;
+      if (label(x,y-16,short,14,6)) {
+        caption(x,y-16,short,color);
+        names.add(name);
+      }
+    }
+    if (person) {
+      const [x,y] = person;
+      disk(x,y,21,'rgba(255,111,66,.25)'); disk(x,y,14,ink); disk(x,y,12,'#fb603b');
+      disk(x,y-4,3.6,'white');
+      g.beginPath(); g.arc(x,y+6,6,Math.PI,2*Math.PI); g.fill();
+      caption(x,y-25,m.person,'white');
+    }
+    g.restore();
+  }
+
+  function locatePerson() {
+    const m = window.storyMap;
+    if (!m) return;
+    enterPeek();
+    const [x,z] = m.trail[m.trail.length-1];
+    // 投影含地形高程，沿相机纵轴补偿，避免山顶人物被工具栏挡住。
+    prepare();
+    const offset = (groundHeight(x,z) + 1.5) / Math.tan(view.pitch);
+    view.tx = x + offset * Math.sin(view.yaw);
+    view.tz = z + offset * Math.cos(view.yaw);
+    view.zoom = Math.max(1.9, view.zoom);
+    requestDraw();
+  }
+
+  function refreshMap() {
+    const m = window.storyMap;
+    locateBtn.hidden = !m;
+    mapKey.hidden = !m || !peekMode;
+    if (m) {
+      mapKey.querySelector('strong').textContent = m.summary;
+      mapKey.querySelectorAll('span')[1].textContent = '━ 近期轨迹 ' + (m.trail.length - 1) + ' 段';
+    }
+    hoveredSite = null; hudTip.hidden = true;
+    if (!peekMode) btn.textContent = m ? '查看探索地图' : '查看背景';
+    requestDraw();
+  }
+
   function renderFrame() {
     rafId = 0;
     if (!built || !canvasVisible()) return;
@@ -758,7 +871,7 @@
     }
 
     // 1b. 礁缘浅滩（来自 D.sites 中 57 个 R05/R06/R07 近岸海产斑块的真实海岸外偏范围）
-    if (reefPatches.length) {
+    if (!window.storyMap && reefPatches.length) {
       g.fillStyle = pal.reefFill;
       g.strokeStyle = pal.reefStroke;
       g.lineWidth = 1.1;
@@ -924,7 +1037,7 @@
     const placeLabel = makeLabelPlacer();
 
     // ===================== 【中景+近景：水源点（D.water：W01 岩池、W02 营地集雨器点）】 =====================
-    if (midAlpha > 0.05 && waterMarks.length) {
+    if (!window.storyMap && midAlpha > 0.05 && waterMarks.length) {
       for (let i = 0; i < waterMarks.length; i++) {
         const wm = waterMarks[i];
         if (!proj(wm.x, wm.y + 1.5, wm.z, o)) continue;
@@ -955,7 +1068,7 @@
     }
 
     // ===================== 【中景：高程采样极值/控制点（D.dem）】 =====================
-    if (z >= 1.85 && demSamples.length) {
+    if (!window.storyMap && z >= 1.85 && demSamples.length) {
       const da = smooth(z, 1.85, 2.35);
       g.globalAlpha = da;
       for (let i = 0; i < demSamples.length; i++) {
@@ -971,7 +1084,7 @@
     }
 
     // ===================== 【近景：219 个资源点、斑块范围与 14 个地标（D.sites + D.pools）】 =====================
-    if (nearAlpha > 0.04 && siteMarks.length) {
+    if (!window.storyMap && nearAlpha > 0.04 && siteMarks.length) {
       const iconSize = clamp(3.2 + (z - 2.5) * 0.75, 3.2, 6.8);
       for (let i = 0; i < siteMarks.length; i++) {
         const sm = siteMarks[i];
@@ -1014,7 +1127,7 @@
     }
 
     // ===================== 【中景标签：38 个管理分区名称（D.macroZones）】 =====================
-    if (midAlpha > 0.1 && z < 6.4 && macroZones.length) {
+    if (!window.storyMap && midAlpha > 0.1 && z < 6.4 && macroZones.length) {
       const mTextAlpha = midAlpha * (1 - smooth(z, 4.8, 6.4));
       if (mTextAlpha > 0.06) {
         g.globalAlpha = mTextAlpha;
@@ -1032,7 +1145,7 @@
     }
 
     // ===================== 【特写近景标签：20m 细分格小地名（D.zones C0001–C0836）】 =====================
-    if (z >= 5.2 && fineZones.length) {
+    if (!window.storyMap && z >= 5.2 && fineZones.length) {
       const fza = smooth(z, 5.2, 6.2);
       g.globalAlpha = fza * 0.86;
       for (let i = 0; i < fineZones.length; i++) {
@@ -1065,8 +1178,10 @@
       g.fillRect(0, 0, W, H);
     }
 
+    if (window.storyMap) drawStoryMap(window.storyMap);
+
     // 左下角真实坐标与模拟潮位读数
-    const now = new Date(), hr = now.getHours() + now.getMinutes() / 60;
+    const now = new Date(), hr = window.storyMap?.hour ?? (now.getHours() + now.getMinutes() / 60);
     const tide = 0.5 * Math.cos(2 * Math.PI * hr / 12.416667);
     g.globalAlpha = peekMode ? 0.78 : 0.45;
     g.font = '11px ui-monospace,Consolas,monospace';
@@ -1104,6 +1219,18 @@
 
   /* ---------- 悬停拾取（仅在查看背景模式下读取已有 site 字段展示，不编造数据） ---------- */
   function updateHover(sx, sy) {
+    if (window.storyMap && peekMode) {
+      let hit = null, distance = 16;
+      for (const p of Object.values(window.storyMap.places)) {
+        const [x,z] = p.pos, out = [];
+        if (!proj(x,groundHeight(x,z)+1.5,z,out)) continue;
+        const d = Math.hypot(out[0]-sx,out[1]-sy);
+        if (d < distance) { hit = p; distance = d; }
+      }
+      hudTip.hidden = !hit;
+      if (hit) hudTip.textContent = '上次所见 · ' + hit.name;
+      return;
+    }
     if (!peekMode || cam.zoom < 1.5 || !hudTip) return;
     let best = null, bestD = 18;
     if (cam.zoom >= 2.55) {
@@ -1145,6 +1272,7 @@
     root.classList.add('cy-peek');
     cv.style.display = '';
     hud.hidden = false;
+    refreshMap();
     btn.textContent = '退出查看背景';
     btn.setAttribute('aria-pressed', 'true');
     resize();
@@ -1154,13 +1282,14 @@
   function exitPeek() {
     if (!peekMode) return;
     peekMode = false;
+    mapKey.hidden = true;
     hoveredSite = null;
     // 立即恢复原来的背景视角
     view = Object.assign({}, savedBgView);
     root.classList.remove('cy-peek');
     hud.hidden = true;
     if (hudTip) hudTip.hidden = true;
-    btn.textContent = '查看背景';
+    btn.textContent = window.storyMap ? '查看探索地图' : '查看背景';
     btn.setAttribute('aria-pressed', 'false');
     syncVisibility();
   }
@@ -1283,7 +1412,7 @@
     btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'cyPeek';
-    btn.textContent = '查看背景';
+    btn.textContent = window.storyMap ? '查看探索地图' : '查看背景';
     btn.setAttribute('aria-pressed', 'false');
     btn.title = '查看 Olorua 岛背景模型：可拖拽旋转/平移、滚轮按光标缩放看分级细节';
     btn.addEventListener('click', () => { if (peekMode) exitPeek(); else enterPeek(); });
@@ -1306,6 +1435,19 @@
     hudInfo = hud.querySelector('.cyHudZoom');
     hudTip = hud.querySelector('.cyHudTip');
     modeBtn = hud.querySelector('[data-act="mode"]');
+
+    locateBtn = document.createElement('button');
+    locateBtn.type = 'button';
+    locateBtn.textContent = '定位人物';
+    locateBtn.onclick = locatePerson;
+    if (document.getElementById('story')) hud.insertBefore(locateBtn, modeBtn);
+    mapKey = document.createElement('div');
+    mapKey.className = 'mapKey';
+    mapKey.innerHTML = '<strong></strong><span>● 人物</span><span>━ 最近 24 段</span><span>● 已探索</span><span>▲ 营地设施</span>';
+    if (document.getElementById('story')) document.body.appendChild(mapKey);
+    window.addEventListener('story-map', refreshMap);
+    window.addEventListener('story-locate', locatePerson);
+    refreshMap();
 
     hud.addEventListener('click', e => {
       const b = e.target.closest('button[data-act]');
