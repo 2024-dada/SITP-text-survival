@@ -384,6 +384,14 @@ async function runActs(w, pol, n) { for (let i = 0; i < n && !w.finished; i++) {
     ok(G.SimEffects.BY_ID.W05 && G.SimEffects.BY_ID.W07, '有挖渗水坑、翻树洞积水的基');
   }
 
+  section('裁判一口气写几样采集（组长 12-17：“枯木、石块、草叶纤维”被判成不是岛上能采的东西）');
+  {
+    const a = F.normalize({ feasible: true, harvest: { target: '枯木、石块、草叶纤维', qty: 1 } }, '捡枯木石块纤维', {});
+    ok(a.feasible && (a.bases || []).map(x => x.id).join() === 'G21,G27,G22', '拆成徒手捡枯木、捡石块、扯纤维三个基逐样结算');
+    const b = F.normalize({ feasible: true, harvest: { target: '海龟蛋' } }, 'x', {});
+    ok(!b.feasible && !/山羊|陆鸟|不开放/.test(b.reason), '真采不到时说明能采什么，不漏出内部说法：' + b.reason);
+  }
+
   section('没接裁判时');
   {
     const w = E.create({ seed: 2, survivors: [{ name: '甲' }] });

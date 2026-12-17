@@ -414,7 +414,7 @@
       }
       case 'forage': {
         const rid = RES_NAMES[String(action.target || '').trim()] || (R.HARVEST[action.target] ? action.target : null);
-        if (!rid || !R.HARVEST[rid]) return fail('采集', `“${action.target}”不是能采集的东西（山羊、陆鸟当前无法猎取）`);
+        if (!rid || !R.HARVEST[rid]) return fail('采集', `“${action.target}”不是能采集的东西（能采的是椰果、枯木、纤维、石块、空壳碎屑和礁岸的鱼贝蟹，一次说一样）`);
         const rule = R.HARVEST[rid];
         const sites = sources(world, s, rid);
         if (!sites.length) return fail('采集' + rule.label, '脚边没找到可采的' + rule.label + '，远处需要先走近查看');

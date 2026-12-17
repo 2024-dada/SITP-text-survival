@@ -140,6 +140,14 @@
     }
     const noId = t => String(t || '').replace(/[（(]?\b[A-Z]\d{2}\b[)）]?/g, '').replace(/请用固定动作[:：]?/g, '').replace(/\s+/g, ' ').trim();
     out.reason = noId(out.reason);
+    // 12-17 修：裁判没给基、却在 harvest 里一口气写了几样（如“枯木、石块、草叶纤维”）时，拆开改成对应的徒手采集基逐样结算，
+    // 不再整串当成一个名字去查、报“不是岛上能采的东西”。
+    if (G.SimEffects && !(Array.isArray(r.bases) && r.bases.length) && r.harvest && typeof r.harvest === 'object') {
+      const names = String(r.harvest.target || '').split(/[、，,;；\/和及与跟\s]+/).map(x => x.trim()).filter(Boolean);
+      const rids = [...new Set(names.map(n => RES_KEY[n] || (R.HARVEST[n] ? n : null)).filter(Boolean))];
+      const bare = rid => G.SimEffects.BASES.find(b => b.op === 'gather' && b.rid === rid && !(b.tools || []).length);
+      if (names.length > 1 && rids.length && rids.every(bare)) { r.bases = rids.map(rid => ({ id: bare(rid).id, times: 1 })); delete r.harvest; out.feasible = true; }
+    }
     // 效果基：裁判只给编号和份数，耗时、强度、成功率、地点全部按基表算
     if (Array.isArray(r.bases) && r.bases.length && G.SimEffects) {
       const EF = G.SimEffects;
@@ -232,7 +240,7 @@
 
     if (r.harvest && typeof r.harvest === 'object') {
       const rid = RES_KEY[str(r.harvest.target, 10)] || (R.HARVEST[r.harvest.target] ? r.harvest.target : null);
-      if (!rid || !R.HARVEST[rid]) bad(`“${str(r.harvest.target, 10)}”不是岛上能采的东西（山羊、陆鸟当前不开放）`);
+      if (!rid || !R.HARVEST[rid]) bad(`“${str(r.harvest.target, 10)}”岛上采不到，能采的是椰果、枯木、草叶纤维、石块、空壳碎屑和礁岸的鱼贝蟹`);
       else {
         const rule = R.HARVEST[rid], mult = out.tools.length ? H('harvest_mult_tool') : H('harvest_mult_no_tool');
         let qty = Math.max(0, num(r.harvest.qty, rule.yield)); const qcap = rule.yield * mult;

@@ -872,7 +872,7 @@
     }
 
     // 1b. 礁缘浅滩（来自 D.sites 中 57 个 R05/R06/R07 近岸海产斑块的真实海岸外偏范围）
-    if (!window.storyMap && reefPatches.length) {
+    if (reefPatches.length) {
       g.fillStyle = pal.reefFill;
       g.strokeStyle = pal.reefStroke;
       g.lineWidth = 1.1;
@@ -1038,7 +1038,7 @@
     const placeLabel = makeLabelPlacer();
 
     // ===================== 【中景+近景：水源点（D.water：W01 岩池、W02 营地集雨器点）】 =====================
-    if (!window.storyMap && midAlpha > 0.05 && waterMarks.length) {
+    if (midAlpha > 0.05 && waterMarks.length) {
       for (let i = 0; i < waterMarks.length; i++) {
         const wm = waterMarks[i];
         if (wm.siteId === '01') continue;
@@ -1070,7 +1070,7 @@
     }
 
     // ===================== 【中景：高程采样极值/控制点（D.dem）】 =====================
-    if (!window.storyMap && z >= 1.85 && demSamples.length) {
+    if (z >= 1.85 && demSamples.length) {
       const da = smooth(z, 1.85, 2.35);
       g.globalAlpha = da;
       for (let i = 0; i < demSamples.length; i++) {
@@ -1086,7 +1086,7 @@
     }
 
     // ===================== 【近景：219 个资源点、斑块范围与 14 个地标（D.sites + D.pools）】 =====================
-    if (!window.storyMap && nearAlpha > 0.04 && siteMarks.length) {
+    if (nearAlpha > 0.04 && siteMarks.length) {
       const iconSize = clamp(3.2 + (z - 2.5) * 0.75, 3.2, 6.8);
       for (let i = 0; i < siteMarks.length; i++) {
         const sm = siteMarks[i];
@@ -1130,7 +1130,7 @@
     }
 
     // ===================== 【中景标签：38 个管理分区名称（D.macroZones）】 =====================
-    if (!window.storyMap && midAlpha > 0.1 && z < 6.4 && macroZones.length) {
+    if (midAlpha > 0.1 && z < 6.4 && macroZones.length) {
       const mTextAlpha = midAlpha * (1 - smooth(z, 4.8, 6.4));
       if (mTextAlpha > 0.06) {
         g.globalAlpha = mTextAlpha;
@@ -1148,7 +1148,7 @@
     }
 
     // ===================== 【特写近景标签：20m 细分格小地名（D.zones C0001–C0836）】 =====================
-    if (!window.storyMap && z >= 5.2 && fineZones.length) {
+    if (z >= 5.2 && fineZones.length) {
       const fza = smooth(z, 5.2, 6.2);
       g.globalAlpha = fza * 0.86;
       for (let i = 0; i < fineZones.length; i++) {
@@ -1230,9 +1230,8 @@
         const d = Math.hypot(out[0]-sx,out[1]-sy);
         if (d < distance) { hit = p; distance = d; }
       }
-      hudTip.hidden = !hit;
-      if (hit) hudTip.textContent = '上次所见 · ' + hit.name;
-      return;
+      if (hit) { hudTip.hidden = false; hudTip.textContent = '上次所见 · ' + hit.name; return; }
+      // 没指到探索过的地点时，照常显示资源斑块的悬停信息（12-17 修：地图打开后分层细节全被隐藏）
     }
     if (!peekMode || cam.zoom < 1.5 || !hudTip) return;
     let best = null, bestD = 18;
