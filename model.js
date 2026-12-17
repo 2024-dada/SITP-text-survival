@@ -10,7 +10,7 @@
  function sun(date){let day=Math.floor((date-Date.UTC(date.getUTCFullYear(),0,0))/86400000),decl=23.44*Math.sin(2*Math.PI*(day-81)/365)*Math.PI/180,lat=D.origin.latitude*Math.PI/180,h=(date.getUTCHours()-12)*15*Math.PI/180,alt=Math.asin(Math.sin(lat)*Math.sin(decl)+Math.cos(lat)*Math.cos(decl)*Math.cos(h));let az=(Math.atan2(Math.sin(h),Math.cos(h)*Math.sin(lat)-Math.tan(decl)*Math.cos(lat))*180/Math.PI+180)%360;return{alt:alt*180/Math.PI,az};}
  const byDay=new Map(D.weather.map(r=>[r[0].slice(5),r]));
  // Rain onset uses a seeded 15-minute slot per simulated date; daily amount and duration stay unchanged.
- // 天气底板（sim-rules-2.3，改动记录第 22 条）：seeded 日历下每局按种子从 D.weatherBases（组员做的 4 套全年逐日底板）里抽一套；
+ // 天气底板（sim-rules-2.3，改动记录第 33 条）：seeded 日历下每局按种子从 D.weatherBases（组员做的 4 套全年逐日底板）里抽一套；
  // 日雨量、最高/最低温、湿度、云量、风速等取自底板；雨日内逐小时雨量取自 ERA5 订正雨型（见 脚本/天气底板/build_weather_bases.py）。
  // fixed 日历（1.3 兼容）仍用上面的旧 D.weather 表，行为不变。
  const BASES=(D.weatherBases||[]).map(b=>({id:b.id,label:b.label,enso:b.enso,byDay:new Map(b.days.map(r=>[r[0],r]))}));

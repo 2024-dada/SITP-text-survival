@@ -15,7 +15,7 @@
   // 岛屿没有的环境量（我们的设定）。
   const ENV = {
     rh: '相对湿度：日均 78%，下午 14 时最低约 65%、清晨最高约 91%，下雨 95%（楠迪/劳托卡多年月均约 70–86%，第三方汇编）',
-    wind: '风速：开阔地 3 m/s，树林 0.8 m/s（东南信风区量级）',
+    wind: '风速：有天气底板时取底板 ERA5 10 米风速，开阔处乘 0.6 折到人身高度（约 3.9 m/s），遮蔽处乘 0.36；没有底板时开阔地 3 m/s、树林 0.8 m/s（模拟设定）',
     solar: '日晒吸热：白天不在树林时 200 W × sin(太阳高度) × (1 − 0.75 × 云量)（晴天正午站立者约 100–250 W 的量级）',
   };
   // 致死规则 → 死因（给人看的）。
@@ -95,7 +95,9 @@
     // sim-rules-2.3：有天气底板时湿度、风速用底板（env.humidity / env.wind，开阔海岸风；遮蔽处 × 0.36，
     // 取自底板参考表 Lakeba 机场风速计与 ERA5 的月比值 0.34–0.39 的中间值，模拟设定）。没有底板（fixed 日历）时沿用旧设定。
     const rh = Number.isFinite(env.humidity) ? env.humidity : env.rain > 0 ? 95 : 78 - 13 * Math.cos((local - 14) * Math.PI / 12);
-    const wind = Number.isFinite(env.wind) ? env.wind * (env.sheltered ? 0.36 : 1) : env.sheltered ? 0.8 : 3;
+    // sim-rules-2.3.2（组长 12-17 定“打折”）：底板风速是 ERA5 离地 10 米的海上风，人站在地面约 1.5 米高处风小一些；
+    // 按近地风速对数廓线（粗糙度约 0.03–0.1 米）10 米→1.5 米约乘 0.6–0.67，取 0.6，开阔处平均约 3.9 m/s（旧设定 3）。遮蔽处仍 × 0.36。模拟设定。
+    const wind = Number.isFinite(env.wind) ? env.wind * (env.sheltered ? 0.36 : 0.6) : env.sheltered ? 0.8 : 3;
     const alt = env.sun_alt || 0;
     const solar = !env.sheltered && alt > 0 ? 200 * Math.sin(alt * Math.PI / 180) * (1 - 0.75 * (env.cloud || 0)) : 0;
     b.intake24 = b.intake24.filter(x => x.h > hourNow - 24);

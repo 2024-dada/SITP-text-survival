@@ -28,7 +28,8 @@
     // 2.2：材料齐了、人在海边，就生火蒸馏海水
     const canDistill = has(f.inventory, 'wood', 1) && has(f.inventory, 'fiber', 0.1) && has(f.inventory, 'stone');
     const pool = placeWith(p, /岩池/); if (pool && !s._poolDry) return { type: 'goto', place: pool.name };
-    if (f.collector) { const c = placeWith(p, /集雨器/); if (c) return { type: 'goto', place: c.name }; }
+    // 只在上次看时有水、或之后下过雨时才回集雨器，免得渴的时候反复跑回空集雨器（12-17 复核：种子 2、8 因此渴死）
+    if (f.collector) { const c = placeWith(p, /集雨器/); if (c && (/里面有水/.test(c.name) || s._rainSinceCollector)) return { type: 'goto', place: c.name }; }
     const seen = seenWith(p, 'R03'); if (seen) return { type: 'move', direction: strip(seen.dir), distance_m: seen.d };
     const known = placeWith(p, /椰果/); if (known) return { type: 'goto', place: known.name };
     if (canDistill && f.nearShore) return { type: 'distill' };
@@ -141,6 +142,8 @@
     return (s, p, ctx) => {
       const r = RULES[s.strategy] || RULES.forager;
       if (p.facts.nearPool) s._poolDry = !p.facts.poolWater;
+      if (p.facts.nearCamp && p.facts.collector) s._rainSinceCollector = false;
+      if (p.facts.raining) s._rainSinceCollector = true;
       let action = r.decide(s, p, ctx);
       // 同一个动作连续失败两次就换个地方，避免原地反复撞墙。
       const key = JSON.stringify(action);
@@ -189,7 +192,7 @@
     '能否成功、花多久、消耗多少由世界规则决定，你无法决定结果，也不要假设结果。'
   ].join('\n');
   /* referee-v1：打开“自由行动”时，在动作清单里多加一条 improvise（清单以外的做法交给 AI 裁判判定）。
-     不打开时提示词与基础规则完全相同；打开后跑出的局记为 <规则版本>+referee-v3（现为 sim-rules-2.3.1+referee-v3），不能与基础规则的局混训。 */
+     不打开时提示词与基础规则完全相同；打开后跑出的局记为 <规则版本>+referee-v3（现为 sim-rules-2.3.2+referee-v3），不能与基础规则的局混训。 */
   const IMPROVISE_LINE = '- {"type":"improvise","intent":"一句话说清想做什么、用什么材料，如：用纤维和枯木编一个鱼笼"}  清单以外的做法（做工具、搭棚子、用自己做的工具捕鱼等）。由裁判按常识和岛上材料判定要花多久、消耗什么、成功率多少，只能用身上有的东西；岛上没有金属、塑料、布、玻璃、现成容器和火柴。清单里有的事直接用清单里的动作';
   const ACTION_GUIDE_IMPROVISE = ACTION_GUIDE.replace(/(\n- \{"type":"give"[^\n]*)/, '$1\n' + IMPROVISE_LINE);
   const R_TAG = G.SimRules.version + '+referee-v3'; // 2.3 起跟着规则版本走（天气底板）
@@ -197,7 +200,7 @@
 
   /* v8.0.0 自由模式（free-v1）：求生者不再从动作清单里选，只用一句话说想做什么；
      由“裁判”一方先翻译：清单里的事翻成固定动作（结算照旧按规则），清单以外的事交给 referee-v1 裁决。
-     这样跑的局记为 <规则版本>+referee-v3+free-v1（现为 sim-rules-2.3.1+…），不能与其他局混训。 */
+     这样跑的局记为 <规则版本>+referee-v3+free-v1（现为 sim-rules-2.3.2+…），不能与其他局混训。 */
   const FREE_TAG = G.SimRules.version + '+referee-v3+free-v1';
   const ACTION_LINES = ACTION_GUIDE.split('\n').filter(l => /^- \{"type"/.test(l)).join('\n');
   /* v8.0.2：组长看了跑局思考后指出“模型被框死了”：它把【脚边可动手】当成唯一能做的事，反复纠结“一次只做一件事”“走路最少15分钟”，

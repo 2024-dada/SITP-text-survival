@@ -80,8 +80,8 @@
   add('M14', 'make', '编手网', { in: { 纤维绳: 3, wood: 1 }, out: { 手网: 1 }, hours: 3, met: 1.8, success: 0.6 });
   add('M15', 'make', '编篮子', { in: { fiber: 1 }, out: { 篮子: 1 }, hours: 2, met: 1.8, success: 0.8 });
   add('M16', 'make', '做火把', { in: { wood: 0.5, fiber: 0.2 }, out: { 火把: 1 }, needs: ['fire'], hours: 0.25, success: 0.9, note: '火把点着能烧约 1 小时，这里简化成做好就能用' });
-  add('M17', 'make', '劈椰壳做碗', { in: { coconut: 1 }, out: { 椰壳碗: 2, 椰肉: 0.3 }, tools: ['stone'], water_L: 0.12, success: 0.8, note: '劈开老椰：两半壳当碗，取出约 0.3 kg 椰肉，椰子水当场喝掉（按老椰 0.12 L）' });
-  add('M18', 'make', '用石刀劈椰壳做碗', { in: { coconut: 1 }, out: { 椰壳碗: 2, 椰肉: 0.3 }, tools: ['石刀'], water_L: 0.12, success: 0.9 });
+  add('M17', 'make', '劈椰壳做碗', { in: { coconut: 1 }, out: { 椰壳碗: 2, 椰肉: 0.3 }, tools: ['stone'], water_L: 0.2, success: 0.8, note: '劈开老椰：两半壳当碗，取出约 0.3 kg 椰肉，椰子水当场喝掉（按老椰 0.2 L）' });
+  add('M18', 'make', '用石刀劈椰壳做碗', { in: { coconut: 1 }, out: { 椰壳碗: 2, 椰肉: 0.3 }, tools: ['石刀'], water_L: 0.2, success: 0.9 });
   add('M19', 'make', '折叶片水兜', { in: { fiber: 0.1 }, out: { 叶片水兜: 1 }, met: 1.5, success: 0.7 });
   add('M20', 'make', '绑椰壳水罐', { in: { 椰壳碗: 2, 纤维绳: 1 }, out: { 椰壳水罐: 1 }, success: 0.8 });
   add('M21', 'make', '编茅草片', { in: { fiber: 0.5 }, out: { 茅草片: 1 }, hours: 1, met: 1.8, success: 0.9, note: '叶子随手可摘，纤维用来绑' });

@@ -357,7 +357,7 @@ const strip = w => { const j = JSON.parse(E.serialize(w)); return JSON.stringify
 
   section('6h 规则 2.1：吃喝效果按种子波动');
   {
-    ok(/^sim-rules-2\.(?:[123]|3\.1)$/.test(R.version) && !('coconut_mixed' in R.EAT) && R.VARY && R.VARY.coconut_water.value === 0.25, '规则 2.1：去掉嫩老平均值，新增波动参数');
+    ok(/^sim-rules-2\.(?:[123]|3\.\d+)$/.test(R.version) && !('coconut_mixed' in R.EAT) && R.VARY && R.VARY.coconut_water.value === 0.25, '规则 2.1：去掉嫩老平均值，新增波动参数');
     const openN = (seed, n) => { const w = E.create({ seed, maxHours: 48, survivors: [{ name: '甲', strategy: 'forager' }] }), s = w.survivors[0], out = [];
       for (let i = 0; i < n; i++) { s.inventory = { coconut: 1, stone: 1 }; s.coconut_young = 1; const r = E.resolve(w, s, { type: 'eat', item: '嫩椰果' }); s.decisions++; out.push(r.eat); } return out; };
     const a = openN(5, 200), b = openN(5, 200), c = openN(6, 200);
@@ -378,7 +378,7 @@ const strip = w => { const j = JSON.parse(E.serialize(w)); return JSON.stringify
   section('6g 参数校准 v5.7：椰果成熟度、脱水分级、缺水后尿量下降');
   {
     const RE = R.EAT;
-    ok(RE.coconut_young.water_L === 0.31 && RE.coconut_young.meat_kg === 0.14 && RE.coconut.water_L === 0.12 && RE.coconut.meat_kg === 0.33, '嫩椰 0.31 L+0.14 kg、老椰 0.12 L+0.33 kg（同一研究成对取值）');
+    ok(RE.coconut_young.water_L === 0.31 && RE.coconut_young.meat_kg === 0.14 && RE.coconut.water_L === 0.2 && RE.coconut.meat_kg === 0.33, '嫩椰 0.31 L+0.14 kg、老椰 0.2 L（组长 12-17 定）+0.33 kg');
     ok(R.FOOD.coconut_young_meat_kcal_kg.value < R.FOOD.coconut_meat_kcal_kg.value, '嫩椰肉热量密度低于老椰肉');
     // 采椰：每个椰果是嫩是老按地点比例决定；开椰时先开嫩椰
     const w = E.create({ seed: 11, maxHours: 200, survivors: [{ name: '甲', strategy: 'forager' }] });
@@ -394,9 +394,9 @@ const strip = w => { const j = JSON.parse(E.serialize(w)); return JSON.stringify
     sv.inventory = { coconut: 3, stone: 1 }; sv.coconut_young = 1;
     ok(/嫩椰1个、老椰2个/.test(E.perceive(w, sv).text), '随身物品分别写嫩椰、老椰个数');
     const e1 = E.resolve(w, sv, { type: 'eat', item: '椰果', amount: 2 });
-    ok(e1.ok && e1.eat.young === 1 && e1.eat.water >= 0.43 * 0.75 - 1e-9 && e1.eat.water <= 0.43 * 1.25 + 1e-9 && /嫩椰1个、老椰1个/.test(e1.text), `只说“椰果”时先开嫩椰（0.31+0.12 L，每个 ±25%，本次 ${e1.eat.water.toFixed(3)} L）`);
+    ok(e1.ok && e1.eat.young === 1 && e1.eat.water >= 0.51 * 0.75 - 1e-9 && e1.eat.water <= 0.51 * 1.25 + 1e-9 && /嫩椰1个、老椰1个/.test(e1.text), `只说“椰果”时先开嫩椰（0.31+0.2 L，每个 ±25%，本次 ${e1.eat.water.toFixed(3)} L）`);
     const e2 = E.resolve(w, sv, { type: 'eat', item: '老椰果' });
-    ok(e2.ok && e2.eat.young === 0 && e2.eat.water >= 0.09 - 1e-9 && e2.eat.water <= 0.15 + 1e-9, '说“老椰果”就开老椰（0.12 L ±25%）');
+    ok(e2.ok && e2.eat.young === 0 && e2.eat.water >= 0.15 - 1e-9 && e2.eat.water <= 0.25 + 1e-9, '说“老椰果”就开老椰（0.2 L ±25%）');
     // 脱水分级
     const b = B.create(); B.setWaterDeficit(b, 7.2);
     ok(b.alive && B.thirst(b) === 100 && /严重脱水/.test(B.feelings(b)) && B.capacity(b) < 0.5 && B.capacity(b) > 0.2, '失水 10%：严重脱水、能力降到一半以下，但还没死');

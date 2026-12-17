@@ -138,7 +138,7 @@
     if (site.id === '01') {
       if (!world.island.collector) return null;
       const h = world.island.hour;
-      return `这里有集雨器（第${dayIndex(h) - dayIndex(0) + 1}天${clockWords(h)}来看时${world.island.water.W02 > 0.01 ? '里面有水' : '是空的'}）`;
+      return `有集雨器的地方（第${dayIndex(h) - dayIndex(0) + 1}天${clockWords(h)}来看时${world.island.water.W02 > 0.01 ? '里面有水' : '是空的'}）`;
     }
     const st = world.island.sites.find(x => x.id === site.id);
     const pools = st.pools.filter(a => R.HARVEST[a.resource]);

@@ -80,7 +80,7 @@
     /* v5.7 按成熟度区分（Appaiah 等 2014，J Food Sci Technol 52:5196，表1：嫩椰 TC2 椰水 308 g、鲜肉 142 g；成熟椰 椰水 117 g、果肉 330 g，水和肉成对取自同一组样本）。
        1 g 椰水按 1 mL 计。样本来自印度、未注明月龄，不是本岛实测；斯里兰卡饮用椰 6/7/8 个月椰水约 0.29/0.38/0.47 L，品种间趋势不一致。 */
     coconut_young: { per: 1, water_L: 0.31, meat_kg: 0.14, kcal_key: 'coconut_young_meat_kcal_kg', minutes: 15, note: '嫩椰：水多肉少，肉的热量低' },
-    coconut: { per: 1, water_L: 0.12, meat_kg: 0.33, kcal_key: 'coconut_meat_kcal_kg', minutes: 15, note: '老椰（成熟）：水少肉多；开椰耗时为模拟设定；无石块时成功率降低' },
+    coconut: { per: 1, water_L: 0.2, meat_kg: 0.33, kcal_key: 'coconut_meat_kcal_kg', minutes: 15, note: '老椰（成熟）：水少肉多；椰子水原为 0.12 L（Appaiah 2014 表1），组长 12-17 定为 0.2 L（模拟设定）；开椰耗时为模拟设定；无石块时成功率降低' },
     /* 0.5 kg 原鱼 → 0.25 kg 鱼肉（R05）。 */
     raw_fish: { per: 0.5, meat_kg: 0.25, kcal_key: 'fish_kcal_kg', minutes: 15 },
     /* 每个贝类 0.03 kg 净肉（R06）。 */
@@ -143,5 +143,5 @@
     calibration: '采集成功率、产量、生态库存与再生、天气与潮汐参数都是模拟设定或区域代理数据，不是本岛测量；数值校准待岛屿组、身体组确认。'
   };
 
-  G.SimRules = { BODY, MET, FOOD, HARVEST, ITEMS, RESOURCE_ITEM, EAT, VARY, ACTION, ASSUMPTIONS, version: 'sim-rules-2.3.1' }; // 2.3：天气换成组员做的 4 套全年天气底板，每局按种子随机选一套；湿度、风速也取自底板（改动记录第 22 条）； // 2.2：新增蒸馏海水（热石法）； // 2.1：每个椰果、每份食物、每口水的效果按种子波动（VARY）； // 2.0：身体换成 Olorua 身体模型 v1（sim/body.js），开局日期按种子随机；与 1.x 的局不能混训
+  G.SimRules = { BODY, MET, FOOD, HARVEST, ITEMS, RESOURCE_ITEM, EAT, VARY, ACTION, ASSUMPTIONS, version: 'sim-rules-2.3.2' }; // 2.3.2：老椰椰子水 0.12→0.2 L、底板开阔处风速 ×0.6（组长 12-17 定），集雨器按实际选址建造和接雨，地点标签改为“有集雨器的地方”（改动记录第 39 条）； // 2.3.1：就地进食先采集、清晨判定等（第 34 条）； 2.3：天气换成组员做的 4 套全年天气底板，每局按种子随机选一套；湿度、风速也取自底板（改动记录第 33 条）； // 2.2：新增蒸馏海水（热石法）； // 2.1：每个椰果、每份食物、每口水的效果按种子波动（VARY）； // 2.0：身体换成 Olorua 身体模型 v1（sim/body.js），开局日期按种子随机；与 1.x 的局不能混训
 })(globalThis);

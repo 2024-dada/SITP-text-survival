@@ -148,7 +148,7 @@ try{
   await ev("(()=>{window.__br='';const orig=URL.createObjectURL;URL.createObjectURL=b=>{b.text().then(t=>window.__br=t);return 'blob:x';};const click=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){};window.__restore=()=>{URL.createObjectURL=orig;HTMLAnchorElement.prototype.click=click;};document.getElementById('brMode').value='all';document.getElementById('brExport').click();return true;})()");
   ok(await waitFor("window.__br.length>0",30000),'一键导出训练 JSONL');
   await ev("window.__restore();true");
-  ok(await ev("(()=>{const ls=window.__br.trim().split('\\n').map(l=>JSON.parse(l));return ls.length>0&&ls.every(x=>x.meta.seed===3&&x.meta.rules_version==='sim-rules-2.3'&&x.meta.model==='mock'&&x.meta.filter&&x.meta.params&&x.meta.params.sweat_mult);})()"),'导出只含训练种子 3，每条带种子、规则版本、模型、参数、筛选原因');
+  ok(await ev("(()=>{const ls=window.__br.trim().split('\\n').map(l=>JSON.parse(l));return ls.length>0&&ls.every(x=>x.meta.seed===3&&x.meta.rules_version===SimRules.version&&x.meta.model==='mock'&&x.meta.filter&&x.meta.params&&x.meta.params.sweat_mult);})()"),'导出只含训练种子 3，每条带种子、规则版本、模型、参数、筛选原因');
   ok(!(await ev("JSON.stringify(localStorage).includes('batch-check-key')")),'批量进度里不存 Key');
   await ev("(()=>{window.fetch=window.__realFetch5;return true;})()");
   ok(errors.length===0,'页面没有脚本错误'+(errors.length?'：'+errors.join(' | '):''));
