@@ -46,6 +46,13 @@
     fish_kcal_kg: P(1000, 'kcal/kg', '一般参考', '生鱼肉约80–120 kcal/100 g，取中值'),
     shellfish_kcal_kg: P(800, 'kcal/kg', '一般参考', '生贝肉约70–90 kcal/100 g'),
     crab_kcal_kg: P(900, 'kcal/kg', '一般参考', '生蟹肉约80–100 kcal/100 g'),
+    /* 2.4.0（12-18，组长：猎奇食物“都可以加，越丰富越好，获取不那么容易”）。热量是一般营养量级，不是本岛样品；AI 整理，待组内核对原文。 */
+    snail_kcal_kg: P(900, 'kcal/kg', '一般参考', '生蜗牛肉约 80–90 kcal/100 g（食用蜗牛营养成分表的量级）'),
+    grub_kcal_kg: P(1500, 'kcal/kg', '模拟设定', '甲虫幼虫鲜重约 100–250 kcal/100 g（FAO 2013《可食用昆虫》中棕榈象甲等幼虫脂肪多的量级），取中间偏低'),
+    termite_kcal_kg: P(1500, 'kcal/kg', '模拟设定', '白蚁鲜重热量随种类和季节差很多，取与甲虫幼虫相同的保守值'),
+    lizard_kcal_kg: P(1100, 'kcal/kg', '一般参考', '小型爬行类瘦肉约 100–120 kcal/100 g'),
+    egg_kcal_kg: P(1430, 'kcal/kg', '一般参考', '禽蛋可食部约 143 kcal/100 g（鸡蛋），野鸟蛋按同量级'),
+    goat_offal_kcal_kg: P(1250, 'kcal/kg', '一般参考', '羊肝、心、肾约 100–140 kcal/100 g'),
     raw_risk: P(0, '—', '模拟设定', '未模拟：生食鱼贝蟹的致病风险和热带鱼毒素、原水水质都没有建模（记为 0 不代表安全），结果偏乐观')
   };
 
@@ -59,7 +66,16 @@
     R06: { label: '贝类', yield: 2, dayCap: 6, success: 0.75, minutes: 30, met: 'forage_shore', yieldKind: '岛屿数据', successKind: '模拟设定，无依据（成功率、日上限、每个净肉量都无可换算资料）', shore: true },
     R07: { label: '小型甲壳类', yield: 1, dayCap: 4, success: 0.45, minutes: 30, met: 'forage_shore', yieldKind: '岛屿数据', successKind: '模拟设定，无依据（需先定蟹种、大小、工具）', shore: true },
     R09: { label: '石块', yield: 1, dayCap: null, success: 1, minutes: 15, met: 'forage_land', yieldKind: '岛屿数据', successKind: '模拟设定' },
-    R10: { label: '空壳碎屑', yield: 0.5, dayCap: null, success: 1, minutes: 15, met: 'forage_land', yieldKind: '岛屿数据', successKind: '模拟设定' }
+    R10: { label: '空壳碎屑', yield: 0.5, dayCap: null, success: 1, minutes: 15, met: 'forage_land', yieldKind: '岛屿数据', successKind: '模拟设定' },
+    /* 2.4.0：猎奇小食物。组长 12-18 要求获取不容易：成功率低、有时间/天气条件、有的要工具。全部模拟设定。
+       when：wet_or_night 下过雨（所在地点湿润指数≥0.5）、正在下雨或天黑；night 只在夜里；sun 白天且不下雨；day 白天。
+       tool：要石块或硬工具（石刀、石锤、手斧、骨刀、挖掘棒、撬棍）；cost：每采一次毁掉同一地点多少枯木（朽木被砸碎，不能再当柴）。 */
+    R11: { label: '蜗牛', yield: 2, dayCap: 10, success: 0.5, minutes: 30, met: 'forage_land', when: 'wet_or_night', yieldKind: '模拟设定', successKind: '模拟设定，无依据（2013 采访只说靠吃蜗牛过日子，没给数量）' },
+    R12: { label: '甲虫幼虫', yield: 2, dayCap: 8, success: 0.35, minutes: 45, met: 'forage_land', tool: true, cost: { R01: 0.5 }, yieldKind: '模拟设定', successKind: '模拟设定，无依据（砸开一段朽木不一定有虫）' },
+    R13: { label: '陆蟹', yield: 1, dayCap: 4, success: 0.3, minutes: 45, met: 'forage_shore', when: 'night', yieldKind: '模拟设定', successKind: '模拟设定，无依据（摸黑在岸边追蟹）' },
+    R14: { label: '白蚁', yield: 0.05, dayCap: 0.3, success: 0.4, minutes: 45, met: 'forage_land', tool: true, cost: { R01: 0.2 }, yieldKind: '模拟设定', successKind: '模拟设定，无依据' },
+    R15: { label: '石龙子', yield: 1, dayCap: 3, success: 0.12, minutes: 30, met: 'forage_shore', when: 'sun', yieldKind: '模拟设定', successKind: '模拟设定，无依据（徒手扑蜥蜴很难）' },
+    R16: { label: '鸟蛋', yield: 1, dayCap: 4, success: 0.3, minutes: 45, met: 'forage_shore', when: 'day', yieldKind: '模拟设定', successKind: '模拟设定，无依据（要爬树找窝）' }
     /* R04 山羊、R08 陆鸟：没有工具和火，当前不开放猎取。 */
   };
 
@@ -72,7 +88,13 @@
     wood: { name: '枯木', unit: 'kg', from: 'R01' },
     fiber: { name: '草叶纤维', unit: 'kg', from: 'R02' },
     stone: { name: '石块', unit: 'kg', from: 'R09' },
-    shell_debris: { name: '空壳碎屑', unit: 'kg', from: 'R10' }
+    shell_debris: { name: '空壳碎屑', unit: 'kg', from: 'R10' },
+    snail: { name: '蜗牛', unit: '个', from: 'R11' },
+    grub: { name: '甲虫幼虫', unit: '条', from: 'R12' },
+    land_crab: { name: '陆蟹', unit: '只', from: 'R13' },
+    termite: { name: '白蚁', unit: 'kg', from: 'R14' },
+    lizard: { name: '石龙子', unit: '只', from: 'R15' },
+    bird_egg: { name: '鸟蛋', unit: '个', from: 'R16' }
   };
   const RESOURCE_ITEM = Object.fromEntries(Object.entries(ITEMS).map(([k, v]) => [v.from, k]));
 
@@ -86,7 +108,14 @@
     /* 每个贝类 0.03 kg 净肉（R06）。 */
     shellfish: { per: 1, meat_kg: 0.03, kcal_key: 'shellfish_kcal_kg', minutes: 5 },
     /* 每个甲壳类 0.05 kg 净肉（R07）。 */
-    crab: { per: 1, meat_kg: 0.05, kcal_key: 'crab_kcal_kg', minutes: 5 }
+    crab: { per: 1, meat_kg: 0.05, kcal_key: 'crab_kcal_kg', minutes: 5 },
+    /* 2.4.0：每份可食量都是模拟设定（个体大小无本岛资料）。 */
+    snail: { per: 1, meat_kg: 0.01, kcal_key: 'snail_kcal_kg', minutes: 3 },
+    grub: { per: 1, meat_kg: 0.012, kcal_key: 'grub_kcal_kg', minutes: 2, note: '末龄犀角甲幼虫约 10 cm 长、2 cm 粗（PestNet），按 12 g 计' },
+    land_crab: { per: 1, meat_kg: 0.04, kcal_key: 'crab_kcal_kg', minutes: 5 },
+    termite: { per: 0.05, meat_kg: 0.05, kcal_key: 'termite_kcal_kg', minutes: 5 },
+    lizard: { per: 1, meat_kg: 0.008, kcal_key: 'lizard_kcal_kg', minutes: 5 },
+    bird_egg: { per: 1, meat_kg: 0.04, kcal_key: 'egg_kcal_kg', minutes: 2, note: '小型海鸟、陆鸟蛋约 20–60 g，取 40 g' }
   };
 
   /* sim-rules-2.1：吃喝效果的个体波动（组长 2026-12-06、12-07、12-13 要求）。
@@ -128,7 +157,21 @@
     distill_yield_L: P(0.2, 'L', '模拟设定', '每次得到的淡水。估算：蒸发 1 L 水约需 2.6 MJ；1 kg 干木约 15 MJ，明火经石块传给水的效率按约 10–15%，可蒸发约 0.6–0.9 L；纤维团能收回的水汽按约 25–35% → 约 0.2 L。没有实测资料'),
     distill_fire_success: P(0.6, '1', '模拟设定', '徒手钻木（弓钻）在干燥时一次生火成功的概率；无依据'),
     distill_fire_success_rain: P(0.2, '1', '模拟设定', '下雨时生火成功的概率（柴和引火物受潮）；无依据'),
-    distill_shore_m: P(25, 'm', '模拟设定', '离岸线多近才能取海水蒸馏')
+    distill_shore_m: P(25, 'm', '模拟设定', '离岸线多近才能取海水蒸馏'),
+    /* 2.4.0：被卡住的山羊（依据：2013 采访第 5 页，约第 43 天一只吃树叶的山羊角卡在树底，作者用蛤蜊壳砸了约 15 分钟）。概率、时长全是模拟设定。 */
+    goat_trap_p_adult_day: P(0.0006, '1/只/天', '模拟设定', '每只成年山羊每天被树根藤蔓卡住的概率；30 只成年羊时约 55 天一次，与采访“60 天里碰上一次”同量级'),
+    goat_trap_hours: { value: [6, 36], unit: 'h', kind: '模拟设定', note: '卡住多久，按种子在范围里抽；到时间没人来就自己挣脱跑掉' },
+    goat_trap_radius_m: P(70, 'm', '模拟设定', '卡住的位置在山羊活动区中心多远以内（避开岸带）'),
+    goat_hear_m: P(60, 'm', '模拟设定', '咩叫声能传多远（下雨时减半）；声音不受树挡'),
+    goat_see_day_m: P(35, 'm', '模拟设定', '白天在多远能看到树根下“像浮木的东西”（大雨时 20 米）'),
+    goat_see_night_m: P(6, 'm', '模拟设定', '夜里多近才看得到'),
+    goat_close_m: P(10, 'm', '模拟设定', '多近才看清是只卡住的山羊、能动手'),
+    /* 2.4.0：木头分干湿（组长 12-18：“所有的木头只要是干的都能烧”）。 */
+    wood_wet_burn_max: P(0.5, '0–1', '模拟设定', '身上的柴湿润度超过它就点不着火（已经烧着的火可以添湿柴）'),
+    wood_wet_rain_h: P(0.5, '1/h', '模拟设定', '在雨里没遮挡时柴每小时变湿（与地点材料湿润指数同一速度）'),
+    wood_dry_h: P(0.05, '1/h', '模拟设定', '平时每小时变干（与地点材料湿润指数同一速度）'),
+    wood_dry_sun_h: P(0.15, '1/h', '模拟设定', '白天晴、不在林荫下时每小时变干'),
+    wood_dry_fire_h: P(0.8, '1/h', '模拟设定', '在正烧着的火边每小时变干')
   };
 
   /* 模型假设与口径（v5.6，依据 2026-12-01 规则审查）：显示在规则页、复盘报告和导出里，避免把模拟值当成事实。 */
@@ -139,9 +182,9 @@
     info: '求生者只能看到别人此刻的位置和正在做的事，不知道别人要去哪；两人同一时刻互相走近时按物理结果在中间会合。',
     body: '身体用 Olorua 身体模型 v1（sim-rules-2.0 起）：在身体组人体数据包 v0.1 的 10 个系统公式上按文献改了 16 处（运动供氧、全身体液与血钠、湿度限制出汗、吸热与日晒、Gagge 两节点体温调节、能量与饥饿、劳累、睡眠、受伤），每 5 分钟一轮，32 条阈值规则判定死亡或“倒下”（中暑 ≥40℃、困到撑不住、力竭时被迫休息，正在做的事被打断）。出处多为 AI 检索整理、组内尚未核对原文；湿度、风速、日晒、体脂、吸收速度、恢复速度等是我们的设定。它比 1.x 的简化模型更接近生理常识，但仍不是临床模型，不能当成真实的存活时间。',
     calendar: '开局日期（sim-rules-2.0 起）按种子在一年 365 天里抽，时刻仍是当地 09:00；雨日平移 ±2 天、年雨量 ×0.8–1.2。1.x 所有局都在 2027-05-01 开局。',
-    not_modelled: ['生食鱼贝蟹的致病风险和热带鱼毒素（当前风险记为 0，结果偏乐观）', '岩池水、雨水等原水的水质和致病风险', '短时间大量饮水和电解质', '伤口感染与伤情类别', '背包负重', '昼夜节律（只模拟了睡眠压力，没有生物钟）', '胃容量（一次吃得再多也只是慢慢吸收）', '椰果只分嫩/老两档，每个椰果的水、肉再按种子 ±25%/±20% 波动（真实成熟度连续变化，各地点比例是随机设定）'],
+    not_modelled: ['生食鱼贝蟹的致病风险和热带鱼毒素（当前风险记为 0，结果偏乐观）', '生吃蜗牛、虫子、蜥蜴、鸟蛋的寄生虫和病菌（例如蜗牛可能带广州管圆线虫；风险记为 0）', '生肉、内脏放久了变质', '岩池水、雨水等原水的水质和致病风险', '短时间大量饮水和电解质', '伤口感染与伤情类别', '背包负重', '昼夜节律（只模拟了睡眠压力，没有生物钟）', '胃容量（一次吃得再多也只是慢慢吸收）', '椰果只分嫩/老两档，每个椰果的水、肉再按种子 ±25%/±20% 波动（真实成熟度连续变化，各地点比例是随机设定）'],
     calibration: '采集成功率、产量、生态库存与再生、天气与潮汐参数都是模拟设定或区域代理数据，不是本岛测量；数值校准待岛屿组、身体组确认。'
   };
 
-  G.SimRules = { BODY, MET, FOOD, HARVEST, ITEMS, RESOURCE_ITEM, EAT, VARY, ACTION, ASSUMPTIONS, version: 'sim-rules-2.3.5' }; // 2.3.5（12-17 夜，组长定）：热射病致死 42→41℃；长期饥饿加代谢适应（最多 −30%）与蛋白质供能 15%，有水无食约 47 天（身体框架 M17）。2.3.4： 2.3.4（12-17 夜，科学性审查采纳）：平地步行 3.0→3.5 MET；岩池、集雨器蒸发按参考蒸散重算（0.02→0.14、0.05→0.45 L/天）；集雨器接雨乘收集效率 0.8（0.35→0.28 L/mm）。2.3.3： 2.3.3（12-17 夜，日记复查）：旧格式做物品/接雨改按效果基、嫩椰劈开按嫩椰算、石刀可当石块、已有工具不重做、吃按要的量向上取整、采椰果取整。 2.3.2：老椰椰子水 0.12→0.2 L、底板开阔处风速 ×0.6（组长 12-17 定），集雨器按实际选址建造和接雨，地点标签改为“有集雨器的地方”（改动记录第 39 条）； // 2.3.1：就地进食先采集、清晨判定等（第 34 条）； 2.3：天气换成组员做的 4 套全年天气底板，每局按种子随机选一套；湿度、风速也取自底板（改动记录第 33 条）； // 2.2：新增蒸馏海水（热石法）； // 2.1：每个椰果、每份食物、每口水的效果按种子波动（VARY）； // 2.0：身体换成 Olorua 身体模型 v1（sim/body.js），开局日期按种子随机；与 1.x 的局不能混训
+  G.SimRules = { BODY, MET, FOOD, HARVEST, ITEMS, RESOURCE_ITEM, EAT, VARY, ACTION, ASSUMPTIONS, version: 'sim-rules-2.4.0' }; // 2.4.0（12-18，组长定）：加蜗牛、甲虫幼虫、陆蟹、白蚁、石龙子、鸟蛋六种猎奇食物（获取有条件、成功率低）；山羊偶尔被卡住，走近能宰；木头分干湿，干的木头和木制品都能当柴烧。2.3.5： 2.3.5（12-17 夜，组长定）：热射病致死 42→41℃；长期饥饿加代谢适应（最多 −30%）与蛋白质供能 15%，有水无食约 47 天（身体框架 M17）。2.3.4： 2.3.4（12-17 夜，科学性审查采纳）：平地步行 3.0→3.5 MET；岩池、集雨器蒸发按参考蒸散重算（0.02→0.14、0.05→0.45 L/天）；集雨器接雨乘收集效率 0.8（0.35→0.28 L/mm）。2.3.3： 2.3.3（12-17 夜，日记复查）：旧格式做物品/接雨改按效果基、嫩椰劈开按嫩椰算、石刀可当石块、已有工具不重做、吃按要的量向上取整、采椰果取整。 2.3.2：老椰椰子水 0.12→0.2 L、底板开阔处风速 ×0.6（组长 12-17 定），集雨器按实际选址建造和接雨，地点标签改为“有集雨器的地方”（改动记录第 39 条）； // 2.3.1：就地进食先采集、清晨判定等（第 34 条）； 2.3：天气换成组员做的 4 套全年天气底板，每局按种子随机选一套；湿度、风速也取自底板（改动记录第 33 条）； // 2.2：新增蒸馏海水（热石法）； // 2.1：每个椰果、每份食物、每口水的效果按种子波动（VARY）； // 2.0：身体换成 Olorua 身体模型 v1（sim/body.js），开局日期按种子随机；与 1.x 的局不能混训
 })(globalThis);

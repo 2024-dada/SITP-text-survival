@@ -40,9 +40,11 @@
     return { dir: relDir(p, tgt), d: Math.max(0, Math.round(bd - 10)) };
   }
 
-  const RES_NAMES = { 细枝: 'R01', 枯枝: 'R01', 宽叶: 'R02', 树皮: 'R02', 椰果: 'R03', 椰子: 'R03', 枯木: 'R01', 木头: 'R01', 木材: 'R01', 纤维: 'R02', 草叶纤维: 'R02', 草: 'R02', 鱼: 'R05', 生鱼: 'R05', 贝: 'R06', 贝类: 'R06', 甲壳类: 'R07', 蟹: 'R07', 螃蟹: 'R07', 小型甲壳类: 'R07', 石块: 'R09', 石头: 'R09', 空壳碎屑: 'R10', 碎屑: 'R10', 空壳: 'R10' };
+  const RES_NAMES = { 细枝: 'R01', 枯枝: 'R01', 宽叶: 'R02', 树皮: 'R02', 椰果: 'R03', 椰子: 'R03', 枯木: 'R01', 木头: 'R01', 木材: 'R01', 纤维: 'R02', 草叶纤维: 'R02', 草: 'R02', 鱼: 'R05', 生鱼: 'R05', 贝: 'R06', 贝类: 'R06', 甲壳类: 'R07', 蟹: 'R07', 螃蟹: 'R07', 小型甲壳类: 'R07', 石块: 'R09', 石头: 'R09', 空壳碎屑: 'R10', 碎屑: 'R10', 空壳: 'R10',
+    蜗牛: 'R11', 甲虫幼虫: 'R12', 幼虫: 'R12', 虫子: 'R12', 朽木里的虫: 'R12', 陆蟹: 'R13', 寄居蟹: 'R13', 白蚁: 'R14', 石龙子: 'R15', 壁虎: 'R15', 蜥蜴: 'R15', 鸟蛋: 'R16', 蛋: 'R16' };
   const ITEM_NAMES = Object.fromEntries(Object.entries(R.ITEMS).flatMap(([k, v]) => [[v.name, k], [k, k]]));
-  Object.assign(ITEM_NAMES, { 椰子: 'coconut', 鱼: 'raw_fish', 贝: 'shellfish', 蟹: 'crab', 螃蟹: 'crab', 甲壳类: 'crab', 木头: 'wood', 纤维: 'fiber', 石头: 'stone' });
+  Object.assign(ITEM_NAMES, { 椰子: 'coconut', 鱼: 'raw_fish', 贝: 'shellfish', 蟹: 'crab', 螃蟹: 'crab', 甲壳类: 'crab', 木头: 'wood', 纤维: 'fiber', 石头: 'stone',
+    幼虫: 'grub', 虫子: 'grub', 寄居蟹: 'land_crab', 壁虎: 'lizard', 蜥蜴: 'lizard', 蛋: 'bird_egg' });
   const siteById = new Map(D.sites.map(s => [s.id, s]));
   Object.assign(ITEM_NAMES, { 嫩椰果: 'coconut', 嫩椰: 'coconut', 嫩椰子: 'coconut', 老椰果: 'coconut', 老椰: 'coconut', 老椰子: 'coconut', 成熟椰果: 'coconut' });
   /* v5.7：椰果分嫩椰（水多肉少）和老椰（水少肉多）。每个椰果地点的嫩椰比例按种子抽取；
@@ -208,6 +210,73 @@
     for (const d of ds) { const k = { move: '走动', goto: '前往', approach: '走近别人', forage: '采集', build_collector: '搭集雨器', distill: '蒸馏海水', improvise: '自由行动', say: '说话', give: '递东西', drink: '喝水', eat: '吃东西' }[d.action && d.action.type] || '其他'; cnt[k] = (cnt[k] || 0) + 1; }
     return { n: ds.length, net, what: Object.entries(cnt).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k}${v}次`).join('、') };
   }
+  /* ---------- 2.4.0：猎奇小食物的采集条件、被卡住的山羊、柴的干湿 ---------- */
+  const HARD_TOOLS = ['石刀', '石锤', '手斧', '骨刀', '挖掘棒', '撬棍'];
+  function hasHardTool(s) { return (s.inventory.stone || 0) > 1e-9 || HARD_TOOLS.some(k => ((s.crafted || {})[k] || 0) > 0); }
+  function siteWet(world, id) { const x = world.island.sites.find(y => y.id === id); return x && Number.isFinite(x.wet) ? x.wet : 0; }
+  /* 返回不能采的原因（null=可以）。site 为选中的地点 id；opts.tooled=自由行动的基里已经带了工具。 */
+  function harvestGate(world, s, rid, w, site, opts) {
+    const rule = R.HARVEST[rid];
+    if (rule.when === 'wet_or_night' && w.daylight && !(w.rain > 0) && siteWet(world, site) < 0.5) return `白天太干，${rule.label}都缩在落叶和石缝底下找不到；下过雨或天黑以后再来`;
+    if (rule.when === 'night' && w.daylight) return `${rule.label}白天躲在洞里，天黑以后才出来`;
+    if (rule.when === 'sun' && (!w.daylight || w.rain > 0)) return `${rule.label}只在白天出太阳时出来晒，现在看不到`;
+    if (rule.when === 'day' && !w.daylight) return '天黑了，看不清高处的鸟窝';
+    if (rule.tool && !(opts && opts.tooled) && !hasHardTool(s)) return `徒手弄不开，要有石块或硬工具（石刀、挖掘棒等）才能${rid === 'R12' ? '砸开朽木掏虫' : '挖开蚁巢'}`;
+    if (rule.cost) for (const [cr, kg] of Object.entries(rule.cost)) {
+      const x = siteAt(world.island, site), pool = x && x.pools.find(a => a.resource === cr);
+      if (!pool || pool.amount < kg - 1e-9) return '这一片的朽木已经被砸光了';
+    }
+    return null;
+  }
+  function oddHint(k, w, here, world) {
+    const T = { 蜗牛: '蜗牛（白天干的时候缩着，下过雨或天黑才出来）', 甲虫幼虫: '甲虫幼虫（朽烂的倒木里也许有，要石块或硬工具砸开）', 陆蟹: '陆蟹（沙上有蟹洞和爪迹，夜里才出来）',
+      白蚁: '白蚁（倒木上有泥道，要工具挖开）', 石龙子: '石龙子（晒太阳的石头上偶尔一闪，很难抓）', 鸟蛋: '鸟蛋（高处枝杈间有鸟窝，白天爬上去找）' };
+    return T[k] || k;
+  }
+  function woodWords(x) { return x > A('wood_wet_burn_max') ? '湿的，点不着火，要先晒干或烤干' : x > 0.2 ? '有点潮' : '干的'; }
+  /* 柴的干湿：每 15 分钟按所在地天气更新（雨里没遮挡变湿，晴天、火边变干）。 */
+  function woodWeather(world, s, w) {
+    if (!((s.inventory.wood || 0) > 1e-9)) { delete s.wood_wet; return; }
+    let x = s.wood_wet || 0;
+    const roof = sheltered(s.pos) || !!(world.structures && G.SimReferee && G.SimReferee.shelterNear(world, s.pos));
+    if (w.rain > 0 && !roof) x += A('wood_wet_rain_h') * STEP;
+    else x -= (G.SimReferee && G.SimReferee.fireNear(world, s.pos) ? A('wood_dry_fire_h') : w.daylight && !(w.rain > 0) && !sheltered(s.pos) ? A('wood_dry_sun_h') : A('wood_dry_h')) * STEP;
+    x = Math.min(1, Math.max(0, x));
+    if (x > 1e-6) s.wood_wet = +x.toFixed(4); else delete s.wood_wet;
+  }
+  /* 被卡住的山羊：每天按成年羊数掷一次；卡在山羊活动区附近的树林灌丛里，到时间没人来就挣脱。它是 data.js 山羊种群里的一只，宰了才从种群里扣。 */
+  function goatTick(world) {
+    const I = world.island, h = I.hour, day = dayIndex(h), g = world.goat_trap;
+    if (g && g.end <= h + 1e-9) { M.event(I, `被卡住的山羊（${g.id}）自己挣脱跑了`); world.goat_trap = null; }
+    else if (g && !g.on && g.start <= h + 1e-9) { g.on = true; M.event(I, `一只成年山羊的角卡在树根藤蔓里（${g.id}，位置 ${Math.round(g.pos[0])}/${Math.round(g.pos[1])}）`); }
+    if (world.goat_day === day) return;
+    world.goat_day = day;
+    if (world.goat_trap) return;
+    const site = I.sites.find(x => x.id === '09'), pool = site && site.pools.find(a => a.resource === 'R04');
+    const n = pool ? Math.floor(pool.amount + 1e-9) : 0;
+    if (n < 1 || rng(world, `goat-trap:${day}`) >= 1 - Math.pow(1 - A('goat_trap_p_adult_day'), n)) return;
+    const c = siteById.get('09'), [h0, h1] = A('goat_trap_hours');
+    let pos = null;
+    for (let k = 0; k < 30 && !pos; k++) {
+      const a = 2 * Math.PI * rng(world, `goat-trap-a:${day}:${k}`), r = A('goat_trap_radius_m') * Math.sqrt(rng(world, `goat-trap-r:${day}:${k}`));
+      const p = [c.east_m + r * Math.cos(a), c.north_m + r * Math.sin(a)], z = M.inside(p) && M.zone(p);
+      if (z && z.biome !== 'shore' && M.edgeDist(p) > 15) pos = [Math.round(p[0] * 10) / 10, Math.round(p[1] * 10) / 10];
+    }
+    if (!pos) return;
+    const start = Math.max(h, day * 24 - 9 + 7 + Math.floor(rng(world, `goat-trap-h:${day}`) * 44) / 4);   // 当天 07:00–18:00 之间卡住
+    world.goat_trap = { id: 'goat-d' + day, pos, start, end: start + h0 + (h1 - h0) * rng(world, `goat-trap-len:${day}`), on: false };
+  }
+  function trappedGoat(world) { const g = world.goat_trap; return g && g.on && g.start <= world.island.hour + 1e-9 && g.end > world.island.hour + 1e-9 ? g : null; }
+  function goatSense(world, s, w) {
+    const g = trappedGoat(world); if (!g || !s.body.alive) return null;
+    const d = dist(g.pos, s.pos), dir = relDir(s.pos, g.pos), dd = Math.max(1, Math.round(d));
+    const hear = A('goat_hear_m') * (w.rain > 0 ? 0.5 : 1), see = w.daylight ? (w.rain > 5 ? 20 : A('goat_see_day_m')) : A('goat_see_night_m');
+    if (d <= see && d <= A('goat_close_m')) return { text: `【附近动静】${dir}约${dd}米，一只成年山羊的角缠在树根和藤蔓里卡住了，正拼命挣扎、咩咩直叫。看个头有四五十公斤。它暂时挣不脱，但说不准什么时候就挣开跑了。`, fact: { d, dir, seen: true, close: true } };
+    if (d <= see) return { text: `【附近动静】${dir}约${Math.round(d / 5) * 5}米，树根底下卡着一截灰褐色的东西，像一段浮木，时不时动一下${d <= hear ? '，那边断续传来咩咩的叫声' : ''}。`, fact: { d, dir, seen: true, close: false } };
+    if (d <= hear) return { text: `【附近动静】${dir}断续传来咩咩的叫声，一直在同一个地方，离得不算远（看不见是什么）。`, fact: { d, dir, seen: false, close: false } };
+    return null;
+  }
+
   function perceive(world, s) {
     const obs = M.observe(world.island, s.pos);
     const w = weatherAt(world, s.pos);
@@ -234,7 +303,7 @@
     const stuck = stuckInfo(world, s);
     const evs = s.memory.events, failText = evs.length ? evs[evs.length - 1].text : '';
     let failRep = 0; if (/失败/.test(failText)) for (let i = evs.length - 1; i >= 0 && evs[i].text === failText; i--) failRep++;
-    const inv = Object.entries(s.inventory).filter(([, v]) => v > 1e-9).map(([k, v]) => `${R.ITEMS[k].name}${round2(v)}${R.ITEMS[k].unit}${k === 'coconut' ? `（嫩椰${youngOf(s)}个、老椰${Math.round(v) - youngOf(s)}个）` : ''}`)
+    const inv = Object.entries(s.inventory).filter(([, v]) => v > 1e-9).map(([k, v]) => `${R.ITEMS[k].name}${round2(v)}${R.ITEMS[k].unit}${k === 'coconut' ? `（嫩椰${youngOf(s)}个、老椰${Math.round(v) - youngOf(s)}个）` : k === 'wood' ? `（${woodWords(s.wood_wet || 0)}）` : ''}`)
       .concat(Object.entries(s.crafted || {}).filter(([, v]) => v > 1e-9).map(([k, v]) => { const EI = G.SimEffects && G.SimEffects.ITEMS[k], f = G.SimReferee && G.SimReferee.foodDef(world, k); return EI ? `${k}${round2(v)}${EI.unit}（自己做的${EI.kind === 'food' ? '，能吃' : EI.kind === 'container' ? '，能装水' : ''}）` : f ? `${k}${round2(v)}${f.unit}（自己${f.by === 'fire' ? '烤熟' : '晒干'}的，能吃）` : `${k}${round1(v)}个（自己做的）`; }))
       .concat(s.water_L > 0.005 ? [`随身容器里的水约${round2(s.water_L)}升（最多能装${round2(G.SimReferee.capacityL(s.crafted))}升）`] : []);   // referee-v1：自由行动做出的东西
     const todo = s.todo && s.todo.bases && s.todo.bases.length && G.SimEffects ? s.todo.bases.map(x => G.SimEffects.BY_ID[x.id].name + (x.times > 1 ? '×' + x.times : '')).join('、') : '';
@@ -254,7 +323,7 @@
     const shoreNow = !w.daylight ? '天黑看不清礁岸' : w.tide > 0 ? '潮水盖着礁岸' : '';
     const shoreLabels = new Set(Object.values(R.HARVEST).filter(r => r.shore).map(r => r.label));
     const coSite = here.find(site => (world.island.sites.find(x => x.id === site.id).pools || []).some(a => a.resource === 'R03' && available(world,a) > 1e-9));
-    const hereText = hereKinds.map(k => shoreNow && shoreLabels.has(k) ? `${k}（${shoreNow}，现在采不了）` : k === '椰果' && coSite ? `椰果（${maturityWords(youngFrac(world, coSite.id))}）` : k);
+    const hereText = hereKinds.map(k => shoreNow && shoreLabels.has(k) ? `${k}（${shoreNow}，现在采不了）` : k === '椰果' && coSite ? `椰果（${maturityWords(youngFrac(world, coSite.id))}）` : oddHint(k, w, here, world));
     if (ground && hereKinds.length) {
       const loose = { R01: '细枝（可作枯木）', R02: '草叶、树皮纤维', R09: '散落石块' };
       const names = ground.pools.filter(a => a.amount > 1e-9).map(a => loose[a.resource]);
@@ -262,6 +331,8 @@
     }
     if (hereKinds.length || nearPool || nearCamp || nearShore || structs.length) lines.push(`【脚边可动手】${[...hereText, nearPool ? (world.island.water.W01 > 0.01 ? '岩池（低处有积水）' : '岩池（干了）') : '', nearCamp ? (world.island.collector ? (world.island.water.W02 > 0.01 ? '集雨器（里面有水）' : '集雨器（空的）') : '此处地势可搭集雨器') : '', nearShore ? '海水（有枯木、纤维、石块就能生火蒸馏）' : '', ...structs].filter(Boolean).join('、')}`);
     if (todo) lines.push(`【没做完的事】${todo}（想继续就说“接着做”）`);
+    const goat = goatSense(world, s, w);
+    if (goat) lines.push(goat.text);
     lines.push(`【看到的人】${people.length ? people.map(p => `${p.name}在${p.dir}约${p.d}米，${p.alive ? p.doing : '一动不动地倒在地上'}`).join('；') : '没有看到别人'}`);
     if (heard.length) lines.push(`【听到】${heard.map(h => `${h.from}：“${h.text}”`).join(' ')}`);
     lines.push(`【随身物品】${inv.length ? inv.join('、') : '空手'}`);
@@ -282,7 +353,7 @@
         stuck: !!stuck || failRep >= 3,   // 原地打转两小时没收获，或同一个失败连续 3 次
         failRepeat: failRep,
         lastFailed: /失败/.test((s.memory.events[s.memory.events.length - 1] || {}).text || ''),
-        places: s.memory.places.map(p => ({ name: p.name, site: p.site || null, d: dist(p.pos, s.pos) })), people, inventory: { ...s.inventory }, crafted: { ...(s.crafted || {}) }, structures: structs, heard
+        places: s.memory.places.map(p => ({ name: p.name, site: p.site || null, d: dist(p.pos, s.pos) })), people, goat: goat ? goat.fact : null, woodWet: s.wood_wet || 0, inventory: { ...s.inventory }, crafted: { ...(s.crafted || {}) }, structures: structs, heard
       }
     };
   }
@@ -414,7 +485,7 @@
       }
       case 'forage': {
         const rid = RES_NAMES[String(action.target || '').trim()] || (R.HARVEST[action.target] ? action.target : null);
-        if (!rid || !R.HARVEST[rid]) return fail('采集', `“${action.target}”不是能采集的东西（能采的是椰果、枯木、纤维、石块、空壳碎屑和礁岸的鱼贝蟹，一次说一样）`);
+        if (!rid || !R.HARVEST[rid]) return fail('采集', `“${action.target}”不是能采集的东西（能采的是椰果、枯木、纤维、石块、空壳碎屑、礁岸的鱼贝蟹，还有蜗牛、甲虫幼虫、陆蟹、白蚁、石龙子、鸟蛋，一次说一样）`);
         const rule = R.HARVEST[rid];
         const sites = sources(world, s, rid);
         if (!sites.length) return fail('采集' + rule.label, '脚边没找到可采的' + rule.label + '，远处需要先走近查看');
@@ -423,6 +494,8 @@
         const st = sites.find(x => available(world, x.pools.find(a => a.resource === rid)) > 1e-9);
         const met = R.MET[rule.met].value, hours = rule.minutes / 60;
         if (!st) return fail('采集' + rule.label, '这里的' + rule.label + '已经被采光了', hours, met);
+        const gate = harvestGate(world, s, rid, w, st.id);
+        if (gate) return fail('采集' + rule.label, gate);
         const roll = rng(world, `forage:${s.id}:${s.decisions}:${rid}`);
         if (roll >= Math.min(1, rule.success * PX(world, 'harvest_success_mult', 1)) * Body.capacity(s.body)) return { ok: false, verb: '采集' + rule.label, reason: Body.capacity(s.body) < 0.6 ? '身体太虚，手脚不听使唤，找了一阵没有收获' : '找了一阵没有收获', hours: q4(hours), met, mode: 'active' };
         const pool = st.pools.find(a => a.resource === rid), qty = Math.min(available(world, pool), rule.yield);
@@ -524,6 +597,7 @@
         if ((s.inventory.fiber || 0) < A('distill_fiber_kg') - 1e-9) need.push(`纤维${A('distill_fiber_kg')}kg（引火，身上只有${round2(s.inventory.fiber || 0)}kg）`);
         if (!((s.inventory.stone || 0) > 0)) need.push('石块（烧热了丢进海水里煮）');
         if (need.length) return fail('蒸馏海水', '材料不够，需要' + need.join('、'));
+        if ((s.wood_wet || 0) > A('wood_wet_burn_max')) return fail('蒸馏海水', '身上的柴是湿的（淋过雨或从潮湿处捡的），点不着火；先晒干或在火边烤干');
         const pFire = w.rain > 0 ? A('distill_fire_success_rain') : A('distill_fire_success');
         if (rng(world, `fire:${s.id}:${s.decisions}`) >= pFire)
           return { ok: false, verb: '生火', reason: w.rain > 0 ? '下着雨，柴和引火的纤维都潮了，没生起火' : '钻了半天木头没生起火', hours: 0.5, met: R.MET.craft.value, mode: 'active', distill: { L: 0, wood: 0, fiber: A('distill_fiber_kg') } };
@@ -563,6 +637,8 @@
           meal: (food, amount, inv, cr, young) => { const keep = [s.inventory, s.crafted, s.coconut_young]; s.inventory = { ...inv }; s.crafted = { ...cr }; s.coconut_young = young;
             try { return resolve(world, s, { type: 'eat', item: food, amount }); } finally { [s.inventory, s.crafted, s.coconut_young] = keep; if (s.crafted === undefined) delete s.crafted; } },
           poolAt: (site, rid) => { const x = siteAt(world.island, site); return x && x.pools.find(a => a.resource === rid); },
+          trappedGoat: () => { const g = trappedGoat(world); return g && dist(g.pos, s.pos) <= A('goat_close_m') ? g : null; },
+          woodWet: s.wood_wet || 0,
           waterNear: () => { const nr = id => { const x = siteById.get(id); return dist([x.east_m, x.north_m], s.pos) <= (x.radius_m || 24) + 5; }; if (nr('08') && world.island.water.W01 > 0.01) return { key: 'W01', L: world.island.water.W01 }; if (world.island.collector && atCollector(world,s.pos) && world.island.water.W02 > 0.01) return { key: 'W02', L: world.island.water.W02 }; return null; },
           siteFor: rid => { const x = D.sites.filter(site => dist([site.east_m, site.north_m], s.pos) <= (site.radius_m || 24) + 5).map(site => world.island.sites.find(y => y.id === site.id)).find(st => st.pools.some(a => a.resource === rid)); return x ? x.id : null; } });
       }
@@ -584,7 +660,7 @@
   }
   function available(world, pool) {
     const item = R.ITEMS[R.RESOURCE_ITEM[pool.resource]];
-    return world.config?.scenario === 'last-human-v1' && item?.unit === '个' ? Math.floor(pool.amount) : pool.amount;
+    return world.config?.scenario === 'last-human-v1' && ['个','只','条'].includes(item?.unit) ? Math.floor(pool.amount) : pool.amount;
   }
   function harvestSpot(world, s, rid, qty, w, h, opts) {
     const rule = R.HARVEST[rid];
@@ -594,7 +670,9 @@
     if (rule.shore && w.tide > 0) return { err: '潮水太高，礁岸被水盖住' };
     if (rule.dayCap != null && dailyCount(s, rid, h) + (qty || 0) > rule.dayCap + 1e-9) return { err: `今天${rule.label}已采到上限` };
     const st = sites.find(x => available(world, x.pools.find(a => a.resource === rid)) > 1e-9);
-    return st ? { site: st.id } : { err: '这里的' + rule.label + '已经被采光了' };
+    if (!st) return { err: '这里的' + rule.label + '已经被采光了' };
+    const gate = harvestGate(world, s, rid, w, st.id, opts);
+    return gate ? { err: gate } : { site: st.id };
   }
 
   /* referee-v3：自由行动一句话里可以采好几样（res.harvests）；固定采集仍是 res.harvest 一样。 */
@@ -608,6 +686,12 @@
       pool.amount -= qty; hv.qty = qty;
       I.ledger.harvest[hv.rid] = (I.ledger.harvest[hv.rid] || 0) + qty;
       M.event(I, `${s.name}在${st.id}采集${D.pools[hv.rid].name} ${round1(qty)} ${pool.unit}`);
+      const cost = R.HARVEST[hv.rid] && R.HARVEST[hv.rid].cost;
+      if (cost && qty > 0) for (const [cr, kg] of Object.entries(cost)) {
+        const cp = st.pools.find(a => a.resource === cr); if (!cp) continue;
+        const gone = Math.min(cp.amount, kg * qty / R.HARVEST[hv.rid].yield); cp.amount -= gone;
+        M.event(I, `${s.name}在${st.id}砸碎朽木 ${round1(gone)} kg（${D.pools[cr].name}，不能再当柴）`);
+      }
     }
     if (res.drink) { I.water[res.drink.key] = Math.max(0, I.water[res.drink.key] - res.drink.L); }
     if (res.build) world.collectorBy = s.id;   // v5.6：占住建造资格，别人不能同时再搭一个
@@ -633,6 +717,11 @@
     if (res.injury) { Body.injure(b, res.injury); s.stats.falls++; }
     for (const hv of harvestsOf(res)) {
       const item = R.RESOURCE_ITEM[hv.rid];
+      if (item === 'wood' && hv.qty > 0) {   // 2.4.0：从潮湿地点捡来的柴是湿的
+        const st = siteAt(world.island, hv.site), sw = st && Number.isFinite(st.wet) ? st.wet : (weatherAt(world, s.pos).rain > 0 ? 0.9 : 0.1), old = s.inventory.wood || 0;
+        const x = (old * (s.wood_wet || 0) + hv.qty * sw) / (old + hv.qty);
+        if (x > 1e-6) s.wood_wet = +x.toFixed(4); else delete s.wood_wet;
+      }
       s.inventory[item] = (s.inventory[item] || 0) + hv.qty;
       if (hv.young) s.coconut_young = (s.coconut_young || 0) + Math.min(hv.young, Math.round(hv.qty));
       s.stats.harvested[hv.rid] = (s.stats.harvested[hv.rid] || 0) + hv.qty;
@@ -748,8 +837,11 @@
         s.current = null; s.busy_until = h + STEP;
       }
     }
+    // 3b) 2.4.0：身上的柴按天气变干变湿。
+    for (const s of world.survivors) if (s.body.alive) woodWeather(world, s, weatherAt(world, s.pos, h + STEP / 2));
     // 4) 岛屿共享时钟推进（天气、水、资源再生、生态）。
     M.tick(I, STEP);
+    goatTick(world);   // 2.4.0：山羊偶尔被卡住
     // referee-v2：火堆按柴烧、鱼笼按真实存量进东西（只有自由行动做出过这些东西时才有）。
     if (world.structures && world.structures.length && G.SimReferee) G.SimReferee.tick(world, STEP, {
       rainAt: p => weatherAt(world, p, h + STEP / 2).rain, tideAt: p => weatherAt(world, p, h + STEP / 2).tide,

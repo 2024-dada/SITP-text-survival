@@ -11,6 +11,7 @@
 (function (G) {
   'use strict';
   const R = G.SimRules;
+  const H_WET = () => R.ACTION.wood_wet_burn_max.value;   // 2.4.0：柴湿过这个值就点不着
   const VERSION = 'referee-v3';   // v2：加了基本效果库（火堆、烤/晒、鱼笼陷阱、添柴、收取）和跨局做法库
   const P = (value, unit, kind, note) => ({ value, unit, kind, note });
 
@@ -63,7 +64,9 @@
   const MASS = {
     wood: P(1, 'kg/kg', '定义', ''), fiber: P(1, 'kg/kg', '定义', ''), stone: P(1, 'kg/kg', '定义', ''), shell_debris: P(1, 'kg/kg', '定义', ''), raw_fish: P(1, 'kg/kg', '定义', ''),
     coconut: P(1.2, 'kg/个', '模拟设定', '整个椰果连壳带棕约 1–1.5 kg'),
-    shellfish: P(0.05, 'kg/个', '模拟设定', '一个贝连壳'), crab: P(0.1, 'kg/个', '模拟设定', '一只小蟹')
+    shellfish: P(0.05, 'kg/个', '模拟设定', '一个贝连壳'), crab: P(0.1, 'kg/个', '模拟设定', '一只小蟹'),
+    snail: P(0.03, 'kg/个', '模拟设定', '一只蜗牛连壳'), grub: P(0.012, 'kg/条', '模拟设定', '一条甲虫幼虫'), land_crab: P(0.15, 'kg/只', '模拟设定', '一只陆蟹或寄居蟹连壳'),
+    termite: P(1, 'kg/kg', '定义', ''), lizard: P(0.02, 'kg/只', '模拟设定', '一只石龙子'), bird_egg: P(0.05, 'kg/个', '模拟设定', '一个鸟蛋连壳')
   };
 
   const WHERE = { any: '哪里都行', shore: '海边（离岸线 25 米内）', woodland: '树林里', camp: '开阔空地（营地）' };
@@ -73,9 +76,11 @@
   const ITEM_KEY = Object.assign(Object.fromEntries(Object.entries(R.ITEMS).flatMap(([k, v]) => [[v.name, k], [k, k]])), {
     椰子: 'coconut', 嫩椰果: 'coconut', 老椰果: 'coconut', 嫩椰: 'coconut', 老椰: 'coconut', 椰壳: 'coconut',
     鱼: 'raw_fish', 贝: 'shellfish', 蟹: 'crab', 螃蟹: 'crab', 甲壳类: 'crab', 木头: 'wood', 木材: 'wood', 树枝: 'wood', 柴: 'wood',
-    纤维: 'fiber', 草: 'fiber', 草叶: 'fiber', 椰棕: 'fiber', 石头: 'stone', 石: 'stone', 空壳: 'shell_debris', 碎屑: 'shell_debris', 贝壳: 'shell_debris'
+    纤维: 'fiber', 草: 'fiber', 草叶: 'fiber', 椰棕: 'fiber', 石头: 'stone', 石: 'stone', 空壳: 'shell_debris', 碎屑: 'shell_debris', 贝壳: 'shell_debris',
+    幼虫: 'grub', 虫子: 'grub', 寄居蟹: 'land_crab', 壁虎: 'lizard', 蜥蜴: 'lizard', 蛋: 'bird_egg', 蛤蜊壳: 'shell_debris'
   });
-  const RES_KEY = { 椰果: 'R03', 椰子: 'R03', 枯木: 'R01', 木头: 'R01', 纤维: 'R02', 草叶纤维: 'R02', 鱼: 'R05', 生鱼: 'R05', 贝: 'R06', 贝类: 'R06', 甲壳类: 'R07', 小型甲壳类: 'R07', 蟹: 'R07', 螃蟹: 'R07', 石块: 'R09', 石头: 'R09', 空壳碎屑: 'R10' };
+  const RES_KEY = { 椰果: 'R03', 椰子: 'R03', 枯木: 'R01', 木头: 'R01', 纤维: 'R02', 草叶纤维: 'R02', 鱼: 'R05', 生鱼: 'R05', 贝: 'R06', 贝类: 'R06', 甲壳类: 'R07', 小型甲壳类: 'R07', 蟹: 'R07', 螃蟹: 'R07', 石块: 'R09', 石头: 'R09', 空壳碎屑: 'R10',
+    蜗牛: 'R11', 甲虫幼虫: 'R12', 幼虫: 'R12', 虫子: 'R12', 陆蟹: 'R13', 寄居蟹: 'R13', 白蚁: 'R14', 石龙子: 'R15', 壁虎: 'R15', 蜥蜴: 'R15', 鸟蛋: 'R16' };
 
   const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
   const q4 = h => Math.max(0.25, Math.ceil(h * 4 - 1e-9) / 4);
@@ -102,7 +107,9 @@
     const made = Object.keys(crafts || {});
     return [
       '你是荒岛生存模拟的“裁判”。求生者用一句话说他想怎么做，你把这件事投影到下面的“效果基”上：把这句话里的每一个步骤都投到基上，按先后顺序全部列出来（有几个列几个，不要漏，捡东西、砸椰子吃喝这些也要列）、每个做几份。程序会一个一个结算：每步单独掷骰，哪一步失败就停在那里；一次最多做 8 小时，剩下的下次接着做。每个基要什么、花多久、多难、得到什么都由表里的数字定，你不能改；程序会检查他手上有没有、在不在对的地方，再掷骰。',
-      '岛上有：枯木、草叶纤维、椰果、石块、空壳碎屑，礁岸的鱼、贝类、小型甲壳类，林子里的陆鸟，一处有山羊；地形有沙岸、礁岸、灌丛、树林、开阔空地、一个岩池。树叶随处能摘。岛上没有金属、塑料、布、玻璃、现成容器、火柴、绳子。',
+      '岛上有：枯木、草叶纤维、椰果、石块、空壳碎屑，礁岸的鱼、贝类、小型甲壳类，林子里的陆鸟，一处有山羊；还有不好找的小东西：落叶下的蜗牛（下过雨或夜里才出来）、朽木里的甲虫幼虫和白蚁（要石块或硬工具砸开）、岸边的陆蟹（夜里才出来）、晒太阳的石龙子（很难抓）、高处鸟窝里的鸟蛋（白天才找得到）。地形有沙岸、礁岸、灌丛、树林、开阔空地、一个岩池。树叶随处能摘。岛上没有金属、塑料、布、玻璃、现成容器、火柴、绳子。',
+      '所有木头只要是干的都能当柴烧：枯木、树枝、自己做的木制工具（尖矛、长竿、撬棍、挖掘棒、钻火弓）、椰壳都行；淋过雨或从潮湿处捡来的柴是湿的，点不着，要先晒干或在火边烤干（表里有对应的基）。',
+      '山羊在林子里乱跑时几乎抓不到；只有他的感知里【附近动静】明确说有一只山羊卡住了、而且他就在旁边时，才能用 H07–H11 宰它，宰完肉、内脏、皮、骨一并得到。',
       '效果基表（编号 名称：要用掉→得到〔条件、工具〕）：',
       basisTable(),
       '用基时只返回：{"feasible":true,"reason":"一句话依据","verb":"四到六个字的动作名","bases":[{"id":"编号","times":份数}],"success_text":"成功时的一句描述","fail_text":"失败时的一句描述"}',
@@ -519,6 +526,7 @@
     const built = [];
     const harvests = [];
     let fireNow = !!fireNear(world, s.pos), hunted = false, carried = s.water_L || 0, meal = null, young = s.coconut_young || 0;
+    let woodWet = env.woodWet != null ? env.woodWet : (s.wood_wet || 0);   // 2.4.0：柴的湿润度（0–1）
 
     /* 检查一个基能不能做；能做就返回 {st, bit, commit}（commit 在掷骰成功后才调用，改的是虚拟背包） */
     function check(b, times, i) {
@@ -561,13 +569,15 @@
         if (EF.STRUCTS[b.struct]?.shelter && env.canBuild === false) return { err: '这里太靠近岸线或坡度过大，换块平缓地面' };
         const S = EF.STRUCTS[b.struct];
         if (S.effect === 'trap') { st.site = env.siteFor ? env.siteFor(S.rid) : null; if (!st.site) return { err: `这附近没有${EF.ANIMALS[S.rid] ? EF.ANIMALS[S.rid].name : R.HARVEST[S.rid].label}，放在这里抓不到东西` }; }
+        if (S.effect === 'fire' && (b.in.wood || 0) > 0 && woodWet > H_WET()) return { err: '身上的柴是湿的（淋过雨或从潮湿处捡的），点不着；先晒干或在火边烤干' };
         if (S.effect === 'fire') st.fuel = (b.in.wood || 0) * times;
         return { st, bit: S.effect === 'fire' ? `生起${b.struct}（烧着${+st.fuel.toFixed(2)}kg柴，约能烧${+(st.fuel / H('fire_burn_kg_h')).toFixed(1)}小时）` : `在原地搭好了${b.struct}`,
           commit: () => { useIn(); built.push(b.struct); if (S.effect === 'fire') fireNow = true; } };
       }
       if (b.op === 'use') {
         const cap = capacityL(cr);
-        if (b.kind === 'fuel') { st.wood = (b.in.wood || 0) * times; return { st, bit: `往火里添了${st.wood}kg柴`, commit: useIn }; }
+        if (b.kind === 'fuel') { st.wood = (b.fuel_kg != null ? b.fuel_kg : (b.in.wood || 0)) * times; return { st, bit: b.fuel_kg != null ? `把${Object.keys(b.in).map(itemLabel).join('、')}丢进火里当柴（约${+st.wood.toFixed(2)}kg）` : `往火里添了${st.wood}kg柴`, commit: useIn }; }
+        if (b.kind === 'dry_wood') { if (!(amt('wood') > 1e-9)) return { err: '身上没有柴' }; st.dry = b.dry * times; return { st, bit: woodWet > 0.2 ? '把柴弄干了些' : '柴本来就是干的', commit: () => { useIn(); woodWet = Math.max(0, woodWet - st.dry); } }; }
         if (b.kind === 'collect') { const ts = (world.structures || []).filter(x => x.effect === 'trap' && Math.hypot(x.pos[0] - s.pos[0], x.pos[1] - s.pos[1]) <= 10); if (!ts.length) return { err: '身边 10 米内没有笼子或套子' }; st.ids = ts.map(x => x.id); const n = ts.reduce((t, x) => t + (x.hold || 0), 0); return { st, bit: n ? '从笼子、套子里取出了东西' : '笼子、套子里还是空的', commit: useIn }; }
         if (b.kind === 'fill' || b.kind === 'rain_fill') {
           if (cap < 0.01) return { err: '身上没有能装水的东西（椰壳碗、椰壳水罐、叶片水兜、皮水袋）' };
@@ -589,9 +599,9 @@
         const rule = R.HARVEST[b.rid], before = harvests.filter(x => x.rid === b.rid).reduce((t, x) => t + x.qty, 0);
         let qty = +(rule.yield * Math.min(b.mult, H('harvest_mult_tool')) * times * vr('q' + i)).toFixed(3);
         // 12-17 修：按个数的东西（椰果）多人局也取整，不再出现“采到椰果1.72个”
-        const whole = R.ITEMS[R.RESOURCE_ITEM[b.rid]].unit === '个';
+        const whole = ['个','只','条'].includes(R.ITEMS[R.RESOURCE_ITEM[b.rid]].unit);
         if (whole) qty = Math.max(1, Math.round(qty));
-        const spot = env.harvestSpot(b.rid, before + qty, { night: !!b.night_ok }); if (spot.err) return { err: spot.err };
+        const spot = env.harvestSpot(b.rid, before + qty, { night: !!b.night_ok, tooled: (b.tools || []).length > 0 }); if (spot.err) return { err: spot.err };
         if (solo) {
           const pool = env.poolAt(spot.site, b.rid);
           const reserved = harvests.filter(x => x.rid === b.rid && x.site === spot.site).reduce((sum, x) => sum + x.qty, 0);
@@ -604,6 +614,12 @@
       }
       if (b.op === 'hunt') {
         if (hunted) return { err: '一次只能打一次猎，这一步留到下次' };
+        if (b.trapped) {
+          const g = env.trappedGoat ? env.trappedGoat() : null, pool = env.poolAt ? env.poolAt('09', 'R04') : null;
+          if (!g || !pool || pool.amount < 1 - 1e-9) return { err: '身边没有卡住动不了的山羊（要走到它 10 米内）' };
+          const T = EF.TRAPPED_GOAT; st.site = '09'; st.trapped = g.id;
+          return { st, bit: `宰了那只被卡住的山羊，剥皮分割，得到${Object.entries(T.out).map(([k, a]) => k + a + unit(k)).join('、')}`, commit: () => { useIn(); hunted = true; for (const [k, a] of Object.entries(T.out)) give(k, a); } };
+        }
         const A = EF.ANIMALS[b.rid], site = env.siteFor ? env.siteFor(b.rid) : null, pool = site && env.poolAt ? env.poolAt(site, b.rid) : null;
         if (!pool || pool.amount < 1 - 1e-9) return { err: `这附近没有${A.name}` };
         st.site = site;
@@ -618,6 +634,7 @@
         st.eat = r.eat; st.hours = r.hours;
         return { st, bit: r.text, commit: () => { meal = r.eat; if (r.eat.item) take(r.eat.item, r.eat.used); else take(r.eat.craft, r.eat.used); young = Math.max(0, young - (r.eat.young || 0)); if (r.eat.item === 'coconut') give('fiber', 1.05); } };
       }
+      if (b.op === 'water' && (b.in.wood || 0) > 0 && !(b.needs || []).includes('fire') && woodWet > H_WET()) return { err: '身上的柴是湿的，点不着火；先晒干或在火边烤干' };
       if (b.op === 'water') { st.water = (b.L != null ? b.L : b.L_per_h * b.hours) * times * vr('w' + i); return { st, bit: `喝到约${st.water.toFixed(2)}升淡水`, commit: useIn }; }
       if (b.op === 'scout') { st.radius = b.radius; return { st, bit: `看清了周围${b.radius}米内的地方`, commit: useIn }; }
       return { err: '不认识的基' };
@@ -726,9 +743,12 @@
         else if (b.kind === 'drink_catch') { const c = world.structures.find(x => x.id === st.struct); const L = Math.min(st.L, c.water); c.water -= L; drink(L); }
         else if (b.kind === 'dry_clothes') s.body.wetness = Math.max(0, s.body.wetness - st.dry);
         else if (b.kind === 'soak') s.body.wetness = 1;
+        else if (b.kind === 'dry_wood') { s.wood_wet = Math.max(0, (s.wood_wet || 0) - st.dry); if (!(s.wood_wet > 1e-6)) delete s.wood_wet; }
       } else if (b.op === 'hunt') {
-        const A = EF.ANIMALS[b.rid], site = I.sites.find(x => x.id === st.site), pool = site && site.pools.find(a => a.resource === b.rid);
+        const A = st.trapped ? EF.TRAPPED_GOAT : EF.ANIMALS[b.rid], site = I.sites.find(x => x.id === st.site), pool = site && site.pools.find(a => a.resource === b.rid);
+        if (st.trapped && !(world.goat_trap && world.goat_trap.id === st.trapped)) continue;   // 宰之前羊已经挣脱跑了
         if (pool && pool.amount >= 1 - 1e-9) { pool.amount -= 1; I.ledger.harvest[b.rid] = (I.ledger.harvest[b.rid] || 0) + 1; s.stats.harvested[b.rid] = (s.stats.harvested[b.rid] || 0) + 1; for (const [k, a] of Object.entries(A.out)) give(k, a); }
+        if (st.trapped) { world.goat_trap = null; if (G.IslandModel) G.IslandModel.event(I, `${s.name}宰了被卡住的山羊（${st.trapped}）`); }
       } else if (b.op === 'water') drink(st.water || 0);
     }
     const cap = capacityL(s.crafted); if ((s.water_L || 0) > cap) s.water_L = cap; if (!(s.water_L > 1e-9)) delete s.water_L;

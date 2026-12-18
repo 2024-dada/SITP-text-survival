@@ -15,6 +15,7 @@
   const R = G.SimRules;
   const meatKcal = k => { const e = R.EAT[k]; return e.meat_kg / e.per * R.FOOD[e.kcal_key].value; };   // 每单位原料的可食热量
   const FISH = meatKcal('raw_fish'), SHELL = meatKcal('shellfish'), CRAB = meatKcal('crab'), COMEAT = R.FOOD.coconut_meat_kcal_kg.value;
+  const SNAIL = meatKcal('snail'), GRUB = meatKcal('grub'), LCRAB = meatKcal('land_crab'), TERM = meatKcal('termite'), LIZ = meatKcal('lizard'), EGG = meatKcal('bird_egg');
   const SAME = '热量按原料的可食部分算（烤、晒、熏不改变热量）；生熟、干湿对身体的其他区别（病菌、毒素、保存）身体模型里还没有，待身体组';
 
   /* 做出来的东西。kind：food（能用固定动作“吃”）、tool（当工具，不消耗）、container（能装水）、material（当材料）。
@@ -35,10 +36,17 @@
     生鸟肉: { kind: 'food', unit: 'kg', kcal: 1700, minutes: 10 }, 烤鸟肉: { kind: 'food', unit: 'kg', kcal: 1700, minutes: 10 },
     羊皮: { kind: 'material', unit: '张', kg: 1 }, 骨头: { kind: 'material', unit: 'kg', kg: 1 }, 套索: { kind: 'material', unit: '个', kg: 0.3 },
     骨刀: { kind: 'tool', unit: '把' }, 骨鱼钩: { kind: 'tool', unit: '个' }, 骨针: { kind: 'tool', unit: '根' }, 投石索: { kind: 'tool', unit: '副' },
-    皮水袋: { kind: 'container', unit: '个', L: 1.5 }, 羊皮披风: { kind: 'wear', unit: '件', warm: 2, note: '披在身上：气温低于 27 ℃ 时体感 +2 ℃' }
+    皮水袋: { kind: 'container', unit: '个', L: 1.5 }, 羊皮披风: { kind: 'wear', unit: '件', warm: 2, note: '披在身上：气温低于 27 ℃ 时体感 +2 ℃' },
+    // 2.4.0：猎奇小食物烤熟以后（热量按原料算）、被卡山羊的内脏
+    熟蜗牛: { kind: 'food', unit: '个', kcal: SNAIL, minutes: 2, note: SAME }, 烤幼虫: { kind: 'food', unit: '条', kcal: GRUB, minutes: 1, note: SAME },
+    熟陆蟹: { kind: 'food', unit: '只', kcal: LCRAB, minutes: 4, note: SAME }, 烤白蚁: { kind: 'food', unit: 'kg', kcal: TERM, minutes: 5, note: SAME },
+    烤石龙子: { kind: 'food', unit: '只', kcal: LIZ, minutes: 4, note: SAME }, 烤鸟蛋: { kind: 'food', unit: '个', kcal: EGG, minutes: 2, note: SAME },
+    羊内脏: { kind: 'food', unit: 'kg', kcal: R.FOOD.goat_offal_kcal_kg.value, minutes: 15, note: '心、肝、肾；生吃的风险和放久变质都没有建模' }, 烤羊内脏: { kind: 'food', unit: 'kg', kcal: R.FOOD.goat_offal_kcal_kg.value, minutes: 15 }
   };
   /* 猎到一只能得到什么（山羊按 data.js 的转换：活重 12 kg → 肉 4、皮 1、骨 2）。 */
   const ANIMALS = { R04: { name: '山羊', out: { 生羊肉: 4, 羊皮: 1, 骨头: 2 } }, R08: { name: '陆鸟', out: { 生鸟肉: 0.15 } } };
+  /* 2.4.0：被树根卡住的成年山羊（2013 采访第 5 页：约 45–50 kg）。出肉按活重约 40%（一般参考），其余为模拟设定。 */
+  const TRAPPED_GOAT = { name: '被卡住的成年山羊', out: { 生羊肉: 18, 羊内脏: 2, 羊皮: 1, 骨头: 5 } };
 
   /* 设施种类（build 出来留在原地的东西），程序按这里的字段算它随时间的变化。 */
   const STRUCTS = {
@@ -143,6 +151,12 @@
   use('U06', '在火边烘干衣服', 'dry_clothes', { needs: ['fire'], hours: 0.5, met: 1.2, success: 0.95, dry_per_h: 0.6, note: '湿润度每小时多降 0.6（0–1）' });
   use('U07', '下海泡一泡降温', 'soak', { needs: ['shore', 'daylight'], hours: 0.25, met: 2, success: 0.95, injury: 0.02, note: '全身湿透（湿润度 1），靠蒸发降温；海水不解渴' });
   use('U08', '下雨时把随身容器摆出来接雨', 'rain_fill', { hours: 1, met: 1.2, success: 0.95, area_per_L: 0.1, note: '每 1 L 容量约 0.1 m² 接雨面' });
+  // 2.4.0（组长 12-18：“所有的木头只要是干的都能烧”）：木制的东西也能折了当柴；湿柴先晒干或烤干
+  const burn = (id, name, item, kg) => use(id, name, 'fuel', { in: { [item]: 1 }, fuel_kg: kg, needs: ['fire'], hours: 0.25, met: 1.5, success: 0.95, note: `按约 ${kg} kg 干柴算` });
+  burn('U09', '把尖矛折了丢进火里当柴', '尖矛', 1); burn('U10', '把硬尖矛折了当柴', '硬尖矛', 1); burn('U11', '把长竿折了当柴', '长竿', 1); burn('U12', '把撬棍丢进火里当柴', '撬棍', 1);
+  burn('U13', '把挖掘棒丢进火里当柴', '挖掘棒', 0.5); burn('U14', '把钻火弓拆了当柴', '钻火弓', 0.5); burn('U15', '把椰壳碗丢进火里当柴', '椰壳碗', 0.15); burn('U16', '把椰壳水罐拆了当柴', '椰壳水罐', 0.3);
+  use('U17', '把柴摊在太阳底下晒干', 'dry_wood', { needs: ['sun'], hours: 1, met: 1.5, success: 0.95, dry: 0.4, note: '柴的湿润度 −0.4（0–1）' });
+  use('U18', '把柴架在火边烤干', 'dry_wood', { needs: ['fire'], hours: 0.5, met: 1.3, success: 0.95, dry: 1, note: '烤到全干' });
 
   // —— 带工具采集（gather）。mult：产量是固定采集的几倍；success：成功率（固定采集见 rules.js HARVEST）
   const gat = (id, name, rid, tool, mult, success, o) => add(id, 'gather', name, { rid, tools: [tool], mult, success, hours: (R.HARVEST[rid].minutes || 30) / 60, ...o });
@@ -171,12 +185,26 @@
   const bare = (id, name, rid) => add(id, 'gather', name, { rid, tools: [], mult: 1, success: R.HARVEST[rid].success, hours: R.HARVEST[rid].minutes / 60, met: R.MET[R.HARVEST[rid].met].value });
   bare('G21', '徒手捡枯木', 'R01'); bare('G22', '徒手扯草叶纤维', 'R02'); bare('G23', '徒手摘捡椰果', 'R03'); bare('G24', '徒手在礁岸摸鱼', 'R05');
   bare('G25', '徒手在礁岸摸贝', 'R06'); bare('G26', '徒手抓小蟹', 'R07'); bare('G27', '捡石块', 'R09'); bare('G28', '捡空壳碎屑', 'R10');
+  // 2.4.0：猎奇小食物（条件见 rules.js HARVEST 的 when/tool；徒手的版本与固定“采集”相同）
+  bare('G29', '翻落叶找蜗牛', 'R11'); bare('G30', '砸开朽木掏甲虫幼虫', 'R12'); bare('G31', '夜里在岸边追陆蟹', 'R13');
+  bare('G32', '挖开倒木里的白蚁巢', 'R14'); bare('G33', '徒手扑石龙子', 'R15'); bare('G34', '爬树掏鸟窝找蛋', 'R16');
+  gat('G35', '提着篮子雨后捡蜗牛', 'R11', '篮子', 2, 0.6, { met: 2.5, night_ok: true });
+  gat('G36', '用石刀撬开朽木掏虫', 'R12', '石刀', 1.5, 0.45, { met: 3.5, injury: 0.02 });
+  gat('G37', '用手斧劈开倒木掏虫', 'R12', '手斧', 2, 0.5, { met: 5, injury: 0.03 });
+  gat('G38', '举着火把夜里抓陆蟹', 'R13', '火把', 1.5, 0.45, { met: 4, night_ok: true, injury: 0.03 });
+  gat('G39', '用手网扣陆蟹', 'R13', '手网', 2, 0.5, { met: 3.5, night_ok: true });
+  gat('G40', '用挖掘棒挖白蚁巢', 'R14', '挖掘棒', 2, 0.55, { met: 4 });
+  gat('G41', '用手网扣石龙子', 'R15', '手网', 1, 0.25, { met: 3 });
+  gat('G42', '用长竿把高处鸟窝挑下来', 'R16', '长竿', 1, 0.4, { met: 3, injury: 0.02, note: '蛋可能摔破，所以产量不加' });
 
   // —— 吃喝（eat）：与固定动作“吃”同一套算法（椰子水、椰肉、热量按规则和种子算），让一句话里的“砸开椰子喝了”也能投到基上
   const eat = (id, name, food, o = {}) => add(id, 'eat', name, { food, hours: 0.25, met: 1.5, success: 1, ...o });
   eat('E01', '砸开椰果喝水吃肉', '椰果', { note: '身上没石块等硬工具时按规则可能砸不开' }); eat('E02', '吃生贝', '贝类'); eat('E03', '吃小蟹', '小型甲壳类'); eat('E04', '吃生鱼', '生鱼');
   eat('E05', '吃烤鱼', '烤鱼'); eat('E06', '吃烤贝', '烤贝'); eat('E07', '吃烤蟹', '烤蟹'); eat('E08', '吃鱼干', '鱼干'); eat('E09', '吃熏鱼', '熏鱼');
   eat('E10', '吃椰肉', '椰肉'); eat('E11', '吃烤椰肉', '烤椰肉'); eat('E12', '吃椰干', '椰干'); eat('E13', '吃烤羊肉', '烤羊肉'); eat('E14', '吃烤鸟肉', '烤鸟肉');
+  eat('E15', '生吃蜗牛', '蜗牛'); eat('E16', '生吃甲虫幼虫', '甲虫幼虫'); eat('E17', '生吃陆蟹', '陆蟹'); eat('E18', '吃白蚁', '白蚁'); eat('E19', '生吃石龙子', '石龙子'); eat('E20', '生吃鸟蛋', '鸟蛋');
+  eat('E21', '吃熟蜗牛', '熟蜗牛'); eat('E22', '吃烤幼虫', '烤幼虫'); eat('E23', '吃熟陆蟹', '熟陆蟹'); eat('E24', '吃烤白蚁', '烤白蚁'); eat('E25', '吃烤石龙子', '烤石龙子'); eat('E26', '吃烤鸟蛋', '烤鸟蛋');
+  eat('E27', '吃生羊肉', '生羊肉'); eat('E28', '吃羊内脏', '羊内脏'); eat('E29', '吃烤羊内脏', '烤羊内脏'); eat('E30', '吃羊肉干', '羊肉干');
 
   // —— 当场得水（water）
   add('W05', 'water', '在沙岸高潮线以上挖渗水坑', { needs: ['shore'], hours: 1.5, met: 4, success: 0.6, L: 0.4, note: '沙里渗出的水略咸、可能不干净，出水量和水质都没有依据；挖坑费力（模拟设定）' });
@@ -215,7 +243,22 @@
   build('S21', '在林子里下套索抓鸟', '鸟套', { in: { 套索: 1 }, hours: 0.5, met: 2, success: 0.85 });
   build('S22', '在羊走的小道上下套索', '羊套', { in: { 套索: 2, wood: 1 }, hours: 1, met: 2.5, success: 0.8 });
   build('S23', '挖陷坑捉山羊', '陷坑', { in: {}, tools: ['挖掘棒'], hours: 6, met: 6, success: 0.7, injury: 0.03 });
+  // 2.4.0：猎奇食物烤熟（F23–F28），被卡住的山羊（H07–H11，只有【附近动静】说山羊卡住、人走到 10 米内才能做）
+  cook('F23', '把蜗牛丢进火堆里烤', 'snail', '熟蜗牛', 10, { needs: ['fire'], hours: 0.25, success: 0.95 });
+  cook('F24', '在热石板上烤甲虫幼虫', 'grub', '烤幼虫', 8, { needs: ['fire'], tools: ['stone'], hours: 0.25, success: 0.95 });
+  cook('F25', '在火上烤陆蟹', 'land_crab', '熟陆蟹', 3, { needs: ['fire'], hours: 0.25 });
+  cook('F26', '在热石板上焙白蚁', 'termite', '烤白蚁', 0.1, { needs: ['fire'], tools: ['stone'], hours: 0.25, success: 0.9 });
+  cook('F27', '把石龙子串在枝上烤', 'lizard', '烤石龙子', 2, { needs: ['fire'], hours: 0.25 });
+  cook('F28', '把鸟蛋埋在火灰里焖熟', 'bird_egg', '烤鸟蛋', 4, { needs: ['fire'], hours: 0.25, success: 0.85, note: '火太旺蛋会炸开' });
+  cook('F29', '烤羊心羊肝羊肾', '羊内脏', '烤羊内脏', 1, { needs: ['fire'], hours: 0.5 });
+  cook('F30', '羊肉蘸海水挂在火上烤成肉干', '生羊肉', '羊肉干', 2, { needs: ['fire', 'shore'], tools: ['石刀'], hours: 3, met: 1.8, success: 0.9, note: '2013 采访第 6 页的做法：蘸海水取咸味，挂火上烤成脆肉干' });
+  const trap = (id, name, o) => add(id, 'hunt', name, { rid: 'R04', trapped: true, night_ok: true, ...o });
+  trap('H07', '徒手掐住被卡住的山羊', { hours: 0.5, met: 7, success: 0.15, injury: 0.15, note: '采访里掐气管没成功' });
+  trap('H08', '用石块砸被卡住山羊的头', { tools: ['stone'], hours: 0.5, met: 7, success: 0.7, injury: 0.08, note: '采访里用蛤蜊壳砸，约 15 分钟，很血腥' });
+  trap('H09', '用贝壳砸被卡住山羊的头', { tools: ['shell_debris'], hours: 0.5, met: 7, success: 0.6, injury: 0.08 });
+  trap('H10', '用尖矛刺被卡住的山羊', { tools: ['尖矛'], hours: 0.25, met: 6, success: 0.85, injury: 0.05 });
+  trap('H11', '用石刀割被卡住山羊的喉咙', { tools: ['石刀'], hours: 0.25, met: 6, success: 0.85, injury: 0.05 });
 
   const BY_ID = Object.fromEntries(B.map(b => [b.id, b]));
-  G.SimEffects = { ITEMS, STRUCTS, ANIMALS, BASES: B, BY_ID, version: 'basis-1', count: B.length };
+  G.SimEffects = { ITEMS, STRUCTS, ANIMALS, TRAPPED_GOAT, BASES: B, BY_ID, version: 'basis-1', count: B.length };
 })(globalThis);

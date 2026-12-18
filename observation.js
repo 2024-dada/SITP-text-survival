@@ -258,7 +258,18 @@ function siteClauses(state,f,limit){
   if(a.R04>0)out.push({key:'R04',text:'灌木间有动物踩踏或活动线索，不能据此定位每一只山羊。'});
   if(a.R08>0&&f.w.daylight)out.push({key:'R08',text:'叶丛间有鸟鸣和掠动，声源未必与可见位置一致。'});
   if(a.R10>0)out.push({key:'R10',text:'岸滩夹着空壳碎屑，空壳不是带肉贝类。'});
+  oddClauses(k=>a[k]||0,f,out);
   return out.slice(0,limit);
+}
+/* 2.4.0：猎奇小食物只给间接线索（不说有多少，也不保证一定有）；蜗牛要湿或夜里、陆蟹夜里、石龙子晴天、鸟窝白天才写。 */
+function oddClauses(get,f,out){
+  const w=f.w||{},wet=(f.wet||0)>.5||w.rain>0;
+  if(get('R11')>0)out.push({key:'R11',text:wet||!w.daylight?'落叶背面贴着几只湿亮的蜗牛。':'枯叶下偶见蜗牛空壳，活的大概缩起来了。'});
+  if(get('R12')>0)out.push({key:'R12',text:'有段倒木已经酥烂，表面满是虫洞和木屑。'});
+  if(get('R14')>0)out.push({key:'R14',text:'倒木上爬着一道道土色泥道。'});
+  if(get('R13')>0)out.push({key:'R13',text:w.daylight?'岸边沙地上有细小爪迹和洞口。':'岸边沙地上有东西横着爬过。'});
+  if(get('R15')>0&&w.daylight&&!(w.rain>0))out.push({key:'R15',text:'晒热的石头上有东西一闪，钻进了缝里。'});
+  if(get('R16')>0&&w.daylight)out.push({key:'R16',text:'高处枝杈间能看到鸟窝的影子。'});
 }
 function blendClauses(a,f,limit){
   const out=[];
@@ -269,6 +280,7 @@ function blendClauses(a,f,limit){
   if(a.R04?.amount>0)out.push({key:'R04',text:'灌木间有动物踩踏或活动线索，不能据此定位每一只山羊。'});
   if(a.R08?.amount>0&&f.w.daylight)out.push({key:'R08',text:'叶丛间有鸟鸣和掠动，声源未必与可见位置一致。'});
   if(a.R10?.amount>0)out.push({key:'R10',text:'岸滩夹着空壳碎屑，空壳不是带肉贝类。'});
+  oddClauses(k=>a[k]?.amount||0,f,out);
   return out.slice(0,limit);
 }
 
