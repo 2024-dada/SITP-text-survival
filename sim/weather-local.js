@@ -20,6 +20,7 @@
     let f = frames.get(key);
     if (!f) {
       const mid = (i + 0.5) / 4, a = G.WeatherBoundary.sample(mid, seed);
+      G.WeatherMonitor?.hit('boundary');
       const dir = a.wind_dir_deg * Math.PI / 180;
       f = { i, seed, mid, a, sin: Math.sin(dir), cos: Math.cos(dir), sites: new Map() };
       if (frames.size >= 192) frames.delete(frames.keys().next().value);
@@ -32,6 +33,7 @@
   // 模拟假设：降水越局地，雨峰在上风侧越早、下风侧越晚。沿风距离除以风速
   // 转成小时，最多偏半小时。四个步中点的线性偏差和为零，各位置小时总雨量守恒。
   function rain(f, pos) {
+    G.WeatherMonitor?.hit('rain');
     const a = f.a;
     if (!pos || !a.rain_mm_h || !a.wind10_ms) return a.rain_mm_h;
     const lag = -(pos[0] * f.sin + pos[1] * f.cos) / (a.wind10_ms * 3600);
@@ -43,8 +45,11 @@
   function sky(f) {
     const S = G.WeatherSkills, a = f.a;
     const radiation = S.radiation(a), solar = radiation.sun;
+    G.WeatherMonitor?.hit('radiation');
     const tide = S.tide({ time: a.time, currentOnly: true });
+    G.WeatherMonitor?.hit('tide');
     const reef = S.reefWave({ offshore_wave_m: a.offshore_wave_m, tide_m_MSL: tide.level_m_MSL });
+    G.WeatherMonitor?.hit('reefWave');
     const local = new Date(Date.parse(a.time) + 12 * H);
     return {
       time_utc: a.time, season: seasons[local.getUTCMonth()], yearFactor: 1,
@@ -76,13 +81,17 @@
     const S = G.WeatherSkills, a = f.a;
     const args = { ...a, cell_id: id, soil_wet: a.rain_mm_h > 0 ? 1 : 0.5 };
     const localWind = id ? S.localWind(args) : null;
+    if (id) G.WeatherMonitor?.hit('localWind');
     const microclimate = id ? S.microclimate(args) : null;
+    if (id) G.WeatherMonitor?.hit('microclimate');
     const temperature = microclimate ? microclimate.air_temp_1_5m_C : a.air_temp_C;
     const humidity = microclimate ? microclimate.rh_1_5m_pct : a.rh_pct;
     const shade = !id ? 0 : localWind.biome === 'woodland' ? 0.85 : localWind.biome === 'scrub' ? 0.4 : 0;
     const env = { ...args, air_temp_C: temperature, rh_pct: humidity, shade };
     const evaporation = S.evaporation({ ...env, wind2_ms: localWind?.wind2_ms, ghi_Wm2: a.ghi_Wm2 * (1 - shade) });
+    G.WeatherMonitor?.hit('evaporation');
     const thermal = S.thermalIndex(env);
+    G.WeatherMonitor?.hit('thermalIndex');
     return { localWind, microclimate, temperature, humidity, humidityDry: humidity, shade,
       wind2_ms: localWind?.wind2_ms ?? evaporation.wind2_ms, thermal, evaporation,
       open_water_mm_h: evaporation.open_water_mm_h };

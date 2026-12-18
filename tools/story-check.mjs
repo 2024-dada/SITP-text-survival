@@ -23,7 +23,8 @@ const waitFor=async(expr,ms=90000)=>{const t=Date.now();while(Date.now()-t<ms){i
 await send('Runtime.enable');await send('Log.enable');await send('Page.enable');
 /* 假模型：每次加载页面前注入。决策步只休息；记下每次决策的系统提示词，供检查。 */
 const FAKE=`(()=>{window.__sys=[];window.fetch=async(url,o)=>{const b=JSON.parse(o.body),sys=(b.messages[0]||{}).content||'';let t;
-if(/人物设定/.test(sys))t='我是个谨慎、会打绳结的人，先找水，不冒险下海。';
+if(/你是荒岛 Olorua/.test(sys)){window.__lamp=document.querySelector('[data-weather=agent]').textContent;t='潮水在变化。';}
+else if(/人物设定/.test(sys))t='我是个谨慎、会打绳结的人，先找水，不冒险下海。';
 else if(/研究者给你一些规则/.test(sys)){t=Array.from(b.messages[1].content.matchAll(/^(\\d+)\\./mg),m=>'第'+m[1]+'条：明白。').join('\\n');if(window.__missRule){window.__missRule=false;t='第1条：明白。';}}
 else if(/一局求生刚结束/.test(sys))t='- 先找到水源再走远\\n- 天黑前回到有遮蔽的地方';
 else{window.__sys.push(sys);t=JSON.stringify({想法:'歇一会',记下:'',action:{type:'rest',hours:6}});}
@@ -33,6 +34,9 @@ const url=pathToFileURL(path.join(ROOT,'story.html')).href;
 const load=async()=>{await send('Page.navigate',{url});await waitFor("document.readyState==='complete'&&!!window.StoryRules&&!!window.StoryPage");await sleep(300);};
 await load();
 try{
+  ok(await ev(`(async()=>{const el=document.querySelector('[data-weather=agent]');try{await WeatherMonitor.request({endpoint:'https://example.invalid/private?key=secret',model:'mock'},async()=>{throw Error('offline')})}catch{}return el.dataset.active==='false'&&el.textContent.includes('失败')&&!el.textContent.includes('secret')})()`),'模型失败恢复红灯且不暴露请求路径和参数');
+  await ev("WeatherLocal.at(1,9876,[0,0]);true");
+  ok(await waitFor("document.querySelector('[data-weather=boundary]').dataset.active==='true'",1000)&&await waitFor("document.querySelector('[data-weather=boundary]').dataset.active==='false'",3000),'边界读取后亮绿再恢复待机');
   console.log('## 规则文件格式');
   ok(await ev(`(()=>{const R=StoryRules,t=R.format(['先找水','不要\\n下海']);const back=R.parse(t);return back.length===2&&back[1]==='不要\\n下海'&&t.startsWith(R.HEAD);})()`),'导出再导入，条数和多行文字不变');
   ok(await ev(`StoryRules.parse('随便写的文字')===null`),'不是规则格式的文件不导入');
@@ -53,10 +57,12 @@ try{
   ok(await ev("StoryRules.list().length===3"),'删除规则');
   console.log('## 开局：性格特长 → 角色设定 → 读规则');
   await ev("window.__missRule=true");
-  await ev(`(()=>{const $=id=>document.getElementById(id);$('provider').value='remote';$('baseUrl').value='https://example.invalid/v1';$('modelName').value='fake';$('apiKey').value='k';$('thinking').checked=false;$('freeform').checked=false;$('iOn').checked=false;$('stLives').value=2;$('stDays').value=1;$('stSeed').value=7;$('stPersona').value='谨慎，会打绳结。先找水源，不要冒险下海。';$('stReview').checked=true;$('stStart').click();})()`);
+  await ev(`(()=>{const $=id=>document.getElementById(id);$('provider').value='remote';$('baseUrl').value='https://example.invalid/v1';$('modelName').value='fake';$('apiKey').value='k';$('thinking').checked=false;$('freeform').checked=false;$('iOn').checked=true;$('stLives').value=2;$('stDays').value=1;$('stSeed').value=7;$('stPersona').value='谨慎，会打绳结。先找水源，不要冒险下海。';$('stReview').checked=true;$('stStart').click();})()`);
   ok(await waitFor("StoryPage.state?.read.done===0 && /复述不完整/.test(document.getElementById('stStatus').textContent) && !window.__sys.length",5000),'漏读规则不会计入进度或提前行动');
   await ev("document.getElementById('stResume').click()");
   ok(await waitFor("StoryPage.state&&StoryPage.state.phase==='review'",120000),'第一条命结束后停在“等研究者审反思”');
+  ok(await ev("/example.invalid.*fake.*正在使用/.test(window.__lamp)&&document.querySelector('[data-weather=agent]').dataset.active==='false'"),'岛屿请求显示实际服务与模型，返回后红灯待机');
+  ok(await waitFor("Array.from(document.querySelectorAll('#weatherMonitor [data-weather]')).filter(e=>/[1-9]\\d* 次/.test(e.textContent)).length===10",3000),'九个本地天气环节及岛屿模型均有调用计数');
   const s1=await ev("JSON.stringify(StoryPage.state)").then(JSON.parse);
   ok(s1.entries.some(e=>e.k==='setup'&&/谨慎/.test(e.t)&&/绳结/.test(e.t)),'日志里有角色设定（研究者原文 + 求生者写下的）');
   ok(s1.read.done===3&&s1.read.total===3,'规则读入 3/3');

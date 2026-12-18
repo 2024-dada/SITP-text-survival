@@ -110,11 +110,11 @@
   function paintTalkAll() { const b = $('talk'); if (!b) return; b.innerHTML = ''; (st ? st.talk : []).forEach((_, i) => paintTalk(i)); for (const r in BOX) paintThink(r); }
 
   /* ---------- v8.0.0：岛屿 AI 描述变化（只描述，不改任何数值；描述依据是规则算出来的环境文字） ---------- */
-  async function islandNarrate(call) {
+  async function islandNarrate(call, config) {
     const sec = sections(lastPercept);   // 用求生者最近一次收到的感知文字，不另外调用 perceive（避免改动世界状态）
     if (!lastPercept) return;
     const facts = ['时间', '眼前', '记得的地点'].filter(k => sec[k]).map(k => `【${k}】${sec[k]}`).join('\n').slice(0, 1500);
-    const res = await call([{ role: 'system', content: '你是荒岛 Olorua 的“岛屿”。下面是规则算出的岛上此刻的环境描述。用两三句平实的中文描述最近岛上的变化（天色、天气、潮水、植物和水源等），只能依据给出的描述，不要编造数字或描述里没有的东西，也不要替求生者做决定。只输出这两三句话。' }, { role: 'user', content: facts }], { maxTokens: 300, json: false });
+    const res = await G.WeatherMonitor.request(config, () => call([{ role: 'system', content: '你是荒岛 Olorua 的“岛屿”。下面是规则算出的岛上此刻的环境描述。用两三句平实的中文描述最近岛上的变化（天色、天气、潮水、植物和水源等），只能依据给出的描述，不要编造数字或描述里没有的东西，也不要替求生者做决定。只输出这两三句话。' }, { role: 'user', content: facts }], { maxTokens: 300, json: false }));
     meter(res);
     if (res.reasoning) addThink('island', res.reasoning);
     const text = P.stripThinking(res.text).trim().slice(0, 300);
@@ -504,7 +504,7 @@
             const slot = Math.floor(world.island.hour / islandEvery);
             if (islandCall && slot !== st.islandAt && world.survivors[0].body.alive) {
               st.islandAt = slot;
-              try { await islandNarrate(islandCall); } catch (e) { addTalk({ from: 'island', text: '（这次没能描述：' + String(e.message || e).slice(0, 60) + '）' }); }
+              try { await islandNarrate(islandCall, ic || c); } catch (e) { addTalk({ from: 'island', text: '（这次没能描述：' + String(e.message || e).slice(0, 60) + '）' }); }
             }
             if (Date.now() - lastSave > 8000) await persist();
             if (pauseReq) return false;

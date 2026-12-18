@@ -2,7 +2,7 @@
 <link rel="stylesheet" href="sim/multi.css">
 <script src="theme.js"></script>
 <!-- 推理部分全部直接引用主页/轮回实验共用的模块（不加版本号，主线推送后这里自动用上最新版）；本页只加一层显示 story.js。 -->
-<script defer src="data.js"></script><script defer src="model.js"></script><script defer src="sim/vendor/tide-predictor.js"></script><script defer src="sim/weather-skills.js"></script><script defer src="sim/weather-lookup.js"></script><script defer src="sim/weather-data.js"></script><script defer src="sim/weather-boundary.js"></script><script defer src="sim/weather-local.js"></script><script defer src="observation.js"></script>
+<script defer src="data.js"></script><script defer src="model.js"></script><script defer src="sim/vendor/tide-predictor.js"></script><script defer src="sim/weather-skills.js"></script><script defer src="sim/weather-lookup.js"></script><script defer src="sim/weather-data.js"></script><script defer src="sim/weather-boundary.js"></script><script defer src="sim/weather-monitor.js"></script><script defer src="sim/weather-local.js"></script><script defer src="observation.js"></script>
 <script defer src="sim/rules.js"></script><script defer src="sim/body_v1_core.js"></script><script defer src="sim/body.js"></script><script defer src="sim/params.js"></script><script defer src="sim/engine.js"></script><script defer src="sim/effects.js"></script><script defer src="sim/referee.js"></script><script defer src="sim/policies.js"></script><script defer src="model-picker.js"></script><script defer src="keep-alive.js"></script><script defer src="sim/review.js"></script><script defer src="cost-meter.js"></script><script defer src="sim/train-ui.js"></script><script defer src="sim/lives.js"></script><script defer src="key-memory.js"></script><script defer src="monitor.js"></script><script defer src="story-rules.js"></script><script defer src="story.js"></script>
 <style>
 main{max-width:1100px}
@@ -128,6 +128,7 @@ ol.rules .del{padding:3px 9px}
 
 <section class="card">
   <h2><span class="n">4</span>生存日志与生存曲线</h2>
+  <div id="weatherMonitor"></div>
   <details id="weatherPanel" hidden style="margin:12px 0">
     <summary>区域天气与人物所在地 · 仅研究者可见</summary>
     <div id="weatherReadout" style="line-height:1.9;white-space:pre-line;font-variant-numeric:tabular-nums"></div>
