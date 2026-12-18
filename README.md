@@ -33,7 +33,15 @@
 - **单局观察 / 多人实验 `multi.html`**：一步步看一局（1 个 AI 或多人同岛），复盘、让 AI 写反思、用决策记录回放；多局对比、规则策略批量实验、规则参数表收在“更多工具”里。
 - **推理源码（公开）`source.html`**（主页、日记页、多人页导航都有入口）：用大白话讲一次推理从输入到输出怎么走，现场生成一次真实提示词（不调用模型），并直接查看网站正在运行的推理源码。
 
-当前规则 sim-rules-2.4.0（`sim/`，身体用身体模型 v1，天气用 4 套全年底板；版本号以 `sim/rules.js` 为准），所有局按种子可复现。检查：`node tools/sim-check.js`、`node tools/referee-check.js`、`node tools/multi-browser-check.mjs`、`node tools/observation-check.js`。
+当前规则 sim-rules-2.4.0（`sim/`，身体用身体模型 v1，天气用 4 套全年底板；版本号以 `sim/rules.js` 为准），所有局按种子可复现。检查：`node tools/sim-check.js`、`node tools/referee-check.js`、`node tools/multi-browser-check.mjs`、`node tools/observation-check.js`、`node tools/weather-skills-check.cjs`。
+
+## 天气 skill 补：给岛屿 agent 调用的确定性天气工具（weather-skills-1.0）
+
+- 新增 `window.WeatherSkills`，共 8 个 skill：太阳与辐射、潮汐、体感（UTCI/WBGT/热指数）、蒸发、岛上 2 m 风、小气候（1.5 m 气温和湿度、5 cm 气温、地表温度）、礁坪浪，以及一步拿全的 `weather_step`。`WeatherSkills.toTools()` 直接给出大模型的 tools 定义。说明见 `docs/天气skill说明.md`。
+- 全部是物理公式和预算查找表，不含随机数。查找表按天气条件分档，与具体底板无关，换底板不用重算：WindNinja 算 24 个风向的岛上风，microclimf 逐格算 1.5 m 气温，NicheMapR 分三种地表算地面温度。潮汐用 NOAA Suva 站调和常数（附近站代理）。
+- **不改结算**：sim-rules 2.4.0 的天气、潮位、蒸发照旧，规则标签不变。skill 是另外提供的工具，要接进结算需要升级规则版本。
+- 改动文件：新增 `sim/weather-skills.js`、`sim/vendor/tide-predictor.js`（@neaps/tide-predictor，MIT）、`sim/weather-lookup.js`（1.3 MB，页面空闲时再加载）、`tools/weather-skills-check.cjs`、`docs/天气skill说明.md`；五个页面各加一行 `<script>`。
+- 检查：weather-skills-check 81 项（对照 pvlib、NOAA 官方潮汐预报、thermofeel、microclimf/NicheMapR 原始结果），sim-check 186、referee-check 122、observation-check 69、multi-browser-check 56、story-check 25 全部通过。
 
 ## 监管裁判补：按生存日志导出裁判 bug 清单
 
