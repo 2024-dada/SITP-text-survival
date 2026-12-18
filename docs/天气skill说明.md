@@ -57,4 +57,4 @@ WeatherSkills.toTools('anthropic');  // Anthropic 格式
 
 ## 重新生成查找表
 
-计算脚本和原始结果在项目文件夹 `6_天气底板/查找表_天气skill` 里（WindNinja 配置、microclimf 和 NicheMapR 的 R 脚本、打包脚本 `build_lookup.py`）。这些计算要在 Linux 上装 WindNinja 和 R 包，网站本身不需要。
+计算脚本和原始结果在项目文件夹 `6_天气底板/4_查找表_天气skill` 里（WindNinja 配置、microclimf 和 NicheMapR 的 R 脚本、打包脚本 `build_lookup.py`）。这些计算要在 Linux 上装 WindNinja 和 R 包，网站本身不需要。
