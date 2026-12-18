@@ -10,6 +10,12 @@
 
 ## 2026-12-19 · v8.1.0 / sim-rules-2.5.0（GitHub Pages 已发布）
 
+功能发布提交 [860d7f6](https://github.com/2024-dada/SITP-text-survival/commit/860d7f6)，[Pages 部署成功](https://github.com/2024-dada/SITP-text-survival/actions/runs/50350366493)。[生存日记](https://2024-dada.github.io/SITP-text-survival/story.html)用于观察角色，[单局观察](https://2024-dada.github.io/SITP-text-survival/multi.html)用于检查共享世界，[主页](https://2024-dada.github.io/SITP-text-survival/)用于轮回和批量实验。
+
+线上浏览器检查通过 90 项，生存日记 34 项、单局观察和主页合计 56 项。模型回复由测试脚本模拟。此前本地分项检查通过主模拟 191 项、裁判 122 项、角色观测 71 项、天气工具 81 项。两轮检查的范围不同。真实模型整局、实际费用和跨组参数验收仍待完成。
+
+**本次发布范围**包括 2.4 的六种小食物、偶发被卡山羊、干湿柴火和 197 项基本操作，以及角色规则、反思审核、监管裁判、五年天气和调用监视。监管面板支持按局补查、复制或导出疑点，需对照原始日志复核。详见[裁判规则](docs/裁判规则.md)、[天气计算](docs/天气skill说明.md)及[单局说明](docs/多人模拟说明.md)。
+
 五个页面内嵌站点图标，避免浏览器向域名根目录请求不存在的 favicon.ico。
 
 调用监视（sim/weather-monitor.js）：主页、单局观察和生存日记按本页实际执行次数显示九项天气计算。红灯待机，执行后绿灯保留 1.4 秒。生存日记另显示岛屿 Agent 环境描述请求的服务主机、模型及状态，请求期间亮绿灯，失败回红并注明。岛屿 Agent 只描述环境，不修改结算。
