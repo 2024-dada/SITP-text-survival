@@ -486,6 +486,10 @@
     return call;
   }
 
+  /* 2026-12-18 临时：把裁判的每次判定广播成网页事件 'olorua:judge'，给监管面板（monitor.js）看。
+     只发事件，不改任何结算；没有监管面板或在命令行里时什么也不做。监管面板下线时这几行可以留着，也可以一起删。 */
+  function judgeEvent(detail) { try { if (typeof G.dispatchEvent === 'function' && typeof G.CustomEvent === 'function') G.dispatchEvent(new G.CustomEvent('olorua:judge', { detail })); } catch { } }
+
   function llmPolicy(conn, fallbackStrategy = 'forager') {
     const call = makeCaller(conn);
     // v8.0.0：裁判可以用单独的连接（自己的 Key、模型、是否思考）；没给就用求生者的连接。
@@ -563,12 +567,14 @@
         talk({ from: 'survivor', to: 'judge', text: out.intent });
         const field = conn.scenario === 'last-human-v1';
         let tr = field && firstFieldAction(out.intent);
+        const view = (p.text.match(/【眼前】[\s\S]*?(?=\n【|$)/) || [''])[0] + '\n' + compactPercept(p.text) + '\n' + (p.text.match(/【脚边可动手】[^\n]*/) || [''])[0] + '\n' + (p.text.match(/【随身物品】[^\n]*/) || [''])[0] + '\n' + (p.text.match(/【记得的地点】[\s\S]*?(?=\n【|$)/) || [''])[0];
         if (!tr) try {
-          const tres = await judgeCall(translatorMessages((p.text.match(/【眼前】[\s\S]*?(?=\n【|$)/) || [''])[0] + '\n' + compactPercept(p.text) + '\n' + (p.text.match(/【脚边可动手】[^\n]*/) || [''])[0] + '\n' + (p.text.match(/【随身物品】[^\n]*/) || [''])[0] + '\n' + (p.text.match(/【记得的地点】[\s\S]*?(?=\n【|$)/) || [''])[0], out.intent, field), { maxTokens: 400 });
+          const tres = await judgeCall(translatorMessages(view, out.intent, field), { maxTokens: 400 });
           tr = parseTranslation(tres.text, out.intent, field);
         } catch (e) { tr = { action: { type: 'improvise', intent: out.intent }, kind: 'free', why: '翻译没成功，整句交给裁判（' + String(e.message || e).slice(0, 60) + '）' }; }
         const TN = { move: '走动', goto: '前往', approach: '走近', forage: '采集', drink: '喝水', eat: '吃', build_collector: '搭集雨器', distill: '蒸馏海水', rest: '休息', sleep: '睡觉', wait: '等待', say: '说话', give: '给东西' };
         const desc = a => (TN[a.type] || a.type) + Object.entries(a).filter(([k]) => !['type','observeFirst','resource'].includes(k)).map(([, v]) => ' ' + v).join('');
+        judgeEvent({ kind: 'translate', who: s.name, hour: ctx && ctx.world ? ctx.world.island.hour : null, intent: out.intent, thought: out.thought, view, result: tr.kind, action: tr.action, why: tr.why || '' });
         talk({ from: 'judge', to: 'survivor', text: tr.kind === 'fixed' ? `按固定动作结算：${desc(tr.action)}${tr.why ? '（' + tr.why + '）' : ''}` : `不是固定动作，按自由做法裁决${tr.why ? '（' + tr.why + '）' : ''}` });
         if (!s.agentLog) s.agentLog = [];
         s.agentLog.push({ p: compactPercept(p.text), a: JSON.stringify({ 想法: out.thought, 做什么: out.intent }) });

@@ -323,6 +323,10 @@
     clear() { try { G.localStorage.removeItem(LIB); } catch { } }
   };
 
+  /* 2026-12-18 临时：把裁决广播成网页事件 'olorua:judge'，给监管面板（monitor.js）看；只发事件，不改结算。回放、缓存命中不发。 */
+  function judgeEvent(world, s, intent, ruling, raw, fromLibrary) {
+    try { if (typeof G.dispatchEvent === 'function' && typeof G.CustomEvent === 'function') G.dispatchEvent(new G.CustomEvent('olorua:judge', { detail: { kind: 'ruling', who: s.name, hour: world.island.hour, intent, ruling, raw, fromLibrary, crafts: Object.keys((world.referee && world.referee.crafts) || {}) } })); } catch { }
+  }
   /* 结算前：为一个 improvise 动作准备好裁决（缓存 → 记录里的裁决 → 请 AI 裁判）。 */
   async function prepare(world, s, action, meta, dayIndex) {
     const intent = str(action.intent || action.描述 || action.text || '', 200);
@@ -339,12 +343,12 @@
     if (st.cache[key]) return st.cache[key];
     let ruling = null;
     if (meta && meta.ruling && typeof meta.ruling === 'object') ruling = meta.ruling;   // 回放：用当时记下的裁决（仍按硬上限复核过）
-    else if (world._referee && library.get(key)) { ruling = { ...library.get(key).ruling, from_library: true }; }   // 做法库里已有：不再请裁判
+    else if (world._referee && library.get(key)) { ruling = { ...library.get(key).ruling, from_library: true }; judgeEvent(world, s, intent, ruling, null, true); }   // 做法库里已有：不再请裁判
     else if (world._referee) {
       const day = dayIndex(world.island.hour), dk = `${s.id}:${day}`;
       if ((st.daily[dk] || 0) >= H('new_rulings_per_day')) { setErr(world, s, `今天已经想了${H('new_rulings_per_day')}种新办法，先用已经会的做法`); return null; }
       st.daily[dk] = (st.daily[dk] || 0) + 1;
-      try { const out = await world._referee(intent, st.crafts); st.calls++; ruling = normalize(out.raw, intent, st.crafts); if (out.model) ruling.ruled_by = out.model; if (ruling.feasible) library.put(key, ruling); }
+      try { const out = await world._referee(intent, st.crafts); st.calls++; ruling = normalize(out.raw, intent, st.crafts); if (out.model) ruling.ruled_by = out.model; if (ruling.feasible) library.put(key, ruling); judgeEvent(world, s, intent, ruling, out.raw, false); }
       catch (e) { setErr(world, s, '裁判这次没能给出判定（' + String(e.message || e).slice(0, 80) + '）'); return null; }
     } else return null;
     if (ruling.version !== VERSION || !Array.isArray(ruling.clamped)) ruling = normalize(ruling, intent, st.crafts);

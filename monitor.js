@@ -1,0 +1,216 @@
+/* 监管裁判（临时模块，2026-12-18 组长要求；裁判完善后下线）。
+   做什么：裁判每做一次判定（把求生者的话翻成固定动作，或裁决一个自由做法），这里就请另一个 AI（监管员，用研究者自己填的 Key）
+   看一眼这次判定，标成“合理 / 可疑 / 错误”，并写出哪里不对、应该怎么判。监管员只给研究者看，不改任何结算、存档和训练数据。
+   数据从哪来：sim/policies.js 和 sim/referee.js 里各有一个 judgeEvent()，把判定广播成网页事件 'olorua:judge'，本文件只监听这个事件。
+   显示：每页右侧一个面板，进网站默认展开；点“收起”缩成右边一个小标签，再点展开。展开/收起、设置记在本机浏览器。
+   Key：只存在本机浏览器（勾“记住 Key”才存），不进存档、记录和导出。
+   下线方法：删掉本文件，再删掉 index.html、story.html、multi.html 里的 <script defer src="monitor.js"></script> 一行；
+   policies.js / referee.js 里的 judgeEvent() 没人监听时什么也不做，可留可删。 */
+(function (G) {
+  'use strict';
+  if (typeof document === 'undefined') return;
+  const LS = 'olorua.monitor.v1', LSK = 'olorua.monitor.key', LSV = 'olorua.monitor.verdicts';
+  const PROV = { tongji: ['https://agi.tongji.edu.cn/v1', 'DeepSeek-V4.1-Flash'], remote: ['https://api.deepseek.com/v1', 'deepseek-chat'], ollama: ['http://127.0.0.1:11434/v1', 'qwen3:8b'] };
+  const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch { return d; } };
+  const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { } };
+  const cfg = Object.assign({ open: true, on: true, base: PROV.tongji[0], model: PROV.tongji[1], fixed: true, free: true, onlyBad: false, keep: false }, load(LS, {}));
+  let key = ''; try { key = cfg.keep ? (localStorage.getItem(LSK) || '') : ''; } catch { }
+  const cache = load(LSV, {});
+  const recs = [], queue = [];
+  let busy = false, seq = 0, calls = 0, tokens = 0, el = null;
+  const LABEL = { wait: '等裁决', queue: '排队中', checking: '检查中', ok: '合理', doubt: '可疑', wrong: '错误', skip: '未检查', error: '出错' };
+  const P = () => G.SimPolicies;
+
+  /* ---------- 监管员的提示词 ---------- */
+  const SYS = [
+    '你是荒岛文字生存模拟 Olorua 的“监管员”，专门检查“裁判”AI 的判定是否合理。你不参与游戏，也不改任何结果，你的意见只给研究者看。',
+    '背景：求生者只能用一句话说想做什么。裁判先把这句话翻译成固定动作（走动、前往、走近、采集、喝水、吃、搭集雨器、蒸馏海水、休息、睡觉、等待、说话、给东西）；翻不了就交“自由做法裁决”：从效果基表里挑基的编号和份数，耗时、成功率、产出全部来自基表，再被程序按硬上限截住（被截的地方会列出来）。',
+    '项目约定：求生者只知道自己看到的文字，没有的东西不能凭空用，脚边有的原料可以先捡；岛上资源都可以获取，但获取方式不一定容易，难的事应该更久、更难成功；只要是干的木头都能烧；裁判不能编造见闻或数字。',
+    '请逐项检查：1. 翻译是否忠实：动作、对象、地点是否与求生者原话一致，有没有漏掉或篡改步骤。2. 条件是否对得上：材料、工具、地点（岸边/林中）、白天黑夜、天气，和求生者看到的文字是否矛盾。3. 挑的效果基是不是求生者想做的事，份数是否合理。4. 结果是否违背常识或能被钻空子（过快、过易、产出过多、凭空得到东西），或者明显过难、把能做的事判成做不到。5. 理由文字有没有编造。',
+    '判定只有三种：“合理”（没发现问题）、“可疑”（可能有问题，需要人看）、“错误”（明确判错）。信息不够时不要判“错误”。',
+    '只输出一个 JSON：{"判定":"合理或可疑或错误","问题":"一句话说哪里不对，合理时留空","建议":"应该怎么判，合理时留空"}'
+  ].join('\n');
+
+  const when = h => { if (h == null || !isFinite(h)) return ''; try { if (G.SimReview && G.SimReview.hourLabel) return G.SimReview.hourLabel(h); } catch { } const d = Math.floor(h / 24) + 1, m = Math.round((h % 24) * 60); return `第${d}天 ${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
+  const TN = { move: '走动', goto: '前往', approach: '走近', forage: '采集', drink: '喝水', eat: '吃', build_collector: '搭集雨器', distill: '蒸馏海水', rest: '休息', sleep: '睡觉', wait: '等待', say: '说话', give: '给东西', improvise: '自由做法' };
+  const actText = a => !a ? '' : (TN[a.type] || a.type) + Object.entries(a).filter(([k]) => !['type', 'observeFirst', 'resource'].includes(k)).map(([, v]) => ' ' + (typeof v === 'object' ? JSON.stringify(v) : v)).join('');
+  const lean = r => { if (!r) return r; const o = {}; for (const k in r) if (!['from_library', 'ruled_by', 'version'].includes(k)) o[k] = r[k]; return o; };
+  const baseText = id => { const E = G.SimEffects, b = E && E.BY_ID && E.BY_ID[id]; if (!b) return id + '（基表里没有）'; return id + ' ' + JSON.stringify(b, (k, v) => typeof v === 'function' ? undefined : v).slice(0, 320); };
+  function judgeText(r) {
+    if (r.ruling) {
+      const u = r.ruling, bs = Array.isArray(u.bases) ? u.bases.map(b => `${b.id}×${b.times || 1}`).join('、') : '';
+      return u.feasible === false ? `判做不到：${u.reason || ''}` : `判能做，约 ${u.hours ?? '?'} 小时，成功率 ${u.success ?? '?'}${bs ? '，用 ' + bs : ''}${u.reason ? '。' + u.reason : ''}${r.fromLibrary ? '（做法库里的旧裁决）' : ''}`;
+    }
+    if (r.tr) return r.tr.kind === 'fixed' ? `翻成固定动作：${actText(r.tr.action)}${r.tr.why ? '（' + r.tr.why + '）' : ''}` : `交自由做法裁决${r.tr.why ? '（' + r.tr.why + '）' : ''}`;
+    return '';
+  }
+  function caseText(r) {
+    const L = [`【要检查的】${r.type === 'fixed' ? '固定动作翻译' : '自由做法裁决'}${r.fromLibrary ? '（做法库里已有的旧裁决，本次直接沿用）' : ''}`, `【时间】${when(r.hour)}　【求生者】${r.who || ''}`];
+    if (r.view) L.push('【求生者此刻看到的】\n' + String(r.view).slice(0, 1800));
+    L.push('【求生者想做】' + (r.intent || ''));
+    if (r.thought) L.push('【求生者的想法】' + String(r.thought).slice(0, 300));
+    if (r.tr) L.push('【裁判的翻译】' + (r.tr.kind === 'fixed' ? '固定动作 ' + JSON.stringify(r.tr.action) : '交自由做法裁决') + (r.tr.why ? '；理由：' + r.tr.why : ''));
+    if (r.ruling) {
+      L.push('【裁判的裁决（已按硬上限截过）】' + JSON.stringify(lean(r.ruling)).slice(0, 2200));
+      if (Array.isArray(r.ruling.bases) && r.ruling.bases.length) L.push('【裁决用到的效果基（基表原文）】\n' + r.ruling.bases.map(b => baseText(b.id)).join('\n'));
+      if (r.raw) L.push('【裁判原始回答】' + JSON.stringify(r.raw).slice(0, 1200));
+    }
+    if (r.crafts && r.crafts.length) L.push('【本局已经会做的东西】' + r.crafts.join('、'));
+    return L.join('\n');
+  }
+  function parse(text) {
+    const t = String(text || ''), m = t.match(/\{[\s\S]*\}/);
+    let j = null; if (m) try { j = JSON.parse(m[0]); } catch { }
+    const v = String((j && (j.判定 || j.verdict)) || t);
+    const status = /错误|wrong/i.test(v) ? 'wrong' : /可疑|doubt|suspicious/i.test(v) ? 'doubt' : /合理|ok|correct/i.test(v) ? 'ok' : 'doubt';
+    return { status, problem: String((j && (j.问题 || j.problem)) || (j ? '' : '监管员没按格式回答：' + t.slice(0, 120))).slice(0, 300), advice: String((j && (j.建议 || j.advice)) || '').slice(0, 300) };
+  }
+
+  /* ---------- 收判定、排队、检查 ---------- */
+  function add(o) { const r = { id: ++seq, at: new Date().toLocaleTimeString(), status: 'wait', ...o }; recs.push(r); if (recs.length > 200) recs.shift(); return r; }
+  const ckey = r => r.type + '|' + (r.intent || '') + '|' + JSON.stringify(r.ruling ? lean(r.ruling) : r.tr && r.tr.action);
+  const ready = () => !!(cfg.base && cfg.model && (key || (P() && P().isLocalEndpoint(cfg.base))));
+  function enqueue(r, type) {
+    r.type = type;
+    if ((type === 'fixed' && !cfg.fixed) || (type === 'free' && !cfg.free)) { r.status = 'skip'; r.problem = '这类判定设置为不检查'; return paint(); }
+    const hit = cache[ckey(r)];
+    if (hit) { Object.assign(r, hit, { cached: true }); return paint(); }
+    if (!cfg.on) { r.status = 'skip'; r.problem = '监管已暂停'; return paint(); }
+    if (!ready()) { r.status = 'skip'; r.problem = '还没填监管员的模型和 Key（点 ⚙ 设置）'; return paint(); }
+    r.status = 'queue'; queue.push(r);
+    while (queue.length > 40) { const x = queue.shift(); x.status = 'skip'; x.problem = '排队太多，跳过'; }
+    paint(); pump();
+  }
+  function caller() {
+    const p = P(), base = cfg.base.trim().replace(/\/+$/, ''), local = p.isLocalEndpoint(base);
+    return p.makeCaller({ endpoint: /\/chat\/completions$/.test(base) ? base : base + '/chat/completions', model: cfg.model.trim(), apiKey: local ? '' : key, local, maxTokens: 700, thinking: false, temperature: 0 });
+  }
+  async function pump() {
+    if (busy || !P()) return; busy = true;
+    try {
+      while (queue.length) {
+        const r = queue.shift(); r.status = 'checking'; paint();
+        try {
+          const res = await caller()([{ role: 'system', content: SYS }, { role: 'user', content: caseText(r) }], { maxTokens: 700 });
+          calls++; if (res.usage) tokens += (res.usage.prompt_tokens || 0) + (res.usage.completion_tokens || 0);
+          Object.assign(r, parse(P().stripThinking(res.text)));
+          const keys = Object.keys(cache); if (keys.length > 500) delete cache[keys[0]];
+          cache[ckey(r)] = { status: r.status, problem: r.problem, advice: r.advice }; save(LSV, cache);
+        } catch (e) { r.status = 'error'; r.problem = '这次没能检查：' + String(e.message || e).slice(0, 120); }
+        paint();
+      }
+    } finally { busy = false; }
+  }
+  G.addEventListener('olorua:judge', e => {
+    const d = e.detail || {};
+    if (d.kind === 'translate') {
+      const r = add({ who: d.who, hour: d.hour, intent: d.intent, thought: d.thought, view: d.view, tr: { kind: d.result, action: d.action, why: d.why } });
+      if (d.result === 'fixed') enqueue(r, 'fixed');
+      else { paint(); r.timer = setTimeout(() => { if (r.status === 'wait') enqueue(r, 'free'); }, 90000); }   // 本局已裁决过的做法不会再发裁决，等一会儿只检查翻译
+    } else if (d.kind === 'ruling') {
+      let r = null;
+      for (let i = recs.length - 1; i >= 0; i--) if (recs[i].status === 'wait' && recs[i].who === d.who) { r = recs[i]; break; }
+      if (!r) r = add({ who: d.who, hour: d.hour, intent: d.intent });
+      clearTimeout(r.timer);
+      Object.assign(r, { ruling: d.ruling, raw: d.raw, fromLibrary: !!d.fromLibrary, crafts: d.crafts || [] });
+      enqueue(r, 'free');
+    }
+  });
+
+  /* ---------- 界面 ---------- */
+  const CSS = `
+#monPanel{position:fixed;top:64px;right:12px;bottom:12px;width:min(360px,calc(100vw - 24px));z-index:900;display:flex;flex-direction:column;background:var(--card,#fff);color:var(--ink,#123);border:1px solid var(--line,#ccd);border-radius:12px;box-shadow:var(--shadow,0 8px 24px #0003);font-size:.86rem;line-height:1.5}
+#monPanel[hidden],#monTab[hidden]{display:none}
+#monPanel .mh{display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid var(--line,#ccd)}
+#monPanel .mh b{font-size:.95rem}#monPanel .tag{font-size:.72rem;color:var(--mute,#678);border:1px solid var(--line,#ccd);border-radius:6px;padding:0 5px}
+#monPanel .mh .sp{flex:1}#monPanel button{font-size:.8rem;padding:2px 8px;cursor:pointer}
+#monPanel .cnt{padding:4px 10px;color:var(--mute,#678);font-size:.8rem;border-bottom:1px solid var(--line,#ccd)}
+#monPanel .set{padding:6px 10px;border-bottom:1px solid var(--line,#ccd);display:flex;flex-direction:column;gap:5px;max-height:48vh;overflow:auto}
+#monPanel .set[hidden]{display:none}#monPanel .set label{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#monPanel .set input[type=text],#monPanel .set input[type=password],#monPanel .set select{flex:1;min-width:120px}
+#monPanel .list{flex:1;overflow:auto;padding:6px 8px}
+#monPanel .it{border-left:3px solid var(--line,#ccd);background:var(--sunk,#f4f7fa);border-radius:6px;padding:6px 8px;margin:0 0 6px}
+#monPanel .it.ok{border-left-color:var(--green,#2b7a4b)}#monPanel .it.doubt{border-left-color:var(--gold,#9a6400)}#monPanel .it.wrong{border-left-color:var(--warn,#c4552f)}
+#monPanel .bd{display:inline-block;font-size:.72rem;border-radius:5px;padding:0 5px;margin-right:4px;background:var(--line,#ccd)}
+#monPanel .ok .bd{background:var(--green-soft,#e3f1e7);color:var(--green,#2b7a4b)}#monPanel .doubt .bd{background:var(--gold-soft,#f8eed8);color:var(--gold,#9a6400)}#monPanel .wrong .bd{background:var(--warn-soft,#fbe9e1);color:var(--warn,#c4552f)}
+#monPanel .meta{color:var(--mute,#678);font-size:.76rem}#monPanel .pb{margin-top:3px}#monPanel .empty{color:var(--mute,#678);text-align:center;margin-top:30px}
+#monTab{position:fixed;right:0;top:45%;z-index:900;writing-mode:vertical-rl;padding:10px 5px;border:1px solid var(--line,#ccd);border-right:0;border-radius:8px 0 0 8px;background:var(--card,#fff);color:var(--ink,#123);cursor:pointer;font-size:.85rem;box-shadow:var(--shadow,0 4px 12px #0002)}
+#monTab .n{writing-mode:horizontal-tb;display:inline-block;margin-top:6px;background:var(--warn,#c4552f);color:#fff;border-radius:9px;padding:0 5px;font-size:.72rem}
+@media (min-width:1300px){body.mon-open{padding-right:380px}}`;
+  function build() {
+    const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
+    const p = document.createElement('aside'); p.id = 'monPanel'; p.setAttribute('aria-label', '监管裁判');
+    p.innerHTML = `<div class="mh"><b>监管裁判</b><span class="tag" title="裁判完善后会下线">临时</span><span class="sp"></span><button type="button" data-a="set" title="监管员的连接和选项">⚙ 设置</button><button type="button" data-a="hide" title="收起到右边，随时可以再展开">收起 ›</button></div>
+<div class="set" hidden>
+<label><input type="checkbox" data-k="on"> 开启监管（关掉后不再调用监管员）</label>
+<label>来源 <select data-k="prov"><option value="tongji">同济大学 AGI</option><option value="remote">在线 API（DeepSeek 等）</option><option value="ollama">本地 Ollama（免费）</option></select></label>
+<label>接口地址 <input type="text" id="monBase" data-k="base"></label>
+<label>模型 <input type="text" id="monModel" data-k="model" placeholder="点这里选模型"></label>
+<label>Key <input type="password" data-k="key" autocomplete="off"> <button type="button" data-a="test">测试</button></label>
+<label><input type="checkbox" data-k="keep"> 记住 Key（仅本机浏览器）</label>
+<label><input type="checkbox" data-k="fixed"> 检查固定动作翻译（每步一次，调用较多）</label>
+<label><input type="checkbox" data-k="free"> 检查自由做法裁决</label>
+<label><input type="checkbox" data-k="onlyBad"> 只显示可疑和错误</label>
+<div><button type="button" data-a="export">导出记录</button> <button type="button" data-a="clear">清空列表</button> <button type="button" data-a="forget" title="同样的判定以前检查过会直接沿用结论；点这里忘掉，下次重新检查">忘掉旧结论</button></div>
+<div class="msg meta"></div></div>
+<div class="cnt"></div><div class="list"></div>`;
+    const tab = document.createElement('div'); tab.id = 'monTab'; tab.title = '展开监管裁判面板'; tab.setAttribute('role', 'button');
+    document.body.append(p, tab);
+    el = { p, tab, set: p.querySelector('.set'), list: p.querySelector('.list'), cnt: p.querySelector('.cnt'), msg: p.querySelector('.msg') };
+    const f = k => p.querySelector(`[data-k="${k}"]`);
+    for (const k of ['on', 'keep', 'fixed', 'free', 'onlyBad']) f(k).checked = !!cfg[k];
+    f('base').value = cfg.base; f('model').value = cfg.model; f('key').value = key;
+    const syncProv = () => { const b = f('base').value.trim(); f('prov').value = P() && P().isLocalEndpoint(b) ? 'ollama' : /agi\.tongji\.edu\.cn/i.test(b) ? 'tongji' : 'remote'; f('key').disabled = f('prov').value === 'ollama'; };
+    const store = () => { cfg.base = f('base').value.trim(); cfg.model = f('model').value.trim(); key = f('key').value.trim(); for (const k of ['on', 'keep', 'fixed', 'free', 'onlyBad']) cfg[k] = f(k).checked; save(LS, cfg); try { if (cfg.keep && key) localStorage.setItem(LSK, key); else localStorage.removeItem(LSK); } catch { } };
+    p.addEventListener('change', e => { const k = e.target.dataset.k; if (k === 'prov') { const v = PROV[e.target.value]; f('base').value = v[0]; f('model').value = v[1]; } store(); syncProv(); if (k === 'onlyBad') paint(); if (k === 'on' && cfg.on) pump(); });
+    f('key').addEventListener('input', store);
+    p.addEventListener('click', async e => {
+      const a = e.target.dataset && e.target.dataset.a; if (!a) return;
+      if (a === 'set') el.set.hidden = !el.set.hidden;
+      else if (a === 'hide') setOpen(false);
+      else if (a === 'clear') { recs.splice(0); queue.splice(0); paint(); }
+      else if (a === 'forget') { for (const k in cache) delete cache[k]; save(LSV, cache); el.msg.textContent = '已忘掉旧结论。'; }
+      else if (a === 'export') {
+        const out = recs.map(r => ({ 时间: when(r.hour), 求生者: r.who, 类型: r.type === 'fixed' ? '固定动作翻译' : '自由做法裁决', 想做: r.intent, 裁判: judgeText(r), 裁决: r.ruling ? lean(r.ruling) : undefined, 监管结论: LABEL[r.status], 问题: r.problem || '', 建议: r.advice || '' }));
+        const url = URL.createObjectURL(new Blob([JSON.stringify({ 导出时间: new Date().toLocaleString(), 监管模型: cfg.model, 记录: out }, null, 2)], { type: 'application/json' }));
+        const link = document.createElement('a'); link.href = url; link.download = `监管裁判记录_${new Date().toISOString().slice(0, 10)}.json`; link.click(); setTimeout(() => URL.revokeObjectURL(url), 2000);
+      } else if (a === 'test') {
+        store(); if (!ready()) { el.msg.textContent = '请先填好地址、模型和 Key。'; return; }
+        el.msg.textContent = '正在测试……';
+        try { const res = await caller()([{ role: 'user', content: '只回答：好' }], { maxTokens: 20, json: false }); el.msg.textContent = '连接正常：' + String(P().stripThinking(res.text)).slice(0, 30); }
+        catch (err) { el.msg.textContent = '连接失败：' + String(err.message || err).slice(0, 100); }
+      }
+    });
+    tab.addEventListener('click', () => setOpen(true));
+    syncProv();
+    if (G.ModelPicker) try { G.ModelPicker.attach('monModel', 'monBase'); } catch { }
+    setOpen(cfg.open);
+  }
+  function setOpen(v) { cfg.open = !!v; save(LS, cfg); el.p.hidden = !cfg.open; el.tab.hidden = cfg.open; document.body.classList.toggle('mon-open', cfg.open); paint(); }
+  function paint() {
+    if (!el) return;
+    const n = { ok: 0, doubt: 0, wrong: 0 }; for (const r of recs) if (n[r.status] != null) n[r.status]++;
+    const bad = n.doubt + n.wrong;
+    el.tab.textContent = '监管裁判'; if (bad) { const s = document.createElement('span'); s.className = 'n'; s.textContent = bad; el.tab.appendChild(s); }
+    if (!cfg.open) return;
+    el.cnt.textContent = `合理 ${n.ok} · 可疑 ${n.doubt} · 错误 ${n.wrong}${queue.length ? ` · 排队 ${queue.length}` : ''}　|　本页监管调用 ${calls} 次，约 ${tokens} tokens`;
+    const follow = el.list.scrollTop < 30;
+    el.list.textContent = '';
+    const show = recs.filter(r => !cfg.onlyBad || r.status === 'doubt' || r.status === 'wrong').slice(-80).reverse();
+    if (!show.length) { const d = document.createElement('div'); d.className = 'empty'; d.textContent = recs.length ? '没有可疑或错误的判定。' : (ready() ? '还没有判定。开始跑局后，裁判的每次判定都会出现在这里。' : '点 ⚙ 设置，填监管员的模型和 Key。开始跑局后，裁判的每次判定会出现在这里。'); el.list.appendChild(d); return; }
+    for (const r of show) {
+      const d = document.createElement('div'); d.className = 'it ' + r.status;
+      const h = document.createElement('div'); const bd = document.createElement('span'); bd.className = 'bd'; bd.textContent = LABEL[r.status] + (r.cached ? '（沿用）' : '');
+      const m = document.createElement('span'); m.className = 'meta'; m.textContent = [when(r.hour), r.who, r.type === 'fixed' ? '翻译' : r.type === 'free' ? '自由做法' : ''].filter(Boolean).join(' · ');
+      h.append(bd, m);
+      const q = document.createElement('div'); q.textContent = '想做：' + (r.intent || '');
+      const j = document.createElement('div'); j.className = 'meta'; j.textContent = '裁判：' + judgeText(r);
+      d.append(h, q, j);
+      if (r.problem || r.advice) { const pb = document.createElement('div'); pb.className = 'pb'; pb.textContent = (r.problem ? '问题：' + r.problem : '') + (r.advice ? (r.problem ? '　' : '') + '建议：' + r.advice : ''); d.appendChild(pb); }
+      el.list.appendChild(d);
+    }
+    if (follow) el.list.scrollTop = 0;
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', build); else build();
+  G.Monitor = { records: () => recs.slice(), open: setOpen };
+})(globalThis);
