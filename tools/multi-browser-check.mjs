@@ -110,7 +110,7 @@ try{
   await ev("window.fetch=window.__realFetch3;true");
   console.log('## 模型假设');
   ok(await ev("!!document.getElementById('guardStuck')&&!document.getElementById('guardStuck').checked"),'“原地打转时由规则接管”开关存在，默认关');
-  ok(await ev("/模型假设与版本/.test(document.getElementById('ruleTable').textContent)&&/sim-rules-2.3/.test(document.getElementById('ruleTable').textContent)&&/当地太阳时/.test(document.getElementById('ruleTable').textContent)&&/未模拟/.test(document.getElementById('ruleTable').textContent)"),'规则页列出模型假设、版本、时钟口径和未模拟的风险');
+  ok(await ev("/模型假设与版本/.test(document.getElementById('ruleTable').textContent)&&document.getElementById('ruleTable').textContent.includes(SimRules.version)&&/当地太阳时/.test(document.getElementById('ruleTable').textContent)&&/未模拟/.test(document.getElementById('ruleTable').textContent)"),'规则页列出模型假设、版本、时钟口径和未模拟的风险');
   console.log('## 同济 AGI');
   ok(await ev("(()=>{const p=document.getElementById('provider');p.value='tongji';p.dispatchEvent(new Event('change',{bubbles:true}));return document.getElementById('baseUrl').value==='https://agi.tongji.edu.cn/v1'&&document.getElementById('modelName').value==='DeepSeek-V4.1-Flash'&&document.getElementById('provider').value==='tongji'&&!!document.getElementById('listModels');})()"),'多人页可选同济 AGI：自动填官方地址和模型，有“获取模型列表”');
   await ev("(()=>{const k=document.getElementById('apiKey');k.value='tj-check';k.dispatchEvent(new Event('input',{bubbles:true}));return true;})()");

@@ -20,7 +20,7 @@
       ['喝水', '<code>drink</code>', '15 分钟', `站在岩池或集雨器旁，一次最多喝 ${v(A.drink_L_per_15min)} L`],
       ['吃东西', '<code>eat</code>', '每份 5–15 分钟', `开椰果会同时喝到椰子水；手边没石块时开椰成功率只有 ${v(A.open_coconut_no_stone_success) * 100}%`],
       ['搭集雨器', '<code>build_collector</code>', `${v(A.collector_hours)} 小时`, `在开阔空地，用枯木 ${v(A.collector_wood_kg)} kg + 纤维 ${v(A.collector_fiber_kg)} kg；全岛只能有一个，所有人都能用`],
-      ['蒸馏海水', '<code>distill</code>', `${v(A.distill_hours)} 小时（生火失败 30 分钟）`, `离岸 ${v(A.distill_shore_m)} 米内；身上要有枯木 ${v(A.distill_wood_kg)} kg、纤维 ${v(A.distill_fiber_kg)} kg、一块石块。热石法：烧石块丢进海水里煮，用纤维团收水汽拧出淡水，每次约 ${v(A.distill_yield_L)} L（±30%）当场喝掉。生火成功率：干燥 ${v(A.distill_fire_success) * 100}%，下雨 ${v(A.distill_fire_success_rain) * 100}%。产水量和成功率都是估算，没有实测`],
+      ['蒸馏海水', '<code>distill</code>', `${v(A.distill_hours)} 小时（生火失败 30 分钟）`, `离岸 ${v(A.distill_shore_m)} 米内；身上要有干枯木 ${v(A.distill_wood_kg)} kg（湿润度 ≤ ${v(A.wood_wet_burn_max)}，湿柴点不着）、纤维 ${v(A.distill_fiber_kg)} kg、一块石块。热石法：烧石块丢进海水里煮，用纤维团收水汽拧出淡水，每次约 ${v(A.distill_yield_L)} L（±30%）当场喝掉。生火成功率：干燥 ${v(A.distill_fire_success) * 100}%，下雨 ${v(A.distill_fire_success_rain) * 100}%。产水量和成功率都是模拟设定，没有实测`],
       ['休息 / 睡觉', '<code>rest</code> / <code>sleep</code>', `0.25–${v(A.max_rest_hours)} 小时`, '休息恢复疲劳；睡觉才能消掉困意'],
       ['说话', '<code>say</code>', '15 分钟', `白天 ${v(A.hear_day_m)} 米内、下雨 ${v(A.hear_rain_m)} 米内的人能听到`],
       ['递东西', '<code>give</code>', '15 分钟', `对方要在 ${v(A.give_m)} 米内`]
@@ -46,15 +46,23 @@
 
     /* 吃 */
     const kcal = k => F[k].value;
-    $('foodBox').innerHTML = table(['食物', '每份可吃的', '热量'], [
-      ['嫩椰果（1 个）', `肉 ${E.coconut_young.meat_kg} kg`, `≈ ${Math.round(E.coconut_young.meat_kg * kcal(E.coconut_young.kcal_key))} kcal`],
-      ['老椰果（1 个）', `肉 ${E.coconut.meat_kg} kg`, `≈ ${Math.round(E.coconut.meat_kg * kcal(E.coconut.kcal_key))} kcal`],
-      ['生鱼（0.5 kg）', `鱼肉 ${E.raw_fish.meat_kg} kg`, `≈ ${Math.round(E.raw_fish.meat_kg * kcal(E.raw_fish.kcal_key))} kcal`],
-      ['贝类（1 个）', `肉 ${E.shellfish.meat_kg} kg`, `≈ ${Math.round(E.shellfish.meat_kg * kcal(E.shellfish.kcal_key))} kcal`],
-      ['小螃蟹等（1 个）', `肉 ${E.crab.meat_kg} kg`, `≈ ${Math.round(E.crab.meat_kg * kcal(E.crab.kcal_key))} kcal`]
-    ]) + `<p class="hint">一个人一天大约要消耗 2000–3000 kcal（看干多少活）。每个地点嫩椰占 ${A.coconut_young_frac.value.map(x => x * 100 + '%').join('–')}，按种子随机。</p>
-      <h3>采集成功率</h3>` + table(['东西', '一次得到', '每人每天最多', '成功率', '花多久', '要求'], Object.values(H).map(h => [h.label, h.yield, h.dayCap ?? '不限', Math.round(h.success * 100) + '%', h.minutes + ' 分钟', h.shore ? '白天 + 低潮，在礁岸' : '—'])) +
-      `<p class="hint">成功率还要乘上“行动能力”（缺水、累、受伤时会打折）。山羊、陆鸟没有工具和火，抓不了。这些成功率大多是我们的设定，没有实测依据。</p>`;
+    const whenZh = { wet_or_night: '雨后/下雨或夜里', night: '仅夜里', sun: '白天晴天', day: '白天' };
+    const reqOf = h => [h.shore ? '白天 + 低潮，在礁岸' : '', h.when ? whenZh[h.when] : '', h.tool ? '要有石块或硬工具' : '', h.cost ? '毁掉 ' + Object.entries(h.cost).map(([r, q]) => `${q} kg ${H[r] ? H[r].label : r}`).join('、') : ''].filter(Boolean).join('；') || '—';
+    $('foodBox').innerHTML = table(['食物', '每份可吃的（模拟设定）', '热量（出处/状态）'], [
+      ['嫩椰果（1 个）', `肉 ${E.coconut_young.meat_kg} kg`, `≈ ${Math.round(E.coconut_young.meat_kg * kcal(E.coconut_young.kcal_key))} kcal（Appaiah 2014 折算）`],
+      ['老椰果（1 个）', `肉 ${E.coconut.meat_kg} kg`, `≈ ${Math.round(E.coconut.meat_kg * kcal(E.coconut.kcal_key))} kcal（一般参考）`],
+      ['生鱼（0.5 kg）', `鱼肉 ${E.raw_fish.meat_kg} kg`, `≈ ${Math.round(E.raw_fish.meat_kg * kcal(E.raw_fish.kcal_key))} kcal（一般参考）`],
+      ['贝类（1 个）', `肉 ${E.shellfish.meat_kg} kg`, `≈ ${Math.round(E.shellfish.meat_kg * kcal(E.shellfish.kcal_key))} kcal（一般参考）`],
+      ['小螃蟹等（1 个）', `肉 ${E.crab.meat_kg} kg`, `≈ ${Math.round(E.crab.meat_kg * kcal(E.crab.kcal_key))} kcal（USDA FDC 174204）`],
+      ['蜗牛（1 个）', `肉 ${E.snail.meat_kg} kg`, `≈ ${Math.round(E.snail.meat_kg * kcal(E.snail.kcal_key))} kcal（USDA FDC 167744）`],
+      ['甲虫幼虫（1 条）', `虫体 ${E.grub.meat_kg} kg`, `≈ ${Math.round(E.grub.meat_kg * kcal(E.grub.kcal_key))} kcal（FAO 文献范围，本岛虫种待查，模拟设定）`],
+      ['陆蟹（1 只）', `肉 ${E.land_crab.meat_kg} kg`, `≈ ${Math.round(E.land_crab.meat_kg * kcal(E.land_crab.kcal_key))} kcal（USDA/FAO 蟹肉参考，本岛蟹种待查）`],
+      ['白蚁（0.05 kg）', `蚁体 ${E.termite.meat_kg} kg`, `≈ ${Math.round(E.termite.meat_kg * kcal(E.termite.kcal_key))} kcal（FAO/文献范围，本岛品级待查，模拟设定）`],
+      ['石龙子（1 只）', `肉 ${E.lizard.meat_kg} kg`, `≈ ${Math.round(E.lizard.meat_kg * kcal(E.lizard.kcal_key))} kcal（权威成分表无条目，待查，模拟设定占位）`],
+      ['鸟蛋（1 个）', `蛋液 ${E.bird_egg.meat_kg} kg`, `≈ ${Math.round(E.bird_egg.meat_kg * kcal(E.bird_egg.kcal_key))} kcal（USDA FDC 171287 鸡蛋参考，野鸟蛋待查）`]
+    ]) + `<p class="hint">一个人一天大约要消耗 2000–3000 kcal（看干多少活）。每个地点嫩椰占 ${A.coconut_young_frac.value.map(x => x * 100 + '%').join('–')}，按种子随机。每份可食净重、采集概率和库存数量全部是模拟设定。</p>
+      <h3>采集成功率</h3>` + table(['东西', '一次得到', '每人每天最多', '成功率', '花多久', '要求'], Object.values(H).map(h => [h.label, h.yield, h.dayCap ?? '不限', Math.round(h.success * 100) + '%', h.minutes + ' 分钟', reqOf(h)])) +
+      `<p class="hint">成功率还要乘上“行动能力”（缺水、累、受伤时会打折）。山羊、陆鸟在固定动作下抓不了；成年山羊极偶尔会被树根藤蔓卡住（模拟设定），自由行动走近 10 米内可宰杀得肉、内脏、皮、骨。所有干木头和木制工具都能当柴烧，湿柴点不着火。这些成功率和数量均为模拟设定，没有本岛实测依据。</p>`;
 
     /* 身体 */
     $('bodyBox').innerHTML = `<p class="hint">用“身体模型 v1”：一个 ${mass} kg 的 18 岁男性，分 10 个系统（体温、心血管、呼吸、代谢、肾脏与体液……），每 5 分钟算一轮，所以世界每走 15 分钟，身体算 3 轮。没有随机数。</p>` +

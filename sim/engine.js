@@ -732,8 +732,10 @@
       s.inventory.wood = Math.max(0, (s.inventory.wood || 0) - res.distill.wood); s.inventory.fiber = Math.max(0, (s.inventory.fiber || 0) - res.distill.fiber);
       if (res.distill.L > 0) { Body.drink(b, res.distill.L); s.stats.drunk_L += res.distill.L; }
     }
+    if (res.improv && G.SimReferee) G.SimReferee.apply(world, s, res, Body, s.pos);
     if (res.eat) {
-      if (res.eat.craft) { s.crafted[res.eat.craft] -= res.eat.used; if (s.crafted[res.eat.craft] < 1e-9) delete s.crafted[res.eat.craft]; if (!Object.keys(s.crafted).length) delete s.crafted; }
+      if (!s.crafted) s.crafted = {};
+      if (res.eat.craft) { s.crafted[res.eat.craft] = (s.crafted[res.eat.craft] || 0) - res.eat.used; if (s.crafted[res.eat.craft] < 1e-9) delete s.crafted[res.eat.craft]; if (!Object.keys(s.crafted).length) delete s.crafted; }
       else s.inventory[res.eat.item] -= res.eat.used;
       if (res.eat.young) s.coconut_young = Math.max(0, (s.coconut_young || 0) - res.eat.young);
       Body.eat(b, res.eat.kcal); if (res.eat.water) Body.drink(b, res.eat.water);
@@ -756,7 +758,6 @@
       if (res.give.item === 'coconut') { const yg = Math.min(youngOf(s), Math.round(amt)); s.coconut_young = (s.coconut_young || 0) - yg; o.coconut_young = (o.coconut_young || 0) + yg; }
       addLog(world, o, `${s.name}递给你${round1(amt)}${R.ITEMS[res.give.item].unit}${R.ITEMS[res.give.item].name}`);
     }
-    if (res.improv && G.SimReferee) G.SimReferee.apply(world, s, res, Body, s.pos);
     for (const k of Object.keys(s.inventory)) if (s.inventory[k] < 1e-9) delete s.inventory[k];
     if (s.coconut_young) s.coconut_young = youngOf(s);
     learnPlaces(world, s, res.ok && res.scoutRadius ? res.scoutRadius : 0);

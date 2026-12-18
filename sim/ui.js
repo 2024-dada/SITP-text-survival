@@ -356,12 +356,25 @@
 
   /* 参数代码名 → 中文（只用于显示） */
   const RULE_ZH = {
-    coconut_water: '每个椰果的椰子水波动', coconut_meat: '每个椰果的椰肉波动', animal_meat: '每份鱼贝蟹的肉量波动', drink_sip: '每口喝水量波动',
+    coconut_water: '每个椰果的椰子水波动', coconut_meat: '每个椰果的椰肉波动', animal_meat: '每份鱼贝蟹等肉量波动', drink_sip: '每口喝水量波动', distill: '每次蒸馏水量波动',
     body_mass_kg: '体重', water_impair_pct: '缺水开始影响体能', water_severe_pct: '严重脱水', water_lethal_pct: '脱水致死线', core_hypo_impair_c: '低体温线', core_hyper_impair_c: '体温过高线', wet_gain_h: '淋雨变湿速度', wet_dry_h: '变干速度', humidity_rh: '空气湿度', wind_m_s: '风速', solar_w: '日晒吸热',
     sleep: '睡觉', rest: '坐着休息', walk_base: '平地走路', walk_slope: '上坡加的强度', forage_land: '陆地采集', forage_shore: '礁岸抓取', craft: '手工制作', eat: '进食',
-    coconut_meat_kcal_kg: '老椰肉热量', coconut_young_meat_kcal_kg: '嫩椰肉热量', coconut_water_kcal_L: '椰子水热量', fish_kcal_kg: '生鱼肉热量', shellfish_kcal_kg: '贝肉热量', crab_kcal_kg: '蟹肉热量', raw_risk: '生食致病风险',
-    open_coconut_no_stone_success: '没石块时开椰成功率', coconut_young_frac: '嫩椰占比', drink_L_per_15min: '一次最多喝多少', move_max_hours: '一次最多走多久', move_night_factor: '夜间步速', move_rain_factor: '雨天步速', move_surface: '地表对步速的影响', fall_prob_per_100m: '每 100 米摔倒概率', fall_injury: '摔一次的伤情', shore_fail_wet: '礁岸失手变湿', collector_wood_kg: '集雨器要的枯木', collector_fiber_kg: '集雨器要的纤维', collector_hours: '搭集雨器耗时', hear_day_m: '白天听得见的距离', hear_rain_m: '雨天听得见的距离', see_person_day_m: '白天看得见人的距离', see_person_night_m: '夜里察觉人的距离', give_m: '递东西的最远距离', max_rest_hours: '一次最长休息'
+    coconut_meat_kcal_kg: '老椰肉热量', coconut_young_meat_kcal_kg: '嫩椰肉热量', coconut_water_kcal_L: '椰子水热量', fish_kcal_kg: '生鱼肉热量', shellfish_kcal_kg: '贝肉热量', crab_kcal_kg: '蟹肉热量',
+    snail_kcal_kg: '生蜗牛肉热量', grub_kcal_kg: '甲虫幼虫热量', termite_kcal_kg: '白蚁热量', lizard_kcal_kg: '石龙子肉热量', egg_kcal_kg: '鸟蛋热量', goat_offal_kcal_kg: '羊内脏热量', raw_risk: '生食致病风险',
+    open_coconut_no_stone_success: '没石块时开椰成功率', coconut_young_frac: '嫩椰占比', drink_L_per_15min: '一次最多喝多少', move_max_hours: '一次最多走多久', move_night_factor: '夜间步速', move_rain_factor: '雨天步速', move_surface: '地表对步速的影响', fall_prob_per_100m: '每 100 米摔倒概率', fall_injury: '摔一次的伤情', shore_fail_wet: '礁岸失手变湿', collector_wood_kg: '集雨器要的枯木', collector_fiber_kg: '集雨器要的纤维', collector_hours: '搭集雨器耗时', hear_day_m: '白天听得见的距离', hear_rain_m: '雨天听得见的距离', see_person_day_m: '白天看得见人的距离', see_person_night_m: '夜里察觉人的距离', give_m: '递东西的最远距离', max_rest_hours: '一次最长休息',
+    distill_wood_kg: '蒸馏海水要的枯木', distill_fiber_kg: '蒸馏引火要的纤维', distill_hours: '蒸馏海水耗时', distill_yield_L: '蒸馏一次得水量', distill_fire_success: '干燥时生火成功率', distill_fire_success_rain: '雨天生火成功率', distill_shore_m: '取海水离岸距离',
+    goat_trap_p_adult_day: '成年山羊每日被卡概率', goat_trap_hours: '山羊被卡持续时长', goat_trap_radius_m: '山羊被卡位置半径', goat_hear_m: '听到咩叫的距离', goat_see_day_m: '白天看到被卡山羊距离', goat_see_night_m: '夜间看到被卡山羊距离', goat_close_m: '看清并能宰杀山羊距离',
+    wood_wet_burn_max: '柴能点火的最大湿润度', wood_wet_rain_h: '淋雨时柴变湿速度', wood_dry_h: '平时柴变干速度', wood_dry_sun_h: '晴天暴晒柴变干速度', wood_dry_fire_h: '火边烘烤柴变干速度'
   };
+  const WHEN_ZH = { wet_or_night: '需下过雨（湿润≥0.5）、正在下雨或夜里', night: '仅夜间', sun: '需白天且无雨', day: '需白天' };
+  function harvestNote(h) {
+    const out = [];
+    if (h.shore) out.push('需白天且低潮');
+    if (h.when && WHEN_ZH[h.when]) out.push(WHEN_ZH[h.when]);
+    if (h.tool) out.push('需石块或硬工具');
+    if (h.cost) out.push('每采一次毁掉 ' + Object.entries(h.cost).map(([r, v]) => `${v} kg ${R.HARVEST[r] ? R.HARVEST[r].label : r}`).join('、'));
+    return out.join('；');
+  }
   function renderRules() {
     const groups = [['身体', R.BODY], ['活动强度', R.MET], ['食物热量', R.FOOD], ['吃喝效果波动（2.1）', R.VARY || {}], ['行动', R.ACTION]];
     const A = R.ASSUMPTIONS;
@@ -370,7 +383,7 @@
     const V1 = (G.BodyV1Core || {}).V1_CHANGES || [];
     if (V1.length) html += `<h3>身体模型 v1（${esc((G.BodyV1Core || {}).MODEL_VERSION || '')}，计算核心指纹 ${esc((G.BodyV1Core || {}).hash || '')}）</h3><table class="rules"><thead><tr><th>编号</th><th>内容</th><th>改了什么</th><th>依据</th><th>类别</th></tr></thead><tbody>${V1.map(c => `<tr><td>${esc(c.id)}</td><td>${esc(c['题目'])}</td><td>${esc(c['改了什么'])}</td><td>${esc(c['依据'])}</td><td>${esc(c['类别'])}</td></tr>`).join('')}</tbody></table>`;
     html += `<h3>进食（每份）</h3><table class="rules"><thead><tr><th>食物</th><th>每份</th><th>椰子水</th><th>可食肉</th><th>肉的热量</th><th>说明</th></tr></thead><tbody>${Object.entries(R.EAT).map(([k, e]) => `<tr><td><code>${k}</code></td><td>${e.per}</td><td>${e.water_L ? e.water_L + ' L' : '—'}</td><td>${e.meat_kg} kg</td><td>${R.FOOD[e.kcal_key].value} kcal/kg</td><td>${esc(e.note || '')}</td></tr>`).join('')}</tbody></table><p class="hint">椰果数值来自外地样本（Appaiah 等 2014，印度；嫩椰未注明月龄），不是本岛实测；每个地点嫩椰占比在 ${R.ACTION.coconut_young_frac.value.join('–')} 之间按种子抽取，属情景设定。</p>`;
-    html += `<h3>采集</h3><table class="rules"><thead><tr><th>资源</th><th>每次产量</th><th>每人每日上限</th><th>成功率</th><th>耗时</th><th>说明</th></tr></thead><tbody>${Object.entries(R.HARVEST).map(([k, h]) => `<tr><td>${k} ${h.label}</td><td>${h.yield}（${h.yieldKind}）</td><td>${h.dayCap ?? '—'}</td><td>${h.success}（${esc(h.successKind)}）</td><td>${h.minutes} 分钟（模拟设定）</td><td>${h.shore ? '需白天且低潮' : ''}</td></tr>`).join('')}</tbody></table><p class="hint">山羊、陆鸟当前不开放猎取（没有工具和火）。生食和原水的致病风险未模拟（不代表安全），结果偏乐观。</p>`;
+    html += `<h3>采集</h3><table class="rules"><thead><tr><th>资源</th><th>每次产量</th><th>每人每日上限</th><th>成功率</th><th>耗时</th><th>说明</th></tr></thead><tbody>${Object.entries(R.HARVEST).map(([k, h]) => `<tr><td>${k} ${h.label}</td><td>${h.yield}（${h.yieldKind}）</td><td>${h.dayCap ?? '—'}</td><td>${h.success}（${esc(h.successKind)}）</td><td>${h.minutes} 分钟（模拟设定）</td><td>${esc(harvestNote(h))}</td></tr>`).join('')}</tbody></table><p class="hint">山羊、陆鸟在固定动作下不开放猎取；成年山羊偶有角卡树根事件（模拟设定），自由行动走近 10 米内可宰杀。生食和原水的致病风险未模拟（不代表安全），结果偏乐观。</p>`;
     $('ruleTable').innerHTML = html;
     $('strategyList').textContent = Object.entries(P.RULES).map(([k, v]) => `${v.label}（${k}）`).join('，') + '。中文名或英文代码名都可以写';
   }

@@ -45,14 +45,14 @@
     coconut_water_kcal_L: P(190, 'kcal/L', '一般参考', '椰子水约19 kcal/100 mL'),
     fish_kcal_kg: P(1000, 'kcal/kg', '一般参考', '生鱼肉约80–120 kcal/100 g，取中值'),
     shellfish_kcal_kg: P(800, 'kcal/kg', '一般参考', '生贝肉约70–90 kcal/100 g'),
-    crab_kcal_kg: P(900, 'kcal/kg', '一般参考', '生蟹肉约80–100 kcal/100 g'),
-    /* 2.4.0（12-18，组长：猎奇食物“都可以加，越丰富越好，获取不那么容易”）。热量是一般营养量级，不是本岛样品；AI 整理，待组内核对原文。 */
-    snail_kcal_kg: P(900, 'kcal/kg', '一般参考', '生蜗牛肉约 80–90 kcal/100 g（食用蜗牛营养成分表的量级）'),
-    grub_kcal_kg: P(1500, 'kcal/kg', '模拟设定', '甲虫幼虫鲜重约 100–250 kcal/100 g（FAO 2013《可食用昆虫》中棕榈象甲等幼虫脂肪多的量级），取中间偏低'),
-    termite_kcal_kg: P(1500, 'kcal/kg', '模拟设定', '白蚁鲜重热量随种类和季节差很多，取与甲虫幼虫相同的保守值'),
-    lizard_kcal_kg: P(1100, 'kcal/kg', '一般参考', '小型爬行类瘦肉约 100–120 kcal/100 g'),
-    egg_kcal_kg: P(1430, 'kcal/kg', '一般参考', '禽蛋可食部约 143 kcal/100 g（鸡蛋），野鸟蛋按同量级'),
-    goat_offal_kcal_kg: P(1250, 'kcal/kg', '一般参考', '羊肝、心、肾约 100–140 kcal/100 g'),
+    crab_kcal_kg: P(900, 'kcal/kg', '一般参考', '生蟹肉约80–100 kcal/100 g；出处：USDA FoodData Central FDC ID 174204（Crustaceans, crab, blue, raw，https://fdc.nal.usda.gov/fdc-app.html#/food-details/174204/nutrients ：每100 g可食部 87 kcal、蛋白 18.06 g、脂肪 1.08 g、水分 79.1 g）及 FAO/SPC《The Pacific Islands Food Composition Tables》第2版（2004，https://www.fao.org/4/y5483e/y5483e00.htm ，J005/J047 熟蟹肉 102–109 kcal/100 g）；陆蟹与寄居蟹沿用此项，本岛蟹种实测营养待查'),
+    /* 2.4.0（12-18，组长：猎奇食物“都可以加，越丰富越好，获取不那么容易”）。概率和数量均为模拟设定；热量与营养标明权威数据库出处，无对应物种条目的标明待查。 */
+    snail_kcal_kg: P(900, 'kcal/kg', '一般参考', '出处：USDA FoodData Central FDC ID 167744（Mollusks, snail, raw，https://fdc.nal.usda.gov/fdc-app.html#/food-details/167744/nutrients ：每100 g可食生肉 90 kcal、蛋白 16.1 g、脂肪 1.4 g、水分 79.2 g）；本岛陆生蜗牛具体种属与营养待查，以食用蜗牛生肉作一般参考'),
+    grub_kcal_kg: P(1500, 'kcal/kg', '模拟设定', '文献范围参考：FAO Forestry Paper 171（Van Huis 等 2013，《Edible insects: future prospects for food and feed security》，https://www.fao.org/3/i3253e/i3253e.pdf 第6章）及 FAO/INFOODS BioFoodComp（https://www.fao.org/infoods/infoods/food-biodiversity/en/ ），棕榈象甲（Rhynchophorus spp.）与犀角甲（Oryctes spp.）幼虫鲜重约 180–310 kcal/100 g（随虫种、龄期及50%–70%含水量波动很大）；本岛朽木甲虫具体种属与实测营养待查，程序暂取保守模拟设定值 1500 kcal/kg'),
+    termite_kcal_kg: P(1500, 'kcal/kg', '模拟设定', '文献范围参考：白蚁营养随品级悬殊——有翅繁殖蚁（Macrotermes spp.，FAO Forestry Paper 171，https://www.fao.org/3/i3253e/i3253e.pdf ）鲜重约 340–500+ kcal/100 g（蛋白约 20–36 g、脂肪约 28–45 g）；朽木工蚁（Nasutitermes spp.，Oyarzun 等 1996，干物质 25%、粗蛋白 67% DM、脂肪 2% DM）折鲜重约 70–80 kcal/100 g（蛋白约 16.7 g、脂肪约 0.5 g、水分约 75 g）；本岛朽木白蚁具体种属与品级营养数据待查，程序暂取模拟设定值 1500 kcal/kg'),
+    lizard_kcal_kg: P(1100, 'kcal/kg', '模拟设定', '待查：已查 USDA FoodData Central 与 FAO/SPC《The Pacific Islands Food Composition Tables》第2版（2004）均无石龙子（Scincidae）/壁虎（Gekkonidae）条目，权威热量与营养数据留空待查；程序运行暂用模拟设定占位值 1100 kcal/kg（仅参照新热带大型爬行类绿鬣蜥生肉文献约 115–120 kcal/100 g 量级，非石龙子实测）'),
+    egg_kcal_kg: P(1430, 'kcal/kg', '一般参考', '出处：USDA FoodData Central FDC ID 171287（Egg, whole, raw, fresh，https://fdc.nal.usda.gov/fdc-app.html#/food-details/171287/nutrients ：每100 g可食全蛋 143 kcal、蛋白 12.56 g、脂肪 9.51 g、水分 76.15 g）；本岛野鸟蛋种类未知、实测成分待查，以生全鸡蛋作一般参考代理'),
+    goat_offal_kcal_kg: P(1250, 'kcal/kg', '一般参考', '出处：USDA FoodData Central（https://fdc.nal.usda.gov/ ，无单独生山羊内脏条目，以绵羊/羔羊生内脏 Lamb, variety meats and by-products, raw 作一般参考代理：肝 FDC ID 172531 为 139 kcal/100 g、蛋白 20.38 g、脂肪 5.02 g、水分 71.37 g；心 122 kcal/100 g、蛋白 16.56 g、脂肪 5.68 g、水分 74.6 g；肾 97 kcal/100 g、蛋白 15.74 g、脂肪 2.95 g、水分 79.2 g）；山羊专属生内脏成分待查，按心肝肾混合食用取 1250 kcal/kg（混合比例为模拟设定）'),
     raw_risk: P(0, '—', '模拟设定', '未模拟：生食鱼贝蟹的致病风险和热带鱼毒素、原水水质都没有建模（记为 0 不代表安全），结果偏乐观')
   };
 
@@ -109,13 +109,13 @@
     shellfish: { per: 1, meat_kg: 0.03, kcal_key: 'shellfish_kcal_kg', minutes: 5 },
     /* 每个甲壳类 0.05 kg 净肉（R07）。 */
     crab: { per: 1, meat_kg: 0.05, kcal_key: 'crab_kcal_kg', minutes: 5 },
-    /* 2.4.0：每份可食量都是模拟设定（个体大小无本岛资料）。 */
-    snail: { per: 1, meat_kg: 0.01, kcal_key: 'snail_kcal_kg', minutes: 3 },
-    grub: { per: 1, meat_kg: 0.012, kcal_key: 'grub_kcal_kg', minutes: 2, note: '末龄犀角甲幼虫约 10 cm 长、2 cm 粗（PestNet），按 12 g 计' },
-    land_crab: { per: 1, meat_kg: 0.04, kcal_key: 'crab_kcal_kg', minutes: 5 },
-    termite: { per: 0.05, meat_kg: 0.05, kcal_key: 'termite_kcal_kg', minutes: 5 },
-    lizard: { per: 1, meat_kg: 0.008, kcal_key: 'lizard_kcal_kg', minutes: 5 },
-    bird_egg: { per: 1, meat_kg: 0.04, kcal_key: 'egg_kcal_kg', minutes: 2, note: '小型海鸟、陆鸟蛋约 20–60 g，取 40 g' }
+    /* 2.4.0：每份可食净重与进食耗时均为模拟设定（本岛个体大小无实测资料）。 */
+    snail: { per: 1, meat_kg: 0.01, kcal_key: 'snail_kcal_kg', minutes: 3, note: '每个可食净肉 0.01 kg 为模拟设定（本岛蜗牛个体大小无资料）' },
+    grub: { per: 1, meat_kg: 0.012, kcal_key: 'grub_kcal_kg', minutes: 2, note: '每条可食重 0.012 kg 为模拟设定（量级参考末龄椰子犀角甲幼虫体长约 10 cm，无本岛称重）' },
+    land_crab: { per: 1, meat_kg: 0.04, kcal_key: 'crab_kcal_kg', minutes: 5, note: '每只可食净肉 0.04 kg 为模拟设定（本岛陆蟹/寄居蟹大小无资料）' },
+    termite: { per: 0.05, meat_kg: 0.05, kcal_key: 'termite_kcal_kg', minutes: 5, note: '每份 0.05 kg 为模拟设定（本岛蚁巢采获量无资料）' },
+    lizard: { per: 1, meat_kg: 0.008, kcal_key: 'lizard_kcal_kg', minutes: 5, note: '每只可食净肉 0.008 kg 为模拟设定（本岛石龙子/壁虎个体大小无资料）' },
+    bird_egg: { per: 1, meat_kg: 0.04, kcal_key: 'egg_kcal_kg', minutes: 2, note: '每个可食蛋液 0.04 kg 为模拟设定（参考小型海鸟/陆鸟蛋约 20–60 g，无本岛鸟种区分）' }
   };
 
   /* sim-rules-2.1：吃喝效果的个体波动（组长 2026-12-06、12-07、12-13 要求）。

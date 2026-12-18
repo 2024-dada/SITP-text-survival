@@ -439,6 +439,105 @@ async function runActs(w, pol, n) { for (let i = 0; i < n && !w.finished; i++) {
     ok(/没有裁判/.test(w.log.slice(-1)[0].text), '没有接 AI 裁判时自由行动直接失败并说明原因，不会卡住');
   }
 
+  section('sim-rules-2.4.0：猎奇食物加工进食、宰杀被卡山羊、木制工具当柴与晒柴烤柴');
+  {
+    const w = E.create({ seed: 21, survivors: [{ name: '甲' }] }), s = w.survivors[0];
+    const siteNear = rid => { const x = D.sites.find(st => Math.hypot(st.east_m - s.pos[0], st.north_m - s.pos[1]) <= (st.radius_m || 24) + 5 && w.island.sites.find(y => y.id === st.id).pools.some(a => a.resource === rid && a.amount > 0.5)); return x ? x.id : null; };
+    const env = (o = {}) => ({ fail: (v, r) => ({ ok: false, verb: v, reason: r }), weather: { daylight: true, rain: 0, tide: -0.3 }, atShore: true, inWoods: true, atCamp: true, canBuild: true, capacity: 1, rng: () => 0, vary: () => 1,
+      woodWet: s.wood_wet || 0,
+      harvestSpot: (rid) => { const id = siteNear(rid); return id ? { site: id } : { err: '这附近没有' }; }, siteFor: siteNear,
+      poolAt: (site, rid) => w.island.sites.find(y => y.id === site).pools.find(a => a.resource === rid),
+      trappedGoat: () => w.goat_trap && w.goat_trap.on && Math.hypot(w.goat_trap.pos[0] - s.pos[0], w.goat_trap.pos[1] - s.pos[1]) <= R.ACTION.goat_close_m.value ? w.goat_trap : null,
+      meal: (food, amount, inv, cr, young) => { const keep = [s.inventory, s.crafted, s.coconut_young]; s.inventory = { ...inv }; s.crafted = { ...cr }; s.coconut_young = young;
+        try { return E.resolve(w, s, { type: 'eat', item: food, amount }); } finally { [s.inventory, s.crafted, s.coconut_young] = keep; if (s.crafted === undefined) delete s.crafted; } },
+      ...o });
+    const run = (intent, bases, o) => {
+      F.attach(w, null); w.referee.cache[F.keyOf(intent)] = F.normalize({ feasible: true, verb: intent.slice(0, 6), bases }, intent, {});
+      s.decisions++;
+      const res = F.settle(w, s, { intent }, env(o));
+      if (res.ok) {
+        for (const hv of (res.harvests || (res.harvest ? [res.harvest] : []))) {
+          const st = w.island.sites.find(y => y.id === hv.site), pool = st.pools.find(a => a.resource === hv.rid);
+          pool.amount -= hv.qty;
+          if (hv.rid === 'R01' && Number.isFinite(st.wet)) {
+            const old = s.inventory.wood || 0;
+            s.wood_wet = +((old * (s.wood_wet || 0) + hv.qty * st.wet) / (old + hv.qty)).toFixed(4);
+          }
+          const it = R.RESOURCE_ITEM[hv.rid]; s.inventory[it] = (s.inventory[it] || 0) + hv.qty;
+        }
+        F.apply(w, s, res, G.SimBody, s.pos);
+        if (res.eat) {
+          if (!s.crafted) s.crafted = {};
+          if (res.eat.craft) { s.crafted[res.eat.craft] = (s.crafted[res.eat.craft] || 0) - res.eat.used; if (s.crafted[res.eat.craft] < 1e-9) delete s.crafted[res.eat.craft]; }
+          else s.inventory[res.eat.item] -= res.eat.used;
+          G.SimBody.eat(s.body, res.eat.kcal); s.stats.eaten_kcal += res.eat.kcal;
+        }
+      } else if (res.improv) F.apply(w, s, res, G.SimBody, s.pos);
+      return res;
+    };
+
+    // 1) 湿柴点不着火（效果基 + 旧格式 + 潮湿处捡柴连着生火）→ 晒柴/烤柴变干后能生火 → 木制工具折了当柴
+    s.inventory = { wood: 2, fiber: 0.5 }; s.crafted = { 钻火弓: 1, 尖矛: 1, 椰壳碗: 1 }; s.wood_wet = 0.8;
+    let res = run('湿柴钻木生火', [{ id: 'S01' }]);
+    ok(!res.ok && /柴是湿的/.test(res.reason), '湿柴（湿润度 0.8）用 S01 钻木生火失败');
+    F.attach(w, null); w.referee.cache[F.keyOf('旧格式湿柴生火')] = F.normalize({ feasible: true, verb: '生火', hours: 0.5, consumes: { 枯木: 1 }, makes: { name: '火堆', effect: 'fire', kg: 1 }, success: 0.6 }, '旧格式湿柴生火', {});
+    const legWet = F.settle(w, s, { intent: '旧格式湿柴生火' }, env());
+    ok(!legWet.ok && /柴是湿的/.test(legWet.reason), '旧格式裁决下湿柴同样点不着火');
+    const wetWoodSite = D.sites.find(st => w.island.sites.find(y => y.id === st.id).pools.some(a => a.resource === 'R01' && a.amount >= 3));
+    w.island.sites.find(y => y.id === wetWoodSite.id).wet = 0.9;
+    s.pos = [wetWoodSite.east_m, wetWoodSite.north_m]; s.inventory = { fiber: 0.5 }; delete s.wood_wet;
+    res = run('潮湿处捡柴直接生火', [{ id: 'G21' }, { id: 'S01' }]);
+    ok(res.ok && (s.inventory.wood || 0) > 0 && (s.wood_wet || 0) > 0.5 && !w.structures && s.todo && s.todo.bases[0].id === 'S01', '在潮湿地点“捡柴生火”：捡起湿柴后在生火一步停下，不会用刚捡的湿柴生起火');
+    res = run('太阳底下晒柴两次', [{ id: 'U17', times: 2 }]);
+    ok(res.ok && (s.wood_wet || 0) <= 0.2, `太阳底下晒柴（U17×2）：湿润度降到 ${s.wood_wet || 0}`);
+    res = run('晒干后生火', [{ id: 'S01' }]);
+    const fire = (w.structures || []).find(x => x.effect === 'fire');
+    ok(res.ok && fire && fire.fuel > 0, '柴晒干后成功生起火堆');
+    s.inventory.wood = 2; s.wood_wet = 0.85;
+    res = run('火边烤柴', [{ id: 'U18' }]);
+    ok(res.ok && !s.wood_wet, '在火边烤柴（U18）：湿柴一次烤到全干');
+    const fBefore = fire.fuel;
+    res = run('折尖矛和椰壳碗添柴', [{ id: 'U09' }, { id: 'U15' }]);
+    ok(res.ok && !s.crafted.尖矛 && !s.crafted.椰壳碗 && Math.abs(fire.fuel - (fBefore + 1.15)) < 1e-9, `木制工具和椰壳容器都能折了当柴烧（U09+U15 添柴 1.15 kg，燃料 ${fBefore}→${fire.fuel} kg）`);
+
+    // 2) 猎奇食物带工具采集、烤熟与进食
+    const crabSite = D.sites.find(st => w.island.sites.find(y => y.id === st.id).pools.some(a => a.resource === 'R13' && a.amount >= 2));
+    s.pos = [crabSite.east_m, crabSite.north_m]; s.crafted.火把 = 1;
+    res = run('夜里举火把抓陆蟹', [{ id: 'G38' }], { weather: { daylight: false, rain: 0, tide: -0.2 } });
+    ok(res.ok && Number.isInteger(s.inventory.land_crab) && s.inventory.land_crab >= 1, `夜里举火把抓陆蟹（G38）：抓到整数只（${s.inventory.land_crab} 只）`);
+    s.pos = fire.pos.slice(); s.inventory.snail = 10; s.inventory.bird_egg = 4;
+    const kc0 = s.stats.eaten_kcal;
+    res = run('烤蜗牛焖鸟蛋再吃熟蜗牛', [{ id: 'F23' }, { id: 'F28' }, { id: 'E21', times: 3 }]);
+    ok(res.ok && (s.crafted.熟蜗牛 || 0) === 7 && (s.crafted.烤鸟蛋 || 0) === 4 && s.stats.eaten_kcal > kc0, '火边烤熟蜗牛（F23）、火灰焖鸟蛋（F28）并吃掉熟蜗牛（E21）增加热量');
+    // 经真实 E.step 结算链复核“先烤熟再吃”（防止 applyEnd 先扣后给变成 NaN）
+    delete s.crafted.熟蜗牛; s.inventory.snail = 10; fire.fuel = 4;
+    w.referee.cache[F.keyOf('引擎一步烤蜗牛并吃两个')] = F.normalize({ feasible: true, verb: '烤吃蜗牛', bases: [{ id: 'F23' }, { id: 'E21', times: 2 }] }, '引擎一步烤蜗牛并吃两个', {});
+    await E.step(w, () => ({ type: 'improvise', intent: '引擎一步烤蜗牛并吃两个' }));
+    while (s.busy_until > w.island.hour + 1e-9) await E.step(w, () => ({ type: 'wait' }));
+    ok(s.crafted.熟蜗牛 === 8 && !s.inventory.snail, `引擎真实结算一步内“先烤熟再吃”：10 个蜗牛烤熟吃掉 2 个，余 8 个（${s.crafted.熟蜗牛}）`);
+
+    // 3) 被卡住的山羊：不在身边不能宰；走近 10 米内宰杀得肉 18 kg、内脏 2 kg、皮 1 张、骨 5 kg，种群减 1 且不重复宰；烤肉干与烤内脏
+    const gSite = D.sites.find(x => x.id === '09'), gPool = w.island.sites.find(x => x.id === '09').pools.find(p => p.resource === 'R04');
+    const g0 = gPool.amount, l0 = w.island.ledger.harvest.R04 || 0;
+    s.crafted.石刀 = 1;
+    res = run('没山羊时割喉', [{ id: 'H11' }]);
+    ok(!res.ok && /身边没有卡住动不了的山羊/.test(res.reason), '身边没有被卡山羊时 H11 拒绝执行');
+    w.goat_trap = { id: 'goat-d3', pos: [gSite.east_m + 3, gSite.north_m], start: 0, end: 100, on: true };
+    s.pos = [gSite.east_m + 25, gSite.north_m];
+    res = run('离太远宰羊', [{ id: 'H11' }]);
+    ok(!res.ok && /10 米内/.test(res.reason), '离被卡山羊超过 10 米时不能动手');
+    s.pos = [gSite.east_m, gSite.north_m];
+    res = run('走近用石刀宰被卡山羊', [{ id: 'H11' }]);
+    ok(res.ok && s.crafted.生羊肉 === 18 && s.crafted.羊内脏 === 2 && s.crafted.羊皮 === 1 && s.crafted.骨头 === 5, '走近 10 米内用石刀宰被卡山羊（H11）：得生羊肉 18 kg、羊内脏 2 kg、羊皮 1 张、骨头 5 kg');
+    ok(gPool.amount === g0 - 1 && (w.island.ledger.harvest.R04 || 0) === l0 + 1 && w.goat_trap === null, '宰杀被卡山羊从 09 点山羊种群扣 1 只、记入采集账，并清空本次被卡事件');
+    res = run('再宰一次同一只羊', [{ id: 'H11' }]);
+    ok(!res.ok, '被卡山羊宰完后不能重复宰杀');
+    s.pos = fire.pos.slice();
+    const kc1 = s.stats.eaten_kcal;
+    res = run('烤羊内脏和海水烤羊肉干再吃内脏', [{ id: 'F29' }, { id: 'F30' }, { id: 'E29' }], { atShore: true });
+    ok(res.ok && (s.crafted.羊肉干 || 0) === 2 && (s.crafted.生羊肉 || 0) === 16 && s.stats.eaten_kcal > kc1 + 200, '羊内脏烤熟（F29）、生羊肉蘸海水烤成肉干（F30，2 kg）并进食烤羊内脏（E29）');
+  }
+
   if (process.argv.includes('--demo')) {
     section('样例裁决（假裁判原始 JSON 经硬上限后的结果）');
     for (const [k, v] of Object.entries(RAW)) { const n = F.normalize(v, k, {}); console.log(`\n【${k}】\n  ${n.feasible ? '可行' : '不可行：' + n.reason}；${n.hours}h、${n.met}MET、地点 ${F.WHERE[n.where]}、成功率 ${n.success}${Object.keys(n.consumes).length ? '、消耗 ' + JSON.stringify(n.consumes) : ''}${n.makes ? '、做出 ' + JSON.stringify(n.makes) : ''}${n.water ? '、得水 ' + n.water.L + 'L' : ''}${n.harvest ? '、采 ' + JSON.stringify(n.harvest) : ''}\n  被截：${n.clamped.join('；') || '无'}`); }

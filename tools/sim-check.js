@@ -357,7 +357,7 @@ const strip = w => { const j = JSON.parse(E.serialize(w)); return JSON.stringify
 
   section('6h 规则 2.1：吃喝效果按种子波动');
   {
-    ok(/^sim-rules-2\.(?:[123]|3\.\d+)$/.test(R.version) && !('coconut_mixed' in R.EAT) && R.VARY && R.VARY.coconut_water.value === 0.25, '规则 2.1：去掉嫩老平均值，新增波动参数');
+    ok(/^sim-rules-2\.\d+(?:\.\d+)?$/.test(R.version) && !('coconut_mixed' in R.EAT) && R.VARY && R.VARY.coconut_water.value === 0.25, '规则 2.1：去掉嫩老平均值，新增波动参数');
     const openN = (seed, n) => { const w = E.create({ seed, maxHours: 48, survivors: [{ name: '甲', strategy: 'forager' }] }), s = w.survivors[0], out = [];
       for (let i = 0; i < n; i++) { s.inventory = { coconut: 1, stone: 1 }; s.coconut_young = 1; const r = E.resolve(w, s, { type: 'eat', item: '嫩椰果' }); s.decisions++; out.push(r.eat); } return out; };
     const a = openN(5, 200), b = openN(5, 200), c = openN(6, 200);
@@ -564,6 +564,149 @@ const strip = w => { const j = JSON.parse(E.serialize(w)); return JSON.stringify
     IM.setCalendar({ mode: 'fixed' }); const wf = IM.weather(10, 3, [0, 0]);
     ok(!wf.weatherBase && wf.humidity === undefined, 'fixed 日历（1.3 兼容）不用底板，仍是旧天气表');
     IM.setCalendar({ mode: 'seeded' });
+  }
+
+  section('9 规则 2.4.0：猎奇小食物、被卡山羊与干湿木头');
+  {
+    const newRids = ['R11', 'R12', 'R13', 'R14', 'R15', 'R16'];
+    const newItems = ['snail', 'grub', 'land_crab', 'termite', 'lizard', 'bird_egg'];
+    const newActs = ['goat_trap_p_adult_day', 'goat_trap_hours', 'goat_trap_radius_m', 'goat_hear_m', 'goat_see_day_m', 'goat_see_night_m', 'goat_close_m', 'wood_wet_burn_max', 'wood_wet_rain_h', 'wood_dry_h', 'wood_dry_sun_h', 'wood_dry_fire_h'];
+    ok(newRids.every(k => R.HARVEST[k].yieldKind === '模拟设定' && /^模拟设定/.test(R.HARVEST[k].successKind)) && newItems.every(k => /模拟设定/.test(R.EAT[k].note || '')) && newActs.every(k => R.ACTION[k].kind === '模拟设定'), '新食物、被卡山羊、干湿木头的所有概率与数量均标明“模拟设定”');
+    ok(['snail_kcal_kg', 'egg_kcal_kg', 'goat_offal_kcal_kg'].every(k => /USDA/.test(R.FOOD[k].note)) && ['grub_kcal_kg', 'termite_kcal_kg'].every(k => /FAO/.test(R.FOOD[k].note) && /待查/.test(R.FOOD[k].note)) && R.FOOD.lizard_kcal_kg.kind === '模拟设定' && /待查/.test(R.FOOD.lizard_kcal_kg.note), '新增热量数据均注明权威出处，无对应物种条目的标明“待查”');
+
+    const w = E.create({ seed: 12, maxHours: 400, survivors: [{ name: '甲', strategy: 'forager' }] }), s = w.survivors[0];
+    const findSite = (rid, extra = () => true) => D.sites.find(x => M.inside([x.east_m, x.north_m]) && extra(x, w.island.sites.find(y => y.id === x.id)) && w.island.sites.find(y => y.id === x.id).pools.some(p => p.resource === rid && p.amount >= 2));
+    const findHour = pred => { for (let h = 0; h < 24 * 60; h += 0.25) if (pred(M.weather(h, w.seed, s.pos), h)) return h; return 0; };
+    const tryForage = (target, n = 40) => { for (let i = 0; i < n; i++) { s.decisions++; const r = E.resolve(w, s, { type: 'forage', target }); if (r.ok) return r; } return null; };
+
+    // 1) 蜗牛 R11：白天干燥采不到，雨后湿润能采到整数个并能生吃
+    const s11 = findSite('R11'), st11 = w.island.sites.find(y => y.id === s11.id);
+    s.pos = [s11.east_m, s11.north_m];
+    w.island.hour = findHour(wx => wx.daylight && !(wx.rain > 0));
+    st11.wet = 0.1;
+    ok(!E.resolve(w, s, { type: 'forage', target: '蜗牛' }).ok && /白天太干/.test(E.resolve(w, s, { type: 'forage', target: '蜗牛' }).reason), '蜗牛：白天干燥时缩起来采不到');
+    st11.wet = 0.7;
+    const rSnail = tryForage('蜗牛');
+    ok(rSnail && Number.isInteger(rSnail.harvest.qty) && rSnail.harvest.qty >= 1, `蜗牛：雨后地面湿润时可采到整数个（${rSnail && rSnail.harvest.qty} 个）`);
+    s.inventory.snail = 2;
+    const eSnail = E.resolve(w, s, { type: 'eat', item: '蜗牛', amount: 2 });
+    ok(eSnail.ok && eSnail.eat.used === 2 && eSnail.eat.kcal > 10, `蜗牛：可生吃补热量（2 个约 ${eSnail.eat && eSnail.eat.kcal.toFixed(1)} kcal）`);
+
+    // 2) 甲虫幼虫 R12 与白蚁 R14：需石块或硬工具，采集同时砸毁同一地点枯木 R01
+    const s12 = findSite('R12', (x, st) => st.pools.some(p => p.resource === 'R01' && p.amount >= 3)), st12 = w.island.sites.find(y => y.id === s12.id);
+    s.pos = [s12.east_m, s12.north_m]; s.inventory = {}; s.crafted = {};
+    ok(/徒手弄不开/.test(E.resolve(w, s, { type: 'forage', target: '甲虫幼虫' }).reason), '甲虫幼虫：没有石块或硬工具时徒手采不了');
+    s.inventory = { stone: 1 };
+    w.island.hour = findHour(wx => wx.daylight && !(wx.rain > 0)); s.busy_until = w.island.hour;
+    let grubGot = 0, grubSite = null, wood0 = 0, wood1 = 0;
+    for (let i = 0; i < 30 && !grubGot; i++) {
+      s.decisions++;
+      const r = E.resolve(w, s, { type: 'forage', target: '甲虫幼虫' });
+      if (!r.ok) continue;
+      grubSite = w.island.sites.find(y => y.id === r.harvest.site);
+      wood0 = grubSite.pools.find(p => p.resource === 'R01').amount;
+      s.decisions--;
+      await E.step(w, () => ({ type: 'forage', target: '甲虫幼虫' }));
+      while (s.busy_until > w.island.hour + 1e-9) await E.step(w, () => ({ type: 'wait' }));
+      grubGot = s.inventory.grub || 0;
+      wood1 = grubSite.pools.find(p => p.resource === 'R01').amount;
+    }
+    ok(grubGot > 0 && Number.isInteger(grubGot) && wood1 < wood0 - 0.3, `甲虫幼虫：带石块采到 ${grubGot} 条，同时砸毁地点朽木（枯木 ${wood0.toFixed(2)}→${wood1.toFixed(2)} kg）`);
+    for (const st of w.island.sites) for (const p of st.pools) if (p.resource === 'R01') p.origAmt = p.amount, p.amount = 0.1;
+    ok(/朽木已经被砸光/.test(E.resolve(w, s, { type: 'forage', target: '甲虫幼虫' }).reason), '甲虫幼虫：地点枯木耗尽后不能再砸朽木掏虫');
+    for (const st of w.island.sites) for (const p of st.pools) if (p.resource === 'R01' && p.origAmt != null) { p.amount = p.origAmt; delete p.origAmt; }
+
+    const s14 = D.sites.find(x => M.inside([x.east_m, x.north_m]) && w.island.sites.find(y => y.id === x.id).pools.some(p => p.resource === 'R14' && p.amount >= 0.1) && w.island.sites.find(y => y.id === x.id).pools.some(p => p.resource === 'R01' && p.amount >= 1));
+    s.pos = [s14.east_m, s14.north_m]; s.inventory = {}; s.crafted = {};
+    ok(/徒手弄不开/.test(E.resolve(w, s, { type: 'forage', target: '白蚁' }).reason), '白蚁：没有石块或硬工具时挖不开蚁巢');
+    s.crafted = { 挖掘棒: 1 };
+    const rTerm = tryForage('白蚁');
+    ok(rTerm && rTerm.harvest.qty > 0, `白蚁：带硬工具（挖掘棒）可挖出白蚁（${rTerm && rTerm.harvest.qty} kg）`);
+
+    // 3) 陆蟹 R13（仅夜间）、石龙子 R15（仅白天晴天）、鸟蛋 R16（仅白天）
+    const s13 = findSite('R13');
+    s.pos = [s13.east_m, s13.north_m];
+    w.island.hour = findHour(wx => wx.daylight);
+    ok(/白天躲在洞里/.test(E.resolve(w, s, { type: 'forage', target: '陆蟹' }).reason), '陆蟹：白天躲在洞里采不到');
+    w.island.hour = findHour(wx => !wx.daylight);
+    const rLcrab = tryForage('陆蟹');
+    ok(rLcrab && Number.isInteger(rLcrab.harvest.qty), `陆蟹：夜里可抓到整数只（${rLcrab && rLcrab.harvest.qty} 只）`);
+
+    const s15 = findSite('R15');
+    s.pos = [s15.east_m, s15.north_m];
+    w.island.hour = findHour(wx => !wx.daylight);
+    ok(/白天出太阳/.test(E.resolve(w, s, { type: 'forage', target: '石龙子' }).reason), '石龙子：夜里或雨天不出来');
+    w.island.hour = findHour(wx => wx.daylight && !(wx.rain > 0));
+    const rLiz = tryForage('石龙子', 80);
+    ok(rLiz && Number.isInteger(rLiz.harvest.qty), `石龙子：白天晴天多次尝试可抓到（${rLiz && rLiz.harvest.qty} 只）`);
+
+    const s16 = findSite('R16');
+    s.pos = [s16.east_m, s16.north_m];
+    w.island.hour = findHour(wx => !wx.daylight);
+    ok(/看不清高处的鸟窝/.test(E.resolve(w, s, { type: 'forage', target: '鸟蛋' }).reason), '鸟蛋：天黑看不清鸟窝采不到');
+    w.island.hour = findHour(wx => wx.daylight);
+    const rEgg = tryForage('鸟蛋');
+    ok(rEgg && Number.isInteger(rEgg.harvest.qty), `鸟蛋：白天可掏到整数个（${rEgg && rEgg.harvest.qty} 个）`);
+
+    // 4) 观测线索不泄漏后台编号与数字；旧存档缺 R11–R16 时读档自动补齐
+    const pTxt = E.perceive(w, s).text;
+    ok(/鸟窝|鸟蛋/.test(pTxt) && !/R1\d/.test(pTxt), '新食物观测只给间接线索，不泄漏资源编号');
+    const oldSave = JSON.parse(E.serialize(w));
+    for (const st of oldSave.island.sites) st.pools = st.pools.filter(p => !newRids.includes(p.resource));
+    const restored = E.restore(oldSave);
+    ok(restored.island.sites.some(st => st.pools.some(p => p.resource === 'R11' && p.amount > 0)), '旧存档缺少 R11–R16 库存时，载入自动按开局值补上');
+
+    // 5) 被卡住的山羊：远听咩叫 → 中距像浮木 → 近看卡在树根 → 超时自己挣脱不扣种群
+    const wg = E.create({ seed: 15, maxHours: 200, survivors: [{ name: '猎', strategy: 'passive' }] }), sg = wg.survivors[0];
+    const gSite = D.sites.find(x => x.id === '09'), gp0 = wg.island.sites.find(x => x.id === '09').pools.find(p => p.resource === 'R04').amount;
+    const gPos = [gSite.east_m, gSite.north_m];
+    wg.island.hour = findHour(wx => wx.daylight && !(wx.rain > 0));
+    wg.goat_day = E.dayIndex(wg.island.hour);
+    wg.goat_trap = { id: 'goat-test', pos: gPos, start: wg.island.hour, end: wg.island.hour + 0.5, on: true };
+    sg.pos = [gPos[0] + 45, gPos[1]];
+    const pgFar = E.perceive(wg, sg);
+    ok(/传来咩咩的叫声.*看不见是什么/.test(pgFar.text) && pgFar.facts.goat && !pgFar.facts.goat.seen, '被卡山羊 45 米外：听到咩叫、还看不见是什么');
+    sg.pos = [gPos[0] + 22, gPos[1]];
+    const pgMid = E.perceive(wg, sg);
+    ok(/像一段浮木/.test(pgMid.text) && pgMid.facts.goat && pgMid.facts.goat.seen && !pgMid.facts.goat.close, '被卡山羊 22 米外：白天看见树根下“像一段浮木”');
+    sg.pos = [gPos[0] + 5, gPos[1]];
+    const pgNear = E.perceive(wg, sg);
+    ok(/成年山羊的角缠在树根和藤蔓里卡住了/.test(pgNear.text) && pgNear.facts.goat && pgNear.facts.goat.close, '被卡山羊 10 米内：看清是卡住的成年山羊');
+    await E.runUntil(wg, () => ({ type: 'wait' }), wg.island.hour + 0.75);
+    const gp1 = wg.island.sites.find(x => x.id === '09').pools.find(p => p.resource === 'R04').amount;
+    ok(wg.goat_trap === null && gp1 === gp0 && !/附近动静/.test(E.perceive(wg, sg).text), '到时间没人宰杀：山羊自己挣脱跑掉，不扣山羊种群');
+
+    // 6) 干湿木头：潮湿地点采到湿柴 → 点不着火蒸馏 → 晴天/火边变干后可蒸馏 → 淋雨重新变湿
+    const shoreWood = D.sites.find(x => M.inside([x.east_m, x.north_m]) && M.edgeDist([x.east_m, x.north_m]) <= 20 && w.island.sites.find(y => y.id === x.id).pools.some(p => p.resource === 'R01' && p.amount >= 3));
+    const ww = E.create({ seed: 18, maxHours: 300, survivors: [{ name: '柴', pos: [shoreWood.east_m, shoreWood.north_m] }] }), sw = ww.survivors[0];
+    const swSite = ww.island.sites.find(y => y.id === shoreWood.id);
+    const findHourW = pred => { for (let h = 0; h < 24 * 60; h += 0.25) if (pred(M.weather(h, ww.seed, sw.pos), h)) return h; return 0; };
+    ww.island.hour = findHourW(wx => wx.daylight && !(wx.rain > 0) && !(M.weather(wx ? 0 : 0, ww.seed, sw.pos) && M.weather(0, 18, sw.pos) && false));
+    for (let h = 0; h < 24 * 60; h += 0.25) if (M.weather(h, ww.seed, sw.pos).daylight && !(M.weather(h, ww.seed, sw.pos).rain > 0) && !(M.weather(h + 2, ww.seed, sw.pos).rain > 0)) { ww.island.hour = h; break; }
+    sw.busy_until = ww.island.hour;
+    swSite.wet = 0.85; sw.inventory = { fiber: 1, stone: 1 };
+    for (let i = 0; i < 10 && !(sw.inventory.wood > 0); i++) {
+      swSite.wet = 0.85;
+      await E.step(ww, () => ({ type: 'forage', target: '枯木' }));
+      while (sw.busy_until > ww.island.hour + 1e-9) { swSite.wet = 0.85; await E.step(ww, () => ({ type: 'wait' })); }
+    }
+    ok((sw.wood_wet || 0) > R.ACTION.wood_wet_burn_max.value && /湿的，点不着火/.test(E.perceive(ww, sw).text), `从潮湿地点捡到的枯木是湿的（湿润度 ${sw.wood_wet}），感知写明点不着火`);
+    ok(/柴是湿的.*点不着火/.test(E.resolve(ww, sw, { type: 'distill' }).reason), '湿柴在海边不能生火蒸馏海水');
+    // 在旁边放一堆火烘 1 小时 → 柴变干 → 可以蒸馏
+    ww.structures = [{ id: 'st-dry', name: '火堆', pos: sw.pos.slice(), shelter: false, by: sw.id, hour: ww.island.hour, effect: 'fire', fuel: 3 }];
+    for (let i = 0; i < 4; i++) await E.step(ww, () => ({ type: 'wait' }));
+    ok((sw.wood_wet || 0) <= 0.2 && /枯木[\d.]+kg（干的）/.test(E.perceive(ww, sw).text), '靠近火堆后湿柴变干，随身物品显示“干的”');
+    ww.structures = [];
+    let distOk = false;
+    for (let i = 0; i < 25 && !distOk; i++) { sw.decisions++; const r = E.resolve(ww, sw, { type: 'distill' }); if (r.ok) distOk = true; }
+    ok(distOk, '柴干了以后在海边可以正常生火蒸馏');
+    // 找一段开阔淋雨时刻：干柴在雨里没遮挡会变湿
+    const openPos = D.zones.find(z => z.biome !== 'woodland' && M.inside(z.center)).center;
+    sw.pos = openPos.slice(); delete sw.wood_wet;
+    let rainH = null;
+    for (let h = 0; h < 24 * 120; h += 0.25) if (M.weather(h, ww.seed, sw.pos).rain > 1 && M.weather(h + 1, ww.seed, sw.pos).rain > 1) { rainH = h; break; }
+    if (rainH != null) { ww.island.hour = rainH; for (let i = 0; i < 6; i++) await E.step(ww, () => ({ type: 'wait' })); }
+    ok(rainH != null && (sw.wood_wet || 0) > R.ACTION.wood_wet_burn_max.value, `无遮挡淋雨后身上的干柴变湿（湿润度 ${sw.wood_wet}）`);
   }
 
   console.log(`\n通过 ${pass} 项，失败 ${fail} 项`);

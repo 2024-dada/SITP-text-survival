@@ -41,11 +41,11 @@
     熟蜗牛: { kind: 'food', unit: '个', kcal: SNAIL, minutes: 2, note: SAME }, 烤幼虫: { kind: 'food', unit: '条', kcal: GRUB, minutes: 1, note: SAME },
     熟陆蟹: { kind: 'food', unit: '只', kcal: LCRAB, minutes: 4, note: SAME }, 烤白蚁: { kind: 'food', unit: 'kg', kcal: TERM, minutes: 5, note: SAME },
     烤石龙子: { kind: 'food', unit: '只', kcal: LIZ, minutes: 4, note: SAME }, 烤鸟蛋: { kind: 'food', unit: '个', kcal: EGG, minutes: 2, note: SAME },
-    羊内脏: { kind: 'food', unit: 'kg', kcal: R.FOOD.goat_offal_kcal_kg.value, minutes: 15, note: '心、肝、肾；生吃的风险和放久变质都没有建模' }, 烤羊内脏: { kind: 'food', unit: 'kg', kcal: R.FOOD.goat_offal_kcal_kg.value, minutes: 15 }
+    羊内脏: { kind: 'food', unit: 'kg', kcal: R.FOOD.goat_offal_kcal_kg.value, minutes: 15, note: '心、肝、肾；热量参考 USDA 绵羊生内脏代理（1250 kcal/kg），生吃风险和放久变质未建模' }, 烤羊内脏: { kind: 'food', unit: 'kg', kcal: R.FOOD.goat_offal_kcal_kg.value, minutes: 15, note: SAME }
   };
-  /* 猎到一只能得到什么（山羊按 data.js 的转换：活重 12 kg → 肉 4、皮 1、骨 2）。 */
+  /* 猎到一只能得到什么（山羊按 data.js 的转换：活重 12 kg → 肉 4、皮 1、骨 2，均为模拟设定）。 */
   const ANIMALS = { R04: { name: '山羊', out: { 生羊肉: 4, 羊皮: 1, 骨头: 2 } }, R08: { name: '陆鸟', out: { 生鸟肉: 0.15 } } };
-  /* 2.4.0：被树根卡住的成年山羊（2013 采访第 5 页：约 45–50 kg）。出肉按活重约 40%（一般参考），其余为模拟设定。 */
+  /* 2.4.0：被树根卡住的成年山羊（历史线索：2013 Daily Mail 采访 PDF 第 5/15 页，约第 43 天偶遇一只角卡树底的山羊，自述约 45–50 kg；产出的肉、内脏、皮、骨数量全部为模拟设定）。 */
   const TRAPPED_GOAT = { name: '被卡住的成年山羊', out: { 生羊肉: 18, 羊内脏: 2, 羊皮: 1, 骨头: 5 } };
 
   /* 设施种类（build 出来留在原地的东西），程序按这里的字段算它随时间的变化。 */

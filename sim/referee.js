@@ -118,7 +118,7 @@
       '“背包里的东西”和“固定在原地的东西”要分清：鱼笼、石刀、长竿这类能带走的，makes.placed=false；棚子、晾架、大陷阱这类搭在原地的，placed=true，以后只有走到它旁边才能用。',
       '岛上没有：金属、塑料、布、玻璃、锅碗瓶罐等现成容器、火柴打火机、绳子（只能用纤维搓）。用到这些东西的做法 feasible=false。生火只能钻木，干燥时也常失败。',
       made.length ? `求生者们已经做出过的东西（可以当工具或材料）：${made.join('、')}。` : '还没有人做出过别的东西。',
-      '物品名请用：枯木、草叶纤维、椰果、石块、空壳碎屑、生鱼、贝类、小型甲壳类，或上面“已经做出过的东西”的名字，或本次 makes 里新做的东西。',
+      '物品名请用：枯木、草叶纤维、椰果、石块、空壳碎屑、生鱼、贝类、小型甲壳类、蜗牛、甲虫幼虫、陆蟹、白蚁、石龙子、鸟蛋，或上面“已经做出过的东西”的名字，或本次 makes 里新做的东西。',
       '表里有合适的基就直接用（捡东西、吃喝、搭棚、生火都有），不要拒绝，也不要叫求生者换个说法或改用别的动作；棚子、火堆在哪儿都能搭，搭在他当时站的地方。只有岛上根本没有那种材料、或者违背常识时才 feasible=false。reason、success_text、fail_text 是给求生者看的，里面不要出现编号，也不能写他看到、发现、找到了什么（看到什么由世界决定，你不知道）。',
       '规则：1) 做出的东西不能比用掉的材料重，不能凭空出现材料或食物；2) 自由动作不能直接产生热量（吃东西用固定动作）；3) 得到的水只能来自海水（要生火，消耗枯木）或正在下的雨，没有容器时当场喝掉；4) 从岛上采东西要写 harvest，并且通常要先做出工具；5) 数字要符合常识，宁可保守。',
       '校准样例（固定动作写成这个格式的样子）：',
@@ -257,7 +257,7 @@
 
     if (r.harvest && typeof r.harvest === 'object') {
       const rid = RES_KEY[str(r.harvest.target, 10)] || (R.HARVEST[r.harvest.target] ? r.harvest.target : null);
-      if (!rid || !R.HARVEST[rid]) bad(`“${str(r.harvest.target, 10)}”岛上采不到，能采的是椰果、枯木、草叶纤维、石块、空壳碎屑和礁岸的鱼贝蟹`);
+      if (!rid || !R.HARVEST[rid]) bad(`“${str(r.harvest.target, 10)}”岛上采不到，能采的是椰果、枯木、草叶纤维、石块、空壳碎屑、礁岸的鱼贝蟹，还有蜗牛、甲虫幼虫、陆蟹、白蚁、石龙子、鸟蛋`);
       else {
         const rule = R.HARVEST[rid], mult = out.tools.length ? H('harvest_mult_tool') : H('harvest_mult_no_tool');
         let qty = Math.max(0, num(r.harvest.qty, rule.yield)); const qcap = rule.yield * mult;
@@ -415,6 +415,14 @@
     // referee-v2 基本效果的条件
     const near = (x, r) => Math.hypot(x.pos[0] - s.pos[0], x.pos[1] - s.pos[1]) <= r;
     const fire = fireNear(world, s.pos), makesFire = ru.makes && ru.makes.effect === 'fire';
+    let woodWet0 = env.woodWet != null ? env.woodWet : (s.wood_wet || 0);
+    for (const p of picks) if (p.rid === 'R01' && p.qty > 0) {
+      const stSite = world.island && world.island.sites && world.island.sites.find(y => y.id === p.site);
+      const sw = stSite && Number.isFinite(stSite.wet) ? stSite.wet : (w.rain > 0 ? 0.9 : 0.1), old = s.inventory.wood || 0;
+      woodWet0 = (old * woodWet0 + p.qty * sw) / (old + p.qty);
+    }
+    if ((makesFire || (ru.water && ru.water.source === 'sea' && !fire)) && (ru.consumes.wood || 0) > 0 && woodWet0 > H_WET())
+      return env.fail(verb, '身上的柴是湿的（淋过雨或从潮湿处捡的），点不着火；先晒干或在火边烤干');
     if (ru.fuel && !fire) return env.fail(verb, `身边 ${H('fire_radius_m')} 米内没有正在烧的火堆`);
     let transform = null;
     if (ru.transform) {
@@ -610,7 +618,15 @@
           if (!(qty > 0)) return { err: '这里已经没有足够的' + rule.label };
         }
         const yg = b.rid === 'R03' && env.youngCount ? env.youngCount(spot.site, qty) : 0;
-        return { st, bit: `采到${rule.label}${+qty.toFixed(2)}${R.ITEMS[R.RESOURCE_ITEM[b.rid]].unit}${b.rid === 'R03' ? `（嫩椰${yg}个、老椰${Math.round(qty) - yg}个）` : ''}`, commit: () => { useIn(); harvests.push({ site: spot.site, rid: b.rid, qty, ...(yg ? { young: yg } : {}) }); give(R.RESOURCE_ITEM[b.rid], qty); young += yg; } };
+        return { st, bit: `采到${rule.label}${+qty.toFixed(2)}${R.ITEMS[R.RESOURCE_ITEM[b.rid]].unit}${b.rid === 'R03' ? `（嫩椰${yg}个、老椰${Math.round(qty) - yg}个）` : ''}`, commit: () => {
+          useIn();
+          if (b.rid === 'R01' && qty > 0) {
+            const stSite = world.island && world.island.sites && world.island.sites.find(y => y.id === spot.site);
+            const sw = stSite && Number.isFinite(stSite.wet) ? stSite.wet : (w.rain > 0 ? 0.9 : 0.1), old = amt('wood');
+            woodWet = (old * woodWet + qty * sw) / (old + qty);
+          }
+          harvests.push({ site: spot.site, rid: b.rid, qty, ...(yg ? { young: yg } : {}) }); give(R.RESOURCE_ITEM[b.rid], qty); young += yg;
+        } };
       }
       if (b.op === 'hunt') {
         if (hunted) return { err: '一次只能打一次猎，这一步留到下次' };
@@ -641,7 +657,7 @@
     }
 
     const steps = [], bits = [], list = ru.bases.map(x => ({ ...x }));
-    const BARE = { wood: 'G21', fiber: 'G22', coconut: 'G23', raw_fish: 'G24', shellfish: 'G25', crab: 'G26', stone: 'G27', shell_debris: 'G28' };
+    const BARE = { wood: 'G21', fiber: 'G22', coconut: 'G23', raw_fish: 'G24', shellfish: 'G25', crab: 'G26', stone: 'G27', shell_debris: 'G28', snail: 'G29', grub: 'G30', land_crab: 'G31', termite: 'G32', lizard: 'G33', bird_egg: 'G34' };
     const NAME2KEY = Object.fromEntries(Object.entries(R.ITEMS).map(([k, v]) => [v.name, k]));
     // 缺的原料（含当工具用的石块、要吃的椰果）脚边就有时，先自动插一步“徒手捡”，不用求生者另说一句
     const fill = (b, times, i) => {
