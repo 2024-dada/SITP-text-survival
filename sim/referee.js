@@ -325,7 +325,7 @@
 
   /* 2026-12-18 临时：把裁决广播成网页事件 'olorua:judge'，给监管面板（monitor.js）看；只发事件，不改结算。回放、缓存命中不发。 */
   function judgeEvent(world, s, intent, ruling, raw, fromLibrary) {
-    try { if (typeof G.dispatchEvent === 'function' && typeof G.CustomEvent === 'function') G.dispatchEvent(new G.CustomEvent('olorua:judge', { detail: { kind: 'ruling', who: s.name, hour: world.island.hour, intent, ruling, raw, fromLibrary, crafts: Object.keys((world.referee && world.referee.crafts) || {}) } })); } catch { }
+    try { if (typeof G.dispatchEvent === 'function' && typeof G.CustomEvent === 'function') G.dispatchEvent(new G.CustomEvent('olorua:judge', { detail: { kind: 'ruling', who: s.name, hour: world.island.hour, step: s.decisions, world, seed: world.seed, tag: world.rules_tag || '', intent, ruling, raw, fromLibrary, crafts: Object.keys((world.referee && world.referee.crafts) || {}) } })); } catch { }
   }
   /* 结算前：为一个 improvise 动作准备好裁决（缓存 → 记录里的裁决 → 请 AI 裁判）。 */
   async function prepare(world, s, action, meta, dayIndex) {
