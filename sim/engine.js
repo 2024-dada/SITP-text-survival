@@ -77,6 +77,8 @@
       return {
         id: 'S' + (i + 1), name: c.name || ('求生者' + (i + 1)), strategy: c.strategy || 'forager', persona: c.persona || '', ai: !!c.ai,
         lessons: c.ai && c.lessons ? String(c.lessons).slice(0, 1200) : '',
+        // 生存日记页：读完性格特长后自己写的角色设定、研究者的规则、研究者审过的反思记忆（都可为空，空时提示词与以前一字不差）
+        role: c.ai && c.role ? String(c.role) : '', rules: c.ai && c.rules ? String(c.rules) : '', recall: c.ai && c.recall ? String(c.recall) : '',
         pos, start: pos.slice(), body: Body.create(), inventory: {},
         memory: { events: [], places: [{ name: '上岸处', pos: pos.slice() }], heard: [], notes: [] },
         current: null, busy_until: 0, decisions: 0,

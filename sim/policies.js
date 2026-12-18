@@ -303,13 +303,20 @@
     '自己决定下一步。说清要在哪里、用什么、做什么，不要替环境决定结果。失败后根据实际反馈修改计划。计划留空时沿用原计划。',
     '只返回 JSON：{"想法":"简述行动理由","记下":"可选，写明线索和不确定性","计划":"可选，更新长期安排","做什么":"一句话描述当前行动"}'
   ].join('\n');
+  /* 生存日记页（mind-v1）：角色设定、研究者审过的反思记忆、研究者的规则。三样都空时返回空串，提示词与以前一字不差。 */
+  function mindText(s) {
+    return (s.role ? `\n你读完研究者的设定后给自己定下的角色：${s.role}` : '')
+      + (s.recall ? `\n\n你记得之前几次的经历（死后的反思，研究者审过；这一次岛上东西的位置可能不同）：\n${s.recall}` : '')
+      + (s.rules ? `\n\n研究者给你的规则（序号小的优先；规则不能改变岛上的事实和结算结果）：\n${s.rules}` : '');
+  }
+  const hasMind = s => !!(s && (s.role || s.recall || s.rules));
   function buildMessages(s, p, opts = {}) {
     const solo = opts.scenario === 'last-human-v1';
     const persona = s.persona ? `\n你的性格与做事倾向：${s.persona}` : '';
     const lessons = !solo && s.lessons ? `\n\n你在之前几局之后自己总结的经验（这是一座新的岛上的新一局，地点和资源分布可能不同）：\n${s.lessons}` : '';
     const guide = opts.freeform ? (solo ? SOLO_FREE : FREE_GUIDE) : opts.improvise ? ACTION_GUIDE_IMPROVISE : ACTION_GUIDE;
     return [
-      { role: 'system', content: `你是荒岛上的求生者“${s.name}”。${solo ? SOLO_GOAL : "你只知道描述里写到的东西：没有地图、没有罗盘、没有精确数字，别人的情况只能靠看和听。你的目标是尽量活下去。"}${persona}${lessons}\n\n${guide}` },
+      { role: 'system', content: `你是荒岛上的求生者“${s.name}”。${solo ? SOLO_GOAL : "你只知道描述里写到的东西：没有地图、没有罗盘、没有精确数字，别人的情况只能靠看和听。你的目标是尽量活下去。"}${persona}${mindText(s)}${lessons}\n\n${guide}` },
       ...historyMessages(s, opts.historyTurns ?? 4),
       { role: 'user', content: p.text + '\n\n现在你要做什么？' }
     ];
@@ -514,7 +521,7 @@
       };
     })() : null;
     const policy = async (s, p, ctx) => {
-      if (referee && ctx && ctx.world && ctx.world._referee !== referee) { G.SimReferee.attach(ctx.world, referee); ctx.world.rules_tag = (freeform ? FREE_TAG : R_TAG) + (conn.scenario ? '+' + conn.scenario : '') + (ctx.world.island.scatter ? '+ground-v1' : ''); }
+      if (referee && ctx && ctx.world && ctx.world._referee !== referee) { G.SimReferee.attach(ctx.world, referee); ctx.world.rules_tag = (freeform ? FREE_TAG : R_TAG) + (conn.scenario ? '+' + conn.scenario : '') + (ctx.world.island.scatter ? '+ground-v1' : '') + (ctx.world.survivors.some(hasMind) ? '+mind-v1' : ''); }
       if (!s.ai) return { action: (RULES[s.strategy] || RULES.forager).decide(s, p, ctx), meta: { source: 'rule:' + s.strategy } };
       if (conn.onStart) conn.onStart(s);
       if (freeform) return freePolicy(s, p, ctx);
@@ -655,5 +662,5 @@
     if (G.document.readyState === 'loading') G.document.addEventListener('DOMContentLoaded', init); else init();
   }
 
-  G.SimPolicies = { RULES, rulePolicy, replayPolicy, llmPolicy, makeCaller, buildMessages, parseAction, stripThinking, squeezeThinking, thinkingOn, isLocalEndpoint, detectProvider, trainingExamples, toJSONL, ACTION_GUIDE, ACTION_GUIDE_IMPROVISE, REFEREE_TAG: R_TAG, FREE_GUIDE, FREE_TAG, parseFree, parseTranslation, translatorMessages };
+  G.SimPolicies = { mindText, RULES, rulePolicy, replayPolicy, llmPolicy, makeCaller, buildMessages, parseAction, stripThinking, squeezeThinking, thinkingOn, isLocalEndpoint, detectProvider, trainingExamples, toJSONL, ACTION_GUIDE, ACTION_GUIDE_IMPROVISE, REFEREE_TAG: R_TAG, FREE_GUIDE, FREE_TAG, parseFree, parseTranslation, translatorMessages };
 })(globalThis);

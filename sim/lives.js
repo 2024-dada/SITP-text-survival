@@ -112,7 +112,7 @@
   }
   function decisionsRecord(world, job, extra = {}) {
     return { kind: 'olorua-multi-decisions', lives: { arm: job.arm, life: job.life }, seed: world.seed, maxHours: world.config.maxHours, rules_version: world.rules_tag || R.version, params: world.params || null,
-      survivors: world.survivors.map(s => ({ id: s.id, name: s.name, strategy: s.strategy, ai: s.ai, persona: s.persona, lessons: s.lessons || '' })),
+      survivors: world.survivors.map(s => ({ id: s.id, name: s.name, strategy: s.strategy, ai: s.ai, persona: s.persona, lessons: s.lessons || '', ...(s.role ? { role: s.role } : {}), ...(s.rules ? { rules: s.rules } : {}), ...(s.recall ? { recall: s.recall } : {}) })),
       instructions: [], reflections: extra.reflection ? { [NAME]: extra.reflection } : {}, llm_settings: extra.llm_settings || null, decisions: world.decisions };
   }
 

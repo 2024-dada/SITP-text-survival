@@ -24,13 +24,13 @@
   function readCfg() {
     const autoSeed = $('stSeed').value === '';
     const seed = autoSeed ? 1 + Math.floor(Math.random() * 2147483647) : +$('stSeed').value;
-    return L.config({ scenario: 'last-human-v1', lives: +$('stLives').value, maxDays: +$('stDays').value, seed, autoSeed, seedMode: $('stVary').checked ? 'vary' : 'same', persona: $('stPersona').value.trim(), control: false });
+    return L.config({ scenario: 'last-human-v1', lives: +$('stLives').value, maxDays: +$('stDays').value, seed, autoSeed, seedMode: $('stVary').checked ? 'vary' : 'same', persona: $('stPersona').value.trim(), review: $('stReview').checked, control: false });
   }
   function newState(cfg) {
-    return { v: 1, created: new Date().toLocaleString(), cfg, life: 1, phase: 'live', finished: false, lib: { items: [] }, entries: [], open: -1, cur: { d: 0, l: 0 }, last: {}, day: 0, results: [], talk: [], think: { survivor: [], judge: [], island: [] }, curve: [], islandAt: -1 };
+    return { v: 1, created: new Date().toLocaleString(), cfg, life: 1, phase: 'live', finished: false, lib: { items: [] }, entries: [], open: -1, cur: { d: 0, l: 0 }, last: {}, day: 0, results: [], talk: [], think: { survivor: [], judge: [], island: [] }, curve: [], islandAt: -1, role: '', roleFor: '', read: { hash: '', done: 0, total: 0, rules: [] }, rulesSnap: [] };
   }
   /* v8.0.0：旧存档没有这些字段，补上空的。 */
-  function upgrade(s) { if (!s) return s; s.talk = s.talk || []; s.think = s.think || { survivor: [], judge: [], island: [] }; s.curve = s.curve || []; if (s.islandAt == null) s.islandAt = -1; return s; }
+  function upgrade(s) { if (!s) return s; s.talk = s.talk || []; s.think = s.think || { survivor: [], judge: [], island: [] }; s.curve = s.curve || []; if (s.islandAt == null) s.islandAt = -1; if (s.role == null) { s.role = ''; s.roleFor = ''; } s.read = s.read || { hash: '', done: 0, total: 0, rules: [] }; s.rulesSnap = s.rulesSnap || []; return s; }
 
   /* ---------- v8.0.0：裁判、岛屿各自的连接（可以与求生者相同） ---------- */
   const PROV = { remote: ['https://api.deepseek.com/v1', 'deepseek-chat'], tongji: ['https://agi.tongji.edu.cn/v1', 'DeepSeek-V4.1-Flash'], ollama: ['http://127.0.0.1:11434/v1', 'qwen3:8b'] };
@@ -282,6 +282,47 @@
     L.recordMap(st, world, `第 ${st.life} 次 · ${timeLabel(world.island.hour)}`);
   }
 
+  /* ---------- 开局前：先读性格特长、写角色设定，再读规则（规则栏上方显示读入进度） ---------- */
+  const SR = () => G.StoryRules;
+  function paintRead() {
+    const R = SR(); if (!R) return;
+    const list = R.list(), h = R.hash(R.promptText(list)), rd = st && st.read;
+    if (!rd || !rd.hash) { R.setProgress(0, 0, list.length ? '开始模拟时先读入' : ''); return; }
+    const changed = rd.hash !== h;
+    if (rd.done < rd.total) R.setProgress(rd.done, rd.total, running ? '正在读……' : '已暂停，点“继续”接着读');
+    else R.setProgress(rd.total, rd.total, rd.total ? (changed ? '规则有改动，下一条命开始前重新读入' : (rd.at || '')) : (changed ? '新加了规则，下一条命开始前读入' : ''));
+  }
+  async function prepare(call) {
+    const persona = st.cfg.persona || '';
+    if (persona && st.roleFor !== persona) {
+      setStatus(`${NAME}在读研究者写的性格特长……`);
+      const r = await call([{ role: 'system', content: `你是荒岛上的求生者“${NAME}”。实验开始前，研究者写了一段你的人物设定（性格、特长、给你的指示）。读完后用第一人称写一段角色设定，不超过 150 字：你是什么样的人、擅长什么、打算怎样做事。只依据这段设定，不要编造岛上的情况。只输出这段话。` }, { role: 'user', content: persona }], { maxTokens: 500, json: false });
+      meter(r); if (r.reasoning) addThink('survivor', r.reasoning);
+      st.role = P.stripThinking(r.text).replace(/^["“]|["”]$/g, '').trim().slice(0, 300); st.roleFor = persona;
+      push('setup', `◆ 角色设定\n研究者写的性格特长：${persona}\n${NAME}读完后写下：${st.role || '（没写出来，只带着研究者的原文）'}`);
+      await persist(false);
+    }
+    const R = SR(), list = R ? R.list() : [], h = R ? R.hash(R.promptText(list)) : '';
+    if (st.read.hash !== h) st.read = { hash: h, done: 0, total: list.length, rules: list.slice() };
+    const rd = st.read;
+    while (rd.done < rd.total) {
+      paintRead();
+      if (pauseReq) return false;
+      let b = rd.done, chars = 0;
+      while (b < rd.total && (b === rd.done || (b - rd.done < 5 && chars + rd.rules[b].length < 1500))) chars += rd.rules[b++].length;
+      setStatus(`${NAME}在读规则（第 ${rd.done + 1}–${b} 条，共 ${rd.total} 条）……`);
+      const part = rd.rules.slice(rd.done, b).map((t, k) => `${rd.done + k + 1}. ${t}`).join('\n');
+      const r = await call([{ role: 'system', content: `你是荒岛上的求生者“${NAME}”。${st.role ? '你的角色设定：' + st.role : ''}实验开始前，研究者给你一些规则，序号小的优先。认真读，读完后每条用一句话说出你的理解，每条一行，以“第N条：”开头。只输出这几行。` }, { role: 'user', content: `第 ${rd.done + 1}–${b} 条（共 ${rd.total} 条）：\n${part}` }], { maxTokens: 700, json: false });
+      meter(r); if (r.reasoning) addThink('survivor', r.reasoning);
+      addTalk({ from: 'survivor', to: '研究者', text: `读完规则第 ${rd.done + 1}–${b} 条：` + P.stripThinking(r.text).trim() });
+      rd.done = b;
+      if (rd.done === rd.total) { rd.at = `第 ${st.life} 条命开始前读完`; push('setup', `◆ 读入规则 ${rd.total} 条（100%）`); }
+      paintRead(); await persist(false);
+    }
+    st.rulesSnap = rd.rules.slice(); paintRead();
+    return true;
+  }
+
   function startLife() {
     const cfg = st.cfg, seed = L.seedFor(cfg, st.life);
     st.map = null;
@@ -298,11 +339,17 @@
     if (solo) t += `${NAME}被海浪推上陌生的海岸，身无长物。他知道自己是世上最后一个人，必须靠岛上的资源长期生活。`;
     else if (st.life === 1) t += `${NAME}被海浪推上一座陌生的小岛。四下无人，身上什么也没有。`;
     else t += `${NAME}又一次在海岸上睁开眼。${cfg.seedMode === 'vary' ? '这一回，岛上的东西分布得不太一样。' : '还是那片海滩。'}` + (lessons ? `\n上一条命留下的教训，还记在心里：\n${lessons}` : '\n上一条命什么也没留下。');
-    if (cfg.persona) t += `\n（性格：${cfg.persona}）`;
+    // mind-v1：角色设定、规则、研究者审过的反思记忆，交给求生者（空的不带，提示词与以前一样）
+    const sv = world.survivors[0], R = SR();
+    sv.role = st.role && st.roleFor === cfg.persona ? st.role : '';
+    sv.rules = R && st.rulesSnap.length ? R.promptText(st.rulesSnap) : '';
+    sv.recall = solo && R ? R.recallText() : '';
+    const carry = [sv.role ? '角色设定' : (cfg.persona ? '性格特长' : ''), sv.rules ? `规则 ${st.rulesSnap.length} 条` : '', sv.recall ? `记忆 ${R.recall().length} 段` : ''].filter(Boolean);
+    if (carry.length) t += `\n（带着：${carry.join('、')}）`;
     recordMap();
     const entry = push('life', t);
     const base = G.IslandModel.weather(world.island.hour, world.seed).weatherBase;
-    st.entries[entry].environment = `${world.rules_tag || world.rules_version} · 种子 ${world.seed} · 天气底板 ${base ? base.id + ' ' + base.label : '旧日历'}`;
+    st.entries[entry].environment = `${world.rules_tag || world.rules_version}${(sv.role || sv.rules || sv.recall) ? '+mind-v1' : ''} · 种子 ${world.seed} · 天气底板 ${base ? base.id + ' ' + base.label : '旧日历'}`;
   }
   function endLife() {
     const s = world.survivors[0], sm = E.survivorSummary(world, s);
@@ -324,6 +371,35 @@
     }
     st.lib = lib;
     push('reflect', `${title}\n${text}`);
+  }
+  /* 最后一个人类：死后（或观察期满）的反思，研究者可以改，再决定加不加进下一轮记忆。 */
+  async function reflectSolo(call) {
+    setStatus(`${NAME}在回想这一条命……`);
+    const s = world.survivors[0];
+    const r = await call(V.reflectionMessages(world, s), { maxTokens: 600, json: false });
+    meter(r); if (r.reasoning) addThink('survivor', r.reasoning);
+    const text = V.cleanLessons(P.stripThinking(r.text));
+    const title = s.body.alive ? '◆ 回顾这一条命' : '◆ 死后的反思';
+    const i = push('reflect', `${title}\n${text || '（想了很久，什么也没想明白。）'}`);
+    Object.assign(st.entries[i], { life: st.life, title, draft: text, state: text ? 'pending' : 'none' });
+    if (text && !st.cfg.review) settleReflect(i, true);
+    else paint(i);
+  }
+  function settleReflect(i, add) {
+    const e = st.entries[i]; if (!e || e.state !== 'pending') return;
+    const text = String(e.draft || '').trim();
+    if (add && text) { SR().addRecall(text, `第 ${e.life} 条命`); e.state = 'added'; e.t = `${e.title}\n${text}\n（已加入下一轮记忆）`; }
+    else { e.state = 'skipped'; e.t = `${e.title}\n${text}\n（没有加入记忆）`; }
+    paint(i);
+  }
+  async function resolveReflect(i, add) {
+    settleReflect(i, add);
+    if (st.phase === 'review' && !running && !st.entries.some(e => e.state === 'pending' && e.life === st.life)) { advance(); await persist(); loop(); }
+    else await persist(false);
+  }
+  function advance() {
+    if (st.life >= st.cfg.lives) finish();
+    else { st.life++; st.phase = 'live'; world = null; }
   }
   function finish() {
     st.finished = true;
@@ -393,6 +469,7 @@
               world = restored;
               recordMap();
             } else {
+              if (!(await prepare(call))) break;
               startLife();
               await persist();
             }
@@ -413,10 +490,14 @@
           if (!world.finished) break;
           endLife(); st.phase = 'reflect'; await persist();
         }
+        if (st.phase === 'review') {   // 点了“继续”而没处理反思：当作不加入
+          st.entries.forEach((e, i) => { if (e.state === 'pending' && e.life === st.life) settleReflect(i, false); });
+          advance(); await persist(); continue;
+        }
         if (st.phase === 'reflect' && !pauseReq) {
-          if (!st.cfg.scenario) await reflect(call);
-          if (st.life >= st.cfg.lives) finish();
-          else { st.life++; st.phase = 'live'; world = null; }
+          if (!st.cfg.scenario) await reflect(call); else await reflectSolo(call);
+          if (st.cfg.review && st.life < st.cfg.lives && st.entries.some(e => e.state === 'pending' && e.life === st.life)) { st.phase = 'review'; await persist(); break; }
+          advance();
           await persist();
         }
       }
@@ -438,6 +519,16 @@
     let n = nodes[i];
     if (!n) { n = document.createElement('div'); nodes[i] = n; box.appendChild(n); }
     n.className = 'e ' + e.k; n.textContent = e.t;
+    if (e.k === 'reflect' && e.state === 'pending') {
+      n.textContent = e.title + '（可以改，改好后点“加入下一轮记忆”）';
+      const ta = document.createElement('textarea'); ta.value = e.draft || ''; ta.rows = Math.min(10, ta.value.split('\n').length + 1);
+      ta.addEventListener('input', () => { e.draft = ta.value; });
+      ta.addEventListener('change', () => persist(false));
+      const row = document.createElement('div'); row.className = 'row';
+      const add = document.createElement('button'); add.type = 'button'; add.className = 'primary'; add.textContent = '加入下一轮记忆'; add.onclick = () => resolveReflect(i, true);
+      const skip = document.createElement('button'); skip.type = 'button'; skip.textContent = '不加入'; skip.onclick = () => resolveReflect(i, false);
+      row.append(add, skip); n.append(ta, row);
+    }
     if (follow) box.scrollTop = box.scrollHeight;
   }
   function paintAll() {
@@ -453,11 +544,15 @@
     $('stResume').disabled = running || !has || done;
     $('stExport').disabled = !has || !st.entries.length;
     $('stClear').disabled = running || !has;
-    for (const id of ['stLives', 'stDays', 'stSeed', 'stVary', 'stPersona']) $(id).disabled = running;
+    for (const id of ['stLives', 'stDays', 'stSeed', 'stVary', 'stPersona', 'stReview']) $(id).disabled = running;
+    paintRead();
+    if (!running && has && st.phase === 'review') { setStatus(`第 ${st.life} 条命的反思写好了：在生存日志里改好后点“加入下一轮记忆”或“不加入”，下一条命就会开始。`); return; }
     if (!running) setStatus(!has ? '准备好了。' : done ? `全部 ${st.cfg.lives} 条命已结束。可以导出全文。` : `已暂停：第 ${st.life}/${st.cfg.lives} 条命${world ? ' · ' + timeLabel(world.island.hour) : ''}。点“继续”接着看。`);
   }
   function exportTxt() {
-    const head = `OLORUA 荒岛生存日记 · ${st.cfg.scenario || "旧情景"}\n求生者：${NAME}　·　${st.cfg.lives} 条命　·　每条命最多 ${st.cfg.maxDays} 天　·　开始于 ${st.created}\n\n`;
+    const R = SR(), rules = st.rulesSnap || [];
+    const mind = [st.cfg.persona ? `性格特长：${st.cfg.persona}` : '', rules.length ? `规则（${rules.length} 条）：\n${R.promptText(rules)}` : ''].filter(Boolean).join('\n');
+    const head = `OLORUA 荒岛生存日记 · ${st.cfg.scenario || "旧情景"}\n求生者：${NAME}　·　${st.cfg.lives} 条命　·　每条命最多 ${st.cfg.maxDays} 天　·　开始于 ${st.created}\n${mind ? mind + '\n' : ''}\n`;
     const body = st.entries.map(e => e.environment ? e.t + '\n【实验记录】' + e.environment : e.t).join('\n\n');
     G.MultiUI.download(`olorua-生存日记-${new Date().toISOString().slice(0, 10)}.txt`, '﻿' + head + body + '\n', 'text/plain;charset=utf-8');
   }
@@ -472,10 +567,11 @@
     G.addEventListener('resize', () => drawCurve());
     if (st) {
       const c = st.cfg;
-      $('stLives').value = c.lives; $('stDays').value = c.maxDays; $('stSeed').value = c.autoSeed ? '' : c.seed; $('stVary').checked = c.seedMode === 'vary'; $('stPersona').value = c.persona || '';
+      $('stLives').value = c.lives; $('stDays').value = c.maxDays; $('stSeed').value = c.autoSeed ? '' : c.seed; $('stVary').checked = c.seedMode === 'vary'; $('stPersona').value = c.persona || ''; $('stReview').checked = c.review !== false;
     }
     paintAll(); paintTalkAll(); drawCurve(); paintLives(); ui();
     showMap(st?.map || null);
+    G.addEventListener('story-rules-change', paintRead);
     $('mapOpen').onclick = () => G.dispatchEvent(new Event('story-locate'));
     $('stStart').onclick = async () => {
       if (st && !st.finished && st.entries.length && !confirm('当前故事还没结束。重新开始会清掉它（已导出的文件不受影响）。继续？')) return;
