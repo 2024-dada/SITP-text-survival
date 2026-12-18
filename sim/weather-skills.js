@@ -109,7 +109,8 @@
   function tide(a) {
     const t = toUTC(a.time), p = tidePredictor();
     const level = p.getWaterLevelAtTime({ time: t }).level;
-    const ahead = p.getExtremesPrediction({ start: new Date(t.getTime() - 1), end: new Date(t.getTime() + 26 * 3600e3) }).slice(0, 4);
+    // 岛屿按步结算只要当前潮位与趋势，研究者查询仍给出之后四次高低潮。
+    const ahead = a.currentOnly ? [] : p.getExtremesPrediction({ start: new Date(t.getTime() - 1), end: new Date(t.getTime() + 26 * 3600e3) }).slice(0, 4);
     const before = p.getWaterLevelAtTime({ time: new Date(t.getTime() - 600e3) }).level;
     return { level_m_MSL: round(level, 3), trend: level > before ? '涨潮' : '落潮',
       next_extremes: ahead.map(e => ({ type: e.high ? '高潮' : '低潮', time_utc: e.time.toISOString(), level_m_MSL: round(e.level, 3) })),
@@ -414,7 +415,7 @@
   function evaporation(a) {
     const Tc = num(a.air_temp_C, NaN), rh = clamp(num(a.rh_pct, NaN), 1, 100), v10 = Math.max(0, num(a.wind10_ms, 2));
     if (!Number.isFinite(Tc) || !Number.isFinite(rh)) throw new Error('evaporation 需要 air_temp_C 与 rh_pct');
-    const P = num(a.pressure_hPa, 1010) / 10, r = radiation(a), u2 = v10 * 4.87 / Math.log(67.8 * 10 - 5.42);
+    const P = num(a.pressure_hPa, 1010) / 10, r = radiation(a), u2 = Math.max(0, num(a.wind2_ms, v10 * 4.87 / Math.log(67.8 * 10 - 5.42)));
     const es = 0.6108 * Math.exp(17.27 * Tc / (Tc + 237.3)), ea = es * rh / 100, delta = 4098 * es / (Tc + 237.3) ** 2, gamma = 0.000665 * P, TK = Tc + 273.15;
     const Rs = r.ghi_Wm2 * 0.0036, Rso = Math.max(r.clear_sky_ghi_Wm2 * 0.0036, 1e-6); // MJ/m²/h
     const day = r.sun.elevation_deg > 0, ratio = day ? clamp(Rs / Rso, 0.25, 1) : 0.6;
@@ -541,13 +542,22 @@
   // ---------- 组合：给岛屿 agent 一步拿全 ----------
   // 输入可以是项目 IslandModel.weather(...) 的输出 w（自动换算时区与字段），也可以直接给数值。
   function fromIslandWeather(w, pos) {
+    if (w.boundaryInput) return { ...w.boundaryInput };
     return { time: { fijiLocal: w.date }, air_temp_C: w.temperature, rh_pct: w.humidity, wind10_ms: w.wind !== undefined ? w.wind : 4,
       wind_dir_deg: w.windDir !== undefined ? w.windDir : 110, cloud: w.cloud, pressure_hPa: w.pressure, offshore_wave_m: w.wave,
       rain_mm_h: w.rain, east_m: pos ? pos[0] : undefined, north_m: pos ? pos[1] : undefined };
   }
   function step(a) {
     let args = a;
-    if (a && a.hour !== undefined && a.seed !== undefined && G.IslandModel) args = { ...fromIslandWeather(G.IslandModel.weather(a.hour, a.seed, a.pos), a.pos), ...(a.overrides || {}) };
+    if (a && a.hour !== undefined && a.seed !== undefined && G.IslandModel) {
+      const w = G.IslandModel.weather(a.hour, a.seed, a.pos);
+      if (w.boundaryInput && !Object.keys(a.overrides || {}).length) {
+        return { input: { ...w.boundaryInput }, sun_radiation: w.radiation, tide_level: tide(w.boundaryInput),
+          ...(w.localWind ? { local_wind: w.localWind, microclimate: w.microclimate } : {}),
+          thermal_index: w.thermal, evaporation: w.evaporation, reef_wave: w.reef };
+      }
+      args = { ...fromIslandWeather(w, a.pos), ...(a.overrides || {}) };
+    }
     if (args.soil_wet === undefined && args.rain_mm_h !== undefined) args.soil_wet = args.rain_mm_h > 0 ? 1 : 0.5;
     const res = { input: { ...args, time: toUTC(args.time).toISOString() } };
     const tryRun = (k, f) => { try { res[k] = f(args); } catch (e) { res[k] = { error: e.message }; } };

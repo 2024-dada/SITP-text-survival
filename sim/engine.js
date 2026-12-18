@@ -68,6 +68,7 @@
   /* ---------- 创建 ---------- */
   function create(config) {
     const seed = Number.isInteger(config.seed) ? config.seed : 42;
+    if (!M.usesBoundary() || !G.WeatherBoundary || !G.WEATHER_LOOKUP) throw Error('2.5 天气资料未加载完整，请刷新重试');
     const island = M.create(seed);
     const start = config.start || [D.sites[0].east_m, D.sites[0].north_m];
     const survivors = (config.survivors || []).map((c, i) => {
@@ -90,6 +91,7 @@
     if (new Set(survivors.map(s => s.name)).size !== survivors.length) throw Error('求生者名字不能重复');
     const world = {
       version: VERSION, rules_version: R.version, seed, island, survivors,
+      weather_start: G.WeatherBoundary.startIndex(seed), weather_source: G.WeatherBoundary.source,
       config: { maxHours: config.maxHours || 24 * 14, label: config.label || '' },
       decisions: [], timeline: [], log: [], finished: false
     };
@@ -789,6 +791,7 @@
   /* 推进一个 15 分钟子步。decide(s, percept, ctx) 返回动作或 Promise<动作>。 */
   async function step(world, decide) {
     if (world.finished) return world;
+    if (!M.usesBoundary()) throw Error('实验中不可切换到历史天气');
     const I = world.island, h = I.hour;
     // 1) 空闲者同时感知同一个世界，再各自决策（可并行）。
     const idle = world.survivors.filter(s => s.body.alive && s.busy_until <= h + 1e-9);
@@ -830,7 +833,7 @@
       if (!s.body.alive) continue;
       const w = weatherAt(world, s.pos, h + STEP / 2);
       const act = s.current || { met: R.MET.rest.value, mode: 'rest' };
-      Body.step(s.body, STEP, { temperature: w.temperature + (G.SimReferee ? G.SimReferee.warmth(world, s.pos, s, w.temperature) : 0), rain: w.rain, daylight: w.daylight, sheltered: sheltered(s.pos) || !!(world.structures && G.SimReferee && G.SimReferee.shelterNear(world, s.pos)), sun_alt: w.sun ? w.sun.alt : 0, cloud: w.cloud || 0, humidity: w.humidity, wind: w.wind, params: world.params || null }, act, h + STEP);
+      Body.step(s.body, STEP, { temperature: w.temperature + (G.SimReferee ? G.SimReferee.warmth(world, s.pos, s, w.temperature) : 0), rain: w.rain, daylight: w.daylight, sheltered: sheltered(s.pos) || !!(world.structures && G.SimReferee && G.SimReferee.shelterNear(world, s.pos)), sun_alt: w.sun ? w.sun.alt : 0, cloud: w.cloud || 0, humidity: w.humidity, wind: w.wind, wind2_ms: w.wind2_ms, ghi_Wm2: w.ghi_Wm2, params: world.params || null }, act, h + STEP);
       if (!s.body.alive) { releaseOnDeath(world, s); addLog(world, s, `${s.name}死亡（${s.body.death_cause}）`); M.event(I, `${s.name}死亡：${s.body.death_cause}`); s.current = null; }
       // 2.0：干活干到一半倒下——打断动作，开始时占用的采集物、水、建造资格照“人死时”的办法退回；下一步被迫休息。
       else if (s.body.collapse && s.current && !['rest', 'sleep'].includes(s.current.mode) && s.current.end > h + STEP + 1e-9) {
@@ -884,6 +887,9 @@
   function restore(json) {
     const w = typeof json === 'string' ? JSON.parse(json) : json;
     if (!w || w.version !== VERSION) throw Error('存档版本不匹配（需要 ' + VERSION + '）');
+    if (w.rules_version !== R.version) throw Error('旧版实验保留在原存档中，请用对应版本续跑，2.5 请另开新局');
+    if (w.weather_start !== G.WeatherBoundary.startIndex(w.seed) || w.weather_source !== G.WeatherBoundary.source || w.island.seed !== w.seed)
+      throw Error('天气资料或开局种子与存档不一致，已停止续跑');
     M.validate(w.island);
     for (const s of w.survivors || []) if (s.memory?.places) {
       s.memory.places = s.memory.places.filter(p => p.site !== '01' || w.island.collector);

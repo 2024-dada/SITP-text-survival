@@ -2,11 +2,11 @@
 (function (G) {
   'use strict';
   const E = G.SimEngine, P = G.SimPolicies, X = G.SimExperiment, R = G.SimRules, M = G.IslandModel, D = M.D, V = G.SimReview;
-  const LESSONS_KEY = 'olorua.multi.lessons.v1', RUNS_KEY = 'olorua.multi.runs.v1';
+  const LESSONS_KEY = 'olorua.multi.lessons.' + R.version, RUNS_KEY = 'olorua.multi.runs.' + R.version;
   const readJSON = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || 'null') || d; } catch { return d; } };
   const writeJSON = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { } };
   const $ = id => document.getElementById(id);
-  const SAVE_KEY = 'olorua.multi.world.v1';
+  const SAVE_KEY = 'olorua.multi.world.' + R.version;
   const SETUP_KEY = 'olorua.multi.setup.v1';
   const COLORS = ['#ff6b6b', '#ffd166', '#06d6a0', '#4cc9f0', '#c77dff', '#f78c6b', '#90be6d', '#f15bb5'];
   const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -259,7 +259,7 @@
     if (!world) { $('cards').innerHTML = '<p class="hint">还没有实验。先在上方设置并点“新建这一局”。</p>'; return; }
     if (XP && xpWorld !== world) { XP.reset(); XP.record(world); xpWorld = world; }
     const w = M.weather(world.island.hour, world.seed, world.survivors[0].pos);
-    $('clock').textContent = `${hourLabel(world.island.hour)} · ${w.label} · ${w.temperature.toFixed(1)}℃${w.weatherBase ? ' · 风 ' + w.wind.toFixed(1) + ' m/s · 湿度 ' + Math.round(w.humidity) + '% · 天气底板：' + w.weatherBase.label : ''} · 岩池 ${world.island.water.W01.toFixed(2)} L${world.island.collector ? ` · 集雨器 ${world.island.water.W02.toFixed(2)} L` : ''} · 种子 ${world.seed}`;
+    $('clock').textContent = `${hourLabel(world.island.hour)} · ${w.label} · ${w.temperature.toFixed(1)}℃${w.weatherBase ? ' · 2 米风 ' + w.wind2_ms.toFixed(1) + ' m/s · 湿度 ' + Math.round(w.humidity) + '% · 天气底板：' + w.weatherBase.label : ''} · 岩池 ${world.island.water.W01.toFixed(2)} L${world.island.collector ? ` · 集雨器 ${world.island.water.W02.toFixed(2)} L` : ''} · 种子 ${world.seed}`;
     renderCards();
     const opts = '<option value="">全体</option>' + world.survivors.filter(s => s.body.alive).map(s => `<option>${esc(s.name)}</option>`).join('');
     if ($('sayTo').dataset.opts !== opts) { const keep = $('sayTo').value; $('sayTo').innerHTML = opts; $('sayTo').dataset.opts = opts; $('sayTo').value = keep; }
@@ -458,7 +458,7 @@
       try {
         const j = JSON.parse(await f.text());
         if (j.kind !== 'olorua-multi-decisions') throw Error('不是决策记录文件');
-        if (j.rules_version !== R.version) status(`提醒：记录的规则版本 ${j.rules_version} 与当前 ${R.version} 不同，结果可能不一致。`);
+        if (j.rules_version !== R.version) throw Error(`提醒：记录的规则版本 ${j.rules_version} 与当前 ${R.version} 不同，请在原版回放。`);
         world = E.create({ seed: j.seed, maxHours: j.maxHours, survivors: j.survivors });
         const until = Math.max(0, ...j.decisions.map(d => d.hour)) + 0.25;
         // 研究者的话按原来的时刻重新说出，回放才与原局一致。

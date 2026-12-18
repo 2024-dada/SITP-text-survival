@@ -544,8 +544,49 @@ const strip = w => { const j = JSON.parse(E.serialize(w)); return JSON.stringify
     ok(out.timelines.length > 0 && 'thirst' in out.timelines[0], '逐小时身体时间线可导出');
   }
 
+  section('2.5 五年边界与岛内天气');
+  {
+    const seed = 7, B = ctx.WeatherBoundary, pos = [-10,-10], shore = [150,130];
+    const wx = M.weather(0,seed,pos), base = B.sample(0.125,seed);
+    ok(wx.date.getUTCHours() === 9 && wx.weatherBase.startIndex === B.startIndex(seed) && wx.time_utc === base.time, '当地九点开局，计算用真实 UTC 步中点');
+    ok(M.weather(8760,seed,pos).weatherBase.id === 'ERA5-2021-2025', '连续 365 天可读取结束时刻');
+    let diff = false, rainy = false, conserved = true, energy = true;
+    for (let h=0; h<240; h++) {
+      const a=B.sample(h,seed);
+      let local=0,watts=0;
+      for(let i=0;i<4;i++){
+        const q=M.weather(h+i/4,seed,pos), r=M.weather(h+i/4,seed,shore);
+        local+=q.rain/4; watts+=q.ghi_Wm2/4;
+        if(q.wind2_ms!==r.wind2_ms && q.temperature!==r.temperature)diff=true;
+        if(q.rain>0)rainy=true;
+        if(!q.daylight && q.ghi_Wm2>0)energy=false;
+      }
+      if(Math.abs(local-a.rain_mm_h)>1e-8)conserved=false;
+      if(!Number.isFinite(watts))energy=false;
+    }
+    ok(diff && rainy && conserved && energy,'林岸温风有别，逐时雨量守恒，夜间无日晒');
+    const I=M.create(seed), site=M.D.sites.find(x=>x.id==='08');
+    I.collector=true; I.collectorPos=shore; I.water.W02=1;
+    let correct=true;
+    for(let i=0;i<96;i++){
+      const wanted={};
+      for(const [key,p,area] of [['W01',[site.east_m,site.north_m],0.03],['W02',shore,0.10]]){
+        const q=M.weather(I.hour+.125,seed,p), c=M.D.water[key];
+        wanted[key]=Math.min(c.capacity_L, Math.max(0,I.water[key]-(q.rain?0:q.open_water_mm_h*area/4))+q.rain*c.rain_L_per_mm/4);
+      }
+      M.tick(I,.25);
+      for(const key of Object.keys(wanted))if(!(Math.abs(I.water[key]-wanted[key])<1e-8))correct=false;
+    }
+    ok(correct,'岩池和异地集雨器逐步扣蒸发、接雨、限制容量');
+    const w=E.create({seed,survivors:[{name:'复核'}]});
+    w.weather_start++;
+    let rejected=false;try{E.restore(E.serialize(w))}catch(e){rejected=/天气/.test(e.message)}
+    ok(rejected,'开局行不符时拒绝续跑');
+  }
+
   section('8 天气底板（sim-rules-2.3）');
   {
+    M.setCalendar({mode:'seeded', legacy:true});  // 仅此段检查历史四套年景
     const IM = M, bases = IM.weatherBases();
     ok(bases.length === 4 && bases.every(b => b.id && b.label), '4 套天气底板都已载入');
     const seen = new Set(); for (let s = 1; s <= 60; s++) seen.add(IM.weatherBaseOf(s).id);
@@ -678,7 +719,7 @@ const strip = w => { const j = JSON.parse(E.serialize(w)); return JSON.stringify
 
     // 6) 干湿木头：潮湿地点采到湿柴 → 点不着火蒸馏 → 晴天/火边变干后可蒸馏 → 淋雨重新变湿
     const shoreWood = D.sites.find(x => M.inside([x.east_m, x.north_m]) && M.edgeDist([x.east_m, x.north_m]) <= 20 && w.island.sites.find(y => y.id === x.id).pools.some(p => p.resource === 'R01' && p.amount >= 3));
-    const ww = E.create({ seed: 18, maxHours: 300, survivors: [{ name: '柴', pos: [shoreWood.east_m, shoreWood.north_m] }] }), sw = ww.survivors[0];
+    const ww = E.create({ seed: 18, maxHours: 24 * 120 + 2, survivors: [{ name: '柴', pos: [shoreWood.east_m, shoreWood.north_m] }] }), sw = ww.survivors[0];
     const swSite = ww.island.sites.find(y => y.id === shoreWood.id);
     const findHourW = pred => { for (let h = 0; h < 24 * 60; h += 0.25) if (pred(M.weather(h, ww.seed, sw.pos), h)) return h; return 0; };
     ww.island.hour = findHourW(wx => wx.daylight && !(wx.rain > 0) && !(M.weather(wx ? 0 : 0, ww.seed, sw.pos) && M.weather(0, 18, sw.pos) && false));
@@ -704,7 +745,7 @@ const strip = w => { const j = JSON.parse(E.serialize(w)); return JSON.stringify
     const openPos = D.zones.find(z => z.biome !== 'woodland' && M.inside(z.center)).center;
     sw.pos = openPos.slice(); delete sw.wood_wet;
     let rainH = null;
-    for (let h = 0; h < 24 * 120; h += 0.25) if (M.weather(h, ww.seed, sw.pos).rain > 1 && M.weather(h + 1, ww.seed, sw.pos).rain > 1) { rainH = h; break; }
+    for (let h = 0; h < 24 * 120; h += 0.25) if (Array.from({length: 6}, (_, i) => h + i / 4).every(t => M.weather(t, ww.seed, sw.pos).rain > 1)) { rainH = h; break; }
     if (rainH != null) { ww.island.hour = rainH; for (let i = 0; i < 6; i++) await E.step(ww, () => ({ type: 'wait' })); }
     ok(rainH != null && (sw.wood_wet || 0) > R.ACTION.wood_wet_burn_max.value, `无遮挡淋雨后身上的干柴变湿（湿润度 ${sw.wood_wet}）`);
   }

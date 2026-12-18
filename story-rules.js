@@ -7,7 +7,7 @@
 (function (G) {
   'use strict';
   const HEAD = '# OLORUA 规则 v1';
-  const SEP = /^\[规则\s*\d*\]\s*$/;
+  const SEP = /^\[规则\s*([1-9]\d*)\]$/;
 
   /* ---------- 文件格式（纯函数，node 里也能测） ---------- */
   function format(rules, when) {
@@ -19,14 +19,15 @@
   function parse(text) {
     const lines = String(text || '').replace(/^\uFEFF/, '').split(/\r?\n/);
     const first = lines.findIndex(l => l.trim());
-    if (first < 0 || !/^#\s*OLORUA\s*规则/i.test(lines[first].trim())) return null;
+    if (first < 0 || lines[first].trim() !== HEAD) return null;
     const rules = []; let cur = null;
     for (const l of lines.slice(first + 1)) {
       if (SEP.test(l.trim())) { if (cur) rules.push(cur.join('\n').trim()); cur = []; continue; }
+      if (!cur && l.trim() && !l.trim().startsWith('#')) return null;
       if (cur) cur.push(l);
     }
     if (cur) rules.push(cur.join('\n').trim());
-    return rules.filter(Boolean);
+    return rules.length ? rules.filter(Boolean) : null;
   }
   /* 拼进提示词的样子（也用于判断规则有没有改过）。 */
   const promptText = rules => rules.map((t, i) => `${i + 1}. ${String(t).trim().replace(/\n+/g, '\n   ')}`).join('\n');

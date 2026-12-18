@@ -24,7 +24,7 @@ await send('Runtime.enable');await send('Log.enable');await send('Page.enable');
 /* 假模型：每次加载页面前注入。决策步只休息；记下每次决策的系统提示词，供检查。 */
 const FAKE=`(()=>{window.__sys=[];window.fetch=async(url,o)=>{const b=JSON.parse(o.body),sys=(b.messages[0]||{}).content||'';let t;
 if(/人物设定/.test(sys))t='我是个谨慎、会打绳结的人，先找水，不冒险下海。';
-else if(/研究者给你一些规则/.test(sys)){const n=(b.messages[1].content.match(/^\\d+\\./mg)||[]).length;t=Array.from({length:n},(_,k)=>'第'+(k+1)+'条：明白。').join('\\n');}
+else if(/研究者给你一些规则/.test(sys)){t=Array.from(b.messages[1].content.matchAll(/^(\\d+)\\./mg),m=>'第'+m[1]+'条：明白。').join('\\n');if(window.__missRule){window.__missRule=false;t='第1条：明白。';}}
 else if(/一局求生刚结束/.test(sys))t='- 先找到水源再走远\\n- 天黑前回到有遮蔽的地方';
 else{window.__sys.push(sys);t=JSON.stringify({想法:'歇一会',记下:'',action:{type:'rest',hours:6}});}
 return new Response(JSON.stringify({choices:[{message:{content:t}}],usage:{prompt_tokens:10,completion_tokens:5}}),{status:200,headers:{'Content-Type':'application/json'}});};})();`;
@@ -36,6 +36,7 @@ try{
   console.log('## 规则文件格式');
   ok(await ev(`(()=>{const R=StoryRules,t=R.format(['先找水','不要\\n下海']);const back=R.parse(t);return back.length===2&&back[1]==='不要\\n下海'&&t.startsWith(R.HEAD);})()`),'导出再导入，条数和多行文字不变');
   ok(await ev(`StoryRules.parse('随便写的文字')===null`),'不是规则格式的文件不导入');
+  ok(await ev("StoryRules.parse('# OLORUA 规则 v2\\n[规则 1]\\n内容')===null && StoryRules.parse('# OLORUA 规则 v1\\n缺编号')===null"),'拒绝错误版本和缺少编号的规则');
   await ev("localStorage.clear()"); await load();
   console.log('## 规则栏');
   await ev("document.getElementById('rulesBox').open=true");
@@ -51,7 +52,10 @@ try{
   await ev(`(()=>{const a=document.querySelectorAll('#rulesList .del');window.confirm=()=>true;a[5].click();a[4].click();a[3].click();})()`);
   ok(await ev("StoryRules.list().length===3"),'删除规则');
   console.log('## 开局：性格特长 → 角色设定 → 读规则');
+  await ev("window.__missRule=true");
   await ev(`(()=>{const $=id=>document.getElementById(id);$('provider').value='remote';$('baseUrl').value='https://example.invalid/v1';$('modelName').value='fake';$('apiKey').value='k';$('thinking').checked=false;$('freeform').checked=false;$('iOn').checked=false;$('stLives').value=2;$('stDays').value=1;$('stSeed').value=7;$('stPersona').value='谨慎，会打绳结。先找水源，不要冒险下海。';$('stReview').checked=true;$('stStart').click();})()`);
+  ok(await waitFor("StoryPage.state?.read.done===0 && /复述不完整/.test(document.getElementById('stStatus').textContent) && !window.__sys.length",5000),'漏读规则不会计入进度或提前行动');
+  await ev("document.getElementById('stResume').click()");
   ok(await waitFor("StoryPage.state&&StoryPage.state.phase==='review'",120000),'第一条命结束后停在“等研究者审反思”');
   const s1=await ev("JSON.stringify(StoryPage.state)").then(JSON.parse);
   ok(s1.entries.some(e=>e.k==='setup'&&/谨慎/.test(e.t)&&/绳结/.test(e.t)),'日志里有角色设定（研究者原文 + 求生者写下的）');
@@ -60,10 +64,12 @@ try{
   ok(s1.talk.some(t=>/读完规则第 1–3 条/.test(t.text)),'沟通框里有求生者读规则后的复述');
   const sys1=await ev("window.__sys[0]||''");
   ok(/会打绳结的人/.test(sys1)&&/1\. 第三条：天黑前回营地/.test(sys1)&&/谨慎/.test(sys1),'决策提示词里带着角色设定、按顺序的规则和性格特长');
+  ok(await ev("!document.getElementById('weatherPanel').hidden && /周边有雨/.test(document.getElementById('weatherReadout').textContent) && /2 米风/.test(document.getElementById('weatherReadout').textContent)"),'研究者可对照区域边界和人物局地天气');
   ok(!/记得之前几次的经历/.test(sys1),'第一条命没有记忆');
   ok(/\+mind-v1/.test(s1.entries.find(e=>e.k==='life').environment),'实验记录标上 +mind-v1');
   console.log('## 反思 → 研究者修改 → 加入下一轮记忆');
   ok(await ev("!!document.querySelector('#story .reflect textarea')"),'反思条目可编辑');
+  ok(await ev("document.getElementById('stResume').disabled"),'等待审核时不能用继续按钮跳过反思');
   await ev(`(()=>{const ta=document.querySelector('#story .reflect textarea');ta.value='- 先找到水源再走远\\n- 研究者补充：别在正午赶路';ta.dispatchEvent(new Event('input'));[...document.querySelectorAll('#story .reflect button')].find(b=>/加入/.test(b.textContent)).click();})()`);
   ok(await waitFor("StoryPage.state.finished",120000),'加入后自动开第二条命并跑完');
   const s2=await ev("JSON.stringify(StoryPage.state)").then(JSON.parse);
@@ -72,6 +78,8 @@ try{
   ok(s2.entries.filter(e=>e.k==='setup').length===2,'规则没变，第二条命不重读');
   ok(await ev("!document.getElementById('recallBox').hidden&&document.querySelectorAll('#recallList li').length===1"),'“下一轮记忆”里有 1 段');
   ok(s2.entries.filter(e=>e.k==='reflect').length===2,'每条命都有反思');
+  await ev("[...document.querySelectorAll('#story .reflect button')].find(b=>b.textContent==='不加入').click()");
+  ok(await ev("StoryRules.recall().length===1 && StoryPage.state.entries.some(e=>e.state==='skipped')"),'选择不加入后不会多带一条记忆');
   console.log('## 刷新后保留');
   await load();
   ok(await ev("StoryRules.list().length===3&&StoryRules.recall().length===1"),'刷新后规则和记忆还在');

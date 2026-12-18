@@ -13,7 +13,7 @@
   /* ---------- 存档：状态和暂停时的世界存进 IndexedDB，刷新页面不丢 ---------- */
   const db = (() => {
     let p = null;
-    const open = () => p || (p = new Promise((res, rej) => { const r = indexedDB.open('olorua-story', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }));
+    const open = () => p || (p = new Promise((res, rej) => { const r = indexedDB.open('olorua-story-' + G.SimRules.version, 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }));
     const tx = async (mode, fn) => { const d = await open(); return new Promise((res, rej) => { const t = d.transaction('kv', mode), q = fn(t.objectStore('kv')); t.oncomplete = () => res(q && q.result); t.onerror = () => rej(t.error); }); };
     return { get: k => tx('readonly', s => s.get(k)), set: (k, v) => tx('readwrite', s => s.put(v, k)), del: k => tx('readwrite', s => s.delete(k)) };
   })();
@@ -277,8 +277,23 @@
   }
 
   // 仅保存研究者地图所需的足迹与见闻，不传入角色的感知或提示词。
-  function showMap(data) { L.showMap(data); }
+  // 仅存入研究者视图，不能塞入角色感知或记忆。
+  function displayWeather(text) {
+    $('weatherPanel').hidden = !text;
+    $('weatherReadout').textContent = text || '';
+  }
+  function showMap(data) { L.showMap(data); displayWeather(data && st?.weatherView); }
   function recordMap() {
+    const w = G.IslandModel.weather(world.island.hour, world.seed, world.survivors[0].pos);
+    const a = w.boundaryInput, localDate = w.date.toISOString().slice(0,16).replace('T',' ');
+    st.weatherView = [
+      localDate + ' 起的 15 分钟 · 岛上时间 · ' + w.localWind.cell_id,
+      '区域边界　' + a.air_temp_C + ' ℃　湿度 ' + a.rh_pct + '%　10 米风 ' + a.wind10_ms + ' m/s　周边有雨 ' + a.regional_wet_count + '/25 格',
+      '人物位置　' + w.temperature + ' ℃　湿度 ' + w.humidity + '%　2 米风 ' + w.wind2_ms + ' m/s　雨强 ' + w.rain.toFixed(2) + ' mm/h',
+      '日照与水面　开阔地短波 ' + w.ghi_Wm2.toFixed(1) + ' W/m²　水面蒸发潜力 ' + w.open_water_mm_h.toFixed(3) + ' mm/h',
+      '体感与海岸　UTCI ' + w.thermal.utci_C + ' ℃　潮位 ' + w.tide + ' m（' + w.tideTrend + '）　礁坪浪高 ' + w.reef.reef_wave_m + ' m'
+    ].join('\n');
+    displayWeather(st.weatherView);
     L.recordMap(st, world, `第 ${st.life} 次 · ${timeLabel(world.island.hour)}`);
   }
 
@@ -298,7 +313,9 @@
       setStatus(`${NAME}在读研究者写的性格特长……`);
       const r = await call([{ role: 'system', content: `你是荒岛上的求生者“${NAME}”。实验开始前，研究者写了一段你的人物设定（性格、特长、给你的指示）。读完后用第一人称写一段角色设定，不超过 150 字：你是什么样的人、擅长什么、打算怎样做事。只依据这段设定，不要编造岛上的情况。只输出这段话。` }, { role: 'user', content: persona }], { maxTokens: 500, json: false });
       meter(r); if (r.reasoning) addThink('survivor', r.reasoning);
-      st.role = P.stripThinking(r.text).replace(/^["“]|["”]$/g, '').trim().slice(0, 300); st.roleFor = persona;
+      st.role = P.stripThinking(r.text).replace(/^["“]|["”]$/g, '').trim().slice(0, 300);
+      if (!st.role) throw Error('角色设定回复为空，请重试');
+      st.roleFor = persona;
       push('setup', `◆ 角色设定\n研究者写的性格特长：${persona}\n${NAME}读完后写下：${st.role || '（没写出来，只带着研究者的原文）'}`);
       await persist(false);
     }
@@ -314,11 +331,18 @@
       const part = rd.rules.slice(rd.done, b).map((t, k) => `${rd.done + k + 1}. ${t}`).join('\n');
       const r = await call([{ role: 'system', content: `你是荒岛上的求生者“${NAME}”。${st.role ? '你的角色设定：' + st.role : ''}实验开始前，研究者给你一些规则，序号小的优先。认真读，读完后每条用一句话说出你的理解，每条一行，以“第N条：”开头。只输出这几行。` }, { role: 'user', content: `第 ${rd.done + 1}–${b} 条（共 ${rd.total} 条）：\n${part}` }], { maxTokens: 700, json: false });
       meter(r); if (r.reasoning) addThink('survivor', r.reasoning);
-      addTalk({ from: 'survivor', to: '研究者', text: `读完规则第 ${rd.done + 1}–${b} 条：` + P.stripThinking(r.text).trim() });
+      const summary = P.stripThinking(r.text).trim();
+      const lines = summary.split(/\r?\n/).map(t => t.trim()).filter(Boolean);
+      if (lines.length !== b - rd.done || lines.some((line, i) => {
+        const match = line.match(/^第\s*(\d+)\s*条\s*[：:]\s*(\S.*)$/);
+        return !match || Number(match[1]) !== rd.done + i + 1;
+      })) throw Error('规则复述不完整或序号不符，本批未计入进度');
+      addTalk({ from: 'survivor', to: '研究者', text: `读完规则第 ${rd.done + 1}–${b} 条：` + summary });
       rd.done = b;
       if (rd.done === rd.total) { rd.at = `第 ${st.life} 条命开始前读完`; push('setup', `◆ 读入规则 ${rd.total} 条（100%）`); }
       paintRead(); await persist(false);
     }
+    if (R && R.hash(R.promptText(R.list())) !== h) throw Error('读入期间规则已修改，请重新读入');
     st.rulesSnap = rd.rules.slice(); paintRead();
     return true;
   }
@@ -344,12 +368,13 @@
     sv.role = st.role && st.roleFor === cfg.persona ? st.role : '';
     sv.rules = R && st.rulesSnap.length ? R.promptText(st.rulesSnap) : '';
     sv.recall = solo && R ? R.recallText() : '';
+    if (sv.role || sv.rules || sv.recall) world.rules_tag = (world.rules_tag || world.rules_version) + '+mind-v1';
     const carry = [sv.role ? '角色设定' : (cfg.persona ? '性格特长' : ''), sv.rules ? `规则 ${st.rulesSnap.length} 条` : '', sv.recall ? `记忆 ${R.recall().length} 段` : ''].filter(Boolean);
     if (carry.length) t += `\n（带着：${carry.join('、')}）`;
     recordMap();
     const entry = push('life', t);
     const base = G.IslandModel.weather(world.island.hour, world.seed).weatherBase;
-    st.entries[entry].environment = `${world.rules_tag || world.rules_version}${(sv.role || sv.rules || sv.recall) ? '+mind-v1' : ''} · 种子 ${world.seed} · 天气底板 ${base ? base.id + ' ' + base.label : '旧日历'}`;
+    st.entries[entry].environment = `${world.rules_tag || world.rules_version} · 种子 ${world.seed} · 天气底板 ${base ? base.id + ' · 起始行 ' + base.startIndex + ' · 数据指纹 ' + world.weather_source : '旧日历'}`;
   }
   function endLife() {
     const s = world.survivors[0], sm = E.survivorSummary(world, s);
@@ -382,7 +407,7 @@
     const title = s.body.alive ? '◆ 回顾这一条命' : '◆ 死后的反思';
     const i = push('reflect', `${title}\n${text || '（想了很久，什么也没想明白。）'}`);
     Object.assign(st.entries[i], { life: st.life, title, draft: text, state: text ? 'pending' : 'none' });
-    if (text && !st.cfg.review) settleReflect(i, true);
+    if (text && st.cfg.review === false) settleReflect(i, true);
     else paint(i);
   }
   function settleReflect(i, add) {
@@ -429,7 +454,7 @@
 
   /* ---------- 运行 ---------- */
   async function loop() {
-    if (running || !st || st.finished) return;
+    if (running || !st || st.finished || st.phase === 'review') return;
     const c = G.MultiUI && G.MultiUI.conn();
     if (!c) { setStatus(G.MultiUI && G.MultiUI.isLocal() ? '请先填模型名（如 qwen3-olorua）。' : '请先填好模型和 API Key。'); return; }
     if (c.local) c.maxTokens = 800;
@@ -490,20 +515,25 @@
           if (!world.finished) break;
           endLife(); st.phase = 'reflect'; await persist();
         }
-        if (st.phase === 'review') {   // 点了“继续”而没处理反思：当作不加入
-          st.entries.forEach((e, i) => { if (e.state === 'pending' && e.life === st.life) settleReflect(i, false); });
-          advance(); await persist(); continue;
-        }
         if (st.phase === 'reflect' && !pauseReq) {
+          // 刷新后也要用结束时保存的身体、行动和记忆生成反思。
+          if (!world) {
+            const saved = await db.get('world');
+            if (!saved) throw Error('未找到反思所需的岛屿存档');
+            const restored = E.restore(saved);
+            if (!restored.finished || restored.config.scenario !== st.cfg.scenario || restored.seed !== L.seedFor(st.cfg, st.life))
+              throw Error('反思存档与当前实验不匹配');
+            world = restored;
+          }
           if (!st.cfg.scenario) await reflect(call); else await reflectSolo(call);
-          if (st.cfg.review && st.life < st.cfg.lives && st.entries.some(e => e.state === 'pending' && e.life === st.life)) { st.phase = 'review'; await persist(); break; }
+          if (st.cfg.review !== false && st.life < st.cfg.lives && st.entries.some(e => e.state === 'pending' && e.life === st.life)) { st.phase = 'review'; await persist(); break; }
           advance();
           await persist();
         }
       }
     } catch (e) {
       clearInterval(bt); if (!c.local && G.CostMeter) G.CostMeter.endRun(); balance();
-      running = false; await persist(); ui();
+      running = false; await persist(!!world); ui();
       setStatus('出错停下了：' + String(e.message || e).slice(0, 120) + '。进度已保存，检查连接后点“继续”。');
       return;
     }
@@ -541,7 +571,7 @@
     const has = !!st, done = has && st.finished;
     $('stStart').disabled = running;
     $('stPause').disabled = !running || pauseReq; $('stPause').textContent = pauseReq && running ? '正在停下…' : '暂停';
-    $('stResume').disabled = running || !has || done;
+    $('stResume').disabled = running || !has || done || st.phase === 'review';
     $('stExport').disabled = !has || !st.entries.length;
     $('stClear').disabled = running || !has;
     for (const id of ['stLives', 'stDays', 'stSeed', 'stVary', 'stPersona', 'stReview']) $(id).disabled = running;

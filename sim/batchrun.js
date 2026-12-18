@@ -127,7 +127,7 @@
 
   /* ---------- 页面（train.html“2 批量单人跑局”） ---------- */
   if (typeof document === 'undefined') return;
-  const KEY = 'olorua.batchrun.v1';
+  const KEY = 'olorua.batchrun.' + G.SimRules.version;
   const $ = id => document.getElementById(id);
   let exp = null, running = false, pauseReq = false;
   const idb = () => G.SimLives.idb;

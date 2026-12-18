@@ -27,17 +27,21 @@
  // seeded：开局日期按种子在一年 365 天里抽（仍是当地 09:00），雨日平移 ±2 天、年雨量 ×0.8–1.2 对所有年份生效。（改动记录第 7、8 条）
  // sim-rules-2.3 起 seeded 改用天气底板（上面 weatherBaseOf）：仍保留按种子的雨日 ±2 天平移，不再乘 0.8–1.2 年雨量系数（底板本身就是不同年景）。
  let CALENDAR={mode:'seeded'};
- function startOffsetH(seed){return CALENDAR.mode==='seeded'?Math.floor(rnd(seed,'start-day')*365)*24:0;}
+ function startOffsetH(seed){if(usesBoundary())return (Date.UTC(2021,0,1,12)-EPOCH)/H+G.WeatherBoundary.startIndex(seed);return CALENDAR.mode==='seeded'?Math.floor(rnd(seed,'start-day')*365)*24:0;}
+ // 显式指定旧底板时仅供历史对照；正式实验由 2.5 引擎检查边界与局地模块。
+ function usesBoundary(){return CALENDAR.mode==='seeded'&&!CALENDAR.base&&!CALENDAR.legacy&&!!G.WeatherLocal;}
  function dateOf(hour,seed){return new Date(EPOCH+(hour+startOffsetH(seed))*H);}
- function setCalendar(c){CALENDAR={mode:c&&c.mode==='seeded'?'seeded':'fixed',base:c&&c.base||null};weatherCache.clear();return CALENDAR.mode;}
+ function setCalendar(c){CALENDAR={mode:c&&c.mode==='seeded'?'seeded':'fixed',base:c&&c.base||null,legacy:!!c?.legacy};weatherCache.clear();return CALENDAR.mode;}
  // 检查和复现用：setWeatherBase('B2023') 强制所有局用某套底板；setWeatherBase(null) 恢复按种子随机。
  function setWeatherBase(id){CALENDAR={...CALENDAR,base:id||null};weatherCache.clear();return CALENDAR.base;}
- function weatherBases(){return BASES.map(b=>({id:b.id,label:b.label,enso:b.enso}));}
+ function weatherBases(){if(usesBoundary())return [{id:'ERA5-2021-2025',label:'ERA5 五年逐小时边界'}];return BASES.map(b=>({id:b.id,label:b.label,enso:b.enso}));}
  function calendar(){return CALENDAR.mode;}
  function baseWeather(hour,seed){let bucket=Math.floor(hour*4+1e-9),h=bucket/4,key=CALENDAR.mode+':'+seed+':'+bucket;if(!weatherCache.has(key)){if(weatherCache.size>4096)weatherCache.clear();weatherCache.set(key,uncachedWeather(h,seed));}return weatherCache.get(key);}
  // A slow east-to-west rain-band translation; speed is a scenario setting, not measured wind.
  const RAIN_CROSSING_HOURS=2;
- function weather(hour,seed,p){let cached=baseWeather(hour,seed),w={...cached,date:dateOf(hour,seed)};if(!p)return w;let delay=clamp((D.bounds[2]-p[0])/(D.bounds[2]-D.bounds[0]),0,1)*RAIN_CROSSING_HOURS;
+ function weather(hour,seed,p){
+ if(usesBoundary())return G.WeatherLocal.at(hour,seed,p);
+ let cached=baseWeather(hour,seed),w={...cached,date:dateOf(hour,seed)};if(!p)return w;let delay=clamp((D.bounds[2]-p[0])/(D.bounds[2]-D.bounds[0]),0,1)*RAIN_CROSSING_HOURS;
  let rain=0;for(let i=0;i<4;i++)rain+=baseWeather(hour-delay-i*.125,seed).rain/4;
  let approaching=baseWeather(hour-delay+.5,seed).rain>0;let cloud=rain>0?.94:approaching?Math.max(.78,w.cloud):w.weatherBase?w.cloud:Math.min(w.cloud,.7);
  const local=w.weatherBase?{humidity:rain>0?Math.max(95,w.humidityDry):w.humidityDry}:{};
@@ -63,6 +67,16 @@
  function create(seed=42){return{version:'observation-v4',seed,hour:0,collector:false,water:{W01:.5,W02:0},selected:[D.sites[0].east_m,D.sites[0].north_m],sites:D.sites.map(p=>({id:p.id,wet:p.initial_wetness??.35,pools:p.stocks.map(a=>({...a,amount:a.initial,credit:0,young:[],deathCredit:0,decay:0}))})),ledger:{rain_L:0,evaporated_L:0,overflow_L:0,harvest:{}},ecology:initialEcology(),log:[]};}
  function event(s,text){s.log.push({hour:s.hour,text});if(s.log.length>100)s.log.shift();}
  const siteConfig=new Map(D.sites.map(a=>[a.id,a]));
+ // 敞口水面（平方米），沿用改动记录第43条的模拟设定。与集雨面积分开。
+ const exposedArea={W01:0.03,W02:0.10};
+ function evaporationRate(w,k,c){
+  if(w.rain>0)return 0;
+  if(usesBoundary()){
+   if(!Number.isFinite(w.open_water_mm_h))throw Error('水面蒸发推算缺失');
+   return Math.max(0,w.open_water_mm_h)*exposedArea[k];
+  }
+  return c.loss_base_L_per_day/24*clamp(w.temperature/26,.5,1.5);
+ }
  const ecoWeatherPoints=[[0,0],[-100,80],[100,80],[0,-180]];
  function currentDay(s){return Math.floor((s.hour+9)/24);}
  function rainFactor(ecology){let h=ecology.rainHistory||[],mean=h.length?h.reduce((v,n)=>v+n,0)/h.length:1.5;return clamp(.55+mean/4,.65,1.2);}
@@ -166,8 +180,8 @@
  }
  function tick(s,n=1){if(!Number.isInteger(n*4)||n<.25||n>24*366*5)throw Error('单次推进15分钟至5年');for(let h=0;h<n*4;h++){const dt=.25;
   let rainTotal=0,tempTotal=0;for(const p of ecoWeatherPoints){const w=weather(s.hour+dt/2,s.seed,p);rainTotal+=w.rain/ecoWeatherPoints.length;tempTotal+=w.temperature/ecoWeatherPoints.length;}s.ecology.dayRainMm+=rainTotal*dt;s.ecology.dayTemperature+=tempTotal*dt;s.ecology.dayHours+=dt;
-  for(const k of ['W01','W02']){if(k==='W02'&&!s.collector)continue;let point=siteConfig.get(k==='W01'?'08':'01'),w=weather(s.hour+dt/2,s.seed,k==='W02'&&s.collectorPos?s.collectorPos:[point.east_m,point.north_m]);let c=D.water[k],loss=Math.min(s.water[k],w.rain?0:c.loss_base_L_per_day/24*dt*clamp(w.temperature/26,.5,1.5)),incoming=w.rain*dt*c.rain_L_per_mm,raw=s.water[k]-loss+incoming,spill=Math.max(0,raw-c.capacity_L);s.water[k]=clamp(raw-spill,0,c.capacity_L);s.ledger.rain_L+=incoming;s.ledger.evaporated_L+=loss;s.ledger.overflow_L+=spill;}
-   for(const site of s.sites){let point=siteConfig.get(site.id),w=weather(s.hour+dt/2,s.seed,[point.east_m,point.north_m]);site.wet=clamp(site.wet+(w.rain?.5:-.05)*dt,0,1);for(const a of site.pools){if(ECOLOGY_CONFIG.species[a.resource])continue;let input=a.daily_input/24*dt;
+  for(const k of ['W01','W02']){if(k==='W02'&&!s.collector)continue;let point=siteConfig.get(k==='W01'?'08':'01'),w=weather(s.hour+dt/2,s.seed,k==='W02'&&s.collectorPos?s.collectorPos:[point.east_m,point.north_m]);let c=D.water[k],loss=Math.min(s.water[k],evaporationRate(w,k,c)*dt),incoming=w.rain*dt*c.rain_L_per_mm,raw=s.water[k]-loss+incoming,spill=Math.max(0,raw-c.capacity_L);s.water[k]=clamp(raw-spill,0,c.capacity_L);s.ledger.rain_L+=incoming;s.ledger.evaporated_L+=loss;s.ledger.overflow_L+=spill;}
+   for(const site of s.sites){let point=siteConfig.get(site.id),pos=[point.east_m,point.north_m],rain=usesBoundary()?G.WeatherLocal.rainAt(s.hour+dt/2,s.seed,pos):weather(s.hour+dt/2,s.seed,pos).rain;site.wet=clamp(site.wet+(rain?.5:-.05)*dt,0,1);for(const a of site.pools){if(ECOLOGY_CONFIG.species[a.resource])continue;let input=a.daily_input/24*dt;
     if(a.resource==='R03'){a.decay+=a.amount*.025/24*dt;let lost=Math.min(a.amount,Math.floor(a.decay));a.decay-=lost;a.amount-=lost;}
     if(['个','只','条'].includes(a.unit)){a.credit+=input;input=Math.floor(a.credit);a.credit-=input;}a.amount=Math.min(a.capacity,a.amount+input);if(a.amount===a.capacity)a.credit=0;
   }}s.hour+=dt;
@@ -216,5 +230,5 @@
   for(const k of ['dayRainMm','dayTemperature','dayHours'])if(!Number.isFinite(x.ecology[k])||x.ecology[k]<0)throw Error('天气累计值不合法');
   return x;
  }
- G.IslandModel={D,create,spreadMaterials,cellId,tick,weather,harvest,totals,ecologySummary,inside,terrain,zone,edgeDist,validate,rnd,event,RAIN_CROSSING_HOURS,setCalendar,calendar,startOffsetH,dateOf,setWeatherBase,weatherBases,weatherBaseOf:seed=>{const b=weatherBaseOf(seed);return b?{id:b.id,label:b.label,enso:b.enso}:null;}};
+ G.IslandModel={D,usesBoundary,create,spreadMaterials,cellId,tick,weather,harvest,totals,ecologySummary,inside,terrain,zone,edgeDist,validate,rnd,event,RAIN_CROSSING_HOURS,setCalendar,calendar,startOffsetH,dateOf,setWeatherBase,weatherBases,weatherBaseOf:seed=>{if(usesBoundary())return weather(0,seed).weatherBase;const b=weatherBaseOf(seed);return b?{id:b.id,label:b.label,enso:b.enso}:null;}};
 })(globalThis);

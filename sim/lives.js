@@ -266,13 +266,13 @@
 
   /* ---------- 页面（多人页“7 轮回实验”） ---------- */
   if (typeof document === 'undefined') return;
-  const KEY = 'olorua.lives.v1';
+  const KEY = 'olorua.lives.' + G.SimRules.version;
   const $ = id => document.getElementById(id);
   let exp = null, running = false, pauseReq = false;
   /* 每条命的决策记录和暂停时的世界存进 IndexedDB（体积大，不放 localStorage）。 */
   const idb = (() => {
     let dbp = null;
-    const open = () => dbp || (dbp = new Promise((res, rej) => { const r = indexedDB.open('olorua-lives', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }));
+    const open = () => dbp || (dbp = new Promise((res, rej) => { const r = indexedDB.open('olorua-lives-' + G.SimRules.version, 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }));
     const tx = async (mode, fn) => { const db = await open(); return new Promise((res, rej) => { const t = db.transaction('kv', mode), st = t.objectStore('kv'), q = fn(st); t.oncomplete = () => res(q && q.result); t.onerror = () => rej(t.error); }); };
     return { get: k => tx('readonly', st => st.get(k)), set: (k, v) => tx('readwrite', st => st.put(v, k)), del: k => tx('readwrite', st => st.delete(k)), keys: () => tx('readonly', st => st.getAllKeys()) };
   })();

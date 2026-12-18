@@ -312,6 +312,26 @@ section('15 旧版对照（基线 cbcbe92，可选）');
   }
 })();
 
+section('2.5 真实加载路径下的局地天气观测（以上为历史底板回归）');
+{
+  const current=require('./sim-load.cjs')().IslandModel;
+  const state=current.create(42), points=[[150,130],[-10,-10]];
+  let different=false, agree=true;
+  for(let i=0;i<24*4*10;i++){
+    state.hour=i/4;
+    const pair=points.map(p=>current.weather(state.hour,state.seed,p));
+    if(pair[0].rain===pair[1].rain || !pair[0].daylight) continue;
+    different=true;
+    for(const [j,p] of points.entries()){
+      const o=current.observe(state,p);
+      const b=o.facts.background;
+      if(b.rain!==pair[j].rain||b.tide!==pair[j].tide||b.daylight!==pair[j].daylight)agree=false;
+    }
+    break;
+  }
+  ok(different,'新天气在同一时刻按位置生成不同雨强');
+  ok(different && agree,'两地的观测背景与各自结算天气一致');
+}
 console.log('\n========== 结果 ==========');
 console.log('通过 '+pass+' 项，失败 '+fail+' 项');
 if(fail){console.log('失败项：');for(const f of failures)console.log(' - '+f);process.exitCode=1;}

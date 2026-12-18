@@ -15,8 +15,8 @@
   // 岛屿没有的环境量（我们的设定）。
   const ENV = {
     rh: '相对湿度：日均 78%，下午 14 时最低约 65%、清晨最高约 91%，下雨 95%（楠迪/劳托卡多年月均约 70–86%，第三方汇编）',
-    wind: '风速：有天气底板时取底板 ERA5 10 米风速，开阔处乘 0.6 折到人身高度（约 3.9 m/s），遮蔽处乘 0.36；没有底板时开阔地 3 m/s、树林 0.8 m/s（模拟设定）',
-    solar: '日晒吸热：白天不在树林时 200 W × sin(太阳高度) × (1 − 0.75 × 云量)（晴天正午站立者约 100–250 W 的量级）',
+    wind: '风速：2.5 直接使用地形与树冠修正后的 2 米局地风速，单位 m/s',
+    solar: '日晒吸热：白天不在树林时 地面短波辐射 × 有效吸收面积 0.20 m²（模拟设定）',
   };
   // 致死规则 → 死因（给人看的）。
   const CAUSE = { renal_dehydration: '脱水', starvation: '饥饿', thermo_heat: '热射病', thermo_F1: '低体温', thermo_F2: '低体温', injury_fatal: '伤重' };
@@ -97,9 +97,13 @@
     const rh = Number.isFinite(env.humidity) ? env.humidity : env.rain > 0 ? 95 : 78 - 13 * Math.cos((local - 14) * Math.PI / 12);
     // sim-rules-2.3.2（组长 12-17 定“打折”）：底板风速是 ERA5 离地 10 米的海上风，人站在地面约 1.5 米高处风小一些；
     // 按近地风速对数廓线（粗糙度约 0.03–0.1 米）10 米→1.5 米约乘 0.6–0.67，取 0.6，开阔处平均约 3.9 m/s（旧设定 3）。遮蔽处仍 × 0.36。模拟设定。
-    const wind = Number.isFinite(env.wind) ? env.wind * (env.sheltered ? 0.36 : 0.6) : env.sheltered ? 0.8 : 3;
+    // 2.5 已按地形、树冠换成 2 m 风，不再二次折减。保留旧的独立身体调用。
+    const wind = Number.isFinite(env.wind2_ms) ? env.wind2_ms : Number.isFinite(env.wind) ? env.wind * (env.sheltered ? 0.36 : 0.6) : env.sheltered ? 0.8 : 3;
     const alt = env.sun_alt || 0;
-    const solar = !env.sheltered && alt > 0 ? 200 * Math.sin(alt * Math.PI / 180) * (1 - 0.75 * (env.cloud || 0)) : 0;
+    // 有效吸收投影面积 0.20 m² 为模拟设定，保留原有林下及棚下全遮阴假设。
+    const solar = env.sheltered || !(alt > 0) ? 0 : Number.isFinite(env.ghi_Wm2)
+      ? Math.max(0, env.ghi_Wm2) * 0.20
+      : 200 * Math.sin(alt * Math.PI / 180) * (1 - 0.75 * (env.cloud || 0));
     b.intake24 = b.intake24.filter(x => x.h > hourNow - 24);
     const ext = {
       ambient_temp_c: env.temperature, exercise_intensity_met: act.met, clothing_wetness: b.wetness,
