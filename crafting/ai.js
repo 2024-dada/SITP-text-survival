@@ -56,7 +56,7 @@
   async function request(config, endpoint, init, options, transform) {
     config = config || {};
     options = { ...(options || {}) };
-    const key = typeof config.key === 'string' ? config.key.trim() : '';
+    const key = typeof config.key === 'string' ? config.key.trim().replace(/^Bearer\s+/i, '').replace(/^["']|["']$/g, '').trim() : '';
     const sharedKeys = Array.isArray(options.credentials) ? options.credentials
       : Object.values(options.credentials && typeof options.credentials === 'object' ? options.credentials : {});
     const credentials = [...new Set(sharedKeys.map(value => typeof value === 'string' ? value.trim() : '').concat(key).filter(value => value.length >= 8))];

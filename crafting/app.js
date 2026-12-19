@@ -463,7 +463,16 @@
     if (old) staleRaw = old;
   }
   function configReady(role) {
-    const c = readModel(role); if (!c.base || !c.model) throw Error('请先填写' + (role === 'survivor' ? '求生者' : '审查员') + '的服务地址和模型名称'); if (c.key && c.key.length < 8) throw Error('密钥少于 8 个字符，不能安全保存实验；请检查或清空密钥'); return c;
+    const label = role === 'survivor' ? '求生者' : '审查员';
+    const keyEl = $(role + '-api-key');
+    if (keyEl && keyEl.dataset.providerPending) throw Error('请先在弹窗中确认' + label + ' API Key 对应的服务商，再继续。');
+    const c = readModel(role);
+    if (!c.base || !c.model) throw Error('请先填写' + label + '的服务地址和模型名称');
+    let local = false;
+    try { local = ['localhost', '127.0.0.1', '[::1]'].includes(new URL(c.base).hostname); } catch (_) {}
+    if (!local && !c.key.trim()) throw Error('请先填写' + label + '的 API Key（远端接口需要鉴权密钥）');
+    if (c.key && c.key.length < 8) throw Error('密钥少于 8 个字符，不能安全保存实验；请检查或清空密钥');
+    return c;
   }
   function callLeft() { return session ? Number($('call-budget').value) - session.usage.calls : Number($('call-budget').value) - transientCalls; }
   function refreshSession() {

@@ -75,6 +75,8 @@
     }
     key.dispatchEvent(new Event('providerselected',{bubbles:true}));
     if (!apply && !key.value) key.focus();
+    const pendingKey = groups.map(([id]) => doc.getElementById(id)).find(el => el && el.dataset.providerPending && el.value.trim());
+    if (pendingKey) setTimeout(() => pendingKey.dispatchEvent(new Event('blur')), 0);
   }
   for (const id of ['moonshot','deepseek','tongji','openai']) {
     const b = doc.createElement('button');
