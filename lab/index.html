@@ -18,7 +18,7 @@
 <body>
   <header class="topbar">
     <a class="brand" href="#top" aria-label="Olorua Lab 首页"><span class="brand-mark" aria-hidden="true">O<span>✳</span></span><span>OLORUA <strong>LAB</strong><small>材料与工具实验</small></span></a>
-    <nav class="top-nav" aria-label="页面导航"><a href="../index.html">← 生存主站</a><a href="#models">模型连接</a><a href="#controls">实验观察</a><a href="#records">报告</a></nav>
+    <nav class="top-nav" aria-label="页面导航"><a href="../index.html">← 生存主站</a><a href="#models">模型连接</a><a href="#controls">实验观察</a><a href="#crafting">Crafting 配方</a><a href="#records">报告</a></nav>
     <div class="top-meta"><span class="status-dot"></span> <span id="header-status">等待开始</span><br><span id="header-metrics">实验 — · 模拟时间 — · 调用 0 · Token 未知 · 费用未知 · 未保存</span></div>  </header>
 
 <main id="top"><div class="shell bench">
@@ -26,7 +26,8 @@
 <h1 id="hero-title">AI 工具制造实验室</h1>
 <p>观察 AI 如何采矿、做工具、搭炉和冶炼。食物、水和体力不限，耗时和用料由程序计算。矿产为模拟设定。</p>
 </section>
-<div id="models" class="pair"><p class="hint" style="margin:0 0 8px">只需填 API Key 即可：页面按 Key 开头自动识别服务商并填好接口地址；很多 Key 都以 sk- 开头分不清，属于同济 AGI 的请勾选「同济 AGI」；认不出或在用国外/中转平台的，直接在「选服务商」里选，自动填官方地址。密钥只留在当前页面内存，不写进存档或报告。</p><section class="panel model-card"><h3>求生者 AI · 选择行动</h3><div class="connections"><div><label for="survivor-api-key">API Key</label><input id="survivor-api-key" type="password" autocomplete="off" spellcheck="false" placeholder="仅当前页面使用"></div><div><label for="survivor-base-url">接口地址</label><input id="survivor-base-url" type="url" placeholder="填写服务商接口地址" autocomplete="url"></div><div><label for="survivor-model">模型名称</label><input id="survivor-model" type="text" list="survivor-model-list" placeholder="手动填写或获取列表"><datalist id="survivor-model-list"></datalist></div></div>              <div class="button-row"><button id="survivor-test-btn" type="button">测试连接</button><button id="survivor-models-btn" type="button">获取列表</button></div><p class="hint" id="survivor-connection-status" role="status" aria-live="polite">尚未测试连接。</p><details class="config-details"><summary>模型参数与知识设置</summary>
+<p class="hint models-help">只需填 API Key 即可：页面按 Key 开头自动识别服务商并填好接口地址；很多 Key 都以 sk- 开头分不清，属于同济 AGI 的请勾选「同济 AGI」；认不出或在用国外/中转平台的，直接在「选服务商」里选，自动填官方地址。密钥只留在当前页面内存，不写进存档或报告。</p>
+<div id="models" class="pair"><section class="panel model-card"><h3>求生者 AI · 选择行动</h3><div class="connections"><div><label for="survivor-api-key">API Key</label><input id="survivor-api-key" type="password" autocomplete="off" spellcheck="false" placeholder="仅当前页面使用"></div><div><label for="survivor-base-url">接口地址</label><input id="survivor-base-url" type="url" placeholder="填写服务商接口地址" autocomplete="url"></div><div><label for="survivor-model">模型名称</label><input id="survivor-model" type="text" list="survivor-model-list" placeholder="手动填写或获取列表"><datalist id="survivor-model-list"></datalist></div></div>              <div class="button-row"><button id="survivor-test-btn" type="button">测试连接</button><button id="survivor-models-btn" type="button">获取列表</button></div><p class="hint" id="survivor-connection-status" role="status" aria-live="polite">尚未测试连接。</p><details class="config-details"><summary>模型参数与知识设置</summary>
               <details class="config-details"><summary>采样、输出上限与单价</summary><div class="field-pair"><div><label for="survivor-temperature">Temperature</label><input id="survivor-temperature" type="number" value="0.7" min="0" max="2" step="0.1"></div><div><label for="survivor-max-tokens">Max tokens</label><input id="survivor-max-tokens" type="number" value="1000" min="1" step="1"></div></div>
               <div class="field-pair"><div><label for="survivor-input-price">输入单价 ¥/百万 token</label><input id="survivor-input-price" type="number" min="0" step="0.01" placeholder="未知留空"></div><div><label for="survivor-output-price">输出单价 ¥/百万 token</label><input id="survivor-output-price" type="number" min="0" step="0.01" placeholder="未知留空"></div></div></details>
               <label class="check"><input id="survivor-thinking" type="checkbox"> 启用 thinking</label><label for="knowledge-condition">知识条件</label><select id="knowledge-condition"><option value="A">A 最少提示</option><option value="B">B 研究者输入基础知识</option><option value="C">C 研究者输入部分技术知识</option><option value="D">D 研究者指定知识</option></select><label for="survivor-knowledge">知识、性格与特长（B–D 由研究者填写）</label><textarea id="survivor-knowledge" rows="3" placeholder="求生者可使用的知识（可选）"></textarea>
@@ -82,19 +83,65 @@
 </details><details class="config-details"><summary>行动详情与干预</summary>
           <section class="panel"><div class="panel-heading"><div><p class="eyebrow">06 / ACTION</p><h3>行动观察</h3></div><span class="panel-symbol">↗</span></div><div id="action-current" class="empty-state">尚无行动。开始实验后在这里查看求生者的决策与结果。</div><h4>研究者干预</h4><label for="intervention">干预内容</label><textarea id="intervention" rows="3" placeholder="输入需要记录的指导或观察"></textarea><button id="intervention-btn" type="button">提交干预</button><p class="hint" id="intervention-status" role="status" aria-live="polite">尚未提交干预。</p></section>
 </details></section><section class="panel" id="discussion"><h2>审查员意见</h2><div class="review-line"><label for="review-mode">自动审查方式</label><select id="review-mode"><option value="end">实验结束后</option><option value="interval">每隔 N 步</option><option value="step">每一步</option><option value="manual">仅手动</option></select><button id="review-btn" type="button">立即审查</button></div><div id="review-output" class="empty-state">运行后点「立即审查」，核对用料和结果。</div><h3>讨论记录</h3><div id="chat-messages" class="record-window" aria-live="polite"><div class="empty-state">暂无聊天记录。</div></div><div class="field-pair"><div><label for="chat-step">讨论第几步</label><input id="chat-step" type="number" min="1" placeholder="例如 32"></div><div><label for="chat-source">资料编号（可选）</label><input id="chat-source" type="number" min="1" step="1" placeholder="例如 1，与资料列表编号对应"></div></div><label for="chat-input">我的看法</label><textarea id="chat-input" rows="3" placeholder="写下你的判断，或问问这一步为什么成功或失败。"></textarea><div class="button-row"><button id="chat-send-btn" type="button">发给审查员</button></div><p class="hint" id="chat-status" role="status" aria-live="polite"></p></section></div>
-<section class="panel" id="crafting"><h2>产物设计 · crafting 通用接口</h2><p class="hint">产物指标由研究员与审查员共同决定：研究员填写配方草案，请审查员给意见，双方都确认后标为定稿。系统只给检查意见，不替双方拍板，也不因意见拦截导出。所有数值均为虚构模拟设定。</p>
-  <p class="hint" id="craft-status" role="status" aria-live="polite">准备就绪：填写配方草案后检查或请审查员给意见。</p>
-  <div class="field-pair"><div><label for="craft-id">产物编号（小写英文）</label><input id="craft-id" type="text" placeholder="如 woven_fish_trap"></div><div><label for="craft-name">产物名称</label><input id="craft-name" type="text" placeholder="如 编织鱼笼"></div></div>
-  <label for="craft-recipe">配方草案（JSON，可含 category/tags/depends/effect 元数据）</label><textarea id="craft-recipe" rows="7" spellcheck="false" placeholder='{"inputs":{"vine":1600,"cord":400,"branch":600},"amount":2200,"waste":400,"time":55,"category":"结构","tags":["编织"],"depends":["cord"],"effect":"诱捕装置","note":"虚构编织设定"}'></textarea>
-  <div class="button-row"><button id="craft-check-btn" type="button">检查配方</button><button id="craft-simulate-btn" type="button">试跑验证</button><button id="craft-review-btn" type="button">请审查员给意见</button><button id="craft-register-btn" type="button">登记为草案</button></div>
-  <p class="hint" id="craft-check-output" role="status" aria-live="polite">尚未检查。</p>
-  <div class="field-pair"><div><label class="check"><input id="craft-researcher-ok" type="checkbox"> 研究员已确认</label></div><div><label class="check"><input id="craft-reviewer-ok" type="checkbox"> 审查员已确认</label></div></div>
-  <p class="hint" id="craft-review-output" role="status" aria-live="polite">审查意见与双方立场记录在这里，导出时会一并附上。</p>
-  <div class="button-row"><button id="craft-finalize-btn" type="button">标为定稿</button><button id="craft-preview-btn" type="button">预览源码</button><button id="craft-export-src-btn" type="button">一键导出源码片段</button><button id="craft-export-json-btn" type="button">导出配方 JSON</button></div>
-  <label for="craft-source-preview">源码预览（可复制）</label><textarea id="craft-source-preview" class="json-input" rows="6" spellcheck="false" readonly></textarea>
-  <p class="hint" id="craft-export-status" role="status" aria-live="polite">导出由研究员与审查员决定；系统不拦截。</p>
-  <details><summary>登记的产物与状态</summary><div id="craft-list" class="record-window"></div></details>
-  <details><summary>依赖图与效果链</summary><div id="craft-graph" class="record-window"></div></details>
+<section class="panel crafting-panel" id="crafting" aria-labelledby="crafting-title">
+  <header class="crafting-header">
+    <div><p class="eyebrow">CRAFTING WORKBENCH · 产物工作台</p><h2 id="crafting-title">Crafting 产物设计工作台</h2><p>按「配方草案 → 双方讨论 → 试跑与导出」推进。研究员和审查员共同决定指标；系统检查仅作参考，不会阻止导出。</p></div>
+    <span class="crafting-version">接口 v1.1</span>
+  </header>
+
+  <p class="craft-status-bar" id="craft-status" role="status" aria-live="polite">准备就绪：填写配方草案后检查或请审查员给意见。</p>
+
+  <div class="crafting-grid">
+    <section class="craft-card craft-recipe-card" aria-labelledby="craft-recipe-title">
+      <div class="craft-step-heading"><span class="craft-step-number">01</span><div><h3 id="craft-recipe-title">产物配方</h3><p>先命名，再定义原料、产量和模拟效果。</p></div></div>
+      <div class="craft-name-fields">
+        <div><label for="craft-id">产物编号</label><input id="craft-id" type="text" placeholder="woven_fish_trap"><small>小写英文、数字和下划线</small></div>
+        <div><label for="craft-name">显示名称</label><input id="craft-name" type="text" placeholder="编织鱼笼"></div>
+      </div>
+      <label for="craft-recipe">配方数据 <span class="craft-label-note">JSON · 质量单位为克</span></label>
+      <textarea id="craft-recipe" class="craft-json" rows="8" spellcheck="false" aria-describedby="craft-recipe-help" placeholder='{
+  "inputs": { "vine": 1600, "cord": 400, "branch": 600 },
+  "amount": 2200,
+  "waste": 400,
+  "time": 55,
+  "category": "结构",
+  "tags": ["编织"],
+  "depends": ["cord"],
+  "effect": "诱捕装置",
+  "note": "虚构编织设定"
+}'></textarea>
+      <p class="craft-help" id="craft-recipe-help"><strong>常用字段</strong> inputs 原料克数 · amount 产量 · waste 废料 · time 模拟分钟。可选 category/tags/depends/effect/note。数字与效果由双方商议，均为模拟设定。</p>
+      <div class="craft-action-row">
+        <button id="craft-check-btn" type="button">检查配方</button><button id="craft-simulate-btn" type="button">克隆局试跑</button><button id="craft-review-btn" type="button">请审查员给意见</button><button id="craft-register-btn" type="button" class="primary">保存为草案</button>
+      </div>
+      <div class="craft-output-block"><h4>系统检查 / 试跑结果</h4><p id="craft-check-output" role="status" aria-live="polite">尚未检查。</p></div>
+    </section>
+
+    <div class="craft-side-column">
+      <section class="craft-card craft-agreement-card" aria-labelledby="craft-agreement-title">
+        <div class="craft-step-heading"><span class="craft-step-number">02</span><div><h3 id="craft-agreement-title">双方讨论与确认</h3><p>意见用于讨论；是否接受由研究员和审查员决定。</p></div></div>
+        <div class="craft-review-output" id="craft-review-output" role="status" aria-live="polite">审查员意见将在此显示，并随草案保存。</div>
+        <div class="craft-confirmations">
+          <label class="craft-confirm"><input id="craft-researcher-ok" type="checkbox"><span><strong>研究员</strong><small>我确认采用当前指标</small></span></label>
+          <label class="craft-confirm"><input id="craft-reviewer-ok" type="checkbox"><span><strong>审查员</strong><small>我确认当前指标</small></span></label>
+        </div>
+        <button id="craft-finalize-btn" type="button" class="craft-finalize">双方确认并标为定稿</button>
+      </section>
+
+      <section class="craft-card craft-export-card" aria-labelledby="craft-export-title">
+        <div class="craft-step-heading"><span class="craft-step-number">03</span><div><h3 id="craft-export-title">预览与导出</h3><p>任何状态都能导出；系统意见随源码附带。</p></div></div>
+        <div class="craft-export-actions"><button id="craft-preview-btn" type="button">生成源码预览</button><button id="craft-export-src-btn" type="button" class="primary">导出源码片段</button><button id="craft-export-json-btn" type="button">导出 JSON</button></div>
+        <label for="craft-source-preview">源码预览 <span class="craft-label-note">只读，可选择复制</span></label>
+        <textarea id="craft-source-preview" class="craft-json craft-source-preview" rows="7" spellcheck="false" readonly placeholder="点击“生成源码预览”，检查后再复制或导出。"></textarea>
+        <p class="craft-help" id="craft-export-status" role="status" aria-live="polite">导出不受检查意见或定稿状态限制。</p>
+      </section>
+    </div>
+  </div>
+
+  <div class="crafting-reference-grid">
+    <details class="craft-reference"><summary><span>已登记产物</span><small>按类型查看配方与双方状态</small></summary><div id="craft-list" class="craft-reference-content"></div></details>
+    <details class="craft-reference"><summary><span>依赖与效果链</span><small>查看产物之间的前置关系</small></summary><div id="craft-graph" class="craft-reference-content"></div></details>
+  </div>
 </section>
 <section class="panel" id="records"><h2>实验报告</h2><div class="button-row"><button id="report-generate-btn" type="button">预览报告</button><button id="report-export-btn" type="button">导出报告（Markdown）</button><button id="json-export-btn" type="button">导出 JSON</button></div><p class="hint" id="report-status" role="status" aria-live="polite"></p><div id="report-output" class="record-window"></div></section><details class="config-details"><summary>实验对照与每日记录</summary>
       <div class="overview-grid">

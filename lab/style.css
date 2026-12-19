@@ -265,3 +265,89 @@ html { scroll-padding-top: 90px; }
 #plan-reset { margin-top:8px; }
 #planner [hidden] { display:none; }
 @media(max-width:640px){.plan-row{flex-direction:column}}
+
+/* Crafting workbench: clear three-step hierarchy, paired decisions and responsive actions. */
+.models-help { margin: 8px 0 12px; padding: 10px 13px; background: #101d1e; border-left: 3px solid var(--accent); }
+.bench .crafting-panel { margin-top: 16px; padding: clamp(16px, 2.2vw, 28px); scroll-margin-top: 145px; }
+.crafting-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; padding-bottom: 18px; border-bottom: 1px solid var(--line); }
+.crafting-header .eyebrow { margin-bottom: 7px; }
+.crafting-header h2 { margin: 0 0 7px; font-size: clamp(21px, 2vw, 27px); line-height: 1.25; letter-spacing: -.025em; }
+.crafting-header p:not(.eyebrow) { max-width: 760px; margin: 0; color: var(--muted); }
+.crafting-version { flex: 0 0 auto; padding: 5px 9px; color: var(--accent); background: var(--accent-dark); border: 1px solid #405c41; border-radius: 999px; font-size: 11px; font-weight: 700; }
+.craft-status-bar { display: flex; align-items: center; gap: 9px; margin: 15px 0; padding: 10px 13px; color: #c8d8ce; background: #13211c; border: 1px solid #2b4736; border-radius: 6px; font-size: 13px; }
+.craft-status-dot { width: 8px; height: 8px; flex: 0 0 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px #253c30; }
+.crafting-grid { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(310px, .88fr); gap: 14px; align-items: start; }
+.craft-card { min-width: 0; padding: clamp(14px, 1.7vw, 20px); background: #0e191a; border: 1px solid #304241; border-radius: 8px; }
+.craft-side-column { display: grid; gap: 14px; min-width: 0; }
+.craft-step-heading { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 16px; }
+.craft-step-number { display: grid; place-items: center; width: 32px; height: 32px; flex: 0 0 32px; color: var(--accent); background: #1b3025; border: 1px solid #3e6146; border-radius: 8px; font-family: Georgia, serif; font-size: 15px; }
+.craft-step-heading h3 { margin: 0 0 3px; color: var(--text); font-size: 16px; line-height: 1.35; }
+.craft-step-heading p { margin: 0; color: var(--muted); font-size: 12px; }
+.craft-name-fields { display: grid; grid-template-columns: minmax(0, .82fr) minmax(0, 1.18fr); gap: 12px; }
+.craft-name-fields > div { min-width: 0; }
+.craft-name-fields label, .craft-card > label { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 10px; margin: 0 0 6px; color: #d0ddd4; font-size: 12px; font-weight: 700; }
+.craft-name-fields small, .craft-label-note { color: var(--faint); font-size: 11px; font-weight: 400; }
+.craft-name-fields small { display: block; margin-top: 4px; }
+.craft-json { min-height: 190px; margin: 0; padding: 12px 13px; color: #d9e6db; background: #091314; border: 1px solid #344a43; border-radius: 6px; font-family: Consolas, "Cascadia Code", monospace; font-size: 13px; line-height: 1.65; tab-size: 2; overflow-wrap: anywhere; }
+.craft-json:focus-visible { border-color: var(--accent); }
+.craft-help { margin: 9px 0 14px; color: var(--muted); font-size: 12px; line-height: 1.65; }
+.craft-help strong { color: #cad9ca; }
+.craft-action-row, .craft-export-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.craft-action-row button, .craft-export-actions button { min-height: 40px; }
+.craft-action-row #craft-review-btn { border-color: #6c6041; background: #28261d; }
+.craft-action-row #craft-register-btn { margin-left: auto; }
+.craft-output-block { margin-top: 15px; padding: 13px 14px; background: #111e1f; border: 1px solid #2d4140; border-radius: 6px; }
+.craft-output-block h4 { margin: 0 0 8px; color: #c6d6ca; font-size: 12px; }
+#craft-check-output { min-height: 54px; max-height: 250px; margin: 0; overflow: auto; color: #b7c9be; font: 12px/1.65 Consolas, "Cascadia Code", monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.craft-review-output { max-height: 260px; min-height: 105px; margin-bottom: 14px; padding: 12px 13px; overflow: auto; color: #bdcbc3; background: #0a1415; border: 1px solid #293a39; border-radius: 6px; font-size: 13px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+.craft-confirmations { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.craft-confirm { display: flex; align-items: flex-start; gap: 9px; min-width: 0; margin: 0; padding: 11px; background: #14201c; border: 1px solid #34463a; border-radius: 6px; cursor: pointer; }
+.craft-confirm input { width: 17px; height: 17px; flex: 0 0 17px; margin: 2px 0 0; accent-color: var(--accent); }
+.craft-confirm span, .craft-confirm strong, .craft-confirm small { display: block; min-width: 0; }
+.craft-confirm strong { color: #e0e9df; font-size: 12px; }
+.craft-confirm small { margin-top: 2px; color: var(--muted); font-size: 11px; line-height: 1.4; }
+.craft-finalize { width: 100%; margin-top: 11px; color: #d8e9d3; border-color: #506948; background: #1b2b21; }
+.craft-finalize:hover:not(:disabled) { background: #263d2d; }
+.craft-export-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 14px; }
+.craft-export-actions #craft-export-src-btn { grid-column: 1 / -1; }
+.craft-source-preview { min-height: 165px; }
+.craft-export-card .craft-help { margin: 8px 0 0; }
+.crafting-reference-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 14px; }
+.craft-reference { min-width: 0; background: #101b1c; border: 1px solid #2b3b3a; border-radius: 7px; }
+.craft-reference > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: 12px 14px; color: #d5e2d7; cursor: pointer; list-style: none; }
+.craft-reference > summary::-webkit-details-marker { display: none; }
+.craft-reference > summary::after { content: "+"; margin-left: auto; color: var(--accent); font-size: 18px; }
+.craft-reference[open] > summary::after { content: "−"; }
+.craft-reference > summary span { font-size: 13px; font-weight: 700; }
+.craft-reference > summary small { color: var(--muted); font-size: 11px; }
+.craft-reference-content { max-height: 300px; min-height: 60px; margin: 0; padding: 13px 15px; overflow: auto; border-top: 1px solid #2b3b3a; color: #b9c9bf; font: 12px/1.65 Consolas, "Cascadia Code", monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.crafting-panel details[open] .craft-reference-content { background: #0b1516; }
+@media (max-width: 900px) {
+  .crafting-grid { grid-template-columns: minmax(0, 1fr); }
+  .craft-side-column { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
+  .craft-review-output { min-height: 130px; }
+}
+@media (max-width: 640px) {
+  .crafting-panel { margin-top: 12px; padding: 14px; scroll-margin-top: 12px; }
+  .crafting-header { gap: 10px; padding-bottom: 13px; }
+  .crafting-header h2 { font-size: 21px; }
+  .crafting-header p:not(.eyebrow) { font-size: 13px; }
+  .crafting-version { padding: 4px 7px; font-size: 10px; }
+  .crafting-grid, .craft-side-column, .crafting-reference-grid { grid-template-columns: minmax(0, 1fr); }
+  .craft-name-fields { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .craft-card { padding: 14px; }
+  .craft-json { min-height: 175px; font-size: 12px; }
+  .craft-action-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .craft-action-row button { min-width: 0; padding-inline: 8px; font-size: 12px; }
+  .craft-action-row #craft-register-btn { margin-left: 0; }
+  .craft-confirmations { grid-template-columns: minmax(0, 1fr); }
+  .craft-export-actions { grid-template-columns: minmax(0, 1fr); }
+  .craft-export-actions #craft-export-src-btn { grid-column: auto; }
+  .craft-reference > summary { align-items: flex-start; flex-direction: column; gap: 2px; padding-right: 38px; position: relative; }
+  .craft-reference > summary::after { position: absolute; right: 14px; top: 9px; }
+}
+@media (max-width: 380px) {
+  .crafting-header { display: block; }
+  .crafting-version { display: inline-block; margin-top: 9px; }
+  .craft-action-row { grid-template-columns: minmax(0, 1fr); }
+}

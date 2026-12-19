@@ -368,7 +368,18 @@ button:not(:disabled):active{transform:translateY(1px)}
   main :is(input:not([type=checkbox]):not([type=radio]),select,textarea){font-size:16px;max-width:100%;min-width:0}
   main :is(button,.filebtn,summary){min-height:40px}
   main table:is(.rules,.agg,.files,.survivorTable){display:block;overflow-x:auto;max-width:100%;scrollbar-width:thin}
-  main table.survivorTable :is(input,select){min-width:7rem}
+  /* 移动端把求生者表改成单人卡片，避免最后的“删除”按钮藏在横向滚动区外。 */
+  main table.survivorTable{display:block;width:100%;overflow:visible;table-layout:fixed}
+  main table.survivorTable thead{display:none}
+  main table.survivorTable tbody{display:grid;gap:9px;width:100%}
+  main table.survivorTable tbody tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px 9px;width:100%;padding:10px;background:var(--sunk);border:1px solid var(--line);border-radius:9px}
+  main table.survivorTable tbody td{display:block;min-width:0;padding:0;border:0}
+  main table.survivorTable tbody td:nth-child(1){grid-column:1;grid-row:1}
+  main table.survivorTable tbody td:nth-child(2){grid-column:1/-1;grid-row:2}
+  main table.survivorTable tbody td:nth-child(3){grid-column:1/-1;grid-row:3}
+  main table.survivorTable tbody td:nth-child(4){grid-column:2;grid-row:1;align-self:center}
+  main table.survivorTable :is(input,select){width:100%;min-width:0;max-width:100%}
+  main table.survivorTable tbody td:nth-child(4) button{min-width:54px;padding-inline:10px}
   main .agents,main .split{grid-template-columns:minmax(0,1fr)}
   main .split>*{min-width:0}
   main .costMeter>span{white-space:normal;overflow-wrap:anywhere}

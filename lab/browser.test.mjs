@@ -156,6 +156,18 @@ try {
     assert.deepEqual(exceptions, []);
     assert.deepEqual(blocked, []);
   });
+
+  await test('Crafting 工作台有清晰三步结构、移动导航和响应式排版', async () => {
+    const structure = await evaluate(`(() => {
+      const s=document.getElementById('crafting');
+      return !!s && !!document.querySelector('.top-nav a[href="#crafting"]') &&
+        ['craft-recipe-title','craft-agreement-title','craft-export-title'].every(id=>!!document.getElementById(id)) &&
+        !!s.querySelector('.crafting-grid') && !!s.querySelector('.crafting-reference-grid');
+    })()`);
+    assert.equal(structure, true, 'Crafting 三步工作台或导航链接缺失');
+    const craftButtons = await evaluate("[...document.querySelectorAll('#crafting button')].every(b => { const r=b.getBoundingClientRect(); return r.width > 0 && r.height >= 38; })");
+    assert.equal(craftButtons, true, 'Crafting 按钮触控尺寸或布局异常');
+  });
   await test('两个 Key 独立显示余额，更换为其他接口不查询或残留旧余额', async () => {
     for (const [role,suffix] of [['survivor','A'],['judge','B']]) {
       await set(role+'-base-url','https://api.deepseek.com/v1');

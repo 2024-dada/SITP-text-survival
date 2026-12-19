@@ -72,6 +72,18 @@ for (const page of PAGES) {
   }
   ok(externals.length === 0, '无外部第三方请求' + (externals.length ? '：' + externals.slice(0, 3).join(',') : ''));
   ok(exceptions.length === 0, '无未捕获页面异常' + (exceptions.length ? '：' + exceptions[0].slice(0, 160) : ''));
+  // 响应式巡检：检查全站页面在窄手机至桌面宽度没有整页横溢或按钮被挤出视口。
+  for (const width of [360, 390, 540, 640, 768, 1024, 1440]) {
+    await send('Emulation.setDeviceMetricsOverride', { width, height:900, deviceScaleFactor:1, mobile:width < 600 });
+    const metrics = await evaluate(`(() => {
+      const doc=document.documentElement, body=document.body;
+      const outside=[...document.querySelectorAll('button')].filter(b=>{const r=b.getBoundingClientRect();return r.width>0&&r.height>0&&(r.left < -1||r.right > innerWidth+1);}).length;
+      return {viewport:innerWidth, document:Math.max(doc.scrollWidth,body.scrollWidth), outside};
+    })()`);
+    const clean = metrics.document <= width + 1 && metrics.outside === 0;
+    ok(clean, width + 'px 响应式无横溢/按钮越界' + (clean ? '' : '：' + JSON.stringify(metrics)));
+  }
+  await send('Emulation.setDeviceMetricsOverride', { width:1440, height:900, deviceScaleFactor:1, mobile:false });
 }
 
 console.log('\n========== 结果 ==========');
