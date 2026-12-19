@@ -60,6 +60,11 @@
               <label for="material-quantities-json">各材料初始总量（g）</label><textarea id="material-quantities-json" class="json-input" rows="4" spellcheck="false" placeholder='{"wood": 12000, "fiber": 8000, "stone": 16000, "ore": 6000}'></textarea>
               <label for="material-distribution-json">各地点的分配比例</label><textarea id="material-distribution-json" class="json-input" rows="5" spellcheck="false" placeholder='{"camp": {"wood": 1, "fiber": 1, "stone": 0.5}, "quarry": {"stone": 0.5, "ore": 1}}'></textarea><p class="hint">地点代码如 camp（营地）、grove（林地）、quarry（岩地）。比例为 0–1；每种材料在所有地点的比例合计为 1。请使用英文双引号。</p>
             </details>
+            <details class="config-details"><summary>自定义产物与配方（JSON）</summary><p class="hint">内置 12 种产物（绳索、编织篮、编织鱼笼、纤维网、编织垫、绳梯、木碗、石刃、骨锥、贝壳刀、陶罐、木炭），配方与产率均为模拟设定。留空使用内置；自定义按 id 增补或覆盖（同 id 覆盖内置），在新建实验时生效。质量必须守恒：原料克数之和 = 产量 + 废料。</p>
+              <label for="products-json">产物配方</label><textarea id="products-json" class="json-input" rows="7" spellcheck="false" placeholder='{"fish_basket":{"name":"试验鱼篓","inputs":{"fiber":900,"vine":300},"amount":1000,"waste":200,"time":20},"cord":{"name":"加强绳","inputs":{"fiber":1000},"amount":750,"waste":250,"time":25}}'></textarea>
+              <p class="hint">字段：name 名称、inputs 原料{材料:整数克}、amount 产量克、waste 废料克、time 耗时分钟；可选 output 产物编号（默认同 id）、tool:{kind:impact|cutting|edge,min:0..5} 工具门槛、facility 需完工设施编号、note 说明。材料须为已登记编号；id 用小写英文/数字/下划线。产物自动进入背包并可被求生者感知。</p>
+            </details>
+            <details class="config-details"><summary>查看内置产物目录</summary><div id="product-catalog" class="record-window"></div></details>
           </section>
 </details>
 <div class="pair" id="workspace"><section class="panel" id="controls"><h2>实验与日志</h2>

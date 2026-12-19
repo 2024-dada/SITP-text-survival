@@ -450,6 +450,33 @@ try {
     const text = await evaluate("document.getElementById('daily-output').textContent");
     for (const word of ['本版规则', '自动统计', '进度：第', '异常：', '来源：', '对照：', '建议：', '待核查']) assert.ok(text.includes(word), word);
   });
+  await test('内置产物目录可读，自定义产物在新建实验后生效并进入背包', async () => {
+    await freshSession();
+    const catalog = await evaluate("document.getElementById('product-catalog').textContent");
+    for (const name of ['编织鱼笼', '编织篮', '纤维网', '陶罐', '木碗']) assert.ok(catalog.includes(name), '内置产物目录缺少 ' + name);
+    // 自定义一个产物（质量守恒）
+    await evaluate("document.getElementById('products-json').value = JSON.stringify({fish_basket:{name:'试验鱼篓',inputs:{fiber:900,vine:300},amount:1000,waste:200,time:20}})");
+    await click('new-btn');
+    const s = await saved();
+    assert.equal(s.world.products.fish_basket.name, '试验鱼篓');
+    assert.equal(s.world.config.products.fish_basket.name, '试验鱼篓');
+    const known = await evaluate("JSON.stringify(window.LabCore.perceive(JSON.parse(localStorage.getItem('olorua.lab.session.v1')).world).knownProducts)");
+    assert.ok(known.includes('fish_basket') && known.includes('试验鱼篓'), '自定义产物未进入感知');
+    // 通过单步之外直接调用内核验证产物入背包与质量守恒（不触发模型）
+    const made = await evaluate(`(() => {
+      const w = JSON.parse(localStorage.getItem('olorua.lab.session.v1')).world;
+      const C = window.LabCore;
+      const g = (m,a) => C.act(w, {type:'gather',material:m,amount:a});
+      g('fiber',900); g('vine',300);
+      const before = w.ledger.currentMass;
+      const r = C.act(w, {type:'craft',product:'fish_basket'});
+      return JSON.stringify({ok:r.ok, inv:w.inventory.fish_basket, before, after:w.ledger.currentMass});
+    })()`);
+    const m = JSON.parse(made);
+    assert.equal(m.ok, true);
+    assert.equal(m.inv, 1000);
+    assert.equal(m.before, m.after, '自定义产物破坏质量账');
+  });
   await test('报告第 19 节含自动统计、结束三重点与研发阶段本局记录', async () => {
     await freshSession();
     await click('report-generate-btn');

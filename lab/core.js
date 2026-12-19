@@ -82,7 +82,17 @@
     slag: Object.freeze({ name: '炉渣', unit: 'g', source: '模拟设定' }),
     oxygen: Object.freeze({ name: '环境氧气', unit: 'g', source: '模拟设定' }),
     exhaust: Object.freeze({ name: '混合废气', unit: 'g', source: '模拟设定' }),
-    grindstone: Object.freeze({ name: '模拟磨石原料（粗分类）', unit: 'g', source: '模拟设定，未建成独立磨石工具' })
+    grindstone: Object.freeze({ name: '模拟磨石原料（粗分类）', unit: 'g', source: '模拟设定，未建成独立磨石工具' }),
+    basket: Object.freeze({ name: '编织篮', unit: 'g', source: '模拟产物，编织设定' }),
+    fish_trap: Object.freeze({ name: '编织鱼笼', unit: 'g', source: '模拟产物，不代表本岛有可捕鱼资源' }),
+    net: Object.freeze({ name: '纤维网', unit: 'g', source: '模拟产物' }),
+    mat: Object.freeze({ name: '编织垫', unit: 'g', source: '模拟产物' }),
+    rope_ladder: Object.freeze({ name: '绳梯', unit: 'g', source: '模拟产物' }),
+    wooden_bowl: Object.freeze({ name: '木碗', unit: 'g', source: '模拟产物' }),
+    stone_blade: Object.freeze({ name: '石刃', unit: 'g', source: '模拟产物' }),
+    bone_awl: Object.freeze({ name: '骨锥', unit: 'g', source: '模拟产物' }),
+    shell_knife: Object.freeze({ name: '贝壳刀', unit: 'g', source: '模拟产物' }),
+    clay_pot: Object.freeze({ name: '陶罐', unit: 'g', source: '模拟产物，虚构烧制设定' })
   });
   // 属性是 0..5 的无量纲模拟等级，不代表实测物理性质。
   var properties = Object.freeze({
@@ -99,7 +109,10 @@
     stone_piece: { hardness: 4, toughness: 3, edge: 4 },
     shaped_clay: { plasticity: 3 }, dry_clay: { hardness: 1 }, ceramic: { hardness: 3, toughness: 1, edge: 2 },
     iron: { hardness: 5, toughness: 5, edge: 4 }, copper: { hardness: 3, toughness: 4, edge: 3 },
-    metal: { hardness: 4, toughness: 4, edge: 3 }
+    metal: { hardness: 4, toughness: 4, edge: 3 },
+    basket: { toughness: 2 }, fish_trap: { toughness: 2 }, net: { toughness: 2 }, mat: { toughness: 2 },
+    rope_ladder: { toughness: 4 }, wooden_bowl: {}, stone_blade: { hardness: 4, edge: 4 },
+    bone_awl: { hardness: 3, edge: 3 }, shell_knife: { hardness: 2, edge: 3 }, clay_pot: { hardness: 3 }
   });
   Object.keys(properties).forEach(function (key) { Object.freeze(properties[key]); });
   // 每个转换输出 80%，余量为碎屑。行动风险为 20%，失败消耗 10% 为碎屑。
@@ -111,6 +124,25 @@
     shape: Object.freeze({ clay: 'shaped_clay' }),
     dry: Object.freeze({ shaped_clay: 'dry_clay' }),
     cool: Object.freeze({ hot_iron: 'iron', hot_copper: 'copper' })
+  });
+
+  /* 产物目录：所有条目都是模拟设定，工艺、配比、产率、耗时均为虚构，不代表现实。
+     每个产物：name、inputs（材料→整数克）、output（产物材料编号）、waste（碎屑克）、time（分钟）、
+     tool?（所需工具能力 min 与 kind）、facility?（需要完工的设施）。质量账按输入=输出+废料+工具磨损守恒。
+     builtin 为内置产物；研究者可用 config.products 增补或覆盖（同 id 覆盖），见 create。 */
+  var BUILTIN_PRODUCTS = Object.freeze({
+    cord:        Object.freeze({ name:'绳索', inputs:{ fiber:1000 }, output:'cord', amount:800, waste:200, time:25 }),
+    basket:      Object.freeze({ name:'编织篮', inputs:{ fiber:1200, vine:600 }, output:'basket', amount:1500, waste:300, time:40, tool:{ kind:'cutting', min:0 } }),
+    fish_trap:   Object.freeze({ name:'编织鱼笼', inputs:{ vine:1600, cord:400, branch:600 }, output:'fish_trap', amount:2200, waste:400, time:55, note:'虚构编织设定，不代表本岛有可捕鱼资源' }),
+    net:         Object.freeze({ name:'纤维网', inputs:{ cord:1200, fiber:800 }, output:'net', amount:1700, waste:300, time:45 }),
+    mat:         Object.freeze({ name:'编织垫', inputs:{ fiber:1000, bark:800 }, output:'mat', amount:1500, waste:300, time:35 }),
+    rope_ladder: Object.freeze({ name:'绳梯', inputs:{ cord:1600, branch:1000 }, output:'rope_ladder', amount:2200, waste:400, time:60 }),
+    wooden_bowl: Object.freeze({ name:'木碗', inputs:{ wood:1000 }, output:'wooden_bowl', amount:700, waste:300, time:30, tool:{ kind:'cutting', min:6 } }),
+    stone_blade: Object.freeze({ name:'石刃', inputs:{ flint:1000 }, output:'stone_blade', amount:800, waste:200, time:35, tool:{ kind:'impact', min:6 } }),
+    bone_awl:    Object.freeze({ name:'骨锥', inputs:{ bone:800 }, output:'bone_awl', amount:600, waste:200, time:30, tool:{ kind:'cutting', min:6 } }),
+    shell_knife: Object.freeze({ name:'贝壳刀', inputs:{ shell:1000 }, output:'shell_knife', amount:700, waste:300, time:30, tool:{ kind:'cutting', min:6 } }),
+    clay_pot:    Object.freeze({ name:'陶罐', inputs:{ dry_clay:1200 }, output:'clay_pot', amount:900, waste:300, time:40, facility:'kiln', note:'需完工窑；虚构烧制设定' }),
+    charcoal:    Object.freeze({ name:'木炭', inputs:{ wood:1000 }, output:'charcoal', amount:300, waste:700, time:30, facility:'charcoal_pit', note:'模拟产物；与 burn 模式不同，此配方把余量全部记为碎屑以保持质量账' })
   });
   var own = function (object, key) { return Object.prototype.hasOwnProperty.call(object, key); };
   var finite = function (number) { return typeof number === 'number' && Number.isFinite(number); };
@@ -145,6 +177,44 @@
       regeneration: configNumber(regeneration, 0, 0, 1000000, true, 'regeneration'),
       resourceScale: configNumber(config.resourceScale, 1, 0, 100, false, 'resourceScale')
     };
+    // 自定义产物：{ id: { name, inputs:{材料:克}, output, amount, waste, time, tool?, facility?, note? } }
+    // 同 id 覆盖内置；只增补产物，不改其他内核规则。全部为模拟设定。
+    var isPlain = function (v) { return v && typeof v === 'object' && !Array.isArray(v); };
+    var products = {};
+    Object.keys(BUILTIN_PRODUCTS).forEach(function (id) { products[id] = JSON.parse(JSON.stringify(BUILTIN_PRODUCTS[id])); });
+    if (config.products !== undefined) {
+      if (!isPlain(config.products)) throw new TypeError('自定义产物必须是对象');
+      Object.keys(config.products).forEach(function (id) {
+        if (!/^[a-z][a-z0-9_]{0,39}$/.test(id)) throw new TypeError('产物编号须为 1–40 位小写英文/数字/下划线');
+        var r = config.products[id];
+        if (!isPlain(r) || typeof r.name !== 'string' || !r.name.trim() || r.name.length > 60) throw new TypeError('产物 ' + id + ' 缺少合法名称');
+        if (!isPlain(r.inputs) || !Object.keys(r.inputs).length) throw new TypeError('产物 ' + id + ' 缺少原料配方');
+        var inputs = {};
+        Object.keys(r.inputs).forEach(function (m) {
+          var g = r.inputs[m];
+          if (!/^[a-z][a-z0-9_]{0,39}$/.test(m) || !Number.isSafeInteger(g) || g < 1 || g > 1000000) throw new TypeError('产物 ' + id + ' 的原料 ' + m + ' 克数无效');
+          inputs[m] = g;
+        });
+        var amount = r.amount === undefined ? Math.max(1, Math.round(Object.keys(inputs).reduce(function (n, m) { return n + inputs[m]; }, 0) * 0.8)) : r.amount;
+        var waste = r.waste === undefined ? 0 : r.waste;
+        var time = r.time === undefined ? 30 : r.time;
+        if (!Number.isSafeInteger(amount) || amount < 1 || amount > 1000000 || !Number.isSafeInteger(waste) || waste < 0 || waste > 1000000 ||
+            !Number.isSafeInteger(time) || time < 1 || time > 10000) throw new TypeError('产物 ' + id + ' 的产量/废料/耗时无效');
+        var recipe = { name:r.name.trim(), inputs:inputs, output: typeof r.output === 'string' && r.output ? r.output : id, amount:amount, waste:waste, time:time };
+        if (r.tool !== undefined) {
+          if (!isPlain(r.tool) || !['impact','cutting','edge'].includes(r.tool.kind) || !Number.isSafeInteger(r.tool.min) || r.tool.min < 0 || r.tool.min > 5) throw new TypeError('产物 ' + id + ' 的工具要求无效');
+          recipe.tool = { kind:r.tool.kind, min:r.tool.min };
+        }
+        if (r.facility !== undefined) {
+          if (typeof r.facility !== 'string' || !r.facility.trim()) throw new TypeError('产物 ' + id + ' 的设施要求无效');
+          recipe.facility = r.facility.trim();
+        }
+        if (r.note !== undefined) recipe.note = String(r.note).slice(0, 500);
+        var inputSum = Object.keys(inputs).reduce(function (n, m) { return n + inputs[m]; }, 0);
+        if (inputSum !== amount + waste) throw new TypeError('产物 ' + id + ' 质量不守恒：原料 ' + inputSum + ' g 应等于产量 ' + amount + ' + 废料 ' + waste + ' g');
+        products[id] = recipe;
+      });
+    }
     var rng = hashSeed(seed);
     function amount(base) {
       rng = (Math.imul(rng, 1664525) + 1013904223) >>> 0;
@@ -167,7 +237,7 @@
     var state = {
       version: VERSION,
       assumptions: '全部属性与参数均为模拟设定；矿产虚构，非 Olorua 实测。',
-      config: settings, steps: 0, timeMinutes: 0, position: 'camp',
+      config: settings, products: products, steps: 0, timeMinutes: 0, position: 'camp',
       body: { energy: 'unlimited', food: 'unlimited', water: 'unlimited' },
       inventory: {}, tools: [], nextToolId: 1,
       locations: {
@@ -226,6 +296,7 @@
     });
     if (quantities) settings.materialQuantities = JSON.parse(JSON.stringify(quantities));
     if (distribution) settings.materialDistribution = JSON.parse(JSON.stringify(distribution));
+    if (config.products !== undefined) settings.products = JSON.parse(JSON.stringify(config.products));
     state.ledger.initialMass = totalMass(state);
     state.ledger.currentMass = state.ledger.initialMass;
     return state;
@@ -289,6 +360,11 @@
         }) },
       inventory: nonzero(state.inventory),
       tools: state.tools.map(toolView),
+      // 可做产物：只给编号、名称、所需原料和工具/设施要求，让求生者知道能造什么；数值为模拟设定。
+      knownProducts: Object.keys(state.products || products).map(function (id) {
+        var r = (state.products || products)[id];
+        return { id:id, name:r.name, inputs:r.inputs, tool:r.tool || null, facility:r.facility || null };
+      }),
       timeMinutes: state.timeMinutes, steps: state.steps,
       body: { energy: state.body.energy, food: state.body.food, water: state.body.water }
     };
@@ -607,10 +683,23 @@
               state.tools.push(woodTool); record(event.outputs, 'wood_tool', 800, 'tool:' + woodTool.id);
               success('木制工具加工完成', 30); break;
             }
-            if (action.product !== 'cord') { fail('该制造配方待研究'); state.pendingResearch.push({ step: state.steps, action: savedAction, reason: message }); break; }
-            if (!has(state.inventory, 'fiber', 1000)) { fail('制造绳索需要 1000 g 纤维'); break; }
-            take('fiber', 1000); produce('cord', 800); discard('debris', 200);
-            success('制造绳索完成', 25);
+            var catalog = state.products || products;
+            var recipe = typeof action.product === 'string' ? catalog[action.product] : null;
+            if (!recipe) { fail('该产物配方待研究'); state.pendingResearch.push({ step: state.steps, action: savedAction, reason: message }); break; }
+            var missing = Object.keys(recipe.inputs).filter(function (m) { return !has(state.inventory, m, recipe.inputs[m]); });
+            if (missing.length) { fail('制造' + recipe.name + '缺少原料：' + missing.join('、')); break; }
+            if (recipe.tool && action.useTool !== false) {
+              var makingTool = toolById(action.toolId);
+              if (!makingTool || makingTool.mass <= 0 || makingTool.durability <= 0 || capability(makingTool)[recipe.tool.kind] < recipe.tool.min) {
+                fail('制造' + recipe.name + '需要能力达标的完好工具'); break;
+              }
+              useTool(makingTool);
+            }
+            if (recipe.facility && !ready(recipe.facility)) { fail('制造' + recipe.name + '需要完工的' + recipe.facility); break; }
+            Object.keys(recipe.inputs).forEach(function (m) { take(m, recipe.inputs[m]); });
+            produce(recipe.output, recipe.amount);
+            if (recipe.waste) discard('debris', recipe.waste);
+            success('制造' + recipe.name + '完成', recipe.time);
             break;
           }
           case 'build': {
@@ -713,5 +802,5 @@
   }
 
   return Object.freeze({ VERSION: VERSION, materials: materials, properties: properties, processes: processes,
-    create: create, perceive: perceive, act: act });
+    BUILTIN_PRODUCTS: BUILTIN_PRODUCTS, create: create, perceive: perceive, act: act });
 }));

@@ -123,7 +123,7 @@
       if ($('initial-tech-level')) $('initial-tech-level').value = x.settings.techLevel || 'none';
       if ($('tech-level')) $('tech-level').value = x.settings.techLevel || 'none';
       if ($('carry-experience')) $('carry-experience').checked = !!x.settings.carryExperience;
-      for (const [id, key] of [['material-types-json','materialTypes'], ['material-quantities-json','materialQuantities'], ['material-distribution-json','materialDistribution'], ['materials-config','materialsConfig']]) {
+      for (const [id, key] of [['material-types-json','materialTypes'], ['material-quantities-json','materialQuantities'], ['material-distribution-json','materialDistribution'], ['materials-config','materialsConfig'], ['products-json','products']]) {
         if ($(id)) $(id).value = x.world.config[key] === undefined ? '' : JSON.stringify(x.world.config[key], null, 2);
       }
       x.inheritedExperience = Array.isArray(x.inheritedExperience) ? x.inheritedExperience : [];
@@ -285,13 +285,13 @@
       if (inFlight()) throw Error('请等待当前请求完成。');
       if (!Number.isInteger(budget) || budget < 1 || (!plan && (!Number.isInteger(freq) || freq < 1))) throw Error('调用上限和审查间隔必须是正整数');
       const config = plan ? worldConfig(plan) : { seed, maxSteps, resourceScale, wear: checked('enable-wear'), regeneration: checked('enable-regeneration') };
-      if (!plan) for (const [id, key] of [['material-types-json','materialTypes'], ['material-quantities-json','materialQuantities'], ['material-distribution-json','materialDistribution'], ['materials-config','materialsConfig']]) {
+      if (!plan) for (const [id, key] of [['material-types-json','materialTypes'], ['material-quantities-json','materialQuantities'], ['material-distribution-json','materialDistribution'], ['materials-config','materialsConfig'], ['products-json','products']]) {
         const raw = value(id).trim();
         if (raw) { try { config[key] = JSON.parse(raw); } catch (_) { throw Error(id + ' 不是有效 JSON'); } }
       }
       const world = LabCore.create(config);
-      for (const key of ['materialTypes', 'materialQuantities', 'materialDistribution', 'materialsConfig']) {
-        if (config[key] !== undefined && (!world.config || JSON.stringify(world.config[key]) !== JSON.stringify(config[key]))) throw Error('当前内核尚未接入 ' + key + '，无法使用自定义材料配置');
+      for (const key of ['materialTypes', 'materialQuantities', 'materialDistribution', 'materialsConfig', 'products']) {
+        if (config[key] !== undefined && (!world.config || JSON.stringify(world.config[key]) !== JSON.stringify(config[key]))) throw Error('当前内核尚未接入 ' + key + '，无法使用自定义配置');
       }
       if (previous) {
         if (!save()) throw Error('当前实验尚未安全保存，新建已取消');
@@ -438,7 +438,7 @@
     return { 当前位置: p.location.name, 附近线索_交互代码不证明材质: labels, 地面可见物品: Object.keys(p.location.ground || {}).map(k => LabCore.materials[k]?.name || '未辨识物品'), 可走方向: p.location.exits, 自己的物品: p.inventory, 自己的工具: p.tools, 附近设施: p.location.facilities, 模拟时间_分钟: p.timeMinutes, 近期经历: experienceFrom(session).slice(-6), 研究者干预: checked('allow-intervention') ? session.notes.filter(n => n.forSurvivor).slice(-2).map(n => n.text) : [] };
   }
   // 这里只说明可提交的接口格式，不提供研究资料、配方或后台状态；内核扩展时由其导出 actionGrammar。
-  const actionGrammar = '请只输出 JSON，例如 {"action":{"type":"move","direction":"north"},"thought":"理由"}。行动格式：observe；move direction；gather/pickup/dig material、整数克数 amount、可选 toolId；transport direction（take/drop/store/retrieve）、material、amount；knap；craft product、可选 toolId；bind toolId、可选 material；repair 或 test 指定 toolId 或 facility；assemble head、handle、binding；dismantle toolId；build facility；burn mode、可选 facility；smelt 可选 material、fuel；strike/cut/crush/grind/shape/dry/cool/heat 指定 material、整数克数 amount，可选 toolId、fuel。代码只表示行动接口，不代表已知配方或一定可行。未知行动记为待研究，结果由环境反馈。';
+  const actionGrammar = '请只输出 JSON，例如 {"action":{"type":"move","direction":"north"},"thought":"理由"}。行动格式：observe；move direction；gather/pickup/dig material、整数克数 amount、可选 toolId；transport direction（take/drop/store/retrieve）、material、amount；knap；craft product、可选 toolId（product 填当前观察里 knownProducts 的编号，如 cord、fish_trap、basket、net、stone_blade、clay_pot，也可填研究者自定义产物）；bind toolId、可选 material；repair 或 test 指定 toolId 或 facility；assemble head、handle、binding；dismantle toolId；build facility；burn mode、可选 facility；smelt 可选 material、fuel；strike/cut/crush/grind/shape/dry/cool/heat 指定 material、整数克数 amount，可选 toolId、fuel。代码只表示行动接口，不代表已知配方或一定可行。未知行动记为待研究，结果由环境反馈。';
   window.LabActionGrammar = actionGrammar;
   function reviewContext() {
     return secretClean({ experimentId: session.id, rules: LabCore.VERSION, world: session.world, materials: LabMaterials.materials, question: session.settings.question, sources: session.sources, priorReviews: session.reviews, guidance: $('judge-knowledge').value, roadmap: '材料科学调研、材料底板、加工推理、工具设施、自主探索经验、科学审查与对照。均待验证。' });
@@ -660,7 +660,7 @@
     try { archives = JSON.parse(localStorage.getItem(ARCHIVE) || '[]'); if (!Array.isArray(archives)) archives = []; } catch (_) {}
     const pending = (session.reviews || []).filter(x => x.status === '待研究者复核');
     const nextPlan = pending.length ? '请研究者核对以下未处理意见，再决定是否设计下一轮实验；当前没有新增已验证规则。' : '尚无可直接执行的下一轮建议；请先选定一个材料或资源条件作对照。';
-      return { experiment:{ id:session.id, purpose:session.settings.question, direction:session.settings.direction || pending[0]?.description || '', created:session.created, model:session.settings.models, initialWorld:session.initialWorld || null, inheritedExperience:session.inheritedExperience || [] }, world:session.world, config:session.settings, reviews:session.reviews, reviewHighlights:session.reviewHighlights || [], chat:session.chats, sources:session.sources, usage:session.usage, roadmap:{ status:'待验证：本地规则与模拟接口；尚无真实付费模型长跑或科学验收；核心为粗分类，部分材料及行为尚未实现。', next:nextPlan, phases:LabPhaseStatus() }, autoSummary:autoSummary(), boundary:BETA, credentials:{ apiKey:readModel('survivor').key, secretKey:readModel('judge').key } };
+      return { experiment:{ id:session.id, purpose:session.settings.question, direction:session.settings.direction || pending[0]?.description || '', created:session.created, model:session.settings.models, initialWorld:session.initialWorld || null, inheritedExperience:session.inheritedExperience || [] }, world:session.world, products:session.world.products || LabCore.BUILTIN_PRODUCTS, config:session.settings, reviews:session.reviews, reviewHighlights:session.reviewHighlights || [], chat:session.chats, sources:session.sources, usage:session.usage, roadmap:{ status:'待验证：本地规则与模拟接口；尚无真实付费模型长跑或科学验收；核心为粗分类，部分材料及行为尚未实现。', next:nextPlan, phases:LabPhaseStatus() }, autoSummary:autoSummary(), boundary:BETA, credentials:{ apiKey:readModel('survivor').key, secretKey:readModel('judge').key } };
   }
   function researchData() {
     const data = reportData(); data.daily = session.daily || []; data.notes = session.notes || []; data.archives = []; try { const a = JSON.parse(localStorage.getItem(ARCHIVE) || '[]'); if (Array.isArray(a)) data.archives = a; } catch (_) {} return data;
@@ -766,6 +766,14 @@
     if (!save()) { if (old) session.daily[index] = old; else session.daily.pop(); plain('daily-status', '今日记录未保存，输入已保留。'); renderDaily(); return; }
     plain('daily-status', '每日记录已保存；同日期再次保存会更新该日记录。'); render();
   });
+  function productCatalogText(catalog) {
+    return Object.entries(catalog).map(([id, r]) => {
+      const inputs = Object.entries(r.inputs).map(([m, g]) => (LabCore.materials[m]?.name || m) + ' ' + g + 'g').join('、');
+      const req = [r.tool ? '工具 ' + r.tool.kind + '≥' + r.tool.min : '', r.facility ? '需完工设施 ' + r.facility : ''].filter(Boolean).join('；');
+      return r.name + '（' + id + '）｜原料 ' + inputs + ' → 产物 ' + r.amount + 'g、废料 ' + r.waste + 'g、' + r.time + ' 分钟' + (req ? '｜' + req : '') + (r.note ? '｜' + r.note : '');
+    }).join('\n');
+  }
+  show('product-catalog', '内置产物（均为虚构模拟设定，非现实工艺）：\n' + productCatalogText(LabCore.BUILTIN_PRODUCTS));
   show('material-catalog', LabMaterials.materials.map(m => m.name + '｜' + m.statusLabel + (m.coreKey ? '（内核粗分类：' + m.coreKey + '）' : '') + '｜' + m.description + '\n属性：' + Object.keys(m.properties).join('、') + '（数值、单位、来源及适用条件均待查，模拟目录、待审核）').join('\n\n'));
   show('material-properties', LabMaterials.materials.map(m => {
     const real = Object.entries(m.properties).map(([k, v]) => k + '=' + (v.value === null ? '待查' : v.value) + '（' + (v.unitStatus || '单位待查') + '，' + (v.source || '来源待查') + '）').join('；');

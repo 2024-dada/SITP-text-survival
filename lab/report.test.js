@@ -243,3 +243,13 @@ test('本机归档显示版本和参数差异、缺失及因果限制并递归�
   assertNoSecrets(report.json(data), ['archive-secret-value']);
   assert.match(section(report.generate({ world }), 16), /本机归档未提供/);
 });
+
+test('第 4 节纳入产物目录，配方与产率标为模拟设定', () => {
+  const md = report.generate({ products: { fish_trap: { name: '编织鱼笼', inputs: { vine: 1600 }, amount: 1200, waste: 400, time: 55, note: '虚构编织设定' } } });
+  const s4 = section(md, 4);
+  assert.match(s4, /产物目录/);
+  assert.match(s4, /模拟设定，非现实工艺/);
+  assert.match(s4, /编织鱼笼/);
+  assert.match(s4, /vine 1600|虚构编织设定/);
+  assert.match(section(report.generate(), 4), /未提供产物目录/);
+});

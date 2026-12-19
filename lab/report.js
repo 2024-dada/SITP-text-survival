@@ -241,7 +241,7 @@
       ['1. 实验基本信息', block(d.experiment)],
       ['2. 本次研究目的', block(pick(exp, ['purpose', 'objective', 'goal', 'description']))],
       ['3. 模型与参数配置', block({ config: d.config, usage: d.usage })],
-      ['4. 初始环境与材料条件', '以下为虚构模拟环境，不代表本岛实测。\n\n' + block(exp.initialWorld || { config: world.config, initialMass: world.ledger && world.ledger.initialMass })],
+      ['4. 初始环境与材料条件', '以下为虚构模拟环境，不代表本岛实测。\n\n' + block(exp.initialWorld || { config: world.config, initialMass: world.ledger && world.ledger.initialMass }) + '\n\n产物目录（配方与产率均为模拟设定，非现实工艺）：\n' + block(d.products, '未提供产物目录')],
       ['5. 实验过程概述', '按事件记录统计；未知状态和缺失时间不作为失败或零时长。\n\n' + block({ totals, failures, unknownMechanisms }) + '\n\n原始行动记录：\n' + block(events, '尚无行动记录')],
       ['6. 关键技术发展时间线', '采集、搬运、加工、工具与设施相关行动，按原记录顺序列出（包括失败）。\n\n' + block(timeline, '尚无相关记录')],
       ['7. AI 自主发现与创新行为', '待研究不等于已发现或已验证的机制。\n\n' + block(world.pendingResearch, '未记录待研究行为；不能推断不存在创新')],

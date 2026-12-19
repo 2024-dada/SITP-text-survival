@@ -464,3 +464,66 @@ test('绑扎材料影响工具性能并支持非石制工具', () => {
   attempt(s, { type: 'bind', toolId: tool.id, material: 'vine' }, false);
   attempt(s, { type: 'dismantle', toolId: tool.id });
 });
+
+test('内置产物目录：12 种产物均为模拟设定且质量守恒', () => {
+  const P = core.BUILTIN_PRODUCTS;
+  assert.equal(Object.keys(P).length, 12);
+  for (const [id, r] of Object.entries(P)) {
+    const sum = Object.values(r.inputs).reduce((a, b) => a + b, 0);
+    assert.equal(sum, r.amount + r.waste, id + ' 质量不守恒');
+    assert.ok(r.name && r.time >= 1, id + ' 缺少名称/耗时');
+    assert.ok(core.materials[r.output], id + ' 产物材料未登记');
+  }
+  for (const id of ['fish_trap', 'basket', 'net', 'mat', 'rope_ladder', 'wooden_bowl', 'clay_pot']) assert.ok(P[id], '缺少产物 ' + id);
+  assert.match(P.fish_trap.note, /不代表本岛/);
+});
+
+test('编织鱼笼：采集原料后造出产物，质量账守恒', () => {
+  const s = core.create({ wear: 0 });
+  gather(s, 'vine', 1600); gather(s, 'fiber', 400 + 1000); gather(s, 'branch', 600);
+  // 先把 400 纤维用于绳索（鱼笼需要 cord 400）
+  attempt(s, { type: 'craft', product: 'cord' });
+  const r = attempt(s, { type: 'craft', product: 'fish_trap' });
+  assert.equal(s.inventory.fish_trap, 2200);
+  assert.ok(r.event.outputs.some(o => o.material === 'fish_trap' && o.mass === 2200));
+  assert.ok(core.perceive(s).inventory.fish_trap === 2200);
+});
+
+test('工具与设施门槛：木碗需切割工具，陶罐需完工窑', () => {
+  const s = core.create({ wear: 0 });
+  gather(s, 'wood', 1000);
+  attempt(s, { type: 'craft', product: 'wooden_bowl' }, false); // 无工具失败
+  gather(s, 'stone', 1000); gather(s, 'fiber', 1000);
+  attempt(s, { type: 'craft', product: 'cord' });
+  attempt(s, { type: 'knap' });
+  const toolId = s.tools[0].id;
+  gather(s, 'wood', 1000);
+  attempt(s, { type: 'craft', product: 'wooden_bowl', toolId }); // 有工具成功
+  assert.equal(s.inventory.wooden_bowl, 700);
+  gather(s, 'clay', 1200);
+  attempt(s, { type: 'shape', material: 'clay', amount: 1200 });
+  attempt(s, { type: 'dry', material: 'shaped_clay', amount: 960 });
+  attempt(s, { type: 'craft', product: 'clay_pot' }, false); // 无窑失败
+});
+
+test('自定义产物：增补、覆盖内置、感知可见、产物入背包质量守恒', () => {
+  const s = core.create({ wear: 0, products: {
+    fish_basket: { name: '试验鱼篓', inputs: { fiber: 900, vine: 300 }, amount: 1000, waste: 200, time: 20 },
+    cord: { name: '加强绳', inputs: { fiber: 1000 }, amount: 750, waste: 250, time: 25 }
+  } });
+  const p = core.perceive(s).knownProducts;
+  assert.ok(p.find(x => x.id === 'fish_basket' && x.name === '试验鱼篓'));
+  assert.ok(p.find(x => x.id === 'cord' && x.name === '加强绳'));
+  assert.equal(s.products.cord.amount, 750);
+  gather(s, 'fiber', 900); gather(s, 'vine', 300);
+  attempt(s, { type: 'craft', product: 'fish_basket' });
+  assert.equal(s.inventory.fish_basket, 1000);
+});
+
+test('自定义产物校验：编号、配方、质量守恒、工具要求非法时拒绝', () => {
+  assert.throws(() => core.create({ products: { 'Bad-ID': { name: 'x', inputs: { fiber: 100 } } } }), /编号/);
+  assert.throws(() => core.create({ products: { good: { name: 'x', inputs: {} } } }), /配方/);
+  assert.throws(() => core.create({ products: { good: { name: 'x', inputs: { fiber: 100 }, amount: 90, waste: 5 } } }), /守恒/);
+  assert.throws(() => core.create({ products: { good: { name: 'x', inputs: { fiber: 100 }, amount: 80, waste: 20, tool: { kind: 'heat', min: 1 } } } }), /工具/);
+  assert.ok(core.create({ products: { good: { name: 'x', inputs: { fiber: 100 }, amount: 80, waste: 20 } } }));
+});
