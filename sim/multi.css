@@ -380,3 +380,8 @@ button:not(:disabled):active{transform:translateY(1px)}
   #story{min-height:250px;height:58dvh}
 }
 @media(prefers-reduced-motion:reduce){.launch a:hover,button:not(:disabled):active{transform:none}}
+
+.tuning{margin:8px 0}
+.tuning>summary{color:var(--acc);font-size:.92rem;cursor:pointer}
+.tuning[open]{padding:10px 12px;background:var(--sunk);border-radius:10px}
+.tuning .row:last-child{margin-bottom:2px}

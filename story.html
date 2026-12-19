@@ -68,13 +68,14 @@ ol.rules .del{padding:3px 9px}
       <div class="row"><label>模型 <input id="modelName" type="text" placeholder="点这里选模型" list="modelList"><datalist id="modelList"></datalist></label></div>
       <div class="row"><label>Key <input id="apiKey" type="password" autocomplete="off"></label><button id="testConn" type="button" class="primary">测试</button> <button type="button" class="tjLink" title="在新标签页打开同济大学 AGI 平台（申请或查看同济 Key）" onclick="window.open('https://agi.tongji.edu.cn','_blank','noopener')">同济 AGI ↗</button></div>
       <details><summary>地址（一般不用改）</summary><div class="row"><label>接口地址 <input id="baseUrl" type="text" size="30"></label><button id="listModels" type="button">获取模型列表</button></div></details>
-      <div class="row"><label><input id="thinking" type="checkbox" checked> 先思考（思考记下来、带进后面几步）</label></div>
+      <div class="row"><label><input id="thinking" type="checkbox" checked> 先思考再行动</label></div>
       <div id="ollamaHelp" class="hint" hidden>本地 Ollama 不用 Key，模型名填 <code>ollama list</code> 里的名字。第一次用要先按主页“模型连接”里的说明设置 OLLAMA_ORIGINS。</div>
       <p id="connMsg" class="hint"></p>
     </div>
     <div class="agent" data-role="i">
       <h3>岛屿</h3>
-      <div class="row"><label><input id="iOn" type="checkbox" checked> 让岛屿 AI 描述岛上的变化</label><label>每 <input id="iEvery" type="number" value="6" min="1" max="24" style="width:52px"> 小时一次</label></div>
+      <div class="row"><label><input id="iOn" type="checkbox" checked> 启用岛屿描述</label><label>每 <input id="iEvery" type="number" value="6" min="1" max="24" style="width:52px"> 小时一次</label></div>
+      <details class="tuning" id="islandSettings"><summary>岛屿连接设置</summary>
       <div class="row"><label><input id="iSame" type="checkbox" checked> 和求生者用同一个连接</label></div>
       <div class="sub">
         <div class="row"><label>来源 <select id="iProvider"><option value="remote">在线 API（DeepSeek 等）</option><option value="tongji">同济大学 AGI</option><option value="ollama">本地 Ollama（免费）</option></select></label></div>
@@ -84,27 +85,28 @@ ol.rules .del{padding:3px 9px}
         <div class="row"><label><input id="iThink" type="checkbox"> 先思考</label></div>
         <p id="iMsg" class="hint"></p>
       </div>
+  <div class="row"><label><input id="keepKeys" type="checkbox"> 记住岛屿的 Key（仅本机浏览器）</label></div>
+      </details>
     </div>
   </div>
-  <div class="row"><label><input id="keepKeys" type="checkbox"> 记住岛屿的 Key（仅本机浏览器）</label></div>
   <p id="balance" class="hint" aria-live="polite"></p>
   <div id="costMeter" class="costMeter" aria-live="polite"></div>
 </section>
 
 <section class="card" id="experiment">
-  <h2><span class="n">2</span>开始最终模拟</h2>
-  <div class="row"><label title="打开后求生者没有动作清单，像真人一样用一句话说要做什么；裁判把它翻成规则里的动作，清单外的做法（做工具、搭棚子……）由裁判判定、程序按硬上限截住、按种子掷骰。这样跑的局记为 sim-rules-2.5.0+referee-v3+free-v1，不能与别的局混训。"><input id="freeform" type="checkbox" checked> 求生者自由行动（不限动作清单，由裁判翻译和裁决）</label></div>
+  <h2><span class="n">2</span>实验设置</h2>
+  <div class="row"><label title="打开后求生者没有动作清单，像真人一样用一句话说要做什么；裁判把它翻成规则里的动作，清单外的做法（做工具、搭棚子……）由裁判判定、程序按硬上限截住、按种子掷骰。这样跑的局记为 sim-rules-2.5.0+referee-v3+free-v1，不能与别的局混训。"><input id="freeform" type="checkbox" checked> 允许自由行动</label></div>
   <p>新故事 · 最后一个人类。没有救援或外部补给，每次实验独立开始。观察期只供研究者使用，最长 365 天，长局会增加模型调用量。旧故事续跑保留原情景。</p>
   <div class="row"><label>独立实验次数 <input id="stLives" type="number" value="1" min="1" max="50"></label><label>每次观察 <input id="stDays" type="number" value="10" min="1" max="365"> 天</label></div>
   <label class="persona">性格特长（可选）<textarea id="stPersona" rows="3" placeholder="写给求生者的人物设定：性格、特长、你给它的指示。例如：谨慎、动手能力强，会打绳结；先找水源，不要冒险下海。"></textarea></label>
   <p class="hint">开始前求生者会先读这段文字，写下自己的角色设定，再读规则栏里的规则，然后才上岸。</p>
-  <details><summary>更多设置</summary><div class="row"><label>种子 <input id="stSeed" type="number" placeholder="留空随机" step="1"></label><label><input id="stVary" type="checkbox" checked> 每条命换种子（岛屿与天气）</label></div>种子决定五年资料中的起始日。底板提供区域边界，岛上各处的天气由局地模型推算。导出日记可查看各条命的种子和底板。固定环境对照请填入种子并取消勾选。<div class="row"><label><input id="stReview" type="checkbox" checked> 每条命的反思写好后先暂停，等我改完再开下一条命</label></div>不勾选时，反思原文自动加入下一轮记忆。</details>
-  <div class="row"><button id="stStart" class="primary" type="button">开始最终模拟</button><button id="stPause" type="button" disabled>暂停</button><button id="stResume" type="button" disabled>继续</button><button id="stExport" type="button" disabled>导出全文 txt</button><button id="stClear" type="button" disabled>清空</button></div>
+  <details><summary>种子与反思设置</summary><div class="row"><label>种子 <input id="stSeed" type="number" placeholder="留空随机" step="1"></label><label><input id="stVary" type="checkbox" checked> 每条命换种子（岛屿与天气）</label></div>种子决定五年资料中的起始日。底板提供区域边界，岛上各处的天气由局地模型推算。导出日记可查看各条命的种子和底板。固定环境对照请填入种子并取消勾选。<div class="row"><label><input id="stReview" type="checkbox" checked> 每条命的反思写好后先暂停，等我改完再开下一条命</label></div>不勾选时，反思原文自动加入下一轮记忆。</details>
+  <div class="row"><button id="stStart" class="primary" type="button">开始实验</button><button id="stPause" type="button" disabled>暂停</button><button id="stResume" type="button" disabled>继续</button><button id="stExport" type="button" disabled>导出全文 txt</button><button id="stClear" type="button" disabled>清空</button></div>
   <p id="stStatus" class="hint" aria-live="polite"></p>
 </section>
 
 <section class="card" id="dialogues">
-  <h2><span class="n">3</span>幕后：三个 AI 在想什么、说什么</h2>
+  <h2><span class="n">3</span>角色对话与思考</h2>
   <p class="hint">每个框只留最近 3 段思考（更早的自动删掉）。沟通框是三方之间的来往：求生者说要做什么 → 裁判怎么翻译、怎么判 → 岛屿报告变化。</p>
   <div class="boxes">
     <div><b>求生者的思考</b><div id="thinkSurvivor" class="think"></div></div>

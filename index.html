@@ -27,7 +27,7 @@
 <section class="card" id="trainConn">
   <h2><span class="n">1</span>模型连接</h2>
   <p class="lead hint">Key 只存在本机浏览器（勾“记住 Key”才保存），不进进度、记录和导出。</p>
-  <div class="row"><label>模型来源 <select id="provider"><option value="remote">在线 API（DeepSeek 等，要 Key、花钱）</option><option value="tongji">同济大学 AGI（要同济 Key，校外可能需校园 VPN）</option><option value="ollama">本地 Ollama（本机显卡，免费）</option></select></label></div>
+  <div class="row"><label>模型来源 <select id="provider"><option value="remote">在线 API（按量计费）</option><option value="tongji">同济大学 AGI</option><option value="ollama">本地 Ollama</option></select></label></div>
   <div id="ollamaHelp" class="ollamaHelp" hidden>
     <p class="hint">本地 Ollama：地址默认 <code>http://127.0.0.1:11434/v1</code>，模型名填 <code>ollama list</code> 里的名字，不需要 Key，花费记 0。思考自动关掉；格式不对自动重试一次，再不行这一步改用规则策略（复盘里看得到）。</p>
     <details><summary>Windows 第一次设置（只做一次）</summary>
@@ -42,15 +42,15 @@
       <p class="hint">还连不上：新开命令提示符输入 <code>echo %OLLAMA_ORIGINS%</code> 看设置是否生效；<code>ollama ps</code> 看模型是否在显卡上（PROCESSOR 列应为 100% GPU）。技术细节：页面走 Ollama 原生接口 <code>/api/chat</code>，温度 0.7、top_k 20、repeat_penalty 1.1、上下文 8K 都放在 options 里。</p>
     </details>
   </div>
-  <div class="row"><label>接口地址 <input id="baseUrl" type="text" placeholder="如 https://api.deepseek.com/v1"></label><label>模型 <input id="modelName" type="text" placeholder="模型名" list="modelList"><datalist id="modelList"></datalist></label><button id="listModels" type="button" title="向当前地址读取可用模型（要先填 Key；本地 Ollama 不用）">获取模型列表</button></div>
-  <div class="row"><label>密钥 Key <input id="apiKey" type="password" autocomplete="off"></label><button id="testConn" type="button" class="primary">测试连接</button> <button type="button" class="tjLink" title="在新标签页打开同济大学 AGI 平台（申请或查看同济 Key）" onclick="window.open('https://agi.tongji.edu.cn','_blank','noopener')">同济 AGI ↗</button><span id="connMsg" class="hint"></span></div>
-<div class="row"><label title="打开后 AI 求生者除了动作清单，还可以用一句话尝试清单以外的做法（做工具、搭棚子、用工具捕鱼……）。由同一个模型当裁判判定要花多久、消耗什么、成功率多少，再由程序按硬上限截住、按种子掷骰。每种新做法多花一次模型调用；这样跑的局记为 sim-rules-2.5.0+referee-v3，不能与其他版本混训。说明见 docs/裁判规则.md。"><input id="improvise" type="checkbox"> 允许 AI 自由行动（AI 裁判 referee-v3，试验）</label></div>
-<div class="row"><label title="打开后不关模型的思考（同济 AGI 的 DeepSeek 等）：单次输出上限放大到 4000；思考把上限用光、没写出结论时，把这段思考交回给它，要求它据此直接给出动作。每步思考的结尾一段会带进后面几步（只留最近 3 步，旧的自动删掉），思考全文写进决策记录。比不思考慢、花费多几倍。"><input id="thinking" type="checkbox" checked> 让模型先思考（思考内容记下来、带进后面几步）</label></div>
+  <div class="row"><label>模型 <input id="modelName" type="text" placeholder="模型名" list="modelList"><datalist id="modelList"></datalist></label><button id="listModels" type="button" title="向当前地址读取可用模型（要先填 Key；本地 Ollama 不用）">获取模型列表</button></div>
+  <div class="row"><label>API Key <input id="apiKey" type="password" autocomplete="off"></label><button id="testConn" type="button" class="primary">测试连接</button> <button type="button" class="tjLink" title="在新标签页打开同济大学 AGI 平台（申请或查看同济 Key）" onclick="window.open('https://agi.tongji.edu.cn','_blank','noopener')">同济 AGI ↗</button><span id="connMsg" class="hint"></span></div>
+<div class="row"><label title="打开后 AI 求生者除了动作清单，还可以用一句话尝试清单以外的做法（做工具、搭棚子、用工具捕鱼……）。由同一个模型当裁判判定要花多久、消耗什么、成功率多少，再由程序按硬上限截住、按种子掷骰。每种新做法多花一次模型调用；这样跑的局记为 sim-rules-2.5.0+referee-v3，不能与其他版本混训。说明见 docs/裁判规则.md。"><input id="improvise" type="checkbox"> 允许清单外行动</label><label title="打开后不关模型的思考（同济 AGI 的 DeepSeek 等）：单次输出上限放大到 4000；思考把上限用光、没写出结论时，把这段思考交回给它，要求它据此直接给出动作。每步思考的结尾一段会带进后面几步（只留最近 3 步，旧的自动删掉），思考全文写进决策记录。比不思考慢、花费多几倍。"><input id="thinking" type="checkbox" checked> 先思考再行动</label></div>
+  <details class="tuning"><summary>自定义接口地址</summary><div class="row"><label>接口地址 <input id="baseUrl" type="text" placeholder="如 https://api.deepseek.com/v1"></label></div></details>
   <div id="costMeter" class="costMeter" aria-live="polite"></div>
 </section>
 
 <section class="card" id="lives">
-  <h2><span class="n">2</span>轮回实验：死后反思，下一条命活得更久</h2>
+  <h2><span class="n">2</span>轮回实验</h2>
   <p class="lead hint">一个 AI 一条命接一条命地活：死后写经验并入经验库，带着经验开始下一条命。旁边同时跑两组参照：不带反思的 AI 和规则觅食者。</p>
   <details class="more"><summary>实验怎么设计</summary><p class="hint">每条命跑到死亡或观察上限，然后让它回顾这条命写经验，经验并入“经验库”（合并重复、精简，每条标明来自第几条命）。两组参照各在独立世界里跑：<b>不带反思的 AI</b>（同样种子、每条命从零开始，用来证明是反思起了作用）和<b>规则觅食者</b>（免费，作为环境难度参照）。模型用上面“1 模型连接”里的。</p></details>
   <div class="row"><label>条数 <input id="lvLives" type="number" value="8" min="1" max="50" step="1"></label><label>种子 <input id="lvSeed" type="number" value="1" step="1"></label><label>种子模式 <select id="lvSeedMode"><option value="same">每条命同一个种子（学会这张图）</option><option value="vary">每条命换种子（经验能否迁移）</option></select></label><label>每条命最多 <input id="lvDays" type="number" value="10" min="1" max="30">天</label><label><input id="lvControl" type="checkbox" checked> 加不带反思的对照</label></div>
@@ -67,7 +67,7 @@
 </section>
 
 <section class="card" id="batchRun">
-  <h2><span class="n">3</span>批量单人跑局（攒训练数据、做评测）</h2>
+  <h2><span class="n">3</span>批量实验与数据导出</h2>
   <p class="lead hint">每个种子一座岛、一个 AI，跑到死亡或上限。种子约定：<b>1–70 训练</b>、<b>71–85 验证</b>、<b>1001–1100 测试</b>；验证和测试种子可以跑来评测，但<b>永远不会</b>导出成训练数据。</p>
   <details class="more"><summary>运行细节</summary><p class="hint">自动接着跑下一个种子；可 1–8 局并行，模型可选 DeepSeek、同济 AGI 或本地 Ollama；遇到限流自动降低同时请求数并重试；随时暂停，正在跑的局存档，刷新也不丢。</p></details>
   <div class="row"><label>种子 <input id="brSeeds" type="text" value="1-70" size="16" placeholder="如 1-70, 80"></label><label>每局最多 <input id="brDays" type="number" value="5" min="1" max="30">天</label><label title="同时跑几个岛（1–8）。遇到服务限流（如同济 AGI 返回 429）会自动减少同时请求数、等待后重试，不用手动调">并行 <input id="brConc" type="number" value="4" min="1" max="8">局</label></div>

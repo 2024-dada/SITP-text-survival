@@ -68,6 +68,16 @@
       sync(); vis();
       if (G.ModelPicker) G.ModelPicker.attach(r + 'Model', r + 'Base');
     }
+    const islandOptions = $('islandSettings');
+    const syncIsland = () => {
+      const enabled = $('iOn').checked;
+      $('iEvery').disabled = !enabled;
+      islandOptions.hidden = !enabled;
+      islandOptions.querySelector('summary').textContent = $('iSame').checked ? '岛屿连接 · 共用求生者模型' : '岛屿连接 · 独立模型';
+    };
+    $('iOn').addEventListener('change', syncIsland);
+    $('iSame').addEventListener('change', syncIsland);
+    syncIsland();
     for (const id of ['keepKeys', 'iOn', 'iEvery', 'freeform']) $(id).addEventListener('change', saveAgents);
   }
   async function testAgent(r) {
@@ -469,7 +479,7 @@
     if (c.local) c.maxTokens = 800;
     // v8.0.0：裁判、岛屿各自的连接；自由行动；沟通框与思考框
     const ic = agentConn('i'), islandOn = $('iOn').checked;
-    if (islandOn && ic === undefined) { setStatus('岛屿的连接没填好（或勾选“和求生者用同一个连接”，或关掉岛屿 AI）。'); return; }
+    if (islandOn && ic === undefined) { $('islandSettings').open = true; setStatus('岛屿的连接没填好（或勾选“和求生者用同一个连接”，或关掉岛屿 AI）。'); return; }
     c.scenario = st.cfg.scenario;
     c.freeform = $('freeform').checked; c.improvise = c.freeform;
     c.onTalk = t => { addTalk(t); if (t.from === 'judge') addThink('judge', t.text); };   // 裁判不开思考时，框里放它的理由

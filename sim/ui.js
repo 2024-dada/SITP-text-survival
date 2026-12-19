@@ -70,6 +70,12 @@
 
   function syncProvider() {
     const local = isLocalBase();
+    const summary = $('baseUrl').closest('details')?.querySelector('summary');
+    if (summary) {
+      let host = '未设置';
+      try { host = new URL($('baseUrl').value.trim()).host || host; } catch {}
+      summary.textContent = '接口地址 · ' + host;
+    }
     $('provider').value = providerOf($('baseUrl').value.trim());
     $('apiKey').disabled = local; $('apiKey').placeholder = local ? '本地模型不需要 Key' : '';
     $('ollamaHelp').hidden = !local;
