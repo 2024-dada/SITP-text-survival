@@ -441,6 +441,27 @@ try {
   });
   await set('survivor-api-key', survivorKey);
   await set('judge-api-key', judgeKey);
+  await test('勾选记住 Key 后刷新自动恢复，不进入实验存档，可一键清除', async () => {
+    await click('remember-keys');
+    const stored = await evaluate("localStorage.getItem('olorua.lab.remembered-keys.v1')");
+    assert.ok(stored && stored.includes(survivorKey) && stored.includes(judgeKey));
+    const sessionRaw = await evaluate("localStorage.getItem('olorua.lab.session.v1') || ''");
+    assert.equal(sessionRaw.includes(survivorKey), false);
+    assert.equal(sessionRaw.includes(judgeKey), false);
+    await evaluate("window.__testReloadMarker = 'remember'");
+    await command('Page.reload', {}, pageSession);
+    await waitFor(async () => await evaluate("!window.__testReloadMarker && document.readyState === 'complete' && document.getElementById('status-storage')?.dataset.state === 'ok'").catch(() => false), '记住Key刷新恢复');
+    assert.equal(await evaluate("document.getElementById('remember-keys').checked"), true);
+    assert.equal(await evaluate("document.getElementById('survivor-api-key').value"), survivorKey);
+    assert.equal(await evaluate("document.getElementById('judge-api-key').value"), judgeKey);
+    await click('clear-remembered-keys');
+    assert.equal(await evaluate("localStorage.getItem('olorua.lab.remembered-keys.v1')"), null);
+    assert.equal(await evaluate("document.getElementById('remember-keys').checked"), false);
+    assert.equal(await evaluate("document.getElementById('survivor-api-key').value"), '');
+    assert.equal(await evaluate("document.getElementById('judge-api-key').value"), '');
+  });
+  await set('survivor-api-key', survivorKey);
+  await set('judge-api-key', judgeKey);
   await test('模型请求失败不推进世界', async () => {
     const old = await saved();
     await evaluate('window.__mockFail = true');

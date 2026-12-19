@@ -655,6 +655,20 @@ input:not([type="checkbox"]), select, textarea, .craft-json {
   font-size: 14px;
   font-weight: 700;
 }
+.remember-keys-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin-top: 12px;
+  padding: 10px 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.remember-keys-bar .check { margin: 0; font-size: 13px; color: var(--text); }
+.remember-keys-bar button { min-height: 34px; padding: 6px 12px; font-size: 12px; }
+.remember-keys-bar .hint { margin: 0; font-size: 12px; }
 @media (max-width: 900px) { .step-ribbon { grid-template-columns: repeat(2, minmax(0, 1fr)); } .reviewer-split { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 480px) { .step-ribbon { grid-template-columns: minmax(0, 1fr); } .step-banner { flex-wrap: wrap; } .floating-judge-btn { right: 12px; bottom: 12px; } .craft-weights { grid-template-columns: minmax(0, 1fr); } }
 

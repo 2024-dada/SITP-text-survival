@@ -55,6 +55,7 @@
   const ARCHIVE = 'olorua.lab.archives.v1';
   const PENDING_CALLS = 'olorua.lab.pending-calls.v1';
   const STALE = 'olorua.lab.stale-save.v1';
+  const REMEMBER_KEYS = 'olorua.lab.remembered-keys.v1';
   const WORKER_ID = 'olorua.lab.worker.' + Math.random().toString(36).slice(2) + '-' + Date.now();
   const nativeLocks = navigator.locks && navigator.locks.request ? navigator.locks : null;
   let lockTail = Promise.resolve();
@@ -946,8 +947,69 @@
     const a = document.createElement('a'); a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   $('old-save-export-btn').addEventListener('click', () => { if (staleRaw === null) { plain('run-status', '当前没有需要导出的旧档。'); return; } download('OloruaCrafting_旧版原始存档_未解析.txt', staleRaw, 'text/plain'); plain('run-status', '已导出旧档原始内容；处理前请先保留副本。'); });
+  function syncRememberedKeys() {
+    if (!$('remember-keys')) return;
+    if (!checked('remember-keys')) {
+      try { localStorage.removeItem(REMEMBER_KEYS); } catch (_) {}
+      plain('remember-keys-status', '当前未记住 Key，刷新后需重新粘贴。');
+      return;
+    }
+    const payload = {};
+    let savedCount = 0;
+    for (const role of modes) {
+      const keyEl = $(role + '-api-key');
+      const key = keyEl && !keyEl.dataset.providerPending ? cleanApiKey(keyEl.value) : '';
+      const base = value(role + '-base-url').trim();
+      const model = value(role + '-model').trim();
+      payload[role] = { key, base, model };
+      if (key) savedCount++;
+    }
+    try {
+      localStorage.setItem(REMEMBER_KEYS, JSON.stringify(payload));
+      plain('remember-keys-status', savedCount ? '已在本机浏览器记住 ' + savedCount + ' 个 API Key 及接口配置（不写入存档与导出报告）。' : '已开启记住 Key；填入密钥后会自动保存在本机浏览器。');
+    } catch (_) {
+      plain('remember-keys-status', '浏览器本地存储不可用，未能记住 Key。');
+    }
+  }
+  function loadRememberedKeys() {
+    if (!$('remember-keys')) return;
+    try {
+      const raw = localStorage.getItem(REMEMBER_KEYS);
+      if (!raw) return;
+      const data = JSON.parse(raw);
+      if (!data || typeof data !== 'object') return;
+      $('remember-keys').checked = true;
+      let restored = 0;
+      for (const role of modes) {
+        const item = data[role];
+        if (!item || typeof item !== 'object') continue;
+        if (typeof item.key === 'string' && item.key.trim() && $(role + '-api-key')) {
+          $(role + '-api-key').value = cleanApiKey(item.key);
+          delete $(role + '-api-key').dataset.providerPending;
+          restored++;
+        }
+        if (typeof item.base === 'string' && item.base.trim() && $(role + '-base-url')) $(role + '-base-url').value = item.base.trim();
+        if (typeof item.model === 'string' && item.model.trim() && $(role + '-model')) $(role + '-model').value = item.model.trim();
+      }
+      plain('remember-keys-status', restored ? '已自动恢复本机记住的 ' + restored + ' 个 API Key 及接口配置。' : '已开启记住 Key；填入密钥后会自动保存在本机浏览器。');
+    } catch (_) {}
+  }
+  if ($('remember-keys')) $('remember-keys').addEventListener('change', syncRememberedKeys);
+  if ($('clear-remembered-keys')) $('clear-remembered-keys').addEventListener('click', () => {
+    if ($('remember-keys')) $('remember-keys').checked = false;
+    try { localStorage.removeItem(REMEMBER_KEYS); } catch (_) {}
+    for (const role of modes) {
+      if ($(role + '-api-key')) { $(role + '-api-key').value = ''; delete $(role + '-api-key').dataset.providerPending; }
+    }
+    plain('remember-keys-status', '已清除本机保存的 Key 并清空密钥输入框。');
+  });
   for (const role of modes) {
-    $(role + '-api-key').addEventListener('change', () => { if (storageBlocked && session) save(); });
+    $(role + '-api-key').addEventListener('input', () => { if (checked('remember-keys')) syncRememberedKeys(); });
+    $(role + '-api-key').addEventListener('change', () => { if (storageBlocked && session) save(); if (checked('remember-keys')) syncRememberedKeys(); });
+    $(role + '-base-url').addEventListener('input', () => { if (checked('remember-keys')) syncRememberedKeys(); });
+    $(role + '-base-url').addEventListener('change', () => { if (checked('remember-keys')) syncRememberedKeys(); });
+    $(role + '-model').addEventListener('input', () => { if (checked('remember-keys')) syncRememberedKeys(); });
+    $(role + '-model').addEventListener('change', () => { if (checked('remember-keys')) syncRememberedKeys(); });
     $(role + '-test-btn').addEventListener('click', async () => {
       if (busy || running) { plain(role + '-connection-status', '请先暂停并等待当前请求完成。'); return; }
       busy = true; renderControls();
@@ -1501,6 +1563,7 @@
   }).join('\n\n'));
   if ($('daily-date')) $('daily-date').value = new Date().toISOString().slice(0, 10);
   try { restore(); } catch (_) { /* 页面仍可新建实验 */ }
+  loadRememberedKeys();
   render();
 
   // ===== Olorua 3D 选点与 0 费用对照试验 + AI 3D 行动轨迹 =====
