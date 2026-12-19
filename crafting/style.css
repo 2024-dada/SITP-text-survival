@@ -387,5 +387,11 @@ html { scroll-padding-top: 90px; }
 .trial-params { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 10px 0; }
 .trial-params label { min-width: 0; font-size: 12px; color: var(--muted); }
 .trial-params input { width: 100%; min-width: 0; }
+.step-guide-box { margin: 0 0 12px; padding: 10px 12px; background: #102022; border: 1px solid #2d4c4c; border-radius: 7px; font-size: 12px; line-height: 1.65; color: #cfe2db; }
+.step-guide-list { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 6px; }
+.step-guide-list li { overflow-wrap: anywhere; }
+.step-chip { display: inline-block; margin-left: 6px; padding: 2px 8px; min-height: 26px; font-size: 11px; border-radius: 999px; border: 1px solid #4c7763; background: #183028; color: #d5f0cb; cursor: pointer; vertical-align: middle; }
+.step-chip:hover { border-color: var(--accent); background: #214034; }
+.hub-divider { border: 0; border-top: 1px solid #2c4141; margin: 14px 0; }
 @media (max-width: 960px) { .stage-split, .six-grid { grid-template-columns: minmax(0, 1fr); } .craft-side-column { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 480px) { #island-3d-canvas { height: 280px; } .trial-params { grid-template-columns: minmax(0, 1fr); } }

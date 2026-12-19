@@ -325,8 +325,10 @@
     busy = true; renderControls();
     plain('plan-status','审查员正在回复…');
     try {
+      const pt3d = island3d ? island3d.getSelected() : null;
       const context = {
         研究者补充说明:value('judge-knowledge').slice(0,1000),
+        三维选点:pt3d ? {分区:pt3d.zoneName,生境:pt3d.biome,东:pt3d.x,北:pt3d.z,海拔:pt3d.elevation,最近鱼点米:pt3d.fish?Math.round(pt3d.fish.dist):null,最近木材米:pt3d.wood?Math.round(pt3d.wood.dist):null,最近纤维米:pt3d.fiber?Math.round(pt3d.fiber.dist):null} : null,
         当前实验:session ? {问题:session.settings.question,任务:session.settings.direction,种子:session.world.config.seed,步数上限:session.world.config.maxSteps,测试:session.testPlan} : null,
         选中配方:selectedRecipe(),
         上次方案未通过原因:planIssue, 本局最近讨论:session?.chats?.slice(-4).map(x=>({role:x.role,content:String(x.content||'').slice(0,200)})),
@@ -1550,7 +1552,7 @@
       run3dTrial();
       plain('craft-status', '已载入「藤蔓回收鱼叉」样例并定位近岸鱼点，0 费用对照已生成。');
     };
-    $('trial-to-judge').onclick = () => {
+    const sendTrialToJudge = () => {
       const pt = island3d.getSelected();
       $('plan-next').checked = !!session;
       renderDialog();
@@ -1558,6 +1560,17 @@
       $('plan-input').value = '我在 3D 地图选了' + pt.zoneName + '（东' + pt.x + 'm,北' + pt.z + 'm,海拔' + pt.elevation + 'm）测试当前配方，' +
         (lastTrialText ? '0费用对照结果：\n' + lastTrialText + '\n请帮我评估配方和效果参数合不合理？' : '请帮我评估这个选点下的配方和效果参数。');
       $('planner').scrollIntoView({ behavior: 'smooth' });
+      $('plan-input').focus();
+    };
+    if ($('trial-to-judge')) $('trial-to-judge').onclick = sendTrialToJudge;
+    if ($('trial-send-judge')) $('trial-send-judge').onclick = sendTrialToJudge;
+    if ($('guide-step-1')) $('guide-step-1').onclick = () => {
+      const pt = island3d.getSelected();
+      const name = value('craft-name').trim() || '新工具';
+      $('plan-next').checked = !!session;
+      renderDialog();
+      $('plan-use-recipe').checked = true;
+      $('plan-input').value = '我在 3D 地图选了' + pt.zoneName + '（东' + pt.x + 'm,北' + pt.z + 'm,海拔' + pt.elevation + 'm，生境' + pt.biome + '），想制作并测试「' + name + '」，请你帮我一起商定原料克数、耗时以及捕鱼/采集的模拟效果参数。';
       $('plan-input').focus();
     };
   }

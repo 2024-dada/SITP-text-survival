@@ -34,11 +34,11 @@
 <section class="panel stage-split-panel" id="island-3d-lab" aria-labelledby="island-3d-title">
   <div class="crafting-header">
     <div>
-      <p class="eyebrow">主视图 · Olorua 3D 地形选点与 AI 轨迹</p>
-      <h2 id="island-3d-title">三维岛屿选点 &amp; 侧边工具对照试验</h2>
-      <p>左半屏为三维地形与 AI 行动轨迹（左键拖动旋转、Shift/右键平移、滚轮缩放、左键单击选点）；右半屏直接确认选点、核对 60m 原料并 0 费用跑工具对照。</p>
+      <p class="eyebrow">主视图 · 左侧 Olorua 3D 选点与轨迹 / 右侧统一审查员协作台</p>
+      <h2 id="island-3d-title">三维岛屿选点 &amp; 统一审查员协作台</h2>
+      <p>左半屏在 3D 岛屿上选点、筛选资源并观察 AI 轨迹；右半屏把所有审查员功能合为一处，按步骤提示什么时候该和审查员讨论定参数、审结果与定稿，不用自己硬凑参数。</p>
     </div>
-    <span class="crafting-version">左右 50% 分屏</span>
+    <span class="crafting-version">3D + 统一审查员</span>
   </div>
   <div class="stage-split">
     <div class="stage-map-col">
@@ -58,40 +58,65 @@
         <button type="button" data-layer="wood">棕·木材</button>
         <button type="button" data-layer="stone">灰·石块</button>
       </div>
+      <div class="craft-output-block" style="margin-top:10px">
+        <h4>当前选点环境（主站 data.js 真实底图）</h4>
+        <p id="island-3d-info" class="island3d-text">正在加载 Olorua 3D 地形…</p>
+      </div>
+      <div class="craft-output-block">
+        <h4>当前配方原料的 60m 周边取材检查</h4>
+        <p id="island-3d-materials" class="island3d-text">选择点位后自动核对工作台配方的原料分布。</p>
+      </div>
     </div>
+
     <div class="stage-side-col">
-      <div class="craft-card">
-        <h3>侧边试验台 · 选点环境与 0 费用工具对照</h3>
-        <div class="craft-output-block" style="margin-top:8px">
-          <h4>当前选点环境（主站 data.js 真实底图）</h4>
-          <p id="island-3d-info" class="island3d-text">正在加载 Olorua 3D 地形…</p>
+      <div class="craft-card reviewer-hub" id="planner" aria-labelledby="planner-title">
+        <div class="craft-step-heading"><span class="craft-step-number">★</span><div><h3 id="planner-title">统一审查员工作台（全流程都在这里讨论）</h3><p>配方、参数、对照结果、AI 实战复盘与定稿都在此与审查员沟通；单次正文控制在 100 字以内。</p></div></div>
+
+        <div class="step-guide-box" aria-label="什么时候找审查员讨论">
+          <strong>按步骤找审查员讨论：</strong>
+          <ol class="step-guide-list">
+            <li><b>第 1 步 · 选点定配方与参数</b>：左侧 3D 图点选场地后，直接说出想做的工具，让审查员帮你拟定原料、耗时和模拟效果参数。<button type="button" class="step-chip" id="guide-step-1">点此发给审查员定参数</button></li>
+            <li><b>第 2 步 · 复核 0 费用对照</b>：下方 04 号框跑完 0 费用对照后，把数据发给审查员看合不合理。<button type="button" class="step-chip" id="trial-to-judge">把对照数据发给审查员</button></li>
+            <li><b>第 3 步 · 审 AI 实战与日志</b>：在 03 号框跑完 AI 后，点「立即审查」或在下方追问某一步。</li>
+            <li><b>第 4 步 · 双方确认定稿</b>：参数与效果谈妥后，在下方勾选双方确认并去 06 号框导出。</li>
+          </ol>
         </div>
-        <div class="craft-output-block">
-          <h4>当前配方原料的 60m 周边取材检查</h4>
-          <p id="island-3d-materials" class="island3d-text">选择点位后自动核对工作台配方的原料分布。</p>
+
+        <label id="plan-mode" class="check" hidden><input type="checkbox" id="plan-next"> 讨论下一局的配方和环境</label>
+        <label class="check"><input type="checkbox" id="plan-use-recipe" checked> 带上当前配方与 3D 选点一起讨论</label>
+        <div id="plan-dialog" aria-live="polite"></div>
+        <div class="plan-row">
+          <textarea id="plan-input" rows="2" maxlength="1800" aria-label="研究问题或修改意见" placeholder="比如：我想在左侧选中的礁岸用木枝和藤蔓做鱼叉捕鱼，请你帮我拟定配方、捕鱼成功率和耐久参数。"></textarea>
+          <button id="plan-send" type="button" class="primary">发送给审查员</button>
         </div>
-        <label for="trial-action" style="margin-top:10px">适用动作（模拟设定）</label>
-        <select id="trial-action">
-          <option value="fishing">近岸捕鱼（R05 浅水鱼池）</option>
-          <option value="shellfish">礁岸采贝蟹（R06/R07）</option>
-          <option value="gather">林岸采集材料（R01/R02/R09）</option>
-        </select>
-        <div class="trial-params">
-          <label>工具成功率（%）<input id="trial-rate" type="number" min="1" max="98" value="48"></label>
-          <label>单次耗时（分）<input id="trial-time" type="number" min="1" max="240" value="20"></label>
-          <label>单次产量倍率<input id="trial-yield" type="number" min="0.1" max="10" step="0.1" value="1.3"></label>
-          <label>每次磨损（%）<input id="trial-wear" type="number" min="0" max="50" step="1" value="4"></label>
-          <label>投掷丢失风险（%）<input id="trial-loss" type="number" min="0" max="90" step="1" value="15"></label>
-          <label>对照次数<input id="trial-count" type="number" min="5" max="200" step="5" value="20"></label>
+        <p class="hint" role="status" id="plan-status">第 1 步：选好左侧 3D 点位后，直接在这里和审查员聊想法、定参数。</p>
+        <div id="plan-preview" hidden>
+          <p id="plan-summary"></p>
+          <button type="button" id="plan-edit" hidden>把配方填到 01 号工作台</button>
+          <button type="button" class="primary" id="plan-start">按方案开始新实验</button>
         </div>
-        <label class="check"><input id="trial-tethered" type="checkbox" checked> 绑绳 / 藤蔓可回收（投空可拉回不丢失，并多跑一组无回收绳对照）</label>
-        <div class="button-row" style="margin-top:10px">
-          <button type="button" class="primary" id="trial-run-btn">0 费用运行同点位对照</button>
-          <button type="button" id="trial-to-judge">带入 04 号审查员讨论</button>
-        </div>
-        <div class="craft-output-block">
-          <h4>同点位、同种子对照结果（均为模拟设定）</h4>
-          <p id="trial-3d-output" class="island3d-text" role="status" aria-live="polite">点击「0 费用运行同点位对照」或「载入藤蔓鱼叉样例」查看结果。</p>
+        <div class="button-row"><button type="button" id="plan-repair" hidden>让审查员补齐方案</button><button type="button" id="plan-reset" hidden>重新讨论</button></div>
+
+        <hr class="hub-divider">
+
+        <div id="discussion" aria-labelledby="craft-agreement-title">
+          <div class="review-line" style="margin-bottom:8px">
+            <h4 id="craft-agreement-title" style="margin:0;flex:1">实验审查、逐条追问与双方定稿</h4>
+            <button id="review-btn" type="button">立即审查本局</button>
+          </div>
+          <div id="review-output" class="empty-state">第 3 步：AI 运行后点「立即审查本局」，核对用料与结果。</div>
+          <div class="craft-review-output" id="craft-review-output" role="status" aria-live="polite">配方审查意见将在此显示，并随草案保存。</div>
+          <div class="craft-confirmations">
+            <label class="craft-confirm"><input id="craft-researcher-ok" type="checkbox"><span><strong>研究员</strong><small>我确认采用当前指标</small></span></label>
+            <label class="craft-confirm"><input id="craft-reviewer-ok" type="checkbox"><span><strong>审查员</strong><small>审查员已明确同意</small></span></label>
+          </div>
+          <button id="craft-finalize-btn" type="button" class="craft-finalize">保存确认状态（第 4 步定稿）</button>
+          <h4 style="margin:12px 0 6px">逐条讨论记录（点击 03 号日志某步可引用）</h4>
+          <div id="chat-messages" class="record-window" aria-live="polite"><div class="empty-state">暂无聊天记录。</div></div>
+          <div class="field-pair"><div><label for="chat-step">讨论第几步</label><input id="chat-step" type="number" min="1" placeholder="例如 3"></div><div><label for="chat-source">资料编号（可选）</label><input id="chat-source" type="number" min="1" step="1" placeholder="例如 1"></div></div>
+          <label for="chat-input">针对本局追问（运行中发送会在本步结束后暂停）</label><textarea id="chat-input" rows="2" placeholder="问问审查员这一步为什么成功或失败，或参数是否合理。"></textarea>
+          <div class="button-row"><button id="chat-send-btn" type="button">发给审查员</button></div>
+          <p class="hint" id="chat-status" role="status" aria-live="polite"></p>
         </div>
       </div>
     </div>
@@ -100,15 +125,15 @@
 
 <section class="panel crafting-panel" id="crafting" aria-labelledby="crafting-title">
   <header class="crafting-header">
-    <div><p class="eyebrow">01–06 编号工作台 · 左三个 / 右三个</p><h2 id="crafting-title">配方、AI 轨迹日志与审查交付</h2><p>左侧 01–03 负责设计配方、查看 AI 干了什么及完整生存日志；右侧 04–06 负责和审查员沟通、审定意见及导出评估包。</p></div>
-    <span class="crafting-version">6 框工作台</span>
+    <div><p class="eyebrow">01–06 编号工作台 · 左三个 / 右三个</p><h2 id="crafting-title">配方、AI 轨迹日志与对照导出</h2><p>左侧 01–03：配方表单、AI 干了什么与轨迹动态、AI 生存日志；右侧 04–06：0 费用同点位对照、已登记产物目录、评估与导出。</p></div>
+    <span class="crafting-version">左三 · 右三</span>
   </header>
-  <p class="craft-status-bar" id="craft-status" role="status" aria-live="polite">无需密钥即可编辑、检查、3D 选点对照和导出。试做和保存草案需要先创建实验。</p>
+  <p class="craft-status-bar" id="craft-status" role="status" aria-live="polite">建议先在右上方和审查员讨论定配方与参数；也可直接在下方编辑、0 费用对照和导出。</p>
 
   <div class="crafting-grid six-grid">
     <div class="six-column">
       <section class="craft-card craft-recipe-card" aria-labelledby="craft-recipe-title">
-        <div class="craft-step-heading"><span class="craft-step-number">01</span><div><h3 id="craft-recipe-title">产物配方设计</h3><p>原料总重应等于成品加废料。用量和时间均为模拟值。</p></div></div>
+        <div class="craft-step-heading"><span class="craft-step-number">01</span><div><h3 id="craft-recipe-title">产物配方设计</h3><p>可由审查员生成后一键填入，也可手动调整用量与耗时（均为模拟值）。</p></div></div>
         <label for="craft-picker">从已有配方开始</label>
         <select id="craft-picker"></select>
         <div class="craft-name-fields">
@@ -142,13 +167,13 @@
         <label class="check"><input id="craft-skip-tool" type="checkbox"> 试跑时仅验证配方本体（跳过工具门槛，会标明未验证）</label>
         <label class="check"><input id="craft-supply-materials" type="checkbox"> 试跑时临时补足原料（仅在克隆世界验证配方，不改动本局背包）</label>
         <div class="craft-action-row">
-          <button id="craft-check-btn" type="button">检查配方</button><button id="craft-simulate-btn" type="button">试做一次</button><button id="craft-discuss" type="button">讨论配方和环境</button><button id="craft-review-btn" type="button">请审查员给意见</button><button id="craft-register-btn" type="button" class="primary">保存为草案</button>
+          <button id="craft-check-btn" type="button">检查配方</button><button id="craft-simulate-btn" type="button">试做一次</button><button id="craft-discuss" type="button">发给审查员讨论</button><button id="craft-review-btn" type="button">请审查员给意见</button><button id="craft-register-btn" type="button" class="primary">保存为草案</button>
         </div>
         <div class="craft-output-block"><h4>系统检查 / 试跑结果</h4><p id="craft-check-output" role="status" aria-live="polite">尚未检查。</p></div>
       </section>
 
       <section class="craft-card" id="ai-activity-card" aria-labelledby="ai-activity-title">
-        <div class="craft-step-heading"><span class="craft-step-number">02</span><div><h3 id="ai-activity-title">AI 干了什么 &amp; 轨迹动态</h3><p>实时显示求生者 AI 最新动作、3D 行动轨迹摘要以及背包/工具/设施状态。</p></div></div>
+        <div class="craft-step-heading"><span class="craft-step-number">02</span><div><h3 id="ai-activity-title">AI 干了什么 &amp; 轨迹动态</h3><p>实时显示求生者 AI 最新动作、3D 行动轨迹记录以及背包/工具/设施状态。</p></div></div>
         <div id="action-current" class="empty-state">尚无行动。开始实验后在这里查看求生者的决策与结果。</div>
         <div class="craft-output-block"><h4>AI 轨迹步进记录（同步显示在上方 3D 地图）</h4><p id="ai-trail-log" class="island3d-text">运行模拟后，每一步的坐标落点与动作会在此列出并绘制在 3D 地图上。</p></div>
         <details class="config-details"><summary>查看材料、世界、工具和设施</summary>
@@ -162,7 +187,7 @@
       </section>
 
       <section class="craft-card" id="controls" aria-labelledby="ai-log-title">
-        <div class="craft-step-heading"><span class="craft-step-number">03</span><div><h3 id="ai-log-title">AI 生存 / 实验日志</h3><p>控制 AI 单步或自动运行，点击任意一条日志可引用该步和审查员讨论。</p></div></div>
+        <div class="craft-step-heading"><span class="craft-step-number">03</span><div><h3 id="ai-log-title">AI 生存 / 实验日志</h3><p>控制 AI 单步或自动运行，点击任意一条日志可引用该步在上方审查员台追问。</p></div></div>
         <div class="button-row"><button class="primary" id="start-btn" type="button">开始 / 继续 <span aria-hidden="true">↗</span></button><button id="pause-btn" type="button" disabled>暂停</button><button id="step-btn" type="button">单步</button><button id="new-btn" type="button">新建实验</button></div>
         <p id="run-status" class="hint" role="status">先新建实验，再点「单步」或「开始 / 继续」。</p>
         <div id="log-output" class="record-window" aria-live="polite"><div class="empty-state">还没有行动。运行后，这里会按步显示行动结果。</div></div>
@@ -176,40 +201,41 @@
     </div>
 
     <div class="six-column craft-side-column">
-      <section class="craft-card" id="planner" aria-labelledby="planner-title">
-        <div class="craft-step-heading"><span class="craft-step-number">04</span><div><h3 id="planner-title">和审查员沟通（方案与环境）</h3><p>只填审查员 Key 就能聊物品与测试方案；确定后一键按方案开局。</p></div></div>
-        <label id="plan-mode" class="check" hidden><input type="checkbox" id="plan-next"> 讨论下一局的配方和环境</label>
-        <label class="check"><input type="checkbox" id="plan-use-recipe"> 带上工作台当前配方一起讨论</label>
-        <div id="plan-dialog" aria-live="polite"></div>
-        <div class="plan-row">
-          <textarea id="plan-input" rows="2" maxlength="1800" aria-label="研究问题或修改意见" placeholder="比如：用藤条和削尖木枝做鱼叉，结合上方 3D 选点和对照结果，怎么设计测试方案？"></textarea>
-          <button id="plan-send" type="button">发送给审查员</button>
+      <section class="craft-card" id="trial-card" aria-labelledby="trial-card-title">
+        <div class="craft-step-heading"><span class="craft-step-number">04</span><div><h3 id="trial-card-title">0 费用同点位对照试验</h3><p>先在右上方和审查员商定效果参数，再来这里 0 费用秒跑「徒手 vs 工具」对照验证。</p></div></div>
+        <label for="trial-action">测试场景动作（模拟设定）</label>
+        <select id="trial-action">
+          <option value="fishing">近岸捕鱼（R05 浅水鱼池）</option>
+          <option value="shellfish">礁岸采贝蟹（R06/R07）</option>
+          <option value="gather">林岸采集材料（R01/R02/R09）</option>
+        </select>
+        <details class="craft-advanced" style="margin-top:8px"><summary>手动微调对照参数（一般先和审查员讨论，需要时再展开修改）</summary>
+          <div class="trial-params">
+            <label>工具成功率（%）<input id="trial-rate" type="number" min="1" max="98" value="48"></label>
+            <label>单次耗时（分）<input id="trial-time" type="number" min="1" max="240" value="20"></label>
+            <label>单次产量倍率<input id="trial-yield" type="number" min="0.1" max="10" step="0.1" value="1.3"></label>
+            <label>每次磨损（%）<input id="trial-wear" type="number" min="0" max="50" step="1" value="4"></label>
+            <label>投掷丢失风险（%）<input id="trial-loss" type="number" min="0" max="90" step="1" value="15"></label>
+            <label>对照次数<input id="trial-count" type="number" min="5" max="200" step="5" value="20"></label>
+          </div>
+          <label class="check"><input id="trial-tethered" type="checkbox" checked> 绑绳 / 藤蔓可回收（投空可拉回不丢失，并多跑一组无回收绳对照）</label>
+        </details>
+        <div class="button-row" style="margin-top:10px">
+          <button type="button" class="primary" id="trial-run-btn">0 费用运行同点位对照</button>
+          <button type="button" id="trial-send-judge">把结果发给审查员复核</button>
         </div>
-        <p class="hint" role="status" id="plan-status">先聊物品和用途，方案完整后才能开始测试。</p>
-        <div id="plan-preview" hidden>
-          <p id="plan-summary"></p>
-          <button type="button" id="plan-edit" hidden>把配方填到工作台</button>
-          <button type="button" class="primary" id="plan-start">按方案开始新实验</button>
+        <div class="craft-output-block">
+          <h4>同点位、同种子对照结果（均为模拟设定）</h4>
+          <p id="trial-3d-output" class="island3d-text" role="status" aria-live="polite">先在右上方和审查员讨论参数，或点「载入藤蔓鱼叉样例」直接查看 0 费用对照结果。</p>
         </div>
-        <div class="button-row"><button type="button" id="plan-repair" hidden>让审查员补齐方案</button><button type="button" id="plan-reset" hidden>重新讨论</button></div>
       </section>
 
-      <section class="craft-card craft-agreement-card" id="discussion" aria-labelledby="craft-agreement-title">
-        <div class="craft-step-heading"><span class="craft-step-number">05</span><div><h3 id="craft-agreement-title">审查员意见 &amp; 双方确认</h3><p>运行后立即审查、按步讨论，并记录双方对当前配方的确认状态。</p></div></div>
-        <div class="review-line"><button id="review-btn" type="button">立即审查</button></div>
-        <div id="review-output" class="empty-state">运行后点「立即审查」，核对用料和结果。</div>
-        <div class="craft-review-output" id="craft-review-output" role="status" aria-live="polite">配方审查员意见将在此显示，并随草案保存。</div>
-        <div class="craft-confirmations">
-          <label class="craft-confirm"><input id="craft-researcher-ok" type="checkbox"><span><strong>研究员</strong><small>我确认采用当前指标</small></span></label>
-          <label class="craft-confirm"><input id="craft-reviewer-ok" type="checkbox"><span><strong>审查员</strong><small>审查员已明确同意</small></span></label>
+      <section class="craft-card" id="catalog-card" aria-labelledby="catalog-card-title">
+        <div class="craft-step-heading"><span class="craft-step-number">05</span><div><h3 id="catalog-card-title">已登记产物与依赖链</h3><p>查看本局草案、双方确认进度以及产物之间的前置依赖关系。</p></div></div>
+        <div class="crafting-reference-grid" style="grid-template-columns:1fr;margin-top:0">
+          <details class="craft-reference" open><summary><span>已登记产物</span><small>按类型查看配方与双方状态</small></summary><div id="craft-list" class="craft-reference-content"></div></details>
+          <details class="craft-reference"><summary><span>依赖与效果链</span><small>查看产物之间的前置关系</small></summary><div id="craft-graph" class="craft-reference-content"></div></details>
         </div>
-        <button id="craft-finalize-btn" type="button" class="craft-finalize">保存确认状态</button>
-        <h4 style="margin:14px 0 6px">逐条讨论记录</h4>
-        <div id="chat-messages" class="record-window" aria-live="polite"><div class="empty-state">暂无聊天记录。</div></div>
-        <div class="field-pair"><div><label for="chat-step">讨论第几步</label><input id="chat-step" type="number" min="1" placeholder="例如 32"></div><div><label for="chat-source">资料编号（可选）</label><input id="chat-source" type="number" min="1" step="1" placeholder="例如 1"></div></div>
-        <label for="chat-input">我的看法（运行中发送会在当前操作结束后暂停）</label><textarea id="chat-input" rows="2" placeholder="写下你的判断，或问问这一步为什么成功或失败。"></textarea>
-        <div class="button-row"><button id="chat-send-btn" type="button">发给审查员</button></div>
-        <p class="hint" id="chat-status" role="status" aria-live="polite"></p>
       </section>
 
       <section class="craft-card craft-export-card" id="records" aria-labelledby="craft-export-title">
@@ -223,11 +249,6 @@
         <p class="craft-help" id="craft-export-status" role="status" aria-live="polite">导出不受检查意见或定稿状态限制。</p>
       </section>
     </div>
-  </div>
-
-  <div class="crafting-reference-grid">
-    <details class="craft-reference"><summary><span>已登记产物</span><small>按类型查看配方与双方状态</small></summary><div id="craft-list" class="craft-reference-content"></div></details>
-    <details class="craft-reference"><summary><span>依赖与效果链</span><small>查看产物之间的前置关系</small></summary><div id="craft-graph" class="craft-reference-content"></div></details>
   </div>
 </section><details class="config-details" id="advanced-settings"><summary>高级设置（默认即可，一般不用改）</summary>
   <p class="hint">以下参数已按默认值填好：知识条件 A（最少提示）、未预设技术、启用工具磨损、不启用有限储备再生、不继承经验、默认不允许干预、实验结束后审查。只有需要改变实验条件时才展开；世界初始化参数在新建实验时生效。世界不结算食物、水和体力，不能用于判断生存能力。</p>
