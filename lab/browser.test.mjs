@@ -462,6 +462,20 @@ try {
     const text = await evaluate("document.getElementById('daily-output').textContent");
     for (const word of ['本版规则', '自动统计', '进度：第', '异常：', '来源：', '对照：', '建议：', '待核查']) assert.ok(text.includes(word), word);
   });
+  await test('自动统计只把 MASS- 回滚标记算作回滚，并列出步号', async () => {
+    await freshSession();
+    await evaluate(`(() => {
+      const key='olorua.lab.session.v1';
+      const s=JSON.parse(localStorage.getItem(key));
+      s.reviews = s.reviews || [];
+      s.reviews.push({ id:'R1', step:2, severity:'红色', description:'普通红色审查意见', status:'待研究者复核' });
+      s.reviews.push({ id:'MASS-3', step:3, severity:'红色', description:'质量账本不平，行动已回滚', status:'待研究者复核' });
+      localStorage.setItem(key, JSON.stringify(s));
+    })()`);
+    await click('restore-btn');
+    const text = await evaluate("document.getElementById('daily-output').textContent");
+    assert.ok(text.includes('质量账回滚记录 1 条（第 3 步）'), '回滚统计未只计 MASS- 并带步号：' + text.slice(0, 400));
+  });
   await test('内置产物目录可读，自定义产物在新建实验后生效并进入背包', async () => {
     await freshSession();
     const catalog = await evaluate("document.getElementById('product-catalog').textContent");
@@ -491,7 +505,7 @@ try {
   });
   await test('crafting 工作台：检查给意见、双方确认定稿、一键导出不被系统拦截', async () => {
     await freshSession();
-    assert.equal(await evaluate("typeof window.LabCrafting === 'object' && window.LabCrafting.VERSION === 'lab-crafting-1.1.0'"), true, 'crafting 接口未加载');
+    assert.equal(await evaluate("typeof window.LabCrafting === 'object' && window.LabCrafting.VERSION === 'lab-crafting-1.2.0'"), true, 'crafting 接口未加载');
     await set('craft-id', 'woven_fish_trap');
     await set('craft-name', '编织鱼笼');
     await set('craft-recipe', JSON.stringify({ inputs:{ vine:1600, cord:400, branch:600 }, amount:2200, waste:400, time:55, note:'虚构编织设定' }));
@@ -546,6 +560,35 @@ try {
     assert.equal(before, after, '试跑改动了本局世界');
     // 内容优化：依赖图与效果链可见
     assert.ok((await evaluate("document.getElementById('craft-graph').textContent")).includes('依赖边'), '依赖图未渲染');
+    // 工具门槛：缺工具时明确报告缺什么，不再把“缺工具”显示成配方不可行
+    await set('craft-id', 'needs_tool');
+    await set('craft-name', '需工具物');
+    await set('craft-recipe', JSON.stringify({ inputs:{ fiber:1000 }, amount:800, waste:200, time:30, tool:{ kind:'cutting', min:5 } }));
+    await click('craft-simulate-btn');
+    const needTool = await evaluate("document.getElementById('craft-check-output').textContent");
+    assert.ok(needTool.includes('缺少合格工具') && needTool.includes('需要工具') && needTool.includes('cutting'), '缺工具未明确提示：' + needTool);
+    // 有合格工具时自动带上并试跑成功（浏览器内 API 验证）
+    const toolSim = await evaluate(`(() => {
+      const w = LabCore.create({ seed: 31, wear: 0 });
+      w.inventory.fiber = 1000;
+      w.tools.push({ id: w.nextToolId++, type:'stone_tool', mass:800, durability:100, head:'stone', components:{ stone:800 } });
+      const r = LabCrafting.simulate({ id:'need_tool', name:'需工具物', inputs:{ fiber:1000 }, amount:800, waste:200, time:30, tool:{ kind:'cutting', min:5 } }, w);
+      return JSON.stringify({ ok:r.ok, usedToolId:r.usedToolId, assumptions:r.assumptions });
+    })()`);
+    const ts = JSON.parse(toolSim);
+    assert.equal(ts.ok, true, '有工具时试跑应成功：' + toolSim);
+    assert.ok(ts.assumptions.some(x => x.includes('自动选用')), '未说明自动选用工具：' + toolSim);
+    // 显式跳过工具门槛时标明未验证
+    const skipSim = await evaluate(`(() => {
+      const w = LabCore.create({ seed: 32, wear: 0 });
+      w.inventory.fiber = 1000;
+      const r = LabCrafting.simulate({ id:'skip_tool', name:'跳过工具', inputs:{ fiber:1000 }, amount:800, waste:200, time:30, tool:{ kind:'cutting', min:5 } }, w, { skipTool:true });
+      return JSON.stringify({ ok:r.ok, skipTool:r.skipTool, assumptions:r.assumptions });
+    })()`);
+    const ss = JSON.parse(skipSim);
+    assert.equal(ss.ok, true, '显式跳过工具门槛应能试跑：' + skipSim);
+    assert.equal(ss.skipTool, true);
+    assert.ok(ss.assumptions.some(x => x.includes('跳过工具门槛')), '未标明跳过工具门槛：' + skipSim);
   });
 
   await test('报告第 19 节含自动统计、结束三重点与研发阶段本局记录', async () => {

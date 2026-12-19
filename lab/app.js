@@ -772,11 +772,21 @@
   $('craft-simulate-btn').addEventListener('click', () => {
     if (!session) { plain('craft-status', '请先创建实验再试跑'); return; }
     try {
-      const draft = craftDraft(), r = LabCrafting.simulate(draft, session.world);
-      show('craft-check-output', '试跑结果（在克隆世界上验证，不改动本局）：\n' +
-        (r.ok ? '可制造' : '未造出') + '｜' + r.message + '\n账本' + (r.massBalanced ? '守恒' : '不平') +
-        '｜耗时 ' + (r.time === null ? '未提供' : r.time + ' 分钟') + '\n\n系统检查：\n' + formatIssues(r.review));
-      plain('craft-status', r.ok ? '试跑成功；是否定稿仍由双方决定。' : '试跑未成功；意见供双方判断。');
+      const draft = craftDraft();
+      const opts = { skipTool: checked('craft-skip-tool') };
+      const r = LabCrafting.simulate(draft, session.world, opts);
+      let out = '试跑结果（在克隆世界上验证，不改动本局）：\n' +
+        (r.ok ? '可制造' : '未造出') + '｜' + r.message;
+      if (r.reason === 'missing_tool' || r.reason === 'tool_not_found') {
+        out += '\n\n需要工具：' + (r.required.kind) + ' ≥ ' + r.required.min;
+        if (r.available && r.available.length) out += '\n本局可用工具：' + r.available.map(t => (t.id + ' ' + JSON.stringify(t.capabilities))).join('；');
+        else out += '\n本局没有可用工具。';
+      }
+      out += '\n账本' + (r.massBalanced ? '守恒' : '不平') + '｜耗时 ' + (r.time === null ? '未提供' : r.time + ' 分钟');
+      if (r.assumptions && r.assumptions.length) out += '\n\n试跑前提：\n' + r.assumptions.map(x => '  - ' + x).join('\n');
+      out += '\n\n系统检查：\n' + formatIssues(r.review);
+      show('craft-check-output', out);
+      plain('craft-status', r.ok ? '试跑成功；是否定稿仍由双方决定。' : (r.reason === 'missing_tool' ? '缺工具，已写明要求；是否定稿由双方决定。' : '试跑未成功；意见供双方判断。'));
     } catch (e) { plain('craft-status', '试跑失败：' + e.message); }
   });
   $('craft-preview-btn').addEventListener('click', () => {
@@ -860,9 +870,12 @@
     const w = session.world, events = w.events || [], failed = events.filter(x => x.status === 'failed');
     const pending = w.pendingResearch || [], unresolved = (session.reviews || []).filter(x => x.status === '待研究者复核');
     const sourceTodo = (session.sources || []).filter(x => !/已确认|组内已确认/.test(String(x.status || '')));
+    // 回滚记录只认真正的 MASS-* 回滚标记（普通红色审查意见不算），并列出步号便于回查。
+    const rollbacks = (session.reviews || []).filter(x => x && typeof x.id === 'string' && /^MASS-/.test(x.id));
+    const rollbackText = rollbacks.length ? rollbacks.length + ' 条（' + rollbacks.map(x => '第 ' + (Number.isInteger(x.step) ? x.step : '?') + ' 步').join('、') + '）' : '0 条';
     return [
       '进度：第 ' + w.steps + '/' + w.config.maxSteps + ' 步，' + w.timeMinutes + ' 分钟；成功 ' + events.filter(x => x.status === 'success').length + ' 步，失败 ' + failed.length + ' 步；账本 ' + w.ledger.currentMass + ' g（初始 ' + w.ledger.initialMass + ' g）。',
-      '异常：待研究行为 ' + pending.length + ' 条，未复核审查意见 ' + unresolved.length + ' 条，质量账回滚记录 ' + (session.reviews || []).filter(x => /MASS|红色/.test(x.id || x.severity || '')).length + ' 条。',
+      '异常：待研究行为 ' + pending.length + ' 条，未复核审查意见 ' + unresolved.length + ' 条，质量账回滚记录 ' + rollbackText + '。',
       '来源：已登记 ' + (session.sources || []).length + ' 条，其中 ' + sourceTodo.length + ' 条仍待核查；来源不能自动证明本岛条件或模拟数值。',
       '对照：本机归档 ' + archivedSessions().length + ' 份；版本或参数不同不能直接作因果推断。',
       '建议：' + (unresolved.length ? unresolved.slice(0, 3).map(x => x.description || x.suggestion || '见审查意见').join('；') : '暂无待复核意见；按研究问题自行设计下一步对照。')

@@ -7,6 +7,12 @@
    - 内核质量守恒是结算底线，但导出接口不因此拒绝输出源码——意见里如实写明，供双方判断。
    - 所有数值仍是虚构模拟设定，不是现实工艺或 Olorua 实测。
 
+   v1.2.0 修复：simulate 之前不传 toolId 也不传 useTool，凡是带工具门槛的配方必然报“未造出”，
+   看不出是缺工具还是配方有问题。现在会自动挑选本局随身工具里能力达标的完好工具再试跑；
+   找不到就明确报告缺什么工具、现有工具能力（reason:'missing_tool'），不再把缺工具伪装成“配方不可行”；
+   只有显式传 options.skipTool:true 才传 useTool:false 跳过工具门槛，并在 assumptions 里写明未验证。
+   设施门槛不能跳过，未完工时返回 reason:'missing_facility'。所有结果带 assumptions 说明试跑前提。
+
    v1.1.0 优化（形式/功能/内容各三项，保持旧接口兼容）：
    形式：① review 返回 counts/grouped/headline 分级结构；② toSource 支持 pretty 头注释与对齐字段、
          toSourceBlock 生成可粘贴整块；③ formatList 按类别分组、标状态与双方确认，formatReview 分级渲染。
@@ -25,7 +31,7 @@
   if (root) root.LabCrafting = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function (LabCore) {
   'use strict';
-  var VERSION = 'lab-crafting-1.1.0';
+  var VERSION = 'lab-crafting-1.2.0';
   var registry = Object.create(null);
   var ID_RE = /^[a-z][a-z0-9_]{0,39}$/;
   var KINDS = ['impact', 'cutting', 'edge'];
@@ -246,8 +252,15 @@
     return report;
   }
 
-  // 功能：在克隆世界上真实试跑 craft，核对能否造出、账本是否平、耗时多少，不改动本局。
-  function simulate(recipe, world) {
+  /* 功能：在克隆世界上真实试跑 craft，核对能否造出、账本是否平、耗时多少，不改动本局。
+     options: { toolId?, skipTool? }
+     - 配方有工具门槛时：优先用 options.toolId；否则在本局随身工具里自动挑一件能力达标的完好工具带上；
+       找不到就明确报告缺什么工具、现有工具能力，不把“缺工具”伪装成“配方不可行”。
+     - 只有显式 skipTool:true 才传 useTool:false 跳过工具门槛，并在 assumptions 里写明“工具门槛未验证”，
+       绝不默认跳过——否则会误报“能造”，实际造不出来。
+     - 设施门槛不会被跳过；未完工时明确报告缺哪座设施。 */
+  function simulate(recipe, world, options) {
+    options = options || {};
     if (!LabCore || !record(world)) return { ok:false, message:'缺少内核或世界状态', issues:review(recipe).issues };
     var copy = clone(world);
     var r = normalize(recipe);
@@ -255,13 +268,53 @@
     Object.keys(copy.products || LabCore.BUILTIN_PRODUCTS || {}).forEach(function (id) { catalog[id] = clone((copy.products || LabCore.BUILTIN_PRODUCTS)[id]); });
     catalog[r.id] = r;
     copy.products = catalog;
+
+    var assumptions = [], action = { type:'craft', product:r.id, purpose:'crafting 试跑验证' };
+    var perception = null;
+    try { perception = LabCore.perceive(copy); }
+    catch (e) { return { ok:false, message:'无法读取克隆世界：' + e.message, assumptions:assumptions, issues:review(r).issues }; }
+    // 工具门槛：挑一件达标的完好工具，或用显式指定的工具；缺工具则如实报告。
+    if (r.tool) {
+      var need = r.tool.kind + ' ≥ ' + r.tool.min;
+      if (options.skipTool === true) {
+        action.useTool = false;
+        assumptions.push('显式跳过工具门槛：只验证原料/账本/耗时，工具要求（' + need + '）未验证');
+      } else {
+        var usable = perception.tools.filter(function (t) { return t.mass > 0 && t.durability > 0; });
+        var chosen = options.toolId ? usable.filter(function (t) { return t.id === options.toolId; })[0] : null;
+        if (options.toolId && !chosen) {
+          return { ok:false, message:'指定的工具不在本局随身工具里或已损耗', reason:'tool_not_found',
+            required:{ kind:r.tool.kind, min:r.tool.min }, toolId:options.toolId, assumptions:assumptions,
+            available:usable.map(function (t) { return { id:t.id, capabilities:t.capabilities }; }), issues:review(r).issues };
+        }
+        if (!chosen) chosen = usable.filter(function (t) { return t.capabilities[r.tool.kind] >= r.tool.min; })[0];
+        if (!chosen) {
+          return { ok:false, message:'缺少合格工具：试跑需要 ' + need + '，本局没有达标的完好工具', reason:'missing_tool',
+            required:{ kind:r.tool.kind, min:r.tool.min }, assumptions:assumptions,
+            available:usable.map(function (t) { return { id:t.id, capabilities:t.capabilities }; }), issues:review(r).issues };
+        }
+        action.toolId = chosen.id;
+        assumptions.push('自动选用随身工具「' + (chosen.type || chosen.id) + '」（' + need + '）');
+      }
+    }
+    // 设施门槛：不能跳过，未完工就明确报告。
+    if (r.facility) {
+      var fac = perception.location.facilities.filter(function (f) { return f.type === r.facility && f.complete; })[0];
+      if (!fac) {
+        return { ok:false, message:'缺少完工设施：试跑需要 ' + r.facility, reason:'missing_facility',
+          required:{ facility:r.facility }, assumptions:assumptions, issues:review(r).issues };
+      }
+      assumptions.push('使用本局已完工设施「' + r.facility + '」');
+    }
+
     var result;
-    try { result = LabCore.act(copy, { type:'craft', product:r.id, purpose:'crafting 试跑验证' }); }
-    catch (e) { return { ok:false, message:'试跑异常：' + e.message, issues:review(r).issues }; }
+    try { result = LabCore.act(copy, action); }
+    catch (e) { return { ok:false, message:'试跑异常：' + e.message, assumptions:assumptions, issues:review(r).issues }; }
     var bal = result.event && result.event.massBalance ? result.event.massBalance : null;
     return { ok:!!result.ok, message:result.message, before:bal ? bal.before : null, after:bal ? bal.after : null,
       massBalanced:!!bal && bal.before === bal.after, time:result.event && result.event.time ? result.event.time.duration : null,
-      outputs:result.event ? result.event.outputs : [], review:review(r) };
+      outputs:result.event ? result.event.outputs : [], usedToolId:action.toolId || null, skipTool:action.useTool === false,
+      assumptions:assumptions, review:review(r) };
   }
 
   // 内容：依赖图与效果链，供后续工具继承效果时查询。

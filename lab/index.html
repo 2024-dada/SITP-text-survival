@@ -86,7 +86,7 @@
 <section class="panel crafting-panel" id="crafting" aria-labelledby="crafting-title">
   <header class="crafting-header">
     <div><p class="eyebrow">CRAFTING WORKBENCH · 产物工作台</p><h2 id="crafting-title">Crafting 产物设计工作台</h2><p>按「配方草案 → 双方讨论 → 试跑与导出」推进。研究员和审查员共同决定指标；系统检查仅作参考，不会阻止导出。</p></div>
-    <span class="crafting-version">接口 v1.1</span>
+    <span class="crafting-version">接口 v1.2</span>
   </header>
 
   <p class="craft-status-bar" id="craft-status" role="status" aria-live="polite">准备就绪：填写配方草案后检查或请审查员给意见。</p>
@@ -111,6 +111,7 @@
   "note": "虚构编织设定"
 }'></textarea>
       <p class="craft-help" id="craft-recipe-help"><strong>常用字段</strong> inputs 原料克数 · amount 产量 · waste 废料 · time 模拟分钟。可选 category/tags/depends/effect/note。数字与效果由双方商议，均为模拟设定。</p>
+      <label class="check craft-skip-tool"><input id="craft-skip-tool" type="checkbox"> 仅验证配方本体（跳过工具门槛；会标明工具未验证）</label>
       <div class="craft-action-row">
         <button id="craft-check-btn" type="button">检查配方</button><button id="craft-simulate-btn" type="button">克隆局试跑</button><button id="craft-review-btn" type="button">请审查员给意见</button><button id="craft-register-btn" type="button" class="primary">保存为草案</button>
       </div>

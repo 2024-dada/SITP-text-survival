@@ -10,7 +10,7 @@ test('浏览器全局与 Node 导出一致，内置产物自动登记', () => {
   const ctx = { LabCore: core };
   vm.runInNewContext(fs.readFileSync(require.resolve('./crafting.js'), 'utf8'), ctx);
   for (const m of ['VERSION', 'register', 'list', 'review', 'formatReview', 'formatList', 'toSource', 'toSourceBlock', 'toJSON', 'fromJSON', 'diff', 'fingerprint', 'manifest', 'simulate', 'dependencyGraph', 'effectsOf']) assert.equal(typeof ctx.LabCrafting[m], typeof C[m]);
-  assert.equal(C.VERSION, 'lab-crafting-1.1.0');
+  assert.equal(C.VERSION, 'lab-crafting-1.2.0');
   assert.equal(C.list().length, Object.keys(core.BUILTIN_PRODUCTS).length);
   assert.ok(C.get('fish_trap').name === '编织鱼笼');
 });
@@ -134,6 +134,47 @@ test('功能4b：simulate 原料不足时返回失败，不影响原世界', () 
   assert.equal(r.massBalanced, true);
 });
 
+test('功能4c：带工具门槛的产物，有合格工具时自动带上并试跑成功', () => {
+  const w = core.create({ seed:21, wear:0 });
+  w.inventory.fiber = 1000;
+  w.tools.push({ id: w.nextToolId++, type:'stone_tool', mass:800, durability:100, head:'stone', components:{ stone:800 } });
+  const recipe = { id:'need_tool', name:'需工具物', inputs:{ fiber:1000 }, amount:800, waste:200, time:30, tool:{ kind:'cutting', min:5 } };
+  const r = C.simulate(recipe, w);
+  assert.equal(r.ok, true, r.message);
+  assert.equal(r.usedToolId, 1, '应自动选用合格工具');
+  assert.ok(r.assumptions.some(x => /自动选用/.test(x)), '应说明选用了哪件工具');
+});
+
+test('功能4d：缺工具时明确报告缺什么工具，不伪装成配方不可行', () => {
+  const w = core.create({ seed:22, wear:0 });
+  w.inventory.fiber = 1000;
+  const recipe = { id:'need_tool2', name:'需工具物2', inputs:{ fiber:1000 }, amount:800, waste:200, time:30, tool:{ kind:'cutting', min:5 } };
+  const r = C.simulate(recipe, w);
+  assert.equal(r.ok, false);
+  assert.equal(r.reason, 'missing_tool');
+  assert.deepEqual(r.required, { kind:'cutting', min:5 });
+  assert.ok(Array.isArray(r.available), '应列出本局可用工具');
+  assert.match(r.message, /缺少合格工具/);
+});
+
+test('功能4e：只有显式 skipTool 才跳过工具门槛，并在 assumptions 标明未验证', () => {
+  const w = core.create({ seed:23, wear:0 });
+  w.inventory.fiber = 1000;
+  const recipe = { id:'skip_tool', name:'跳过工具', inputs:{ fiber:1000 }, amount:800, waste:200, time:30, tool:{ kind:'cutting', min:5 } };
+  const r = C.simulate(recipe, w, { skipTool:true });
+  assert.equal(r.ok, true, r.message);
+  assert.equal(r.skipTool, true);
+  assert.ok(r.assumptions.some(x => /跳过工具门槛/.test(x) && /未验证/.test(x)));
+});
+
+test('功能4f：设施门槛不能跳过，未完工时明确报告缺设施', () => {
+  const w = core.create({ seed:24, wear:0 });
+  const r = C.simulate({ id:'need_kiln', name:'需窑物', inputs:{ dry_clay:1200 }, amount:900, waste:300, time:40, facility:'kiln' }, w);
+  assert.equal(r.ok, false);
+  assert.equal(r.reason, 'missing_facility');
+  assert.deepEqual(r.required, { facility:'kiln' });
+});
+
 test('功能5：diff 与 fromJSON dryRun 先看差异不修改登记', () => {
   C.resetBuiltin();
   const incoming = [{ id:'new_one', name:'新产物', inputs:{ fiber:100 }, amount:80, waste:20, time:10 }];
@@ -155,7 +196,7 @@ test('功能6：fingerprint 稳定、manifest 带规则版本与摘要', () => {
   const b = { tags:['b','a'], time:10, waste:20, amount:80, inputs:{ fiber:100 }, name:'指纹', id:'fp' };
   assert.equal(C.fingerprint(a), C.fingerprint(b), '字段顺序不影响指纹');
   const m = C.manifest();
-  assert.equal(m.version, 'lab-crafting-1.1.0');
+  assert.equal(m.version, 'lab-crafting-1.2.0');
   assert.ok(m.rules && m.count > 0 && m.products[0].fingerprint);
 });
 
