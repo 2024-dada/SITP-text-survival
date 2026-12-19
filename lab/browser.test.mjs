@@ -1,0 +1,591 @@
+import { spawn } from 'node:child_process';
+import { mkdtemp, readFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createServer } from 'node:http';
+import { createHash } from 'node:crypto';
+import assert from 'node:assert/strict';
+
+const edgePath = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+const names = ['index.html', 'style.css', 'materials.js', 'core.js', 'ai.js', 'report.js', 'app.js'];
+const files = new Map(await Promise.all(names.map(async name => [name, await readFile(new URL(name, import.meta.url))])));
+console.log('测试 app.js SHA-256：' + createHash('sha256').update(files.get('app.js')).digest('hex'));
+const server = createServer((req, res) => {
+  const path = new URL(req.url, 'http://localhost').pathname;
+  const name = path === '/lab/' ? 'index.html' : path.startsWith('/lab/') ? path.slice(5) : '';
+  if (!files.has(name)) { res.writeHead(404).end(); return; }
+  res.writeHead(200, {'Content-Type': name.endsWith('.html') ? 'text/html; charset=utf-8' : name.endsWith('.css') ? 'text/css; charset=utf-8' : 'text/javascript; charset=utf-8', 'Cache-Control': 'no-store'}).end(files.get(name));
+});
+await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+const origin = 'http://127.0.0.1:' + server.address().port;
+const sessionKey = 'olorua.lab.session.v1';
+const survivorKey = 'test-survivor-secret-8271';
+const judgeKey = 'test-reviewer-secret-5392';
+const scienceMarker = 'SCIENCE_PRIVATE_MARKER_42';
+const profile = await mkdtemp(join(tmpdir(), 'olorua-lab-cdp-'));
+console.log('Edge 临时数据及下载目录：' + profile);
+const browser = spawn(edgePath, [
+  '--headless=new', '--remote-debugging-port=0', '--user-data-dir=' + profile,
+  '--no-first-run', '--no-default-browser-check', '--disable-background-networking',
+  '--disable-component-update', '--disable-sync', '--disable-extensions', 'about:blank'
+], { stdio: ['ignore', 'ignore', 'pipe'] });
+let stderr = '';
+browser.stderr.on('data', chunk => { stderr += chunk.toString(); });
+const results = [];
+const exceptions = [];
+const blocked = [];
+const downloads = [];
+let socket;
+let nextId = 0;
+let pageSession;
+const pending = new Map();
+
+async function waitFor(fn, description, timeout = 12000) {
+  const end = Date.now() + timeout;
+  let value;
+  do {
+    value = await fn();
+    if (value) return value;
+    await new Promise(resolve => setTimeout(resolve, 40));
+  } while (Date.now() < end);
+  throw Error('等待超时：' + description);
+}
+function command(method, params = {}, sessionId) {
+  const id = ++nextId;
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => { pending.delete(id); reject(Error('CDP 超时：' + method)); }, 12000);
+    pending.set(id, { resolve, reject, timer });
+    socket.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
+  });
+}
+async function evaluate(expression) {
+  const result = await command('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }, pageSession);
+  if (result.exceptionDetails) throw Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text);
+  return result.result.value;
+}
+const js = value => JSON.stringify(value);
+const click = id => evaluate(`document.getElementById(${js(id)}).click()`);
+const set = (id, value) => evaluate(`(() => { const el = document.getElementById(${js(id)}); el.value = ${js(value)}; el.dispatchEvent(new Event('change', {bubbles:true})); })()`);
+const saved = () => evaluate(`JSON.parse(localStorage.getItem(${js(sessionKey)}) || 'null')`);
+const requests = () => evaluate('window.__mockRequests');
+async function test(name, fn) {
+  try { await fn(); results.push({ name, status: '通过' }); console.log('通过 ' + name); }
+  catch (error) { results.push({ name, status: '失败', error: error.message }); console.error('失败 ' + name + '：' + error.message); }
+}
+async function waitPage() {
+  await waitFor(() => evaluate("document.readyState === 'complete' && !!document.getElementById('start-btn')").catch(() => false), '页面加载');
+}
+const mockScript = `(() => {
+  window.__mockRequests = [];
+  window.__mockFail = false;
+  window.__mockFailModel = null;
+  window.__mockHoldModel = null;
+  window.__mockRelease = null;
+  window.__mockActions = [{type:'gather',material:'fiber',amount:1000},{type:'craft',product:'cord'}];
+  window.fetch = async (url, init = {}) => {
+    const body = init.body ? JSON.parse(init.body) : null;
+    window.__mockRequests.push({url:String(url),method:init.method,headers:init.headers,body});
+    if ((body?.model || 'models') === window.__mockHoldModel) {
+      window.__mockHoldModel = null;
+      await new Promise(resolve => { window.__mockRelease = resolve; });
+      window.__mockRelease = null;
+    }
+    if (window.__mockFail || body?.model === window.__mockFailModel) {
+      window.__mockFail = false;
+      window.__mockFailModel = null;
+      return new Response(JSON.stringify({error:{message:'模拟模型失败'}}), {status:503,headers:{'Content-Type':'application/json'}});
+    }
+    if (!body) return new Response(JSON.stringify({data:[{id:'survivor-test'}]}), {status:200,headers:{'Content-Type':'application/json'}});
+    let content;
+    if (body.model === 'survivor-test') content = JSON.stringify({action:window.__mockActions.shift() || {type:'observe'},thought:'模拟决定'});
+    else if (body.model === 'reviewer-test' && body.messages.some(m => m.content.includes('本次是与研究者讨论'))) content = '模拟审查员聊天回复：这是待核查的模拟记录。';
+    else if (body.model === 'reviewer-test') content = JSON.stringify({items:[{severity:'黄色',step:1,description:'模拟审查意见',evidence:'行动记录',suggestion:'核对账目',priority:'P1'}]});
+    else return new Response(JSON.stringify({error:{message:'未配置的模拟模型'}}), {status:400,headers:{'Content-Type':'application/json'}});
+    return new Response(JSON.stringify({model:body.model,choices:[{message:{content}}],usage:{prompt_tokens:10,completion_tokens:5,total_tokens:15}}), {status:200,headers:{'Content-Type':'application/json'}});
+  };
+})()`;
+
+try {
+  const wsURL = await waitFor(() => /DevTools listening on (ws:\/\/[^\s]+)/.exec(stderr)?.[1], 'Edge DevTools 地址');
+  socket = new WebSocket(wsURL);
+  await new Promise((resolve, reject) => { socket.addEventListener('open', resolve, { once:true }); socket.addEventListener('error', reject, { once:true }); });
+  socket.addEventListener('message', event => {
+    const message = JSON.parse(event.data);
+    if (message.id) {
+      const entry = pending.get(message.id);
+      if (!entry) return;
+      clearTimeout(entry.timer); pending.delete(message.id);
+      if (message.error) entry.reject(Error(message.error.message)); else entry.resolve(message.result || {});
+      return;
+    }
+    if (message.method === 'Runtime.exceptionThrown') exceptions.push(message.params.exceptionDetails.exception?.description || message.params.exceptionDetails.text);
+    if (message.method === 'Fetch.requestPaused') {
+      const url = message.params.request.url;
+      const allowed = url.startsWith(origin + '/') || url === 'about:blank';
+      if (!allowed) blocked.push(url);
+      command(allowed ? 'Fetch.continueRequest' : 'Fetch.failRequest', allowed ? {requestId:message.params.requestId} : {requestId:message.params.requestId,errorReason:'BlockedByClient'}, message.sessionId).catch(e => exceptions.push(e.message));
+    }
+    if (message.method === 'Browser.downloadWillBegin') downloads.push({ ...message.params, state:'started' });
+    if (message.method === 'Browser.downloadProgress') {
+      const item = downloads.find(x => x.guid === message.params.guid);
+      if (item) item.state = message.params.state;
+    }
+  });
+  const target = await command('Target.createTarget', {url:'about:blank'});
+  pageSession = (await command('Target.attachToTarget', {targetId:target.targetId, flatten:true})).sessionId;
+  await command('Page.enable', {}, pageSession);
+  await command('Runtime.enable', {}, pageSession);
+  await command('Fetch.enable', {patterns:[{urlPattern:'*',requestStage:'Request'}]}, pageSession);
+  await command('Page.addScriptToEvaluateOnNewDocument', {source:mockScript}, pageSession);
+  await command('Browser.setDownloadBehavior', {behavior:'allow',downloadPath:profile,eventsEnabled:true});
+  await command('Emulation.setDeviceMetricsOverride', {width:1440,height:900,deviceScaleFactor:1,mobile:false}, pageSession);
+  await command('Page.navigate', {url:origin + '/lab/'}, pageSession);
+  await waitPage();
+
+  const sentinels = {'olorua.ui.v1':'{"theme":"main-site-sentinel"}','olorua.story.rules':'["existing-rule"]','olorua.multi.setup.v1':'{"mainSite":"unchanged"}','olorua.cost-meter.v1':'{"cumulative":17}'};
+  await evaluate(`Object.entries(${js(sentinels)}).forEach(([k,v]) => localStorage.setItem(k,v))`);
+  await test('页面加载且无未捕获异常', async () => {
+    assert.equal(await evaluate("document.title.includes('Olorua Lab')"), true);
+    assert.deepEqual(exceptions, []);
+    assert.deepEqual(blocked, []);
+  });
+  await test('创建实验并自动保存', async () => {
+    await set('research-question', '模拟采集及加工测试');
+    await set('review-mode', 'manual');
+    await click('start-btn');
+    const s = await saved();
+    assert.ok(s?.id && s.world && s.world.steps === 0);
+    assert.equal(s.settings.question, '模拟采集及加工测试');
+    assert.equal(await evaluate("document.getElementById('status-storage').dataset.state"), 'ok');
+  });
+  const baseSession = await saved();
+  await set('survivor-base-url', origin + '/mock-survivor');
+  await set('survivor-model', 'survivor-test');
+  await set('survivor-api-key', survivorKey);
+  await set('judge-base-url', origin + '/mock-reviewer');
+  await set('judge-model', 'reviewer-test');
+  await set('judge-api-key', judgeKey);
+  await set('science-input', scienceMarker + ' ' + survivorKey + ' ' + judgeKey);
+  await click('science-add-btn');
+
+  let before;
+  let survivorRequest;
+  await test('单步采集扣减当地资源并自动保存', async () => {
+    before = await saved();
+    await evaluate('window.__mockRequests.length = 0');
+    await click('step-btn');
+    const after = await waitFor(async () => { const s = await saved(); return s?.world.steps === 1 && s; }, '第一步完成');
+    assert.equal(after.world.locations.camp.resources.fiber, before.world.locations.camp.resources.fiber - 1000);
+    assert.equal(after.world.inventory.fiber, 1000);
+    assert.equal(after.world.events[0].status, 'success');
+    assert.equal(after.world.ledger.currentMass, before.world.ledger.currentMass);
+    survivorRequest = (await requests()).find(x => x.body?.model === 'survivor-test');
+    assert.ok(survivorRequest);
+    assert.equal(survivorRequest.headers.Authorization, 'Bearer ' + survivorKey);
+  });
+  await test('单步加工扣减背包材料', async () => {
+    await click('step-btn');
+    const s = await waitFor(async () => { const x = await saved(); return x?.world.steps === 2 && x; }, '加工完成');
+    assert.equal(s.world.inventory.fiber, 0);
+    assert.equal(s.world.inventory.cord, 800);
+    assert.equal(s.world.locations.camp.ground.debris, 200);
+    assert.equal(s.world.events[1].status, 'success');
+  });
+  await test('求生者请求不包含远处库存、科学资料和研发路线', async () => {
+    assert.ok(before && survivorRequest, '前置求生者请求未完成');
+    const text = JSON.stringify(survivorRequest.body.messages);
+    const observation = survivorRequest.body.messages.find(x => x.role === 'user').content;
+    for (const forbidden of [scienceMarker, 'Early Stone Age Tools', '材料科学调研、材料底板', 'grove', 'quarry', '"locations"', '"reserve"']) assert.equal(text.includes(forbidden), false, forbidden);
+    const localAmounts = Object.values(before.world.locations.camp.resources);
+    const remoteAmounts = [...Object.values(before.world.locations.grove.resources), ...Object.values(before.world.locations.quarry.resources)].filter(x => x > 1000 && !localAmounts.includes(x));
+    assert.ok(remoteAmounts.length > 0);
+    for (const amount of remoteAmounts) assert.equal(observation.includes(String(amount)), false, '远处资源数量 ' + amount);
+  });
+  await test('审查员使用独立模拟请求', async () => {
+    const n = (await requests()).length;
+    await click('review-btn');
+    const s = await waitFor(async () => { const x = await saved(); return x?.reviews.length && x; }, '审查结果');
+    const added = (await requests()).slice(n);
+    assert.equal(added.length, 1);
+    assert.equal(added[0].body.model, 'reviewer-test');
+    assert.equal(added[0].headers.Authorization, 'Bearer ' + judgeKey);
+    assert.ok(added[0].url.includes('/mock-reviewer/'));
+    assert.equal(s.reviews[0].description, '模拟审查意见');
+    assert.ok(JSON.stringify(added[0].body.messages).includes(scienceMarker));
+  });
+  await test('聊天使用独立模拟请求并保存对话', async () => {
+    const n = (await requests()).length;
+    await set('chat-step', '1');
+    await set('chat-input', '请解释第 1 步');
+    await click('chat-send-btn');
+    const s = await waitFor(async () => { const x = await saved(); return x?.chats.some(c => c.role === 'assistant') && x; }, '聊天回复');
+    const added = (await requests()).slice(n);
+    assert.equal(added.length, 1);
+    assert.equal(added[0].body.model, 'reviewer-test');
+    assert.equal(added[0].headers.Authorization, 'Bearer ' + judgeKey);
+    assert.ok(added[0].body.messages.some(x => x.content.includes('引用行动：')));
+    assert.ok(s.chats.some(x => x.content.includes('模拟审查员聊天回复')));
+  });
+  await test('API key 未进入本地存储', async () => {
+    const all = await evaluate('JSON.stringify(Object.fromEntries(Object.entries(localStorage)))');
+    assert.equal(all.includes(survivorKey), false);
+    assert.equal(all.includes(judgeKey), false);
+  });
+  await test('生成报告并实际下载 Markdown 和 JSON，内容不含 API key', async () => {
+    await click('report-generate-btn');
+    const report = await evaluate("document.getElementById('report-output').textContent");
+    assert.ok(report.includes('# Olorua Lab'));
+    assert.equal(report.includes(survivorKey), false);
+    assert.equal(report.includes(judgeKey), false);
+    await click('report-export-btn');
+    await click('json-export-btn');
+    const done = await waitFor(() => downloads.length >= 2 && downloads.every(d => d.state === 'completed') && downloads, '两个下载完成');
+    const md = done.find(x => x.suggestedFilename.endsWith('.md'));
+    const json = done.find(x => x.suggestedFilename.endsWith('.json'));
+    assert.ok(md && json, '未找到两个下载文件');
+    const mdText = await readFile(join(profile, md.suggestedFilename), 'utf8');
+    const jsonText = await readFile(join(profile, json.suggestedFilename), 'utf8');
+    assert.ok(mdText.includes('# Olorua Lab'));
+    assert.equal(JSON.parse(jsonText).world.steps, 2);
+    for (const text of [mdText, jsonText]) for (const key of [survivorKey, judgeKey]) assert.equal(text.includes(key), false);
+  });
+  await test('刷新后恢复实验且密钥输入为空', async () => {
+    const old = await saved();
+    await evaluate("window.__testReloadMarker = 'before'");
+    await command('Page.reload', {}, pageSession);
+    await waitFor(async () => await evaluate("!window.__testReloadMarker && document.readyState === 'complete' && document.getElementById('status-storage')?.dataset.state === 'ok'").catch(() => false), '刷新恢复');
+    assert.equal((await saved()).id, old.id);
+    assert.equal((await saved()).world.steps, old.world.steps);
+    assert.ok((await evaluate("document.getElementById('world-time').textContent")).includes('第 2 步'));
+    assert.equal(await evaluate("document.getElementById('survivor-api-key').value"), '');
+    assert.equal(await evaluate("document.getElementById('judge-api-key').value"), '');
+  });
+  await set('survivor-api-key', survivorKey);
+  await set('judge-api-key', judgeKey);
+  await test('模型请求失败不推进世界', async () => {
+    const old = await saved();
+    await evaluate('window.__mockFail = true');
+    await click('step-btn');
+    await waitFor(() => evaluate("document.getElementById('run-status').textContent.includes('单步未完成')"), '失败提示');
+    const now = await saved();
+    assert.deepEqual(now.world, old.world);
+    assert.equal(now.usage.calls, old.usage.calls + 1);
+  });
+  await test('调用预算耗尽阻止请求和推进', async () => {
+    const old = await saved();
+    await set('call-budget', String(old.usage.calls));
+    const n = (await requests()).length;
+    await click('step-btn');
+    await waitFor(() => evaluate("document.getElementById('run-status').textContent.includes('预算')"), '预算提示');
+    assert.equal((await requests()).length, n);
+    assert.deepEqual((await saved()).world, old.world);
+    assert.equal((await saved()).usage.calls, old.usage.calls);
+  });
+  await test('既有主站 localStorage 样例键保持不变', async () => {
+    const actual = await evaluate(`Object.fromEntries(Object.keys(${js(sentinels)}).map(k => [k,localStorage.getItem(k)]))`);
+    assert.deepEqual(actual, sentinels);
+  });
+  await test('桌面和窄屏关键布局可见且无水平溢出', async () => {
+    for (const size of [{width:1440,height:900},{width:375,height:812}]) {
+      await command('Emulation.setDeviceMetricsOverride', {...size,deviceScaleFactor:1,mobile:false}, pageSession);
+      const geometry = await evaluate(`(() => {
+        const ids = ['hero-title','start-btn','world-view','step-btn','chat-send-btn','report-generate-btn'];
+        return {viewport:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth,overflow:[...document.querySelectorAll('*')].map(e => ({tag:e.tagName,id:e.id,className:typeof e.className === 'string' ? e.className : '',right:e.getBoundingClientRect().right + scrollX})).filter(e => e.right > document.documentElement.clientWidth + 2).slice(0,12),items:ids.map(id => {
+          const e=document.getElementById(id); e.scrollIntoView({behavior:'instant',block:'center',inline:'nearest'}); const r=e.getBoundingClientRect(); const s=getComputedStyle(e);
+          return {id,left:r.left,right:r.right,width:r.width,height:r.height,visible:s.display!=='none'&&s.visibility!=='hidden'&&r.bottom>0&&r.top<innerHeight};
+        })};
+      })()`);
+      assert.ok(geometry.scroll <= geometry.viewport + 2, JSON.stringify({size,geometry}));
+      for (const item of geometry.items) assert.ok(item.visible && item.width > 0 && item.height > 0 && item.left >= -2 && item.right <= geometry.viewport + 2, JSON.stringify({size,item}));
+    }
+  });
+  const archiveKey = 'olorua.lab.archives.v1';
+  const archiveFixture = JSON.stringify([{id:'LAB-existing-archive', note:'已有 LAB 存档内容'}]);
+  async function freshSession({ maxSteps = 10, reviewMode = 'manual' } = {}) {
+    const fixture = structuredClone(baseSession);
+    fixture.world.config.maxSteps = maxSteps;
+    fixture.initialWorld.config.maxSteps = maxSteps;
+    fixture.settings.reviewMode = reviewMode;
+    await evaluate(`(() => {
+      window.__testReloadMarker = true;
+      localStorage.setItem(${js(sessionKey)}, ${js(JSON.stringify(fixture))});
+      localStorage.setItem(${js(archiveKey)}, ${js(archiveFixture)});
+    })()`);
+    await command('Page.reload', {}, pageSession);
+    await waitFor(() => evaluate("!window.__testReloadMarker && document.readyState === 'complete' && document.getElementById('status-storage')?.dataset.state === 'ok'").catch(() => false), '重置隔离实验');
+    await set('survivor-base-url', origin + '/mock-survivor');
+    await set('survivor-model', 'survivor-test');
+    await set('survivor-api-key', survivorKey);
+    await set('judge-base-url', origin + '/mock-reviewer');
+    await set('judge-model', 'reviewer-test');
+    await set('judge-api-key', judgeKey);
+    await set('review-mode', reviewMode);
+    await set('call-budget', '50');
+    await evaluate("window.__mockRequests.length = 0; window.__mockActions = [{type:'observe'}, {type:'observe'}]; window.confirm = () => true");
+  }
+  const settle = () => evaluate('new Promise(resolve => setTimeout(resolve, 300))');
+  const waitForHeldRequest = () => waitFor(() => evaluate('typeof window.__mockRelease === "function"'), '模拟请求进入等待');
+  const releaseRequest = () => evaluate('if (window.__mockRelease) window.__mockRelease()');
+
+  await test('材料目录、模拟物性与来源限制可读，真实数值标待查', async () => {
+    await freshSession();
+    const catalog = await evaluate("document.getElementById('material-catalog').textContent");
+    const props = await evaluate("document.getElementById('material-properties').textContent");
+    assert.ok(catalog.includes('待查') && catalog.includes('内核粗分类'), '材料目录未标注待查与粗分类');
+    assert.ok(props.includes('真实物性') && props.includes('待查') && props.includes('模拟分级'), '物性展示缺少真实/模拟区分');
+    assert.ok(props.includes('非实测') && props.includes('不一定一致'), '缺少模拟边界声明');
+  });
+  await test('研究方向与初始技术进入存档并参与求生者提示', async () => {
+    await freshSession();
+    await evaluate("document.getElementById('research-direction').value = '石片加工与磨损对照'; document.getElementById('initial-tech-level').value = 'basic';");
+    await click('new-btn');
+    const s = await saved();
+    assert.equal(s.settings.direction, '石片加工与磨损对照');
+    assert.equal(s.settings.techLevel, 'basic');
+    assert.ok((await evaluate("document.getElementById('current-direction').textContent")).includes('石片加工'));
+    await click('step-btn');
+    const after = await waitFor(() => saved().then(x => x?.world.steps === 1 && x), '研究条件单步');
+    const survivor = (await requests()).find(x => x.body?.model === 'survivor-test');
+    assert.ok(survivor, '未发出求生者请求');
+    const prompt = JSON.stringify(survivor.body.messages);
+    assert.ok(prompt.includes('石片加工与磨损对照'), '研究方向未进入提示');
+    assert.ok(prompt.includes('基础技术'), '初始技术未进入提示');
+    assert.equal(after.settings.techLevel, 'basic');
+  });
+  await test('每日自动统计含进度、异常、来源、对照与建议', async () => {
+    await freshSession();
+    const text = await evaluate("document.getElementById('daily-output').textContent");
+    for (const word of ['本版规则', '自动统计', '进度：第', '异常：', '来源：', '对照：', '建议：', '待核查']) assert.ok(text.includes(word), word);
+  });
+  await test('报告第 19 节含自动统计、结束三重点与研发阶段本局记录', async () => {
+    await freshSession();
+    await click('report-generate-btn');
+    const report = await evaluate("document.getElementById('report-output').textContent");
+    for (const word of ['19. 单人研究自动总结与结束要点', '结束三重点核查', '一 最值得关注的三条意见', '研发六阶段本局记录', '本版边界']) assert.ok(report.includes(word), word);
+  });
+
+  await test('已有实验时无效配置不会自动运行旧实验', async () => {
+    await freshSession();
+    const old = await saved();
+    await set('action-budget', '0');
+    await click('start-btn');
+    await settle();
+    assert.equal((await requests()).length, 0, '无效行动上限触发了模型请求');
+    const now = await saved();
+    assert.equal(now.id, old.id);
+    assert.deepEqual(now.world, old.world, '旧实验世界被推进');
+    assert.equal(now.usage.calls, old.usage.calls, '旧实验调用计数被改变');
+  });
+  await test('模型请求等待时不能恢复覆盖调用计数', async () => {
+    await freshSession();
+    const old = await saved();
+    await evaluate("window.__mockHoldModel = 'survivor-test'");
+    try {
+      await click('step-btn');
+      await waitForHeldRequest();
+      const charged = await saved();
+      assert.equal(charged.usage.calls, old.usage.calls + 1, '请求前调用计数未持久化');
+      // 将隔离 profile 中的恢复目标回退到请求前，验证内存中的计数不会被覆盖。
+      await evaluate(`localStorage.setItem(${js(sessionKey)}, ${js(JSON.stringify(old))})`);
+      await click('restore-btn');
+      await releaseRequest();
+      await waitFor(async () => (await saved()).world.steps === 1 && await evaluate("!document.getElementById('step-btn').disabled"), '等待中的单步结束');
+      assert.equal((await saved()).usage.calls, charged.usage.calls);
+      await click('step-btn');
+      await waitFor(async () => (await saved()).world.steps === 2 && await evaluate("!document.getElementById('step-btn').disabled"), '后续单步结束');
+      assert.equal((await saved()).usage.calls, old.usage.calls + 2, '后续计数被恢复操作覆盖');
+    } finally { await releaseRequest(); }
+  });
+  for (const [button, hold, label] of [['survivor-test-btn', 'survivor-test', '连接测试'], ['survivor-models-btn', 'models', '模型列表']]) {
+    await test(label + '请求等待时不能恢复存档', async () => {
+      await freshSession();
+      const old = await saved();
+      await evaluate(`window.__mockHoldModel = ${js(hold)}`);
+      try {
+        await click(button);
+        await waitForHeldRequest();
+        assert.equal((await saved()).usage.calls, old.usage.calls + 1, '请求前调用计数未持久化');
+        await evaluate(`localStorage.setItem(${js(sessionKey)}, ${js(JSON.stringify(old))})`);
+        await click('restore-btn');
+        await releaseRequest();
+        await waitFor(() => evaluate("document.getElementById('survivor-connection-status').textContent.includes('成功') || document.getElementById('survivor-connection-status').textContent.includes('获取到')"), label + '结束');
+        assert.equal((await saved()).usage.calls, old.usage.calls + 1, label + '恢复了旧存档并覆盖了计数');
+      } finally { await releaseRequest(); }
+    });
+  }
+  await test('自动请求等待时暂停不会自动发起审查', async () => {
+    await freshSession({reviewMode:'step'});
+    await evaluate("window.__mockHoldModel = 'survivor-test'");
+    try {
+      await click('run-btn');
+      await waitForHeldRequest();
+      await click('pause-btn');
+      await releaseRequest();
+      await waitFor(async () => (await saved()).world.steps === 1 && await evaluate("!document.getElementById('step-btn').disabled"), '暂停后单步结束');
+      await settle();
+      assert.deepEqual((await requests()).map(x => x.body.model), ['survivor-test'], '暂停后仍发起了审查或额外行动');
+      assert.equal((await saved()).world.steps, 1);
+    } finally { await releaseRequest(); }
+  });
+  await test('短密钥不会破坏或覆盖当前存档和历史存档', async () => {
+    await freshSession();
+    const before = await evaluate(`({session:localStorage.getItem(${js(sessionKey)}), archive:localStorage.getItem(${js(archiveKey)})})`);
+    await set('survivor-api-key', 'LAB');
+    await click('save-btn');
+    assert.equal(await evaluate("document.getElementById('status-storage').dataset.state"), 'error', '短密钥保存未报错');
+    assert.deepEqual(await evaluate(`({session:localStorage.getItem(${js(sessionKey)}), archive:localStorage.getItem(${js(archiveKey)})})`), before);
+    await click('new-btn');
+    const after = await evaluate(`({session:localStorage.getItem(${js(sessionKey)}), archive:localStorage.getItem(${js(archiveKey)})})`);
+    assert.deepEqual(after, before, '短密钥新建实验改写了当前或历史存档');
+    assert.deepEqual(await requests(), []);
+  });
+  await test('存储写入失败显示保存失败且禁止发送模型请求', async () => {
+    await freshSession();
+    const old = await saved();
+    await evaluate(`window.__originalSetItem = Storage.prototype.setItem; Storage.prototype.setItem = function(k,v) { if (k === ${js(sessionKey)}) throw new DOMException('模拟存储写入失败', 'QuotaExceededError'); return window.__originalSetItem.call(this,k,v); }`);
+    try {
+      await click('save-btn');
+      assert.equal(await evaluate("document.getElementById('status-storage').dataset.state"), 'error');
+      assert.ok((await evaluate("document.getElementById('run-status').textContent")).includes('保存失败'));
+      await click('step-btn');
+      await waitFor(() => evaluate("document.getElementById('run-status').textContent.includes('单步未完成')"), '写入失败后单步停止');
+      assert.equal(await evaluate("document.getElementById('status-storage').dataset.state"), 'error');
+      assert.deepEqual(await requests(), [], '保存调用计数失败后仍发送模型请求');
+      assert.deepEqual(await saved(), old, '存档在模拟写入失败后发生改变');
+    } finally { await evaluate('Storage.prototype.setItem = window.__originalSetItem'); await click('save-btn'); assert.equal(await evaluate("document.getElementById('status-storage').dataset.state"), 'ok'); }
+  });
+  await test('每步审查且行动上限为一时最后一步只审查一次', async () => {
+    await freshSession({maxSteps:1, reviewMode:'step'});
+    await click('run-btn');
+    await waitFor(async () => (await saved()).endReviewed === true && await evaluate("document.getElementById('run-status').textContent.includes('行动上限')"), '结束审查完成');
+    await settle();
+    assert.deepEqual((await requests()).map(x => x.body.model), ['survivor-test', 'reviewer-test']);
+    const s = await saved();
+    assert.equal(s.world.steps, 1);
+    assert.equal(s.reviews.length, 1);
+    assert.equal(s.usage.calls, 2);
+  });
+  await test('结束审查失败后可以手动补审', async () => {
+    await freshSession({maxSteps:1, reviewMode:'step'});
+    await evaluate("window.__mockFailModel = 'reviewer-test'");
+    await click('run-btn');
+    await waitFor(() => evaluate("document.getElementById('run-status').textContent.includes('实验已暂停')"), '结束审查失败');
+    const failed = await saved();
+    assert.equal(failed.world.steps, 1);
+    assert.equal(failed.endReviewed, false);
+    assert.equal(failed.reviews.length, 0);
+    assert.deepEqual((await requests()).map(x => x.body.model), ['survivor-test', 'reviewer-test']);
+    await click('review-btn');
+    const reviewed = await waitFor(async () => { const s = await saved(); return s?.endReviewed && s; }, '手动补审完成');
+    assert.equal(reviewed.reviews.length, 1);
+    assert.equal(reviewed.usage.calls, 3);
+    assert.deepEqual((await requests()).map(x => x.body.model), ['survivor-test', 'reviewer-test', 'reviewer-test']);
+  });
+  await test('每日记录保存、同日期更新并恢复，报告纳入每日记录和归档比较', async () => {
+    await freshSession();
+    await set('daily-date', '2026-12-19');
+    await set('daily-progress', '检查本地采集记录与质量账');
+    await set('daily-questions', '什么来源能支持材料性质？');
+    await click('daily-save-btn');
+    let s = await saved();
+    assert.equal(s.daily.length, 1);
+    assert.ok(s.daily[0].auto.includes('第 0 步'));
+    assert.equal(await evaluate("document.getElementById('daily-output').textContent.includes('检查本地采集记录')"), true);
+    await set('daily-progress', '已复核采集记录（更新）');
+    await click('daily-save-btn');
+    s = await saved();
+    assert.equal(s.daily.length, 1);
+    assert.equal(s.daily[0].progress, '已复核采集记录（更新）');
+    const archive = [{id:'LAB-old',world:{version:'lab-core-2.0.0',steps:1,config:{seed:2}},settings:{knowledgeCondition:'A'}}];
+    await evaluate(`localStorage.setItem(${js(archiveKey)}, ${js(JSON.stringify(archive))})`);
+    await click('report-generate-btn');
+    const report = await evaluate("document.getElementById('report-output').textContent");
+    assert.ok(report.includes('已复核采集记录（更新）'));
+    assert.ok(report.includes('LAB-old'));
+    assert.ok(report.includes('版本或参数不同'));
+    await command('Page.reload', {}, pageSession);
+    await waitPage();
+    assert.equal(await evaluate("document.getElementById('daily-output').textContent.includes('已复核采集记录（更新）')"), true);
+  });
+  await test('异常旧版原始存档和不存在的 World 均保留，且不覆盖或发送模型请求', async () => {
+    await freshSession();
+    const old = await saved();
+    const damaged = '{private-old-raw-lab-record';
+    await evaluate(`localStorage.setItem(${js(sessionKey)}, ${js(damaged)})`);
+    assert.ok(await evaluate(`!!document.getElementById('restore-btn')`));
+    await set('seed', '2');
+    await click('new-btn');
+    await settle();
+    assert.equal(await evaluate(`localStorage.getItem(${js(sessionKey)})`), damaged);
+    const exportBtn = await evaluate(`(() => { const b = document.getElementById('old-save-export-btn'); return b && !b.hidden && !b.disabled; })()`);
+    assert.equal(exportBtn, true, '原生旧档导出按钮不可用');
+    const nDownloads = downloads.length;
+    await click('old-save-export-btn');
+    await waitFor(() => downloads.length > nDownloads && downloads.slice(nDownloads).some(d => d.state === 'completed'), '旧档下载完成');
+    const oldFile = downloads.slice(nDownloads).find(d => d.suggestedFilename.includes('旧版'));
+    assert.ok(oldFile, '未找到旧档下载文件');
+    assert.equal(await readFile(join(profile, oldFile.suggestedFilename), 'utf8'), damaged);
+    assert.deepEqual(await requests(), []);
+    await evaluate(`localStorage.setItem(${js(sessionKey)}, ${js(JSON.stringify(old))})`);
+    await command('Page.reload', {}, pageSession);
+    await waitPage();
+  });
+  await test('同一浏览器两页面共享档案时，调用中不允许重复扣预算或覆盖保存', async () => {
+    await freshSession();
+    const task = await command('Target.createTarget', {url:'about:blank'});
+    const second = (await command('Target.attachToTarget', {targetId:task.targetId, flatten:true})).sessionId;
+    const secondPage = async expression => { const r = await command('Runtime.evaluate', {expression, returnByValue:true, awaitPromise:true}, second); if (r.exceptionDetails) throw Error(r.exceptionDetails.text); return r.result.value; };
+    try {
+      await command('Page.enable', {}, second); await command('Runtime.enable', {}, second);
+      await command('Fetch.enable', {patterns:[{urlPattern:'*',requestStage:'Request'}]}, second);
+      await command('Page.addScriptToEvaluateOnNewDocument', {source:mockScript}, second);
+      await command('Page.navigate', {url:origin + '/lab/'}, second);
+      await waitFor(() => secondPage("document.readyState === 'complete' && !!document.getElementById('step-btn')"), '第二页加载');
+      await command('Page.bringToFront', {}, pageSession);
+      const old = await saved();
+      await evaluate("window.__mockHoldModel = 'survivor-test'");
+      await click('step-btn');
+      await waitForHeldRequest();
+      const inFlight = await secondPage(`localStorage.getItem('olorua.lab.in-flight-call')`);
+      assert.ok(inFlight, '等待状态没有跨页面共享');
+      assert.equal(JSON.parse(inFlight).owner, await evaluate("localStorage.getItem('olorua.lab.in-flight-call') ? JSON.parse(localStorage.getItem('olorua.lab.in-flight-call')).owner : null"), '两页租约属主不一致');
+      const oldCalls = (await saved()).usage.calls;
+      await secondPage("document.getElementById('step-btn').click()"); await settle();
+      const secondState = await secondPage(`JSON.stringify({status:document.getElementById('run-status').textContent, requests:window.__mockRequests.length, lease:localStorage.getItem('olorua.lab.in-flight-call'), saved:JSON.parse(localStorage.getItem(${js(sessionKey)})).usage})`);
+      assert.equal((await saved()).usage.calls, oldCalls, '第二页在调用中又扣预算:' + secondState);
+      assert.equal(await secondPage("window.__mockRequests.length"), 0, '第二页未受调用中保护');
+      await set('action-budget', '60'); await click('save-btn');
+      assert.equal(await evaluate("document.getElementById('status-storage').dataset.state"), 'error', '调用中的保存未阻止');
+      assert.equal((await saved()).world.config.maxSteps, old.world.config.maxSteps, '另一实验运行时改写了配置');
+      await releaseRequest();
+      const current = await waitFor(async () => { const s = await saved(); return s?.world.steps === 1 && s?.usage.unmeasuredCalls === 0 && s?.usage.calls === oldCalls && s; }, '第一页调用完成' 
+      );
+      assert.equal(current.usage.calls, oldCalls);
+      await secondPage("document.getElementById('restore-btn').click()");
+      assert.equal(await secondPage(`JSON.parse(localStorage.getItem(${js(sessionKey)})).world.steps`), 1);
+    } finally { await releaseRequest(); await command('Target.closeTarget', {targetId:task.targetId}); }
+  });
+  await test('测试全过程无未捕获页面异常或外部页面请求', async () => {
+    assert.deepEqual(exceptions, []);
+    assert.deepEqual(blocked, []);
+  });
+} catch (error) {
+  results.push({name:'测试基础设施或前置条件',status:'失败',error:error.stack || error.message});
+  console.error('测试中断：' + (error.stack || error.message));
+} finally {
+  if (socket?.readyState === WebSocket.OPEN) {
+    try { await command('Browser.close'); } catch { /* Edge 已退出时无需再次关闭 */ }
+    if (socket) socket.close();
+  }
+  if (browser.exitCode === null) await Promise.race([new Promise(resolve => browser.once('exit', resolve)), new Promise(resolve => setTimeout(resolve, 3000))]);
+  if (browser.exitCode === null) { browser.kill(); await new Promise(resolve => browser.once('exit', resolve)); }
+  for (const entry of pending.values()) { clearTimeout(entry.timer); entry.reject(Error('浏览器已关闭')); }
+  await new Promise(resolve => server.close(resolve));
+  if (results.some(x => x.status !== '通过')) await new Promise(resolve => setTimeout(resolve, 300));
+  const failures = results.filter(x => x.status === '失败');
+  if (results.some(x => x.status !== '通过')) {
+    try { console.error('失败状态快照：' + await evaluate("JSON.stringify({status:document.getElementById('run-status').textContent,requestWake:typeof window.__mockRelease,lease:localStorage.getItem('olorua.lab.in-flight-call'),requests:window.__mockRequests.map(x=>x.body?.model),storage:document.getElementById('status-storage').dataset.state,survivor:document.getElementById('survivor-connection-status').textContent,stack:exceptions})")); } catch (_) {}
+  }
+  console.log(`测试结果：${results.length - failures.length} 通过，${failures.length} 失败`);
+  if (failures.length) process.exitCode = 1;
+}
