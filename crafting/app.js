@@ -40,6 +40,15 @@
   }
   if ($('planner-fullscreen-btn')) $('planner-fullscreen-btn').addEventListener('click', () => setPlannerFullscreen(!$('planner').classList.contains('is-fullscreen')));
   if ($('open-chat-from-bench')) $('open-chat-from-bench').addEventListener('click', () => { setPlannerFullscreen(true); $('plan-input')?.focus(); });
+  if ($('floating-judge-btn')) $('floating-judge-btn').addEventListener('click', () => {
+    setPlannerFullscreen(!$('planner').classList.contains('is-fullscreen'));
+    if ($('planner').classList.contains('is-fullscreen')) $('plan-input')?.focus();
+  });
+  if ($('step4-ask-judge')) $('step4-ask-judge').addEventListener('click', () => {
+    plain('judge-context-badge', '当前交流模式：STEP 4 审本局 AI 实战与生存日志（正文字数 ≤ 100 字，思考不限）');
+    setPlannerFullscreen(true);
+    $('chat-input')?.focus();
+  });
   if ($('plan-dialog')) $('plan-dialog').addEventListener('click', () => { if (!$('planner').classList.contains('is-fullscreen')) setPlannerFullscreen(true); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('planner')?.classList.contains('is-fullscreen')) setPlannerFullscreen(false); });
   const KEY = 'olorua.lab.session.v1';
@@ -1609,6 +1618,7 @@
       $('plan-next').checked = !!session;
       renderDialog();
       $('plan-use-recipe').checked = true;
+      plain('judge-context-badge', '当前交流模式：STEP 3 复核当前配方与 0 费用对照结果（正文字数 ≤ 100 字，思考不限）');
       $('plan-input').value = '我在 3D 地图选了' + pt.zoneName + '（东' + pt.x + 'm,北' + pt.z + 'm,海拔' + pt.elevation + 'm）测试当前配方，' +
         (lastTrialText ? '0费用对照结果：\n' + lastTrialText + '\n请帮我评估配方和效果参数合不合理？' : '请帮我评估这个选点下的配方和效果参数。');
       setPlannerFullscreen(true);
@@ -1622,6 +1632,7 @@
       $('plan-next').checked = !!session;
       renderDialog();
       $('plan-use-recipe').checked = true;
+      plain('judge-context-badge', '当前交流模式：STEP 2 按当前 3D 选点商定配方与测试参数（正文字数 ≤ 100 字，思考不限）');
       $('plan-input').value = '我在 3D 地图选了' + pt.zoneName + '（东' + pt.x + 'm,北' + pt.z + 'm,海拔' + pt.elevation + 'm，生境' + pt.biome + '），想制作并测试「' + name + '」，请你帮我一起商定原料克数、耗时以及捕鱼/采集的模拟效果参数。';
       setPlannerFullscreen(true);
       $('plan-input').focus();
