@@ -174,8 +174,11 @@
 
   function parseAction(text) {
     if (typeof text !== 'string' || !text.trim()) return { value: null, error: '模型没有返回 JSON。' };
+    let cleaned = text.trim();
+    const fenced = cleaned.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+    if (fenced) cleaned = fenced[1].trim();
     try {
-      const value = JSON.parse(text.trim());
+      const value = JSON.parse(cleaned);
       if (!value || typeof value !== 'object' || Array.isArray(value)) return { value: null, error: '模型返回的 JSON 必须是对象。' };
       return { value, error: null };
     } catch (_) { return { value: null, error: '模型返回的内容不是有效 JSON。' }; }

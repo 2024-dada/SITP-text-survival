@@ -184,8 +184,9 @@ test('状态回调自身抛错不影响网络结果', async () => {
   assert.deepEqual(await AI.models(config, { fetch: mock({ data: [] }).fetch, onStatus: () => { throw Error('UI'); } }), []);
 });
 
-test('仅解析完整 JSON 对象，不虚构行动', () => {
+test('仅解析完整 JSON 对象，支持纯代码块包裹，不虚构行动', () => {
   assert.deepEqual(AI.parseAction('{"action":{"type":"rest"}}'), { value: { action: { type: 'rest' } }, error: null });
+  assert.deepEqual(AI.parseAction('```json\n{"action":{"type":"observe"}}\n```'), { value: { action: { type: 'observe' } }, error: null });
   for (const input of ['', '   ', null, '文字', '{"action":', '前缀 {"action":"rest"}', '[]', 'null']) {
     const result = AI.parseAction(input);
     assert.equal(result.value, null);
