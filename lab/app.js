@@ -418,6 +418,58 @@
   function renderControls() {
     plain('header-status', running ? '运行中' : busy ? '处理中' : session ? '已暂停' : '等待开始');
     $('pause-btn').disabled = !running; $('run-btn').disabled = running || busy; $('step-btn').disabled = running || busy; $('start-btn').disabled = busy || running; $('new-btn').disabled = busy || running; $('restore-btn').disabled = busy || running; }
+  let logSession, lastEvent, drawnSteps = 0;
+  function renderLog(events) {
+    const box = $('log-output');
+    if (logSession === session.id && lastEvent === events.at(-1)) return;
+    if (logSession !== session.id) {
+      $('chat-step').value = '';
+      $('chat-source').value = '';
+    }
+    const append = logSession === session.id && drawnSteps > 0 && events[drawnSteps - 1] === lastEvent;
+    logSession = session.id;
+    drawnSteps = append ? drawnSteps : 0;
+    lastEvent = events.at(-1);
+    const follow = box.scrollHeight - box.clientHeight - box.scrollTop < 48;
+    const rows = document.createDocumentFragment();
+    for (const e of events.slice(drawnSteps)) {
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.dataset.step = e.step;
+      row.setAttribute('aria-pressed', String($('chat-step').value === String(e.step)));
+      const outcome = e.status === 'success' ? '成功' : e.status === 'failed' ? '失败' : '待核对';
+      const title = document.createElement('strong');
+      title.textContent = '第 ' + e.step + ' 步 · ' + outcome;
+      const label = [e.purpose !== '未提供' && e.purpose, e.reason].filter(Boolean).join(' · ');
+      title.textContent += ' · ' + label;
+      const facts = [];
+      if (e.time?.duration != null) facts.push('耗时 ' + e.time.duration + ' 分钟');
+      for (const [name, list] of [['用料', e.inputs], ['产出', e.outputs]]) {
+        if (list?.length) facts.push(name + ' ' + list.map(x => (LabCore.materials[x.material]?.name || x.material) + ' ' + x.mass + ' g').join('、'));
+      }
+      row.append(title, document.createTextNode(facts.join('   /   ')));
+      rows.append(row);
+    }
+    if (append) box.append(rows);
+    else box.replaceChildren(rows);
+    drawnSteps = events.length;
+    if (!events.length) box.textContent = '点击「单步」查看第一次行动。';
+    if (follow) box.scrollTop = box.scrollHeight;
+  }
+  function highlightStep() {
+    for (const row of $('log-output').querySelectorAll('[data-step]')) {
+      row.setAttribute('aria-pressed', String(row.dataset.step === $('chat-step').value));
+    }
+  }
+  $('chat-step').addEventListener('input', highlightStep);
+  $('log-output').addEventListener('click', e => {
+    const row = e.target.closest('button[data-step]');
+    if (!row) return;
+    $('chat-step').value = row.dataset.step;
+    highlightStep();
+    plain('chat-status', '已引用第 ' + row.dataset.step + ' 步。' + (running || busy ? '请先暂停，等当前请求结束后再发送。' : '发送时会附上这一步的记录。'));
+    $('chat-input').focus();
+  });
   function render() {
     renderMetrics(); renderControls();
     const exportBtn = $('old-save-export-btn'); if (exportBtn) exportBtn.hidden = staleRaw === null;
@@ -458,7 +510,7 @@
       }
       reviewNode.append(row);
     });
-    show('log-output', events.length ? events.slice(-30).map(x => '第 ' + x.step + ' 步｜' + x.status + '｜' + x.reason + '\n' + JSON.stringify(x)).join('\n\n') : '暂无实验日志。');
+    renderLog(events);
     show('science-output', session.sources.map((x,i) => (i+1) + '. ' + x.title + '｜' + (x.url || '链接待补') + '\n' + (x.limits || '适用限制待补')).join('\n\n'));
     show('chat-messages', session.chats.length ? session.chats.map(x => (x.role === 'user' ? '研究者' : '审查员') + (x.step ? ' [第 ' + x.step + ' 步]' : '') + (x.source ? ' [资料 ' + x.source + ']' : '') + '：' + x.content).join('\n\n') : '暂无聊天记录。');
   }
@@ -544,7 +596,7 @@
     $('chat-input').value = ''; render();
     try {
       const recent = session.chats.slice(-12).map(x => ({ role:x.role === 'user' ? 'user' : 'assistant', content:x.content }));
-      const out = await request('judge', [{ role:'system', content:LabAI.reviewerSystemPrompt() + '\n本次是与研究者讨论，用通俗文字回答并区分事实、模拟设定、推测和待查；不要虚构来源。' }, { role:'system', content:JSON.stringify(reviewContext()) }, ...(event ? [{ role:'system', content:'引用行动：' + JSON.stringify(event) }] : []), ...(source ? [{ role:'system', content:'引用资料编号 ' + sourceNumber + '：' + JSON.stringify(source) }] : []), ...recent]);
+      const out = await request('judge', [{ role:'system', content:LabAI.reviewerSystemPrompt() + '\n本次是与研究者讨论，先核对引用的行动，按需整理已有资料，注明依据和资料编号。缺少证据标注待查。用通俗文字回答并区分事实、模拟设定、推测和待查；不要虚构来源。' }, { role:'system', content:JSON.stringify(reviewContext()) }, ...(event ? [{ role:'system', content:'引用行动：' + JSON.stringify(event) }] : []), ...(source ? [{ role:'system', content:'引用资料编号 ' + sourceNumber + '：' + JSON.stringify(source) }] : []), ...recent]);
       session.chats.push({ role:'assistant', content:secretClean(out.text), step:event ? n : null, source:source ? sourceNumber : null });
       if (!save()) { session.chats.pop(); throw Error('回复未能保存'); }
       plain('chat-status', '已回复；意见由研究者决定是否采纳。'); render();

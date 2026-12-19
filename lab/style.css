@@ -225,3 +225,34 @@ html { scroll-padding-top: 90px; }
 #guide-title { font-size: 21px; margin-bottom: 12px; }
 .guide-grid a { color: var(--accent); font-size: 15px; text-underline-offset: 4px; }
 #controls, #models, #setup { scroll-margin-top: 16px; }
+
+/* 观察台 */
+.bench { max-width: 1440px; padding: 20px 0 50px; }
+.bench h1 { font-size: 25px; margin-bottom: 6px; }
+.bench h2 { font-size: 19px; margin-bottom: 10px; }
+.bench h3 { font-size: 16px; margin: 0 0 8px; }
+.bench #guide p { font-size: 14px; margin-bottom: 16px; color: #c0d2cf; }
+.bench #guide { padding: 0; }
+.pair { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; align-items: start; }
+.bench .panel { padding: 16px 18px; }
+.connections { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; }
+.connections > div { min-width: 0; }
+.connections label { margin-top: 0; }
+.model-card .button-row { display: inline-flex; margin-top: 10px; }
+.model-card .hint[role=status] { display: inline-block; margin-left: 8px; }
+.bench .config-details { padding: 8px 12px; margin-top: 10px; font-size: 13px; }
+.bench > .hint { margin: 8px 0; }
+#workspace, #records { margin-top: 14px; }
+#workspace > .panel { align-self: stretch; }
+#review-output, #chat-messages { min-height: 54px; max-height: 185px; margin: 10px 0; overflow: auto; }
+#chat-messages .empty-state { min-height: 36px; }
+#log-output { min-height: 180px; max-height: 440px; padding: 10px; }
+#log-output button { display: grid; justify-items: start; justify-content: stretch; width: 100%; gap: 5px; text-align: left; white-space: normal; margin-bottom: 6px; padding: 10px; font-size: 14px; }
+#log-output button strong { color: var(--accent); }
+#log-output button[aria-pressed=true] { border-color: var(--accent); background: #243d35; }
+.review-line { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.review-line label { margin: 0; }
+.review-line select { flex: 1; min-width: 120px; }
+#report-output:empty { display: none; }
+@media(max-width: 900px) { .pair { grid-template-columns: 1fr; } }
+@media(max-width: 540px) { .connections { grid-template-columns: 1fr; } .bench .panel { padding: 12px; } }

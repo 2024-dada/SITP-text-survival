@@ -215,7 +215,8 @@ try {
   });
   await test('聊天使用独立模拟请求并保存对话', async () => {
     const n = (await requests()).length;
-    await set('chat-step', '1');
+    await evaluate("document.querySelector('#log-output [data-step=\"1\"]').click()");
+    assert.equal(await evaluate("document.getElementById('chat-step').value"), '1');
     await set('chat-input', '请解释第 1 步');
     await click('chat-send-btn');
     const s = await waitFor(async () => { const x = await saved(); return x?.chats.some(c => c.role === 'assistant') && x; }, '聊天回复');
@@ -289,7 +290,9 @@ try {
     for (const size of [{width:1440,height:900},{width:375,height:812}]) {
       await command('Emulation.setDeviceMetricsOverride', {...size,deviceScaleFactor:1,mobile:false}, pageSession);
       const geometry = await evaluate(`(() => {
-        const ids = ['hero-title','start-btn','world-view','step-btn','chat-send-btn','report-generate-btn'];
+        const inventory = document.getElementById('world-view').closest('details');
+        if (!inventory.open) inventory.querySelector('summary').click();
+        const ids = ['hero-title','survivor-api-key','judge-api-key','start-btn','world-view','log-output','review-output','step-btn','chat-send-btn','report-generate-btn'];
         return {viewport:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth,overflow:[...document.querySelectorAll('*')].map(e => ({tag:e.tagName,id:e.id,className:typeof e.className === 'string' ? e.className : '',right:e.getBoundingClientRect().right + scrollX})).filter(e => e.right > document.documentElement.clientWidth + 2).slice(0,12),items:ids.map(id => {
           const e=document.getElementById(id); e.scrollIntoView({behavior:'instant',block:'center',inline:'nearest'}); const r=e.getBoundingClientRect(); const s=getComputedStyle(e);
           return {id,left:r.left,right:r.right,width:r.width,height:r.height,visible:s.display!=='none'&&s.visibility!=='hidden'&&r.bottom>0&&r.top<innerHeight};
