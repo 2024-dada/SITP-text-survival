@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 
 const edgePath = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
-const names = ['index.html', 'style.css', 'materials.js', 'core.js', 'ai.js', 'report.js', 'app.js'];
+const names = ['index.html', 'style.css', 'materials.js', 'core.js', 'ai.js', 'report.js', 'app.js', 'balance.js'];
 const files = new Map(await Promise.all(names.map(async name => [name, await readFile(new URL(name, import.meta.url))])));
 console.log('测试 app.js SHA-256：' + createHash('sha256').update(files.get('app.js')).digest('hex'));
 const server = createServer((req, res) => {
@@ -95,6 +95,10 @@ const mockScript = `(() => {
       window.__mockFailModel = null;
       return new Response(JSON.stringify({error:{message:'模拟模型失败'}}), {status:503,headers:{'Content-Type':'application/json'}});
     }
+    if (String(url)==='https://api.deepseek.com/user/balance') {
+      const amount = init.headers.Authorization.endsWith('A') ? '11.25' : '22.50';
+      return new Response(JSON.stringify({is_available:true,balance_infos:[{currency:'CNY',total_balance:amount}]}));
+    }
     if (!body) return new Response(JSON.stringify({data:[{id:'survivor-test'}]}), {status:200,headers:{'Content-Type':'application/json'}});
     let content;
     if (body.model === 'reviewer-test' && body.messages[0].content.includes('实验设计审查员')) content = JSON.stringify(window.__proposal);
@@ -149,6 +153,22 @@ try {
     assert.equal(await evaluate("document.title.includes('Olorua Lab')"), true);
     assert.deepEqual(exceptions, []);
     assert.deepEqual(blocked, []);
+  });
+  await test('两个 Key 独立显示余额，更换为其他接口不查询或残留旧余额', async () => {
+    for (const [role,suffix] of [['survivor','A'],['judge','B']]) {
+      await set(role+'-base-url','https://api.deepseek.com/v1');
+      await set(role+'-api-key','mock-test-'+suffix);
+    }
+    await waitFor(()=>evaluate("Array.from(document.querySelectorAll('.key-balance span')).map(e=>e.textContent).join(' ').match(/11[.]25.*22[.]50/) !== null"),'独立余额');
+    const count = (await requests()).length;
+    await set('survivor-base-url','https://api.deepseek.com.example.invalid/v1');
+    await waitFor(()=>evaluate("document.querySelector('.key-balance').textContent.includes('未接入')"),'第三方服务跳过');
+    assert.equal((await requests()).length,count);
+    assert.equal(await saved(),null);
+    await set('survivor-api-key','');
+    await set('judge-api-key','');
+    await set('survivor-base-url','');
+    await set('judge-base-url','');
   });
   await test('建局前测试连接、讨论修改方案、拒绝越权并按方案开局', async () => {
     await set('judge-base-url',origin+'/mock-reviewer');

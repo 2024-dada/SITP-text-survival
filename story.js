@@ -453,23 +453,7 @@
 
   /* ---------- 花费与余额（复用 cost-meter.js；DeepSeek 查余额，同济只记 tokens，本地 Ollama 免费） ---------- */
   function meter(r) { if (r && G.CostMeter) G.CostMeter.addUsage(r.usage ? { ...r.usage, calls: 1 } : null, { local: !!r.local }); }
-  const provider = () => { const b = ($('baseUrl').value || '').trim(); return P.isLocalEndpoint(b) ? 'ollama' : /agi\.tongji\.edu\.cn/i.test(b) ? 'tongji' : /api\.deepseek\.com/i.test(b) ? 'deepseek' : 'other'; };
-  async function balance() {
-    const el = $('balance'); if (!el) return;
-    const pv = provider(), key = ($('apiKey').value || '').trim();
-    if (pv === 'ollama') { el.textContent = '本地模型，免费。'; return; }
-    if (pv === 'tongji') { el.textContent = '同济 AGI 不提供余额查询，下面只记用量。'; return; }
-    if (pv !== 'deepseek') { el.textContent = '这个服务不支持查余额，下面只记用量。'; return; }
-    if (!key) { el.textContent = '填好 Key 后显示 DeepSeek 余额。'; return; }
-    try {
-      const r = await fetch('https://api.deepseek.com/user/balance', { headers: { Authorization: 'Bearer ' + key, Accept: 'application/json' } });
-      if (!r.ok) throw Error('HTTP ' + r.status);
-      const j = await r.json(), b = (j.balance_infos || [])[0];
-      if (!b) throw Error('没有余额信息');
-      if (G.CostMeter) G.CostMeter.observeBalance(b.total_balance, b.currency, key);
-      el.textContent = `DeepSeek 余额：${b.currency === 'CNY' ? '¥' : b.currency === 'USD' ? '$' : b.currency + ' '}${b.total_balance}（${new Date().toLocaleTimeString()} 查询）`;
-    } catch (e) { el.textContent = '余额查询失败（' + String(e.message || e).slice(0, 60) + '），下面只记用量。'; }
-  }
+  const balance = () => G.KeyBalance?.refresh();
 
   /* ---------- 运行 ---------- */
   async function loop() {
@@ -490,7 +474,6 @@
     running = true; pauseReq = false; ui();
     if (!c.local && G.CostMeter) G.CostMeter.startRun('本次故事');
     balance();
-    const bt = setInterval(balance, 30000);
     const decide = async (s, p, ctx) => {
       percepts.set(s.decisions, p.text); lastPercept = p.text;
       setStatus(`第 ${st.life} 条命 · ${timeLabel(world.island.hour)} · ${NAME}在想下一步……`);
@@ -548,12 +531,12 @@
         }
       }
     } catch (e) {
-      clearInterval(bt); if (!c.local && G.CostMeter) G.CostMeter.endRun(); balance();
+      if (!c.local && G.CostMeter) G.CostMeter.endRun(); balance();
       running = false; await persist(!!world); ui();
       setStatus('出错停下了：' + String(e.message || e).slice(0, 120) + '。进度已保存，检查连接后点“继续”。');
       return;
     }
-    clearInterval(bt); if (!c.local && G.CostMeter) G.CostMeter.endRun(); balance();
+    if (!c.local && G.CostMeter) G.CostMeter.endRun(); balance();
     running = false; await persist(); ui();
   }
 
@@ -643,10 +626,6 @@
       await db.del('state').catch(() => { }); await db.del('world').catch(() => { });
       paintAll(); paintTalkAll(); drawCurve(); paintLives(); ui();
     };
-    balance();
-    $('provider').addEventListener('change', () => setTimeout(balance, 0));
-    $('apiKey').addEventListener('change', balance);
-    $('baseUrl').addEventListener('change', balance);
     /* 本地 Ollama 的模型名提示：可直接选正在训练的微调模型 qwen3-olorua。 */
     const dl = $('modelList');
     if (dl && !dl.children.length) dl.innerHTML = '<option value="qwen3-olorua"></option><option value="qwen3:8b"></option><option value="deepseek-chat"></option><option value="DeepSeek-V4.1-Flash"></option>';

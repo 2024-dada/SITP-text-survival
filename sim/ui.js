@@ -187,36 +187,7 @@
       $('connMsg').textContent = '连接失败：' + e.message + keyHint + (c.local ?'。多半是 Ollama 没在运行，或没把本网站加进 OLLAMA_ORIGINS（见下方设置步骤）。' : /HTTP/.test(e.message) ? '' : '（可能是网络或跨域 CORS 限制）');
     }
   }
-  /* ---------- Key 余额（仅 DeepSeek 官方地址支持查询）----------
-     自动刷新：改 Key/地址后、测试连接后、运行中每个模拟小时（最快每 30 秒一次）、运行结束时。
-     只显示在本页，不写进存档或导出。 */
-  const bal = { first: null, last: 0, timer: 0, seq: 0 };
-  function balanceEndpoint() {
-    const base = $('baseUrl').value.trim().replace(/\/+$/, '');
-    try { const u = new URL(base); return u.hostname === 'api.deepseek.com' ? u.origin + '/user/balance' : ''; } catch { return ''; }
-  }
-  async function refreshBalance(force) {
-    const key = $('apiKey').value.trim(), url = balanceEndpoint(), out = $('balance');
-    if (isLocalBase()) { out.textContent = '本地模型：不花钱，不需要 Key'; return; }
-    if (!key) { out.textContent = 'Key 余额：还没填 Key'; return; }
-    if (!url) { out.textContent = providerOf($('baseUrl').value.trim()) === 'tongji' ? '同济 AGI 没有余额查询：花费框只显示 tokens' : 'Key 余额：当前地址不支持查询（只支持 DeepSeek 官方 API）'; return; }
-    if (!force && Date.now() - bal.last < 30000) return;
-    bal.last = Date.now();
-    const seq = ++bal.seq;
-    try {
-      const r = await fetch(url, { headers: { Authorization: 'Bearer ' + key } });
-      if (!r.ok) throw Error(r.status === 401 ? 'Key 无效（HTTP 401）' : 'HTTP ' + r.status);
-      const j = await r.json(), info = (j.balance_infos || [])[0];
-      if (!info) throw Error('服务没有返回余额');
-      G.CostMeter?.observeBalance(info.total_balance, info.currency, key);
-      if (seq !== bal.seq) return;
-      const total = Number(info.total_balance);
-      if (bal.first === null || bal.firstKey !== key) { bal.first = total; bal.firstKey = key; }
-      const spent = bal.first - total;
-      out.textContent = `Key 余额：${info.currency} ${info.total_balance}${j.is_available ? '' : '（不足，无法调用）'}${spent > 0.00001 ? ` · 本页打开后已花 ${spent.toFixed(4)}` : ''} · ${new Date().toLocaleTimeString()}`;
-    } catch (e) { if (seq === bal.seq) out.textContent = 'Key 余额查询失败：' + e.message; }
-  }
-  function scheduleBalance() { clearTimeout(bal.timer); bal.timer = setTimeout(() => refreshBalance(true), 600); }
+  const refreshBalance = force => G.KeyBalance?.refresh(force);
 
   function setBusy(b) {
     const continuous = !!$('auto').dataset.on;
@@ -450,8 +421,6 @@
     });    $('trainJsonl').onclick = exportTraining;
     $('refreshBalance').onclick = () => refreshBalance(true);
     G.CostMeter?.mount($('costMeter'));
-    for (const id of ['apiKey', 'baseUrl']) $(id).addEventListener('input', scheduleBalance);
-    scheduleBalance();
     $('presetAI').onclick = () => { $('survivorRows').innerHTML = ''; [['阿岩', 'ai', '谨慎，先找水源和遮蔽，再考虑食物'], ['小林', 'ai', '外向，喜欢和别人合作、分享发现'], ['海生', 'ai', '大胆，愿意走远探索'], ['对照-觅食', 'forager', ''], ['对照-原地', 'passive', '']].forEach(([name, st, persona]) => addRow({ name, strategy: st === 'ai' ? 'forager' : st, ai: st === 'ai', persona })); };
     $('addSurvivor').onclick = () => { if ($('survivorRows').children.length < 8) addRow(); };
     $('newWorld').onclick = () => {
