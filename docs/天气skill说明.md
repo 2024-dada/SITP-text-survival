@@ -6,7 +6,7 @@
 
 调用监视（sim/weather-monitor.js）：主页、单局观察和生存日记按本页实际执行次数显示九项天气计算。红灯待机，执行后绿灯保留 1.4 秒。生存日记另显示岛屿 Agent 环境描述请求的服务主机、模型及状态，请求期间亮绿灯，失败回红并注明。岛屿 Agent 只描述环境，不修改结算。
 
-底板只提供区域边界。运行 python tools/build-weather-data.py 可从项目外层 6_天气底板/1_五年正式底板_2021-2025/ 重建 sim/weather-data.js。保留中心格点 43,824 小时和 25 格降雨统计，原始数据和限制见该目录格式说明。海面格点距岛约 11.7 km，不能当作岛上测站。
+底板只提供区域边界。运行 python tools/build-weather-data.py 可从项目外层 6_天气底板/1_五年正式底板_2021-2025/ 重建 sim/weather-data.js。保留中心格点 43,824 小时和 25 格降雨统计，原始数据和限制见该目录格式说明。海面格点距岛约 11.7 km，不能当作岛上测站。`sim/weather-lookup.js` 由项目外层 `6_天气底板/4_查找表_天气skill/build_lookup2.py` 生成，勿手改。
 
 sim/weather-boundary.js 按 UTC 取连续时段，界面固定 UTC+12。用下一条记录还原前一小时累计雨量与辐射，按日照权重分配短波。sim/weather-local.js 按位置、风向和降雨覆盖调整每刻钟的雨强，每个位置逐小时总量守恒。该假设允许降雨时机不同，无法表现同一小时两地总雨量不同。
 
@@ -24,7 +24,7 @@ sim/weather-boundary.js 按 UTC 取连续时段，界面固定 UTC+12。用下�
 |---|---|
 | `sim/weather-skills.js` | skill 本体，挂在 `window.WeatherSkills` |
 | `sim/vendor/tide-predictor.js` | @neaps/tide-predictor 0.11（MIT），潮汐调和预测 |
-| `sim/weather-lookup.js` | 预算好的查找表（约 1.3 MB），页面空闲时自动加载 |
+| `sim/weather-lookup.js` | 预算好的查找表（约 1.3 MB），页面空闲时自动加载；由项目外层 `6_天气底板/4_查找表_天气skill/build_lookup2.py` 生成，勿手改 |
 | `tools/weather-skills-check.cjs` | 自检：`node tools/weather-skills-check.cjs` |
 
 ## 8 个 skill
