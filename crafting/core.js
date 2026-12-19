@@ -200,7 +200,9 @@
         var time = r.time === undefined ? 30 : r.time;
         if (!Number.isSafeInteger(amount) || amount < 1 || amount > 1000000 || !Number.isSafeInteger(waste) || waste < 0 || waste > 1000000 ||
             !Number.isSafeInteger(time) || time < 1 || time > 10000) throw new TypeError('产物 ' + id + ' 的产量/废料/耗时无效');
-        var recipe = { name:r.name.trim(), inputs:inputs, output: typeof r.output === 'string' && r.output ? r.output : id, amount:amount, waste:waste, time:time };
+        var outputId = typeof r.output === 'string' && r.output ? r.output : id;
+        if (!/^[a-z][a-z0-9_]{0,39}$/.test(outputId) || ['constructor', 'prototype'].includes(outputId)) throw new TypeError('产物 ' + id + ' 的产物编号无效');
+        var recipe = { name:r.name.trim(), inputs:inputs, output: outputId, amount:amount, waste:waste, time:time };
         if (r.tool !== undefined) {
           if (!isPlain(r.tool) || !['impact','cutting','edge'].includes(r.tool.kind) || !Number.isSafeInteger(r.tool.min) || r.tool.min < 0 || r.tool.min > 6) throw new TypeError('产物 ' + id + ' 的工具要求无效');
           recipe.tool = { kind:r.tool.kind, min:r.tool.min };
@@ -259,6 +261,8 @@
       },
       events: [], pendingResearch: [], ledger: { unit: 'g', initialMass: 0, currentMass: 0 }
     };
+    // 随机失败掷骰的初始状态必须来自种子（以前从未初始化，所有种子序列相同且首次掷骰固定成功）
+    state.rngState = hashSeed(String(seed) + ':risk');
     // 可选的研究者配置只改变初始模拟库存；所有新规则按新版本记录，不自动迁移旧局。
     var siteIds = Object.keys(state.locations), allowed = Object.keys(state.locations.camp.resources);
     var isRecord = function (v) { return v && typeof v === 'object' && !Array.isArray(v); };
@@ -705,7 +709,7 @@
               success('木制工具加工完成', 30); break;
             }
             var catalog = state.products || BUILTIN_PRODUCTS;
-            var recipe = typeof action.product === 'string' ? catalog[action.product] : null;
+            var recipe = typeof action.product === 'string' && Object.prototype.hasOwnProperty.call(catalog, action.product) ? catalog[action.product] : null;
             if (!recipe) { fail('该产物配方待研究'); state.pendingResearch.push({ step: state.steps, action: savedAction, reason: message }); break; }
             var missing = Object.keys(recipe.inputs).filter(function (m) { return !has(state.inventory, m, recipe.inputs[m]); });
             if (missing.length) { fail('制造' + recipe.name + '缺少原料：' + missing.join('、')); break; }

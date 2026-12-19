@@ -552,3 +552,24 @@ test('新局背篓先制造再携带，采集计时有对照，其他动作不�
   assert.equal(core.act(w,{...gather,type:'pickup'}).event.time.duration,20);
   assert.throws(()=>core.create({seed:1,products:{trial_pack:{...pack,gatherMinutesSaved:20}}}));
 });
+
+test('随机失败掷骰由种子决定：不同种子序列不同，首掷不再固定成功', () => {
+  const firstRoll = seed => {
+    const s = core.create({ seed });
+    return (Math.imul(s.rngState, 1664525) + 1013904223) >>> 0;
+  };
+  assert.ok(new Set([1, 2, 3, 99999].map(firstRoll)).size > 1, '不同种子应得到不同的随机序列');
+  let below = 0, above = 0;
+  for (let seed = 1; seed <= 200; seed++) (firstRoll(seed) % 100 < 20 ? below++ : above++);
+  assert.ok(below > 0 && above > 0, '不同种子的首掷应既有失败也有成功（不再固定成功）');
+});
+
+test('原型链属性名不能当作产物配方，也不会抛出 TypeError', () => {
+  const s = core.create({ seed: 1 });
+  for (const product of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+    assert.equal(core.act(s, { type: 'craft', product }).ok, false, product);
+  }
+  const bad = output => ({ test_pack: { name: '测试产物', inputs: { fiber: 100 }, output, amount: 80, waste: 20, time: 10 } });
+  assert.throws(() => core.create({ seed: 1, products: bad('__proto__') }));
+  assert.throws(() => core.create({ seed: 1, products: bad('constructor') }));
+});

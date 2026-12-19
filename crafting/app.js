@@ -116,7 +116,7 @@
   function secretClean(data) {
     return LabReport.sanitize({ data, credentials: { apiKey: readModel('survivor').key, secretKey: readModel('judge').key } }).data;
   }
-  function save() {
+  function save(force = false) {
     if (!session) return false;
     flag('storage', 'active', '保存中');
     try {
@@ -141,10 +141,10 @@
       let disk = null;
       try { disk = JSON.parse(diskText || 'null'); } catch (_) { preserveStale(diskText); throw Error('存档无法解析，原始内容已保留，可导出旧档后再处理'); }
       if (disk) disk.diskNonce = disk.nonce || 0;
-      if (disk && (!disk.world || disk.world.version !== LabCore.VERSION)) throw Error('另一页面或旧版存档不可解析；保留原记录，请先导出并刷新');
+      if (!force && disk && (!disk.world || disk.world.version !== LabCore.VERSION)) throw Error('另一页面或旧版存档不可解析；保留原记录，请先导出并刷新');
       const active = inFlight();
-      if (active && active.owner) throw Error('另一个 Crafting 页面正在调用模型；此期间禁止保存，等待该调用结束，避免覆盖调用计数。');
-      if (disk && disk.id === session.id && (score(disk.world) > score(session.world) || (disk.revision || 0) > (session.revision || 0) || (session.diskNonce || 0) < (disk.nonce || 0))) throw Error('其他 Crafting 页面已修改该实验；本页操作已停止，未覆盖保存。请刷新核对最新实验后再继续。');
+      if (active && active.owner && !localHeldMatches(active)) throw Error('另一个 Crafting 页面正在调用模型；此期间禁止保存，等待该调用结束，避免覆盖调用计数。');
+      if (!force && disk && disk.id === session.id && (score(disk.world) > score(session.world) || (disk.revision || 0) > (session.revision || 0) || (session.diskNonce || 0) < (disk.nonce || 0))) throw Error('其他 Crafting 页面已修改该实验；本页操作已停止，未覆盖保存。请刷新核对最新实验后再继续。');
       session.revision = (session.revision || 0) + 1;
       session.diskNonce = disk && disk.id === session.id ? disk.nonce || 0 : session.diskNonce || 0;
       session.updated = new Date().toISOString();
@@ -237,7 +237,7 @@
   const sites = {camp:'营地',grove:'林地',quarry:'岩地'};
   const facilities = {hearth:'火塘',furnace:'冶炼炉',kiln:'窑',charcoal_pit:'炭坑',workbench:'工作台',storage:'仓库',metal_workshop:'金属工坊'};
   function validateDesign(r) {
-    const keys = ['id','name','inputs','amount','waste','time','effect','note','facility','tool','gatherMinutesSaved'];
+    const keys = ['id','name','inputs','amount','waste','time','effect','note','facility','tool','gatherMinutesSaved','output','category','tags','depends'];
     if (!record(r) || Object.keys(r).some(k=>!keys.includes(k)) ||
         !/^[a-z][a-z0-9_]{0,39}$/.test(r.id) || typeof r.id !== 'string' ||
         ['constructor','prototype','wood_tool'].includes(r.id) ||
@@ -1073,10 +1073,12 @@
   $('new-btn').addEventListener('click', () => { if (!session || window.confirm('新建实验会保留当前实验到本机历史记录，确认继续？')) create(); });
   $('clear-log-btn')?.addEventListener('click', () => {
     if (busy || running) { plain('run-status', '请先暂停并等待当前请求结束后再清空日志。'); return; }
+    if (inFlight()) { plain('run-status', '检测到有模型调用正在进行，请等调用结束后再清空日志。'); return; }
     if (!session || !(session.world?.events?.length)) { plain('run-status', '当前还没有可清空的行动日志。'); return; }
     if (!window.confirm('确认清空当前实验的全部行动日志并重置回本局初始状态？（已记入底部「成功实验记录」的条目不会被删除）')) return;
     try {
       const freshWorld = session.initialWorld ? clone(session.initialWorld) : LabCore.create(session.world.config);
+      const before = { world: session.world, initialWorld: session.initialWorld, reviews: session.reviews, reviewHighlights: session.reviewHighlights, endReviewed: session.endReviewed, revision: session.revision, diskNonce: session.diskNonce };
       session.world = freshWorld;
       session.initialWorld = clone(freshWorld);
       session.reviews = [];
@@ -1084,8 +1086,8 @@
       session.endReviewed = false;
       session.revision = 0;
       session.diskNonce = 0;
-      localStorage.removeItem(KEY);
-      if (!save()) return;
+      // 先写新档成功再算完成；旧档不再先删（写失败时原存档仍在）
+      if (!save(true)) { Object.assign(session, before); plain('run-status', '清空日志未保存，已保留原存档与当前状态。'); return; }
       drawnSteps = 0; lastEvent = null;
       if (island3d) island3d.clearTrail();
       render();
@@ -1159,8 +1161,11 @@
   }
   function restoreSuccessExperiment(id) {
     if (busy || running) { plain('success-history-status', '请先暂停并等待当前请求结束后再复原。'); return; }
+    if (inFlight()) { plain('success-history-status', '检测到有模型调用正在进行，请等调用结束后再复原。'); return; }
     const item = loadSuccessHistory().find(x => x.id === id);
     if (!item || !item.snapshot) { plain('success-history-status', '未找到该条成功实验记录。'); return; }
+    if (!window.confirm('复原会用这条成功实验替换当前正在进行的实验（当前实验未归档的部分将丢失），确认继续？')) return;
+    const prior = session;
     try {
       const restored = clone(item.snapshot);
       restored.revision = 0;
@@ -1170,8 +1175,8 @@
       running = false;
       generation++;
       applySessionToFields(session);
-      localStorage.removeItem(KEY);
-      if (!save()) return;
+      // 先写新档成功再算完成；写失败时恢复原来的内存状态，旧存档未被删除
+      if (!save(true)) { session = prior; return; }
       drawnSteps = 0; lastEvent = null;
       flag('storage', 'ok', '已复原'); lastSaved = true;
       render();
