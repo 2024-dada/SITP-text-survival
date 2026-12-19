@@ -1,0 +1,74 @@
+/* 线上观察测试：真实加载 GitHub Pages 上每一个已上线页面，确认加载、关键元素、无未捕获异常、无外部请求。
+   运行：node tools/online-observation-check.mjs（需要本机 Edge；可用 CHROME 指定浏览器）
+   只观察加载与静态结构，不点模型、不调用真实付费模型、不写入任何数据。 */
+import { spawn } from 'node:child_process';
+import { mkdtempSync, existsSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const chrome = [process.env.CHROME, 'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/google-chrome'].filter(Boolean).find(p => existsSync(p));
+if (!chrome) { console.error('未找到 Chrome/Edge'); process.exit(2); }
+const BASE = process.env.LAB_BASE || 'https://2024-dada.github.io/SITP-text-survival';
+const PAGES = [
+  { path: '/', name: '主页', ids: ['start', 'trainConn', 'brEstimate'], ready: 'window.SimBatchRun' },
+  { path: '/multi.html', name: '单局观察', ids: ['setup', 'seed', 'addSurvivor', 'survivorRows'], ready: 'window.SimEngine' },
+  { path: '/story.html', name: '生存日记', ids: ['trainConn', 'modelName', 'apiKey'], ready: 'document.readyState === "complete"' },
+  { path: '/rules.html', name: '规则说明', ids: ['tldr', 'ver', 'actTable'], ready: 'document.readyState === "complete"' },
+  { path: '/source.html', name: '推理框架源码', ids: ['rulesVer', 'flow', 'demo'], ready: 'document.readyState === "complete"' },
+  { path: '/lab/', name: '材料研究室', ids: ['hero-title', 'start-btn', 'step-btn', 'report-generate-btn', 'daily-output', 'material-properties', 'facility-status-detail', 'old-save-export-btn'], ready: 'window.LabCore && window.LabAI && window.LabReport' }
+];
+const profile = mkdtempSync(path.join(tmpdir(), 'olorua-online-'));
+const child = spawn(chrome, ['--headless=new', '--disable-gpu', '--no-sandbox', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let pass = 0, fail = 0;
+const ok = (c, m) => { if (c) { pass++; console.log('  ok  ' + m); } else { fail++; console.log('  FAIL ' + m); } };
+let page, port;
+for (let i = 0; i < 80 && !page; i++) {
+  try { port = Number(readFileSync(path.join(profile, 'DevToolsActivePort'), 'utf8').split(/\r?\n/)[0]); const l = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json(); page = l.find(t => t.type === 'page'); } catch {}
+  if (!page) await sleep(250);
+}
+if (!page) { console.error('无法连接浏览器 DevTools'); child.kill(); process.exit(2); }
+const ws = new WebSocket(page.webSocketDebuggerUrl);
+await new Promise(r => ws.onopen = r);
+let id = 0; const pend = new Map(); const exceptions = []; const externals = []; const statuses = [];
+ws.onmessage = e => {
+  const m = JSON.parse(e.data);
+  if (m.id && pend.has(m.id)) { const { res, rej } = pend.get(m.id); pend.delete(m.id); m.error ? rej(new Error(JSON.stringify(m.error))) : res(m.result); }
+  else if (m.method === 'Runtime.exceptionThrown') exceptions.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
+  else if (m.method === 'Network.requestWillBeSent') { const u = m.params.request.url; if (!u.startsWith(BASE) && !u.startsWith('data:') && !u.startsWith('blob:') && !u.startsWith('about:')) externals.push(u); }
+  else if (m.method === 'Network.responseReceived') { const r = m.params.response; if (r.url.startsWith(BASE)) statuses.push({ url: r.url, status: r.status }); }
+};
+const send = (method, params = {}) => new Promise((res, rej) => { const i = ++id; pend.set(i, { res, rej }); ws.send(JSON.stringify({ id: i, method, params })); });
+const evaluate = async expression => { const r = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }); if (r.exceptionDetails) throw Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text); return r.result.value; };
+const waitFor = async (fn, label, timeout = 15000) => { const end = Date.now() + timeout; do { const v = await fn(); if (v) return v; await sleep(150); } while (Date.now() < end); throw Error('超时：' + label); };
+await send('Page.enable'); await send('Runtime.enable'); await send('Network.enable');
+await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+
+console.log('线上观察测试 · ' + BASE + '\n');
+for (const page of PAGES) {
+  exceptions.length = 0; externals.length = 0; statuses.length = 0;
+  console.log('## ' + page.name + '  ' + page.path);
+  const nav = await send('Page.navigate', { url: BASE + page.path });
+  ok(nav.errorText === undefined, '导航无错误' + (nav.errorText ? '：' + nav.errorText : ''));
+  try {
+    await waitFor(async () => { try { return await evaluate(`document.readyState === 'complete' && (${page.ready})`); } catch { return false; } }, page.name + ' 就绪');
+    ok(true, '页面脚本就绪');
+  } catch (e) { ok(false, e.message); }
+  const title = await evaluate('document.title').catch(() => '');
+  ok(!!title, '标题存在：' + title);
+  const missing = [];
+  for (const el of page.ids) if (!(await evaluate(`!!document.getElementById(${JSON.stringify(el)})`).catch(() => false))) missing.push(el);
+  ok(missing.length === 0, '关键元素齐全' + (missing.length ? '，缺：' + missing.join(',') : ''));
+  const bad = statuses.filter(x => x.status >= 400);
+  ok(bad.length === 0, '本站资源无 4xx/5xx' + (bad.length ? '：' + JSON.stringify(bad.slice(0, 3)) : ''));
+  ok(externals.length === 0, '无外部第三方请求' + (externals.length ? '：' + externals.slice(0, 3).join(',') : ''));
+  ok(exceptions.length === 0, '无未捕获页面异常' + (exceptions.length ? '：' + exceptions[0].slice(0, 160) : ''));
+}
+
+console.log('\n========== 结果 ==========');
+console.log(`通过 ${pass} 项，失败 ${fail} 项`);
+try { ws.close(); } catch {}
+if (child.exitCode === null) child.kill();
+if (fail) process.exitCode = 1;
