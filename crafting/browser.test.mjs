@@ -97,6 +97,10 @@ const mockScript = `(() => {
       window.__mockFailModel = null;
       return new Response(JSON.stringify({error:{message:'模拟模型失败'}}), {status:503,headers:{'Content-Type':'application/json'}});
     }
+    if (['https://api.moonshot.cn/v1/users/me/balance','https://api.moonshot.ai/v1/users/me/balance'].includes(String(url))) {
+      const available_balance = String(url).includes('.cn/') ? 12.345 : 0;
+      return new Response(JSON.stringify({code:0,data:{available_balance,cash_balance:1,voucher_balance:2}}),{status:200});
+    }
     if (String(url)==='https://api.deepseek.com/user/balance') {
       const amount = init.headers.Authorization.endsWith('A') ? '11.25' : '22.50';
       return new Response(JSON.stringify({is_available:true,balance_infos:[{currency:'CNY',total_balance:amount}]}));
@@ -193,6 +197,23 @@ try {
     await click('pd-cancel');
     assert.equal(await evaluate("document.getElementById('judge-api-key').value"),'');
     await set('judge-model','');
+  });
+  await test('Kimi 国内和国际分开查询，显示可用额和零余额，仿冒地址不发送密钥', async () => {
+    for (const [role,region] of [['survivor','cn'],['judge','ai']]) {
+      await set(role+'-base-url','https://api.moonshot.'+region+'/v1');
+      await set(role+'-api-key','mock-same-value');
+    }
+    await evaluate('window.KeyBalance.refresh()');
+    await waitFor(()=>evaluate("Array.from(document.querySelectorAll('.key-balance span')).map(e=>e.textContent).join(' ').match(/CNY 12[.]345.*USD 0（余额不足）/) !== null"),'Kimi 双地区余额');
+    const records=(await requests()).filter(r=>r.url.endsWith('/v1/users/me/balance'));
+    assert.equal(records.length,2);
+    assert.ok(records.every(r=>r.headers.Authorization==='Bearer mock-same-value'));
+    const n=(await requests()).length;
+    await set('survivor-base-url','https://api.moonshot.cn.example.invalid/v1');
+    await set('judge-base-url','https://agi.tongji.edu.cn/v1');
+    await evaluate('window.KeyBalance.refresh()');
+    assert.equal((await requests()).length,n);
+    assert.ok(await evaluate("!document.querySelector('.key-balance').textContent.includes('12.345')"));
   });
   await test('两个 Key 独立显示余额，更换为其他接口不查询或残留旧余额', async () => {
     for (const [role,suffix] of [['survivor','A'],['judge','B']]) {

@@ -3,19 +3,30 @@
   'use strict';
   const byId = id => document.getElementById(id);
   const rows = [], pending = new Map();
-  const official = 'https://api.deepseek.com';
+  const services = new Map([
+    ['https://api.deepseek.com', {name:'DeepSeek',path:'/user/balance'}],
+    ['https://api.moonshot.cn', {name:'Kimi 国内',path:'/v1/users/me/balance',currency:'CNY'}],
+    ['https://api.moonshot.ai', {name:'Kimi 国际',path:'/v1/users/me/balance',currency:'USD'}]
+  ]);
   const interval = 30000;
 
-  function query(key) {
-    if (pending.has(key)) return pending.get(key);
+  function query(key, origin, service) {
+    const requestId = origin + '|' + key;
+    if (pending.has(requestId)) return pending.get(requestId);
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 10000);
-    const result = fetch(official + '/user/balance', {
+    const result = fetch(origin + service.path, {
       headers: { Authorization: 'Bearer ' + key, Accept: 'application/json' },
       credentials: 'omit', redirect: 'error', cache: 'no-store', signal: controller.signal
     }).then(async response => {
       if (!response.ok) return {error: response.status === 401 ? '密钥无效' : '查询失败，请稍后重试'};
       const data = await response.json();
+      if (service.currency) {
+        const amount = data?.data?.available_balance;
+        if (data?.code !== 0 || !Number.isFinite(amount)) return {error:'Kimi 未返回可用余额'};
+        return {info:{currency:service.currency,total_balance:amount},
+          text:service.currency + ' ' + amount + (amount <= 0 ? '（余额不足）' : '') + ' · ' + new Date().toLocaleTimeString()};
+      }
       const valid = Array.isArray(data.balance_infos) && data.balance_infos.filter(b =>
         b && ['CNY','USD'].includes(b.currency) && /^-?\d+(?:\.\d+)?$/.test(String(b.total_balance)));
       if (!valid?.length) return {error:'服务未返回余额'};
@@ -23,8 +34,8 @@
       return {info: valid[0], text: amount + (data.is_available === false ? '（余额不足）' : '') +
         ' · ' + new Date().toLocaleTimeString()};
     }).catch(() => ({error:'查询失败，请检查网络或跨域限制'}))
-      .finally(() => { clearTimeout(timeout); pending.delete(key); });
-    pending.set(key, result);
+      .finally(() => { clearTimeout(timeout); pending.delete(requestId); });
+    pending.set(requestId, result);
     return result;
   }
 
@@ -61,26 +72,27 @@
       if (!url) return display('请填写接口地址');
       if (['localhost','127.0.0.1','[::1]'].includes(url.hostname)) return display('本地模型：不花钱（无平台余额）');
       if (url.hostname === 'agi.tongji.edu.cn') return display('同济 AGI 没有余额查询接入');
-      if (url.origin !== official || url.username || url.password || url.protocol !== 'https:') {
+      const service = services.get(url.origin);
+      if (!service || url.username || url.password || url.protocol !== 'https:') {
         return display('此服务暂未接入余额查询');
       }
-      if (!token || key.disabled) return display('填写 DeepSeek 密钥后查询');
+      if (!token || key.disabled) return display('填写 ' + service.name + ' 密钥后查询');
       button.hidden = false;
       next = setTimeout(() => refresh(), interval);
       last = Date.now();
       button.disabled = true;
       display('查询中…');
-      const result = await query(token);
+      const result = await query(token,url.origin,service);
       if (version !== id || token !== key.value.trim() || address !== base.value.trim()) return;
       button.disabled = false;
       let text = result.error || result.text;
       if (primary && result.info && byId('refreshBalance')) {
         const amount = Number(result.info.total_balance);
-        if (!baseline || baseline.currency !== result.info.currency || baseline.token !== token) baseline = {amount,token,currency:result.info.currency};
+        if (!baseline || baseline.currency !== result.info.currency || baseline.token !== token || baseline.origin !== url.origin) baseline = {amount,token,origin:url.origin,currency:result.info.currency};
         if (baseline.amount > amount) text += ' · 本页估算已花 ' + (baseline.amount - amount).toFixed(4);
       }
       display(text);
-      if (primary && result.info) G.CostMeter?.observeBalance(result.info.total_balance, result.info.currency, token);
+      if (primary && result.info) G.CostMeter?.observeBalance(result.info.total_balance, result.info.currency, token, url.origin);
     }
     function changed() {
       version++; last = 0; clearTimeout(next);

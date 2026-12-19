@@ -62,6 +62,12 @@ try{
   await ev("(()=>{const e=document.getElementById('baseUrl');e.value='https://example.invalid/v1';e.dispatchEvent(new Event('input',{bubbles:true}));const k=document.getElementById('apiKey');k.value='';k.dispatchEvent(new Event('input',{bubbles:true}));return true;})()");
   ok(!(await ev("JSON.stringify(localStorage).includes('balance-check-key')")),'余额查询不把 Key 写进本机存档');
   ok(await ev("/累计：¥0.5000/.test(document.querySelector('#costMeter').textContent)"),'花费框按余额下降记下累计花费（10→9.5 记 ¥0.5000）');
+  ok(await ev(`(()=>{const meter=window.CostMeter;
+    meter.observeBalance(4,'USD','test-two','https://api.moonshot.ai');
+    meter.observeBalance(3.75,'USD','test-two','https://api.moonshot.ai');
+    const t=document.getElementById('costMeter').textContent;
+    meter.observeBalance(9.5,'CNY','balance-check-key');
+    return t.includes('$0.2500') && t.includes('¥0.5000') && document.getElementById('costMeter').textContent.includes('累计：¥0.5000 / $0.2500');})()`),'Kimi 美元不和之前的人民币花费相加');
   const keyless=await ev("!localStorage.getItem('olorua.cost-meter.v1').includes('balance-check-key')");
   ok(keyless,'花费记录里不存 Key');
   await ev("(()=>{window.confirm=()=>true;[...document.querySelectorAll('#costMeter button')].find(b=>b.textContent.includes('清零')).click();return true;})()");
