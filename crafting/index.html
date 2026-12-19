@@ -173,7 +173,7 @@
     <div class="flow-column">
       <section class="craft-card" id="controls" aria-labelledby="ai-log-title">
         <div class="craft-step-heading"><span class="craft-step-number">4A</span><div><h3 id="ai-log-title">运行控制 &amp; AI 生存日志</h3><p>遇到平台 429 限速会自动等待 22 秒后继续；点击任意一条日志可引用该步向审查员追问。</p></div></div>
-        <div class="button-row"><button class="primary" id="start-btn" type="button">开始 / 继续 <span aria-hidden="true">↗</span></button><button id="pause-btn" type="button" disabled>暂停</button><button id="step-btn" type="button">单步</button><button id="new-btn" type="button">新建实验</button><button type="button" id="step4-ask-judge">💬 找审查员审查本局</button></div>
+        <div class="button-row"><button class="primary" id="start-btn" type="button">开始 / 继续 <span aria-hidden="true">↗</span></button><button id="pause-btn" type="button" disabled>暂停</button><button id="step-btn" type="button">单步</button><button id="new-btn" type="button">新建实验</button><button id="clear-log-btn" type="button">清空当前日志</button><button type="button" id="step4-ask-judge">💬 找审查员审查本局</button></div>
         <p id="run-status" class="hint" role="status">先新建实验（或从 STEP 2 按方案开局），再点「单步」或「开始 / 继续」。</p>
         <div id="log-output" class="record-window" aria-live="polite"><div class="empty-state">还没有行动。运行后，这里会按步显示行动结果。</div></div>
         <details class="config-details"><summary>存档与模块运行状态</summary>
@@ -351,5 +351,21 @@
         <details class="road-card"><summary><span class="road-number">06</span><span><strong>科学审查与对照实验</strong><small>证据、审查与对照</small></span><b>待验证</b></summary><dl><dt>目标</dt><dd>复核实验过程，比较不同条件并保留来源。</dd><dt>现状</dt><dd>审查、报告和记录对照需要端到端测试与组内确认。</dd><dt>限制</dt><dd>AI 意见不是科学结论；审查员不自动修改规则或源码。</dd><dt>下一步</dt><dd>核对来源与实验差异，再由研究者决定下一步。</dd><dt>已实现</dt><dd>以实际审查与实验记录为准。</dd><dt>未实现</dt><dd>科学结论和跨模型差异尚待核验。</dd><dt>进度</dt><dd>研发中，待验证。</dd><dt>问题</dt><dd>AI 意见可能出错。</dd><dt>依据</dt><dd>见科学资料区，资料尚需复查。</dd><dt>假设</dt><dd>独立审查可发现部分问题，待检验。</dd><dt>审查</dt><dd>研究者决策，不自动修改。</dd></dl></details>
       </div>
     </section>
-</details></div>
+</details>
+<section class="panel success-history-panel" id="success-history-panel" aria-labelledby="success-history-title">
+  <div class="panel-heading">
+    <div>
+      <p class="eyebrow">SUCCESS ARCHIVE · MAX 10</p>
+      <h2 id="success-history-title">成功实验记录（最多保留 10 条 · 随时复原查看）</h2>
+      <p>每当一局实验有成功步骤时自动记录到下方，按最新时间排列；超过 10 条自动淘汰最早一条。可随时点击「复原查看」恢复整局日志与 3D 轨迹，或单独「移除」。</p>
+    </div>
+    <div class="button-row">
+      <button id="save-success-btn" type="button">★ 记录当前实验</button>
+      <button id="clear-success-history-btn" type="button">清空全部记录</button>
+    </div>
+  </div>
+  <p class="hint" id="success-history-status" role="status" aria-live="polite">暂无成功实验记录。</p>
+  <div id="success-history-list" class="success-history-list"></div>
+</section>
+</div>
 </main></body></html>

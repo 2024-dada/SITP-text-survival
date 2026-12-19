@@ -986,6 +986,39 @@ try {
       assert.equal(await secondPage(`JSON.parse(localStorage.getItem(${js(sessionKey)})).world.steps`), 1);
     } finally { await releaseRequest(); await command('Target.closeTarget', {targetId:task.targetId}); }
   });
+  await test('清空当前日志、底部成功实验记录（最多10条带时间）、复原查看与单独移除', async () => {
+    const cur = await saved();
+    assert.ok(cur && cur.world.steps >= 1);
+    const listBefore = await evaluate("JSON.parse(localStorage.getItem('olorua.lab.success-history.v1') || '[]')");
+    assert.ok(listBefore.length >= 1 && listBefore.some(x => x.id === cur.id));
+    assert.ok(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/.test(await evaluate("document.getElementById('success-history-list').textContent")));
+    const rawHistory = await evaluate("localStorage.getItem('olorua.lab.success-history.v1') || ''");
+    assert.equal(rawHistory.includes(survivorKey), false);
+    assert.equal(rawHistory.includes(judgeKey), false);
+    await evaluate(`(() => {
+      const list = JSON.parse(localStorage.getItem('olorua.lab.success-history.v1') || '[]');
+      const base = list[0];
+      const filled = [];
+      for (let i = 0; i < 11; i++) filled.push({ ...base, id: i === 0 ? base.id : 'MOCK-OK-' + i, savedAt: new Date(Date.now() - i * 60000).toISOString() });
+      localStorage.setItem('olorua.lab.success-history.v1', JSON.stringify(filled));
+    })()`);
+    await click('save-success-btn');
+    const capped = await evaluate("JSON.parse(localStorage.getItem('olorua.lab.success-history.v1') || '[]')");
+    assert.equal(capped.length, 10);
+    const oldConfirm = await evaluate('window.confirm');
+    await evaluate('window.confirm = () => true');
+    await click('clear-log-btn');
+    assert.equal((await saved()).world.steps, 0);
+    assert.equal(await evaluate("document.querySelectorAll('#log-output [data-step]').length"), 0);
+    await evaluate(`document.querySelector('#success-history-list [data-success-id="' + ${js(cur.id)} + '"] button.primary').click()`);
+    assert.equal((await saved()).world.steps, cur.world.steps);
+    assert.ok(await evaluate("document.querySelectorAll('#log-output [data-step]').length >= 1"));
+    await evaluate(`document.querySelector('#success-history-list [data-success-id="MOCK-OK-1"] button:not(.primary)').click()`);
+    const afterRemove = await evaluate("JSON.parse(localStorage.getItem('olorua.lab.success-history.v1') || '[]')");
+    assert.equal(afterRemove.length, 9);
+    assert.equal(afterRemove.some(x => x.id === 'MOCK-OK-1'), false);
+    if (oldConfirm) await evaluate('delete window.confirm');
+  });
   await test('测试全过程无未捕获页面异常或外部页面请求', async () => {
     assert.deepEqual(exceptions, []);
     assert.deepEqual(blocked, []);

@@ -56,6 +56,8 @@
   const PENDING_CALLS = 'olorua.lab.pending-calls.v1';
   const STALE = 'olorua.lab.stale-save.v1';
   const REMEMBER_KEYS = 'olorua.lab.remembered-keys.v1';
+  const SUCCESS_LOG = 'olorua.lab.success-history.v1';
+  const MAX_SUCCESS_HISTORY = 10;
   const WORKER_ID = 'olorua.lab.worker.' + Math.random().toString(36).slice(2) + '-' + Date.now();
   const nativeLocks = navigator.locks && navigator.locks.request ? navigator.locks : null;
   let lockTail = Promise.resolve();
@@ -734,6 +736,7 @@
       }
       flag('world', 'idle', '待机'); flag('judge', 'idle', '待机'); flag('resources', 'idle', '待机'); flag('tools', 'idle', '待机'); flag('facility', 'idle', '待机');
       if (!save()) { session.world = before; running = false; throw Error('本步保存失败，已回滚世界并停止；模型调用计数已保留，请检查存储空间'); }
+      if (result.ok) recordSuccessExperiment(session);
       render();
       const mode = $('review-mode').value, ended = session.world.steps >= session.world.config.maxSteps;
       if (wasAutomatic && !running) { plain('run-status', '已暂停；本步已保存，未发起下一次审查请求。'); return; }
@@ -1068,6 +1071,179 @@
     if (hadSession || (readModel('survivor').base && readModel('survivor').model)) run();
   });
   $('new-btn').addEventListener('click', () => { if (!session || window.confirm('新建实验会保留当前实验到本机历史记录，确认继续？')) create(); });
+  $('clear-log-btn')?.addEventListener('click', () => {
+    if (busy || running) { plain('run-status', '请先暂停并等待当前请求结束后再清空日志。'); return; }
+    if (!session || !(session.world?.events?.length)) { plain('run-status', '当前还没有可清空的行动日志。'); return; }
+    if (!window.confirm('确认清空当前实验的全部行动日志并重置回本局初始状态？（已记入底部「成功实验记录」的条目不会被删除）')) return;
+    try {
+      const freshWorld = session.initialWorld ? clone(session.initialWorld) : LabCore.create(session.world.config);
+      session.world = freshWorld;
+      session.initialWorld = clone(freshWorld);
+      session.reviews = [];
+      session.reviewHighlights = [];
+      session.endReviewed = false;
+      session.revision = 0;
+      session.diskNonce = 0;
+      localStorage.removeItem(KEY);
+      if (!save()) return;
+      drawnSteps = 0; lastEvent = null;
+      if (island3d) island3d.clearTrail();
+      render();
+      plain('run-status', '已清空当前实验日志并重置到初始状态，可以重新开始。');
+    } catch (e) { plain('run-status', '清空日志失败：' + e.message); }
+  });
+  function formatLocalTime(iso) {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return String(iso || '未知时间');
+    const pad = n => String(n).padStart(2, '0');
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+  }
+  function loadSuccessHistory() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(SUCCESS_LOG) || '[]');
+      return Array.isArray(raw) ? raw.filter(x => x && typeof x === 'object' && x.id && x.snapshot && x.snapshot.world) : [];
+    } catch (_) { return []; }
+  }
+  function saveSuccessHistory(list) {
+    const trimmed = list.slice(0, MAX_SUCCESS_HISTORY);
+    try {
+      localStorage.setItem(SUCCESS_LOG, JSON.stringify(trimmed));
+      return true;
+    } catch (_) {
+      plain('success-history-status', '浏览器本地存储空间不足，未能更新成功实验记录。');
+      return false;
+    }
+  }
+  function recordSuccessExperiment(exp, manual = false) {
+    if (!exp || !exp.world) return false;
+    const events = exp.world.events || [];
+    const okSteps = events.filter(e => e.status === 'success').length;
+    if (!okSteps) {
+      if (manual) plain('success-history-status', '当前实验还没有成功步骤，暂不记入成功实验记录。');
+      return false;
+    }
+    const entry = {
+      id: exp.id,
+      savedAt: new Date().toISOString(),
+      steps: exp.world.steps || events.length,
+      okSteps,
+      timeMinutes: exp.world.timeMinutes || 0,
+      seed: exp.world.config?.seed,
+      direction: exp.settings?.direction || exp.settings?.question || '',
+      recipeName: (exp.crafting && exp.crafting[0]?.name) || '',
+      snapshot: secretClean(exp)
+    };
+    const next = [entry, ...loadSuccessHistory().filter(x => x.id !== entry.id)].slice(0, MAX_SUCCESS_HISTORY);
+    if (!saveSuccessHistory(next)) return false;
+    renderSuccessHistory();
+    if (manual) plain('success-history-status', '已保存成功实验 ' + entry.id + '（当前共 ' + next.length + '/' + MAX_SUCCESS_HISTORY + ' 条）。');
+    return true;
+  }
+  function applySessionToFields(x) {
+    $('seed').value = x.world.config.seed; $('action-budget').value = x.world.config.maxSteps;
+    $('initial-resources').value = x.world.config.resourceScale;
+    $('enable-wear').checked = x.world.config.wear > 0; $('enable-regeneration').checked = x.world.config.regeneration > 0;
+    $('research-question').value = x.settings.question || ''; $('survivor-knowledge').value = x.settings.knowledge || ''; $('judge-knowledge').value = x.settings.reviewerKnowledge || '';
+    $('knowledge-condition').value = x.settings.knowledgeCondition || 'A';
+    $('review-mode').value = x.settings.reviewMode || 'end'; $('review-frequency').value = x.settings.reviewFrequency || 5;
+    $('call-budget').value = x.settings.callBudget || 500; $('allow-intervention').checked = !!x.settings.intervention;
+    if ($('research-direction')) $('research-direction').value = x.settings.direction || '';
+    if ($('initial-tech-level')) $('initial-tech-level').value = x.settings.techLevel || 'none';
+    if ($('tech-level')) $('tech-level').value = x.settings.techLevel || 'none';
+    if ($('carry-experience')) $('carry-experience').checked = !!x.settings.carryExperience;
+    for (const [id, key] of [['material-types-json','materialTypes'], ['material-quantities-json','materialQuantities'], ['material-distribution-json','materialDistribution'], ['materials-config','materialsConfig'], ['products-json','products']]) {
+      if ($(id)) $(id).value = x.world.config[key] === undefined ? '' : JSON.stringify(x.world.config[key], null, 2);
+    }
+    x.inheritedExperience = Array.isArray(x.inheritedExperience) ? x.inheritedExperience : [];
+    modes.forEach(role => modelToFields(role, x.settings.models && x.settings.models[role]));
+  }
+  function restoreSuccessExperiment(id) {
+    if (busy || running) { plain('success-history-status', '请先暂停并等待当前请求结束后再复原。'); return; }
+    const item = loadSuccessHistory().find(x => x.id === id);
+    if (!item || !item.snapshot) { plain('success-history-status', '未找到该条成功实验记录。'); return; }
+    try {
+      const restored = clone(item.snapshot);
+      restored.revision = 0;
+      restored.diskNonce = 0;
+      session = restored;
+      staleRaw = null;
+      running = false;
+      generation++;
+      applySessionToFields(session);
+      localStorage.removeItem(KEY);
+      if (!save()) return;
+      drawnSteps = 0; lastEvent = null;
+      flag('storage', 'ok', '已复原'); lastSaved = true;
+      render();
+      plain('success-history-status', '已复原 ' + formatLocalTime(item.savedAt) + ' 的成功实验（' + item.id + '），可在上方查看完整日志与 3D 轨迹。');
+      plain('run-status', '已复原成功实验 ' + item.id + '（成功 ' + item.okSteps + '/' + item.steps + ' 步）。');
+      $('controls')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } catch (e) { plain('success-history-status', '复原失败：' + e.message); }
+  }
+  function removeSuccessExperiment(id) {
+    const next = loadSuccessHistory().filter(x => x.id !== id);
+    if (!saveSuccessHistory(next)) return;
+    renderSuccessHistory();
+    plain('success-history-status', '已移除该条记录（当前剩余 ' + next.length + '/' + MAX_SUCCESS_HISTORY + ' 条）。');
+  }
+  function renderSuccessHistory() {
+    const box = $('success-history-list');
+    if (!box) return;
+    const list = loadSuccessHistory();
+    if (!list.length) {
+      box.replaceChildren();
+      plain('success-history-status', '暂无成功实验记录（实验中有步骤成功时会自动记入，最多保留 10 条）。');
+      return;
+    }
+    plain('success-history-status', '当前已保存 ' + list.length + ' / ' + MAX_SUCCESS_HISTORY + ' 条成功实验记录（按时间倒序）。');
+    const frag = document.createDocumentFragment();
+    list.forEach((item, idx) => {
+      const row = document.createElement('div');
+      row.className = 'success-history-item';
+      row.dataset.successId = item.id;
+      const meta = document.createElement('div');
+      meta.className = 'success-history-meta';
+      const title = document.createElement('strong');
+      title.textContent = '#' + (idx + 1) + ' · ' + formatLocalTime(item.savedAt) + ' · ' + item.id;
+      const detail = document.createElement('small');
+      detail.textContent = [
+        '成功 ' + item.okSteps + '/' + item.steps + ' 步',
+        '模拟 ' + item.timeMinutes + ' 分钟',
+        item.seed != null ? '种子 ' + item.seed : '',
+        item.recipeName ? '配方：' + item.recipeName : '',
+        item.direction ? '方向：' + String(item.direction).slice(0, 60) : ''
+      ].filter(Boolean).join(' ｜ ');
+      meta.append(title, detail);
+      const actions = document.createElement('div');
+      actions.className = 'success-history-actions';
+      const restoreBtn = document.createElement('button');
+      restoreBtn.type = 'button';
+      restoreBtn.className = 'primary';
+      restoreBtn.textContent = '复原查看';
+      restoreBtn.onclick = () => restoreSuccessExperiment(item.id);
+      const removeBtn = document.createElement('button');
+      removeBtn.type = 'button';
+      removeBtn.textContent = '移除';
+      removeBtn.onclick = () => removeSuccessExperiment(item.id);
+      actions.append(restoreBtn, removeBtn);
+      row.append(meta, actions);
+      frag.append(row);
+    });
+    box.replaceChildren(frag);
+  }
+  $('save-success-btn')?.addEventListener('click', () => {
+    if (!session) { plain('success-history-status', '当前还没有打开的实验。'); return; }
+    recordSuccessExperiment(session, true);
+  });
+  $('clear-success-history-btn')?.addEventListener('click', () => {
+    const list = loadSuccessHistory();
+    if (!list.length) { plain('success-history-status', '当前没有可清空的成功实验记录。'); return; }
+    if (!window.confirm('确认清空全部 ' + list.length + ' 条成功实验记录？')) return;
+    if (saveSuccessHistory([])) {
+      renderSuccessHistory();
+      plain('success-history-status', '已清空全部成功实验记录。');
+    }
+  });
   $('run-btn').addEventListener('click', run);
   $('pause-btn').addEventListener('click', () => pause());
   $('step-btn').addEventListener('click', async () => { try { await step(); } catch (e) { pause('单步未完成：' + e.message); } });
@@ -1570,6 +1746,7 @@
   if ($('daily-date')) $('daily-date').value = new Date().toISOString().slice(0, 10);
   try { restore(); } catch (_) { /* 页面仍可新建实验 */ }
   loadRememberedKeys();
+  renderSuccessHistory();
   render();
 
   // ===== Olorua 3D 选点与 0 费用对照试验 + AI 3D 行动轨迹 =====
