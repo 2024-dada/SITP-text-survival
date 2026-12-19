@@ -103,7 +103,7 @@
       reviewer: recipe.reviewer === undefined ? null : recipe.reviewer
     };
     if (recipe.tool !== undefined) {
-      if (!record(recipe.tool) || KINDS.indexOf(recipe.tool.kind) < 0 || !Number.isSafeInteger(recipe.tool.min) || recipe.tool.min < 0 || recipe.tool.min > 5) throw new TypeError('工具门槛无效');
+      if (!record(recipe.tool) || KINDS.indexOf(recipe.tool.kind) < 0 || !Number.isSafeInteger(recipe.tool.min) || recipe.tool.min < 0 || recipe.tool.min > 6) throw new TypeError('工具门槛无效');
       out.tool = { kind: recipe.tool.kind, min: recipe.tool.min };
     }
     if (recipe.facility !== undefined) {
@@ -124,12 +124,17 @@
     var issues = [];
     function add(level, textValue) { issues.push({ level: level, text: textValue }); }
     var id = recipe && recipe.id, inputs = recipe && recipe.inputs;
+    if (typeof id !== 'string' || !ID_RE.test(id) || id === 'wood_tool') add('error','请使用字母开头的有效编号，避开专用编号 wood_tool');
+    if (record(inputs)) Object.keys(inputs).forEach(function (m) {
+      if (!ID_RE.test(m) || !Number.isSafeInteger(inputs[m]) || inputs[m] < 1 || inputs[m] > 1000000) add('error','原料编号或克数无效：' + m);
+    });
     if (!record(inputs) || !Object.keys(inputs).length) add('error', '缺少原料配方 inputs');
     var inSum = record(inputs) ? Object.keys(inputs).reduce(function (n, m) { return n + (Number.isSafeInteger(inputs[m]) ? inputs[m] : 0); }, 0) : 0;
-    var amount = recipe && recipe.amount, waste = recipe && (recipe.waste || 0);
+    var amount = recipe && recipe.amount, waste = recipe && (recipe.waste === undefined ? 0 : recipe.waste);
     if (!Number.isSafeInteger(amount) || amount < 1) add('error', '产量 amount 必须是正整数克');
     if (!Number.isSafeInteger(waste) || waste < 0) add('error', '废料 waste 必须是非负整数克');
-    if (!Number.isSafeInteger(recipe && recipe.time) || recipe.time < 1) add('warn', '耗时 time 建议为正整数分钟');
+    if (!Number.isSafeInteger(recipe && recipe.time) || recipe.time < 1 || recipe.time > 10000) add('error', '耗时应为 1–10000 整数分钟');
+    if (amount > 1000000 || waste > 1000000) add('error', '成品或废料不能超过 1000000 克');
     if (Number.isSafeInteger(amount) && Number.isSafeInteger(waste) && inSum !== amount + waste) {
       add('error', '质量账不平：原料合计 ' + inSum + ' g，产量 ' + amount + ' g + 废料 ' + waste + ' g = ' + (amount + waste) + ' g；结算时会记红色账本异常并回滚，请研究员与审查员确认后调整');
     }
@@ -138,7 +143,7 @@
     if (recipe && recipe.output && !own(materials, recipe.output)) add('warn', '产物 ' + recipe.output + ' 不在内核已登记材料中');
     if (recipe && recipe.tool) {
       if (KINDS.indexOf(recipe.tool.kind) < 0) add('error', '工具能力种类无效');
-      else if (!Number.isSafeInteger(recipe.tool.min) || recipe.tool.min < 0 || recipe.tool.min > 5) add('warn', '工具门槛建议为 0–5 的整数等级');
+      else if (!Number.isSafeInteger(recipe.tool.min) || recipe.tool.min < 0 || recipe.tool.min > 6) add('error', '工具门槛应为 0–6 的整数等级');
     }
     // 语义检查（内容优化）：产率、依赖与效果。
     if (Number.isSafeInteger(amount) && amount > 0 && inSum > 0) {
@@ -266,9 +271,13 @@
     var r = normalize(recipe);
     var catalog = {};
     Object.keys(copy.products || LabCore.BUILTIN_PRODUCTS || {}).forEach(function (id) { catalog[id] = clone((copy.products || LabCore.BUILTIN_PRODUCTS)[id]); });
-    catalog[r.id] = r;
+    catalog[r.id] = clone(r);
     copy.products = catalog;
 
+    var check = review(r);
+    if (check.counts.error) {
+      return { ok:false, reason:'invalid_recipe', message:r.id === 'wood_tool' ? 'wood_tool 是内核专用编号，请更换编号' : '请修正配方，质量上限 1000000 克，耗时 1–10000 分钟', review:check };
+    }
     var assumptions = [], action = { type:'craft', product:r.id, purpose:'crafting 试跑验证' };
     var perception = null;
     try { perception = LabCore.perceive(copy); }
@@ -277,6 +286,7 @@
     if (r.tool) {
       var need = r.tool.kind + ' ≥ ' + r.tool.min;
       if (options.skipTool === true) {
+        delete catalog[r.id].tool;
         action.useTool = false;
         assumptions.push('显式跳过工具门槛：只验证原料/账本/耗时，工具要求（' + need + '）未验证');
       } else {
@@ -344,13 +354,13 @@
     options = options || {};
     var id = recipe.id;
     if (typeof id !== 'string' || !ID_RE.test(id)) throw new TypeError('产物编号无效，无法导出源码');
-    var inputs = Object.keys(recipe.inputs || {}).map(function (m) { return m + ':' + recipe.inputs[m]; }).join(', ');
+    var inputs = Object.keys(recipe.inputs || {}).map(function (m) { return (ID_RE.test(m) ? m : JSON.stringify(m)) + ':' + JSON.stringify(recipe.inputs[m]); }).join(', ');
     var parts = ['name:' + JSON.stringify(recipe.name || id), 'inputs:{' + inputs + '}',
       'amount:' + (Number.isSafeInteger(recipe.amount) ? recipe.amount : 'null'),
       'waste:' + (Number.isSafeInteger(recipe.waste) ? recipe.waste : 0),
       'time:' + (Number.isSafeInteger(recipe.time) ? recipe.time : 30)];
-    if (recipe.output && recipe.output !== id) parts.push('output:' + JSON.stringify(recipe.output));
-    if (recipe.tool) parts.push('tool:{kind:' + JSON.stringify(recipe.tool.kind) + ',min:' + recipe.tool.min + '}');
+    parts.push('output:' + JSON.stringify(recipe.output || id));
+    if (recipe.tool) parts.push('tool:{kind:' + JSON.stringify(recipe.tool.kind) + ',min:' + JSON.stringify(recipe.tool.min) + '}');
     if (recipe.facility) parts.push('facility:' + JSON.stringify(recipe.facility));
     if (recipe.category && recipe.category !== '其它') parts.push('category:' + JSON.stringify(recipe.category));
     if (recipe.tags && recipe.tags.length) parts.push('tags:' + JSON.stringify(recipe.tags));
@@ -367,14 +377,14 @@
     var r = review(items[0] || {});
     var header = ['// Olorua Lab crafting 产物片段 · ' + VERSION + ' · 规则 ' + (LabCore && LabCore.VERSION ? LabCore.VERSION : '未提供'),
       '// 全部为虚构模拟设定，非现实工艺；指标由研究员与审查员共同决定，系统不替双方拍板。',
-      '// 检查意见（不拦截导出）：' + r.headline].concat((r.issues || []).map(function (x) { return '// [' + x.level + '] ' + x.text; }));
+      '// 检查意见（不拦截导出）：' + r.headline].concat((r.issues || []).map(function (x) { return '// [' + x.level + '] ' + x.text.replace(/[\r\n\u2028\u2029]/g, ' '); }));
     return header.join('\n') + '\n' + items.map(function (p) { return '  ' + toSource(p, { pretty:true }) + ','; }).join('\n');
   }
 
   function toJSON(recipes) { return JSON.stringify(recipes && recipes.length ? recipes : list(), null, 2); }
 
   resetBuiltin();
-  return Object.freeze({ VERSION: VERSION, register: register, unregister: unregister, get: get, list: list,
+  return Object.freeze({ VERSION: VERSION, normalize: normalize, register: register, unregister: unregister, get: get, list: list,
     review: review, formatReview: formatReview, formatList: formatList, toSource: toSource, toSourceBlock: toSourceBlock,
     toJSON: toJSON, fromJSON: fromJSON, diff: diff, fingerprint: fingerprint, manifest: manifest, simulate: simulate,
     dependencyGraph: dependencyGraph, effectsOf: effectsOf, resetBuiltin: resetBuiltin });

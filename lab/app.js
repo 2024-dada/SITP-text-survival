@@ -611,6 +611,7 @@
   });
   function render() {
     renderMetrics(); renderControls();
+    renderCraftList();
     const exportBtn = $('old-save-export-btn'); if (exportBtn) exportBtn.hidden = staleRaw === null;
     if (!session) return;
     if ($('judge-onboarding-status')) plain('judge-onboarding-status', session.reviewerOnboarded ? '审查员已完成认识环节（已读取 crafting 与环境说明）。' : '审查员尚未完成认识环节；首次审查或讨论时会先读取 crafting 与环境说明。');
@@ -621,7 +622,7 @@
     plain('last-progress', session.id + '：第 ' + w.steps + ' 步，模拟 ' + w.timeMinutes + ' 分钟。');
     plain('current-direction', session.settings.direction || session.settings.question || $('research-question').value || '材料自主探索');
     plain('open-questions', unresolved.length + ' 条审查意见待复核，' + w.pendingResearch.length + ' 条新行为待研究。');
-    plain('today-suggestion', unresolved.length ? '先与审查员讨论未解决问题，再设计下一次对照。' : '先单步检查材料采集与工具加工，然后运行审查。'); renderDaily(); if (typeof renderCraftList === 'function') renderCraftList();
+    plain('today-suggestion', unresolved.length ? '先与审查员讨论未解决问题，再设计下一次对照。' : '先单步检查材料采集与工具加工，然后运行审查。'); renderDaily();
     plain('world-time', '第 ' + w.steps + ' 步 · ' + w.timeMinutes + ' 分钟');
     show('world-view', Object.entries(w.locations).map(([id, p]) => (id === w.position ? '● ' : '○ ') + p.name + '  ·  出口 ' + Object.keys(p.exits).join(' / ')).join('\n'));
     plain('world-summary', '研究者视角 · 当前 ' + here.name + ' · 质量账 ' + w.ledger.currentMass + ' g');
@@ -761,12 +762,148 @@
     finally { busy = false; render(); }
   });
   // ===== crafting 通用接口：研究员与审查员共同定产物指标，系统不硬性拦截导出 =====
+  const picker = $('craft-picker'), rows = $('craft-rows'), rawRecipe = $('craft-recipe');
+  const builtins = LabCrafting.list();
+  const fields = ['amount','waste','time','effect'];
+  let formError = '', editorSession, editorRevision = 0, catalogKey;
+  for (const [id, material] of Object.entries(LabCore.materials)) {
+    $('craft-materials').append(new Option(material.name, id));
+  }
+  function clearDecision() {
+    editorRevision++;
+    $('craft-researcher-ok').checked = $('craft-reviewer-ok').checked = false;
+    $('craft-source-preview').value = '';
+    plain('craft-status','当前配方尚未检查。保存和试做需先创建实验。');
+    plain('craft-check-output', '尚未检查当前配方。');
+    plain('craft-review-output', '当前版本尚无审查意见。');
+    plain('craft-export-status', '草稿也可以导出。');
+  }
+  function addIngredient(id = '', grams = '') {
+    const row = document.createElement('div');
+    row.className = 'craft-row';
+    row.innerHTML = '<input aria-label="原料编号" list="craft-materials" placeholder="选择或输入编号"><input aria-label="用量（克）" type="number" min="1" placeholder="克"><button type="button">移除</button><small></small>';
+    row.children[0].value = id;
+    row.children[1].value = grams;
+    row.children[2].onclick = () => { row.remove(); syncRecipe(); };
+    rows.append(row);
+  }
+  function refreshAmounts() {
+    let total = 0;
+    for (const row of rows.children) {
+      const [key, weight, , hint] = row.children;
+      const id = key.value.trim(), g = Number(weight.value);
+      total += g;
+      const have = Number(session?.world.inventory[id]) || 0;
+      hint.textContent = (LabCore.materials[id]?.name || id || '选择原料') +
+        (session && id ? ' · 背包 ' + have + ' 克 · ' + (have >= g ? '足够' : '还缺 ' + (g-have) + ' 克') : '');
+    }
+    const amount = Number(value('craft-amount')), waste = Number(value('craft-waste'));
+    const delta = total - amount - waste;
+    $('craft-total').dataset.error = String(!!(formError || delta));
+    plain('craft-total', formError || (!total ? '请填写原料用量' : '投入 ' + total + ' 克 · ' +
+      (delta ? (delta > 0 ? '未分配 ' : '超出 ') + Math.abs(delta) + ' 克' :
+      '质量相符 · 成品率 ' + (100*amount/total).toFixed(1) + '%')));
+    return total;
+  }
+  function readRaw() {
+    const data = JSON.parse(rawRecipe.value || '{}');
+    if (!record(data)) throw Error();
+    return data;
+  }
+  function showRequirements(data) {
+    const kind = $('craft-kind'), facility = $('craft-facility');
+    $('craft-min').disabled = !kind.value;
+    plain('craft-needs', [data.tool && '需要' + (kind.selectedOptions[0]?.text || data.tool.kind) + '能力 ≥ ' + data.tool.min,
+      data.facility && '需完工：' + (facility.selectedOptions[0]?.text || data.facility),data.note].filter(Boolean).join(' · '));
+  }
+  function loadFields() {
+    clearDecision();
+    try {
+      const data = readRaw();
+      if (data.inputs !== undefined && !record(data.inputs)) throw Error();
+      rows.replaceChildren();
+      for (const pair of Object.entries(data.inputs || {})) addIngredient(...pair);
+      if (!rows.children.length) addIngredient();
+      for (const k of fields) $('craft-'+k).value = data[k] ?? '';
+      $('craft-kind').value = data.tool?.kind || '';
+      $('craft-min').value = data.tool?.min ?? 0;
+      $('craft-facility').value = data.facility || '';
+      showRequirements(data);
+      formError = '';
+    } catch { formError = '请先修正高级设置中的 JSON'; }
+    refreshAmounts();
+  }
+  function syncRecipe() {
+    clearDecision();
+    try {
+      const data = readRaw();
+      data.inputs = Object.create(null);
+      formError = '';
+      for (const row of rows.children) {
+        const id = row.children[0].value.trim();
+        if (!id || Object.hasOwn(data.inputs,id)) formError = '请补全原料编号，同种原料合并为一行';
+        data.inputs[id] = Number(row.children[1].value);
+      }
+      for (const k of fields) data[k] = k === 'effect' ? value('craft-effect') : Number(value('craft-'+k));
+      rawRecipe.value = JSON.stringify(data,null,2);
+    } catch { formError = '请先修正高级设置中的 JSON'; }
+    refreshAmounts();
+  }
+  function selectRecipe(item = {}) {
+    const {id,name,status,reviewer,researcher,judgeOpinion,checkSummary,...recipe} = item;
+    $('craft-id').value = id || '';
+    $('craft-name').value = name || '';
+    if (recipe.output === id) delete recipe.output;
+    rawRecipe.value = JSON.stringify(recipe,null,2);
+    loadFields();
+    $('craft-skip-tool').checked = false;
+    $('craft-researcher-ok').checked = !!researcher;
+    $('craft-reviewer-ok').checked = !!reviewer;
+    if (judgeOpinion) plain('craft-review-output', judgeOpinion);
+  }
+  picker.onchange = () => {
+    const [type,id] = picker.value.split(':');
+    selectRecipe(type === 'draft' ? craftFind(id) : builtins.find(x => x.id === id));
+    plain('craft-status', type === 'draft' ? '已打开保存的版本。' : '编辑后保存为本局设计，内置配方不变。');
+  };
+  $('craft-add').onclick = () => { addIngredient(); syncRecipe(); rows.lastChild.firstChild.focus(); };
+  $('craft-balance').onclick = () => {
+    const difference = refreshAmounts() - Number(value('craft-amount'));
+    if (difference < 0) return plain('craft-total','成品超过原料，请先减少成品重量。');
+    $('craft-waste').value = difference;
+    syncRecipe();
+  };
+  function changeRequirements(event) {
+    try {
+      const data = readRaw();
+      if (event.target.id === 'craft-facility') {
+        if (value('craft-facility')) data.facility = value('craft-facility');
+        else delete data.facility;
+      } else if (value('craft-kind')) data.tool = {kind:value('craft-kind'), min:Number(value('craft-min'))};
+      else delete data.tool;
+      rawRecipe.value = JSON.stringify(data,null,2);
+      clearDecision();
+      showRequirements(data);
+    } catch { plain('craft-status','请先修正高级设置中的 JSON'); }
+  }
+  $('craft-kind').onchange = $('craft-facility').onchange = $('craft-min').oninput = changeRequirements;
+  rawRecipe.oninput = rawRecipe.onchange = loadFields;
+  rows.oninput = syncRecipe;
+  for (const k of fields) $('craft-'+k).oninput = syncRecipe;
+  for (const k of ['id','name']) $('craft-'+k).oninput = clearDecision;
+  $('craft-skip-tool').onchange = () => plain('craft-check-output', '试做条件已改变，请重新试做。');
+  function recipeKey(data) {
+    const {status,reviewer,researcher,...body} = LabCrafting.normalize(data);
+    return JSON.stringify(body);
+  }
   function craftDraft() {
+    if (formError) throw Error(formError);
     const id = value('craft-id').trim(), name = value('craft-name').trim();
     let recipe = {};
     try { recipe = JSON.parse(value('craft-recipe').trim() || '{}'); } catch (_) { throw Error('配方草案不是有效 JSON'); }
     if (!record(recipe)) throw Error('配方草案必须是对象');
-    return Object.assign({}, recipe, { id, name: name || recipe.name || id });
+    const {status,reviewer,researcher,judgeOpinion,checkSummary,...data} = recipe;
+    return { ...data, id, name: name || recipe.name || id };
   }
   function record(x) { return x && typeof x === 'object' && !Array.isArray(x); }
   function craftStored() {
@@ -777,12 +914,34 @@
   function craftFind(id) { return craftStored().find(x => x && x.id === id) || null; }
   function craftUpsert(entry) {
     const list = craftStored(), idx = list.findIndex(x => x && x.id === entry.id);
+    const previous = list[idx];
     if (idx >= 0) list[idx] = entry; else list.push(entry);
-    return save();
+    if (save()) return true;
+    if (idx >= 0) list[idx] = previous; else list.pop();
+    return false;
   }
   function renderCraftList() {
     const items = craftStored();
-    show('craft-list', items.length ? LabCrafting.formatList(items) : '暂无登记的草案。内置产物请用上方“查看内置产物目录”。');
+    refreshAmounts();
+    const nextKey = JSON.stringify([session?.id, items]);
+    if (catalogKey === nextKey) return;
+    const firstRender = catalogKey === undefined;
+    catalogKey = nextKey;
+    const selected = picker.value;
+    picker.replaceChildren(new Option('新配方',''));
+    LabCrafting.resetBuiltin();
+    for (const item of items) {
+      picker.add(new Option('本局 · ' + item.name + ' · ' + item.status, 'draft:'+item.id));
+      try { LabCrafting.register(item); } catch { /* 旧草案仍可打开修改 */ }
+    }
+    for (const p of builtins) picker.add(new Option('内置 · '+p.name, 'base:'+p.id));
+    picker.value = selected;
+    if (firstRender || (editorSession && editorSession !== session?.id)) {
+      picker.value = 'base:fish_trap';
+      selectRecipe(builtins.find(p => p.id === 'fish_trap'));
+    }
+    editorSession = session?.id;
+    show('craft-list', items.length ? LabCrafting.formatList(items) : '暂无登记的草案。可从配方下拉框选择内置示例。');
     // 依赖图与效果链：本局草案 + 内置产物一起看
     try {
       const g = LabCrafting.dependencyGraph();
@@ -806,15 +965,16 @@
       const opts = { skipTool: checked('craft-skip-tool') };
       const r = LabCrafting.simulate(draft, session.world, opts);
       let out = '试跑结果（在克隆世界上验证，不改动本局）：\n' +
-        (r.ok ? '可制造' : '未造出') + '｜' + r.message;
+        (r.ok ? (r.skipTool ? '仅配方通过，工具未验证' : '可制造') : '未造出') + '｜' + r.message;
       if (r.reason === 'missing_tool' || r.reason === 'tool_not_found') {
         out += '\n\n需要工具：' + (r.required.kind) + ' ≥ ' + r.required.min;
         if (r.available && r.available.length) out += '\n本局可用工具：' + r.available.map(t => (t.id + ' ' + JSON.stringify(t.capabilities))).join('；');
         else out += '\n本局没有可用工具。';
       }
-      out += '\n账本' + (r.massBalanced ? '守恒' : '不平') + '｜耗时 ' + (r.time === null ? '未提供' : r.time + ' 分钟');
+      if (r.massBalanced == null) out += '\n账本未结算，未计时。';
+      else out += '\n账本' + (r.massBalanced ? '守恒' : '不平') + '｜耗时 ' + (r.time === null ? '未提供' : r.time + ' 分钟');
       if (r.assumptions && r.assumptions.length) out += '\n\n试跑前提：\n' + r.assumptions.map(x => '  - ' + x).join('\n');
-      out += '\n\n系统检查：\n' + formatIssues(r.review);
+      out += '\n\n系统检查：\n' + formatIssues(r.review || LabCrafting.review(draft));
       show('craft-check-output', out);
       plain('craft-status', r.ok ? '试跑成功；是否定稿仍由双方决定。' : (r.reason === 'missing_tool' ? '缺工具，已写明要求；是否定稿由双方决定。' : '试跑未成功；意见供双方判断。'));
     } catch (e) { plain('craft-status', '试跑失败：' + e.message); }
@@ -830,44 +990,61 @@
     if (!session) { plain('craft-status', '请先创建实验'); return; }
     try {
       const draft = craftDraft();
-      const p = LabCrafting.register(draft);
+      const p = LabCrafting.normalize(draft);
+      const old = craftFind(p.id);
+      if (old && recipeKey(old) === recipeKey(p)) {
+        selectRecipe(old);
+        picker.value = 'draft:' + p.id;
+        plain('craft-status','配方已保存。更新确认请点“保存确认状态”。');
+        return;
+      }
       const entry = Object.assign({}, p, {
-        status: '草稿', researcher: checked('craft-researcher-ok') ? '研究员已确认' : null,
-        reviewer: checked('craft-reviewer-ok') ? '审查员已确认' : null
+        status: '草稿', researcher: null, reviewer: null
       });
       if (!craftUpsert(entry)) { plain('craft-status', '草案未保存，请检查存储'); return; }
       plain('craft-status', '已登记草案 ' + p.id + '；指标由研究员与审查员共同决定。');
       renderCraftList();
+      picker.value = 'draft:' + p.id;
     } catch (e) { plain('craft-status', '登记失败：' + e.message); }
   });
   $('craft-review-btn').addEventListener('click', async () => {
     if (!session) { plain('craft-status', '请先创建实验'); return; }
     if (busy || running) { plain('craft-status', '请先暂停并等待当前请求结束。'); return; }
+    const sentRevision = editorRevision, sentSession = session;
     let draft;
-    try { draft = craftDraft(); } catch (e) { plain('craft-status', e.message); return; }
+    try { draft = LabCrafting.normalize(craftDraft()); } catch (e) { plain('craft-status', e.message); return; }
     busy = true; renderControls();
     try {
       const r = LabCrafting.review(draft);
       const prompt = '请审查以下产物配方草案的指标（原料、产量、废料、耗时、工具/设施门槛、命名与说明）。这些指标由你和研究员共同决定，不是系统硬性规定。请指出不合理或需确认的地方，给出建议；区分事实、模拟设定与推测，不虚构来源。系统检查意见如下：\n' + formatIssues(r) + '\n\n草案：\n' + JSON.stringify(draft);
       const out = await request('judge', [{ role:'system', content:LabAI.reviewerSystemPrompt() + reviewerGuideSuffix() }, { role:'user', content:prompt }]);
       markReviewerOnboarded();
+      if (sentSession !== session || sentRevision !== editorRevision || recipeKey(draft) !== recipeKey(craftDraft())) {
+        plain('craft-status','配方已变更，旧意见未写入，请重新审查。');
+        return;
+      }
       const entry = Object.assign({}, draft, {
-        status: '审查中', researcher: checked('craft-researcher-ok') ? '研究员已确认' : null,
-        reviewer: checked('craft-reviewer-ok') ? '审查员已确认' : null,
-        judgeOpinion: secretClean(out.text), checkSummary: r.summary
+        status: '审查中', researcher: null, reviewer: null,
+        judgeOpinion: secretClean(out.text), checkSummary: r.headline
       });
       if (!craftUpsert(entry)) throw Error('审查意见未保存');
-      show('craft-review-output', '审查员意见：\n' + out.text + '\n\n系统检查：\n' + formatIssues(r));
+      $('craft-researcher-ok').checked = $('craft-reviewer-ok').checked = false;
+      show('craft-review-output', '审查员意见：\n' + entry.judgeOpinion + '\n\n系统检查：\n' + formatIssues(r));
       plain('craft-status', '已记录审查员意见；是否采纳与定稿由研究员和审查员决定。');
       renderCraftList();
+      picker.value = 'draft:' + draft.id;
     } catch (e) { plain('craft-status', '审查未完成：' + e.message); }
     finally { busy = false; renderControls(); }
   });
   $('craft-finalize-btn').addEventListener('click', () => {
     if (!session) { plain('craft-status', '请先创建实验'); return; }
     try {
-      const id = value('craft-id').trim(), entry = craftFind(id);
+      const id = value('craft-id').trim(), saved = craftFind(id), entry = saved && {...saved};
       if (!entry) { plain('craft-status', '请先登记该草案'); return; }
+      if (recipeKey(entry) !== recipeKey(craftDraft())) {
+        plain('craft-status','配方有改动，请先保存新版本，再重新确认。');
+        return;
+      }
       entry.researcher = checked('craft-researcher-ok') ? '研究员已确认' : null;
       entry.reviewer = checked('craft-reviewer-ok') ? '审查员已确认' : null;
       entry.status = (entry.researcher && entry.reviewer) ? '已定稿' : '草稿';

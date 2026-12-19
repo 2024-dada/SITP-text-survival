@@ -231,3 +231,22 @@ test('内容9：dependencyGraph 与 effectsOf 给出依赖边与效果链', () =
   assert.ok(eff.downstream.some(x => x.id === 'fish_trap' || x.id === 'net'));
   assert.ok(eff.effect, '绳索自身有效果说明');
 });
+
+test('内置配方都可以编辑，实际行动不能绕过工具要求', () => {
+  for (const p of C.resetBuiltin()) assert.equal(C.normalize(p).id, p.id);
+  const w = core.create({seed:25});
+  w.inventory.wood = 1000;
+  assert.equal(core.act(w,{type:'craft',product:'wooden_bowl',useTool:false}).ok,false);
+  assert.equal(w.inventory.wood,1000);
+  assert.equal(C.simulate(C.get('wooden_bowl'),w,{skipTool:true}).ok,true);
+  assert.equal(w.products.wooden_bowl.tool.min,6);
+  assert.equal(C.simulate({...C.get('wooden_bowl'),amount:999},w,{skipTool:true}).reason,'invalid_recipe');
+});
+
+test('源码重新载入后保留默认产物编号和用料', () => {
+  const p = {id:'sample', name:'样品', inputs:{fiber:100}, amount:80, waste:20, time:10};
+  const block = C.toSourceBlock([p]);
+  const recipe = vm.runInNewContext('({\n' + block + '\n})').sample;
+  assert.equal(recipe.output, p.id);
+  assert.equal(recipe.inputs.fiber, 100);
+});

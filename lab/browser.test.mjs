@@ -167,6 +167,18 @@ try {
     assert.equal(structure, true, 'Crafting 三步工作台或导航链接缺失');
     const craftButtons = await evaluate("[...document.querySelectorAll('#crafting button')].every(b => { const r=b.getBoundingClientRect(); return r.width > 0 && r.height >= 38; })");
     assert.equal(craftButtons, true, 'Crafting 按钮触控尺寸或布局异常');
+    await command('Emulation.setDeviceMetricsOverride',{width:360,height:800,deviceScaleFactor:1,mobile:false},pageSession);
+    await set('craft-kind','cutting');
+    await set('craft-facility','kiln');
+    const recipe = await evaluate("JSON.parse(document.getElementById('craft-recipe').value)");
+    assert.equal(recipe.tool.kind,'cutting');
+    assert.equal(recipe.facility,'kiln');
+    await evaluate("document.getElementById('craft-kind').closest('details').open=true");
+    await click('craft-add');
+    assert.equal(await evaluate("document.querySelectorAll('.craft-row').length"),4);
+    await evaluate("document.querySelector('.craft-row:last-child button').click()");
+    assert.ok(await evaluate("Array.from(document.querySelectorAll('#crafting .craft-card')).every(c => c.scrollWidth <= c.clientWidth + 1)"),'手机配方卡片溢出');
+    await command('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false},pageSession);
   });
   await test('两个 Key 独立显示余额，更换为其他接口不查询或残留旧余额', async () => {
     for (const [role,suffix] of [['survivor','A'],['judge','B']]) {
@@ -509,6 +521,11 @@ try {
   await test('crafting 工作台：检查给意见、双方确认定稿、一键导出不被系统拦截', async () => {
     await freshSession();
     assert.equal(await evaluate("typeof window.LabCrafting === 'object' && window.LabCrafting.VERSION === 'lab-crafting-1.2.0'"), true, 'crafting 接口未加载');
+    await set('craft-picker','base:fish_trap');
+    assert.equal(await evaluate("document.querySelectorAll('.craft-row').length"),3);
+    await set('craft-amount','2100');
+    await click('craft-balance');
+    assert.equal(await evaluate("document.getElementById('craft-waste').value"),'500');
     await set('craft-id', 'woven_fish_trap');
     await set('craft-name', '编织鱼笼');
     await set('craft-recipe', JSON.stringify({ inputs:{ vine:1600, cord:400, branch:600 }, amount:2200, waste:400, time:55, note:'虚构编织设定' }));
@@ -528,6 +545,12 @@ try {
     await click('craft-finalize-btn');
     st = await saved();
     assert.equal(st.crafting.find(x => x.id === 'woven_fish_trap').status, '已定稿');
+    await set('craft-picker','draft:woven_fish_trap');
+    assert.equal(await evaluate("document.getElementById('craft-reviewer-ok').checked"),true);
+    await evaluate("const amt=document.getElementById('craft-amount'); amt.value=100; amt.dispatchEvent(new Event('input'))");
+    await click('craft-finalize-btn');
+    assert.equal(await evaluate("document.getElementById('craft-reviewer-ok').checked"),false);
+    assert.equal((await saved()).crafting.find(x=>x.id==='woven_fish_trap').status,'已定稿');
     // 质量账不平的配方：检查给 error 意见，但导出仍可用（系统不硬性拦截）
     await set('craft-id', 'bad_recipe');
     await set('craft-name', '坏配方');
@@ -569,6 +592,7 @@ try {
     await set('craft-recipe', JSON.stringify({ inputs:{ fiber:1000 }, amount:800, waste:200, time:30, tool:{ kind:'cutting', min:5 } }));
     await click('craft-simulate-btn');
     const needTool = await evaluate("document.getElementById('craft-check-output').textContent");
+    assert.ok(needTool.includes('账本未结算'));
     assert.ok(needTool.includes('缺少合格工具') && needTool.includes('需要工具') && needTool.includes('cutting'), '缺工具未明确提示：' + needTool);
     // 有合格工具时自动带上并试跑成功（浏览器内 API 验证）
     const toolSim = await evaluate(`(() => {

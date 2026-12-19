@@ -202,7 +202,7 @@
             !Number.isSafeInteger(time) || time < 1 || time > 10000) throw new TypeError('产物 ' + id + ' 的产量/废料/耗时无效');
         var recipe = { name:r.name.trim(), inputs:inputs, output: typeof r.output === 'string' && r.output ? r.output : id, amount:amount, waste:waste, time:time };
         if (r.tool !== undefined) {
-          if (!isPlain(r.tool) || !['impact','cutting','edge'].includes(r.tool.kind) || !Number.isSafeInteger(r.tool.min) || r.tool.min < 0 || r.tool.min > 5) throw new TypeError('产物 ' + id + ' 的工具要求无效');
+          if (!isPlain(r.tool) || !['impact','cutting','edge'].includes(r.tool.kind) || !Number.isSafeInteger(r.tool.min) || r.tool.min < 0 || r.tool.min > 6) throw new TypeError('产物 ' + id + ' 的工具要求无效');
           recipe.tool = { kind:r.tool.kind, min:r.tool.min };
         }
         if (r.facility !== undefined) {
@@ -688,14 +688,14 @@
             if (!recipe) { fail('该产物配方待研究'); state.pendingResearch.push({ step: state.steps, action: savedAction, reason: message }); break; }
             var missing = Object.keys(recipe.inputs).filter(function (m) { return !has(state.inventory, m, recipe.inputs[m]); });
             if (missing.length) { fail('制造' + recipe.name + '缺少原料：' + missing.join('、')); break; }
-            if (recipe.tool && action.useTool !== false) {
+            if (recipe.facility && !ready(recipe.facility)) { fail('制造' + recipe.name + '需要完工的' + recipe.facility); break; }
+            if (recipe.tool) {
               var makingTool = toolById(action.toolId);
               if (!makingTool || makingTool.mass <= 0 || makingTool.durability <= 0 || capability(makingTool)[recipe.tool.kind] < recipe.tool.min) {
                 fail('制造' + recipe.name + '需要能力达标的完好工具'); break;
               }
               useTool(makingTool);
             }
-            if (recipe.facility && !ready(recipe.facility)) { fail('制造' + recipe.name + '需要完工的' + recipe.facility); break; }
             Object.keys(recipe.inputs).forEach(function (m) { take(m, recipe.inputs[m]); });
             produce(recipe.output, recipe.amount);
             if (recipe.waste) discard('debris', recipe.waste);

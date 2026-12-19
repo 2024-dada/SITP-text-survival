@@ -59,55 +59,66 @@
 </details></section><section class="panel" id="discussion"><h2>审查员意见</h2><div class="review-line"><button id="review-btn" type="button">立即审查</button></div><div id="review-output" class="empty-state">运行后点「立即审查」，核对用料和结果。</div><h3>讨论记录</h3><div id="chat-messages" class="record-window" aria-live="polite"><div class="empty-state">暂无聊天记录。</div></div><div class="field-pair"><div><label for="chat-step">讨论第几步</label><input id="chat-step" type="number" min="1" placeholder="例如 32"></div><div><label for="chat-source">资料编号（可选）</label><input id="chat-source" type="number" min="1" step="1" placeholder="例如 1，与资料列表编号对应"></div></div><label for="chat-input">我的看法</label><textarea id="chat-input" rows="3" placeholder="写下你的判断，或问问这一步为什么成功或失败。"></textarea><div class="button-row"><button id="chat-send-btn" type="button">发给审查员</button></div><p class="hint" id="chat-status" role="status" aria-live="polite"></p></section></div>
 <section class="panel crafting-panel" id="crafting" aria-labelledby="crafting-title">
   <header class="crafting-header">
-    <div><p class="eyebrow">CRAFTING WORKBENCH · 产物工作台</p><h2 id="crafting-title">Crafting 产物设计工作台</h2><p>按「配方草案 → 双方讨论 → 试跑与导出」推进。研究员和审查员共同决定指标；系统检查仅作参考，不会阻止导出。</p></div>
-    <span class="crafting-version">接口 v1.2</span>
+    <div><p class="eyebrow">CRAFTING WORKBENCH · 产物工作台</p><h2 id="crafting-title">制作配方</h2><p>选配方，改用量，再用本局背包试做。试做不消耗本局资源。保存和定稿只记录设计，不改变本局规则。</p></div>
+    <span class="crafting-version">模拟实验</span>
   </header>
 
-  <p class="craft-status-bar" id="craft-status" role="status" aria-live="polite">准备就绪：填写配方草案后检查或请审查员给意见。</p>
+  <p class="craft-status-bar" id="craft-status" role="status" aria-live="polite">无需密钥即可编辑、检查和导出。试做和保存需要先创建实验。</p>
 
   <div class="crafting-grid">
     <section class="craft-card craft-recipe-card" aria-labelledby="craft-recipe-title">
-      <div class="craft-step-heading"><span class="craft-step-number">01</span><div><h3 id="craft-recipe-title">产物配方</h3><p>先命名，再定义原料、产量和模拟效果。</p></div></div>
+      <div class="craft-step-heading"><span class="craft-step-number">01</span><div><h3 id="craft-recipe-title">产物配方</h3><p>原料总重应等于成品加废料。用量和时间均为模拟值。</p></div></div>
+      <label for="craft-picker">从已有配方开始</label>
+      <select id="craft-picker"></select>
       <div class="craft-name-fields">
-        <div><label for="craft-id">产物编号</label><input id="craft-id" type="text" placeholder="woven_fish_trap"><small>小写英文、数字和下划线</small></div>
+        <div><label for="craft-id">产物编号</label><input id="craft-id" type="text" placeholder="woven_fish_trap"><small>小写字母开头，可加数字和下划线</small></div>
         <div><label for="craft-name">显示名称</label><input id="craft-name" type="text" placeholder="编织鱼笼"></div>
       </div>
-      <label for="craft-recipe">配方数据 <span class="craft-label-note">JSON · 质量单位为克</span></label>
-      <textarea id="craft-recipe" class="craft-json" rows="8" spellcheck="false" aria-describedby="craft-recipe-help" placeholder='{
-  "inputs": { "vine": 1600, "cord": 400, "branch": 600 },
-  "amount": 2200,
-  "waste": 400,
-  "time": 55,
-  "category": "结构",
-  "tags": ["编织"],
-  "depends": ["cord"],
-  "effect": "诱捕装置",
-  "note": "虚构编织设定"
-}'></textarea>
-      <p class="craft-help" id="craft-recipe-help"><strong>常用字段</strong> inputs 原料克数 · amount 产量 · waste 废料 · time 模拟分钟。可选 category/tags/depends/effect/note。数字与效果由双方商议，均为模拟设定。</p>
-      
+      <div class="craft-line"><strong>原料用量（克）</strong><button type="button" id="craft-add">＋ 添加原料</button></div>
+      <datalist id="craft-materials"></datalist>
+      <div id="craft-rows"></div>
+      <div class="craft-weights">
+        <label>成品（克）<input id="craft-amount" type="number" min="1"></label>
+        <label>废料（克）<input id="craft-waste" type="number" min="0"></label>
+        <label>耗时（分钟）<input id="craft-time" type="number" min="1"></label>
+      </div>
+      <div class="craft-line craft-mass"><output id="craft-total"></output><button type="button" id="craft-balance">计算废料</button></div>
+      <label for="craft-effect">用途（只作说明，不自动生效）</label><input id="craft-effect" type="text" maxlength="500">
+      <details class="craft-advanced"><summary>工具和设施要求</summary>
+        <div class="craft-weights">
+          <label>工具能力<select id="craft-kind"><option value="">不需要</option><option value="cutting">切割</option><option value="impact">冲击</option><option value="edge">刃口</option></select></label>
+          <label>最低值<input id="craft-min" type="number" min="0" max="6" value="0"></label>
+          <label>完工设施<select id="craft-facility"><option value="">不需要</option><option value="hearth">火塘</option><option value="furnace">冶炼炉</option><option value="kiln">窑</option><option value="charcoal_pit">炭坑</option><option value="storage">仓库</option><option value="workbench">工作台</option><option value="metal_workshop">金属工坊</option></select></label>
+        </div>
+      </details>
+      <p class="craft-help" id="craft-needs"></p>
+      <details class="craft-advanced"><summary>高级设置 · 配方 JSON</summary>
+        <label for="craft-recipe">可编辑工具、设施、分类和依赖。原料用英文编号，质量用整数克。</label>
+        <textarea id="craft-recipe" class="craft-json" rows="8" spellcheck="false"></textarea>
+      </details>
+    <label class="check"><input id="craft-skip-tool" type="checkbox"> 试跑时仅验证配方本体（跳过工具门槛，会标明未验证）</label>
       <div class="craft-action-row">
-        <button id="craft-check-btn" type="button">检查配方</button><button id="craft-simulate-btn" type="button">克隆局试跑</button><button id="craft-review-btn" type="button">请审查员给意见</button><button id="craft-register-btn" type="button" class="primary">保存为草案</button>
+        <button id="craft-check-btn" type="button">检查配方</button><button id="craft-simulate-btn" type="button">试做一次</button><button id="craft-review-btn" type="button">请审查员给意见</button><button id="craft-register-btn" type="button" class="primary">保存为草案</button>
       </div>
       <div class="craft-output-block"><h4>系统检查 / 试跑结果</h4><p id="craft-check-output" role="status" aria-live="polite">尚未检查。</p></div>
     </section>
 
     <div class="craft-side-column">
       <section class="craft-card craft-agreement-card" aria-labelledby="craft-agreement-title">
-        <div class="craft-step-heading"><span class="craft-step-number">02</span><div><h3 id="craft-agreement-title">双方讨论与确认</h3><p>意见用于讨论；是否接受由研究员和审查员决定。</p></div></div>
+        <div class="craft-step-heading"><span class="craft-step-number">02</span><div><h3 id="craft-agreement-title">双方讨论与确认</h3><p>审查会调用模型并保存草案。请分别记录双方是否同意当前版本。</p></div></div>
         <div class="craft-review-output" id="craft-review-output" role="status" aria-live="polite">审查员意见将在此显示，并随草案保存。</div>
         <div class="craft-confirmations">
           <label class="craft-confirm"><input id="craft-researcher-ok" type="checkbox"><span><strong>研究员</strong><small>我确认采用当前指标</small></span></label>
-          <label class="craft-confirm"><input id="craft-reviewer-ok" type="checkbox"><span><strong>审查员</strong><small>我确认当前指标</small></span></label>
+          <label class="craft-confirm"><input id="craft-reviewer-ok" type="checkbox"><span><strong>审查员</strong><small>审查员已明确同意</small></span></label>
         </div>
-        <button id="craft-finalize-btn" type="button" class="craft-finalize">双方确认并标为定稿</button>
+        <button id="craft-finalize-btn" type="button" class="craft-finalize">保存确认状态</button>
       </section>
 
       <section class="craft-card craft-export-card" aria-labelledby="craft-export-title">
-        <div class="craft-step-heading"><span class="craft-step-number">03</span><div><h3 id="craft-export-title">预览与导出</h3><p>任何状态都能导出；系统意见随源码附带。</p></div></div>
-        <div class="craft-export-actions"><button id="craft-preview-btn" type="button">生成源码预览</button><button id="craft-export-src-btn" type="button" class="primary">导出源码片段</button><button id="craft-export-json-btn" type="button">导出 JSON</button></div>
+        <div class="craft-step-heading"><span class="craft-step-number">03</span><div><h3 id="craft-export-title">预览与导出</h3><p>分享配方用 JSON，开发接入用源码。草稿也能导出。</p></div></div>
+        <div class="craft-export-actions"><button id="craft-preview-btn" type="button">生成源码预览</button><button id="craft-export-src-btn" type="button">导出源码片段</button><button id="craft-export-json-btn" class="primary" type="button">导出 JSON</button></div>
         <label for="craft-source-preview">源码预览 <span class="craft-label-note">只读，可选择复制</span></label>
-        <textarea id="craft-source-preview" class="craft-json craft-source-preview" rows="7" spellcheck="false" readonly placeholder="点击“生成源码预览”，检查后再复制或导出。"></textarea>
+        <textarea id="craft-source-preview" class="craft-json craft-source-preview" rows="3" spellcheck="false" readonly placeholder="点击“生成源码预览”，检查后再复制或导出。"></textarea>
         <p class="craft-help" id="craft-export-status" role="status" aria-live="polite">导出不受检查意见或定稿状态限制。</p>
       </section>
     </div>
@@ -148,7 +159,7 @@
     <label class="check"><input id="enable-regeneration" type="checkbox"> 启用有限储备再生</label>
     <label class="check"><input id="carry-experience" type="checkbox"> 将已有经验用于下一局</label>
     <label class="check"><input id="allow-intervention" type="checkbox"> 允许研究者干预</label>
-    <label class="check"><input id="craft-skip-tool" type="checkbox"> 试跑时仅验证配方本体（跳过工具门槛，会标明未验证）</label>
+
     <p class="hint">连接测试、获取模型列表和审查也可能计入模型调用；实际费用以服务商账单为准。</p>
     <details class="config-details"><summary>自定义材料与分布（JSON）</summary><p class="hint">三个输入框默认留空，使用内核默认值；示例均为虚构模拟设定，质量单位为整数克。自定义配置在新建实验时生效。</p>
       <label for="material-types-json">材料种类</label><textarea id="material-types-json" class="json-input" rows="3" spellcheck="false" placeholder='["wood", "fiber", "stone", "ore"]'></textarea>
