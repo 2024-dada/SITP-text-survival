@@ -479,7 +479,7 @@ try {
   });
   await test('crafting 工作台：检查给意见、双方确认定稿、一键导出不被系统拦截', async () => {
     await freshSession();
-    assert.equal(await evaluate("typeof window.LabCrafting === 'object' && window.LabCrafting.VERSION === 'lab-crafting-1.0.0'"), true, 'crafting 接口未加载');
+    assert.equal(await evaluate("typeof window.LabCrafting === 'object' && window.LabCrafting.VERSION === 'lab-crafting-1.1.0'"), true, 'crafting 接口未加载');
     await set('craft-id', 'woven_fish_trap');
     await set('craft-name', '编织鱼笼');
     await set('craft-recipe', JSON.stringify({ inputs:{ vine:1600, cord:400, branch:600 }, amount:2200, waste:400, time:55, note:'虚构编织设定' }));
@@ -512,6 +512,28 @@ try {
     const srcFile = downloads.slice(n).find(d => d.suggestedFilename.includes('crafting') && d.state === 'completed');
     const src = await readFile(join(profile, srcFile.suggestedFilename), 'utf8');
     assert.ok(src.includes('bad_recipe: Object.freeze') && src.includes('质量账不平'), '导出源码缺少产物或意见');
+    // 形式优化：分级摘要、按类别分组、源码预览
+    const graded = await evaluate("document.getElementById('craft-check-output').textContent");
+    assert.ok(graded.includes('结算风险') && graded.includes('结算风险（'), '检查意见未分级渲染：' + graded);
+    await set('craft-id', 'preview_item');
+    await set('craft-name', '预览物');
+    await set('craft-recipe', JSON.stringify({ inputs:{ fiber:1000 }, amount:800, waste:200, time:30, category:'容器', tags:['试验'], effect:'盛放' }));
+    await click('craft-preview-btn');
+    const preview = await evaluate("document.getElementById('craft-source-preview').value");
+    assert.ok(preview.includes('lab-crafting') && preview.includes('category:"容器"') && preview.includes('effect:"盛放"'), '源码预览缺元数据：' + preview.slice(0,120));
+    // 功能优化：试跑验证不改动本局
+    await freshSession();
+    const before = await evaluate("JSON.stringify(window.LabCore.perceive(JSON.parse(localStorage.getItem('olorua.lab.session.v1')).world))");
+    await set('craft-id', 'sim_item');
+    await set('craft-name', '试跑物');
+    await set('craft-recipe', JSON.stringify({ inputs:{ fiber:1000 }, amount:800, waste:200, time:25 }));
+    await click('craft-simulate-btn');
+    const simText = await evaluate("document.getElementById('craft-check-output').textContent");
+    assert.ok(simText.includes('克隆世界') && simText.includes('账本'), '试跑结果未显示：' + simText);
+    const after = await evaluate("JSON.stringify(window.LabCore.perceive(JSON.parse(localStorage.getItem('olorua.lab.session.v1')).world))");
+    assert.equal(before, after, '试跑改动了本局世界');
+    // 内容优化：依赖图与效果链可见
+    assert.ok((await evaluate("document.getElementById('craft-graph').textContent")).includes('依赖边'), '依赖图未渲染');
   });
 
   await test('报告第 19 节含自动统计、结束三重点与研发阶段本局记录', async () => {

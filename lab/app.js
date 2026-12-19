@@ -751,22 +751,40 @@
     return save();
   }
   function renderCraftList() {
-    const rows = craftStored().map(x => {
-      const opinion = x.judgeOpinion ? '｜审查员：' + String(x.judgeOpinion).slice(0, 80) : '';
-      return x.id + '｜' + (x.name || x.id) + '｜' + (x.status || '草稿') + '｜研究员 ' + (x.researcher ? '已确认' : '未确认') + '／审查员 ' + (x.reviewer ? '已确认' : '未确认') + opinion;
-    });
-    show('craft-list', rows.length ? rows.join('\n') : '暂无登记的草案。内置产物请用上方“查看内置产物目录”。');
+    const items = craftStored();
+    show('craft-list', items.length ? LabCrafting.formatList(items) : '暂无登记的草案。内置产物请用上方“查看内置产物目录”。');
+    // 依赖图与效果链：本局草案 + 内置产物一起看
+    try {
+      const g = LabCrafting.dependencyGraph();
+      const lines = ['节点 ' + g.nodes.length + ' 个，依赖边 ' + g.edges.length + ' 条（含内置产物）：'];
+      g.edges.slice(0, 40).forEach(e => lines.push('  ' + e.from + ' → 依赖 ' + e.to));
+      show('craft-graph', lines.join('\n'));
+    } catch (e) { show('craft-graph', '依赖图暂不可用：' + e.message); }
   }
-  function formatIssues(r) {
-    if (!r) return '';
-    return r.summary + '\n' + r.issues.map(x => '[' + x.level + '] ' + x.text).join('\n');
-  }
+  function formatIssues(r) { return LabCrafting.formatReview(r); }
   $('craft-check-btn').addEventListener('click', () => {
     try {
       const draft = craftDraft(), r = LabCrafting.review(draft);
       show('craft-check-output', formatIssues(r));
-      plain('craft-status', r.ok ? '检查完成：无结算阻断项；指标仍由双方决定。' : '检查完成：有结算风险，已写明供双方判断。');
+      plain('craft-status', r.headline);
     } catch (e) { plain('craft-check-output', '检查失败：' + e.message); }
+  });
+  $('craft-simulate-btn').addEventListener('click', () => {
+    if (!session) { plain('craft-status', '请先创建实验再试跑'); return; }
+    try {
+      const draft = craftDraft(), r = LabCrafting.simulate(draft, session.world);
+      show('craft-check-output', '试跑结果（在克隆世界上验证，不改动本局）：\n' +
+        (r.ok ? '可制造' : '未造出') + '｜' + r.message + '\n账本' + (r.massBalanced ? '守恒' : '不平') +
+        '｜耗时 ' + (r.time === null ? '未提供' : r.time + ' 分钟') + '\n\n系统检查：\n' + formatIssues(r.review));
+      plain('craft-status', r.ok ? '试跑成功；是否定稿仍由双方决定。' : '试跑未成功；意见供双方判断。');
+    } catch (e) { plain('craft-status', '试跑失败：' + e.message); }
+  });
+  $('craft-preview-btn').addEventListener('click', () => {
+    try {
+      const draft = craftDraft();
+      $('craft-source-preview').value = LabCrafting.toSourceBlock([draft]);
+      plain('craft-export-status', '已生成源码预览；复制后可加入 core.js 的 BUILTIN_PRODUCTS。系统不拦截导出。');
+    } catch (e) { plain('craft-export-status', '预览失败：' + e.message); }
   });
   $('craft-register-btn').addEventListener('click', () => {
     if (!session) { plain('craft-status', '请先创建实验'); return; }
@@ -819,10 +837,8 @@
   });
   $('craft-export-src-btn').addEventListener('click', () => {
     try {
-      const draft = craftDraft(), r = LabCrafting.review(draft);
-      const src = '// ' + (draft.name || draft.id) + '｜虚构模拟设定，非现实工艺' +
-        (r.issues.length ? '\n// 系统检查意见（不影响导出，由研究员与审查员判断）：\n' + r.issues.map(x => '// [' + x.level + '] ' + x.text).join('\n') : '') +
-        '\n' + LabCrafting.toSource(draft) + ',';
+      const draft = craftDraft();
+      const src = LabCrafting.toSourceBlock([draft]);
       download('OloruaLab_crafting_' + draft.id + '.txt', src, 'text/plain');
       plain('craft-export-status', '已导出源码片段，可加入 core.js 的 BUILTIN_PRODUCTS；系统不拦截导出，是否采用由双方决定。');
     } catch (e) { plain('craft-export-status', '导出失败：' + e.message); }

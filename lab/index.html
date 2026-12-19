@@ -85,14 +85,16 @@
 <section class="panel" id="crafting"><h2>产物设计 · crafting 通用接口</h2><p class="hint">产物指标由研究员与审查员共同决定：研究员填写配方草案，请审查员给意见，双方都确认后标为定稿。系统只给检查意见，不替双方拍板，也不因意见拦截导出。所有数值均为虚构模拟设定。</p>
   <p class="hint" id="craft-status" role="status" aria-live="polite">准备就绪：填写配方草案后检查或请审查员给意见。</p>
   <div class="field-pair"><div><label for="craft-id">产物编号（小写英文）</label><input id="craft-id" type="text" placeholder="如 woven_fish_trap"></div><div><label for="craft-name">产物名称</label><input id="craft-name" type="text" placeholder="如 编织鱼笼"></div></div>
-  <label for="craft-recipe">配方草案（JSON）</label><textarea id="craft-recipe" rows="6" spellcheck="false" placeholder='{"inputs":{"vine":1600,"cord":400,"branch":600},"amount":2200,"waste":400,"time":55,"note":"虚构编织设定"}'></textarea>
-  <div class="button-row"><button id="craft-check-btn" type="button">检查配方</button><button id="craft-review-btn" type="button">请审查员给意见</button><button id="craft-register-btn" type="button">登记为草案</button></div>
+  <label for="craft-recipe">配方草案（JSON，可含 category/tags/depends/effect 元数据）</label><textarea id="craft-recipe" rows="7" spellcheck="false" placeholder='{"inputs":{"vine":1600,"cord":400,"branch":600},"amount":2200,"waste":400,"time":55,"category":"结构","tags":["编织"],"depends":["cord"],"effect":"诱捕装置","note":"虚构编织设定"}'></textarea>
+  <div class="button-row"><button id="craft-check-btn" type="button">检查配方</button><button id="craft-simulate-btn" type="button">试跑验证</button><button id="craft-review-btn" type="button">请审查员给意见</button><button id="craft-register-btn" type="button">登记为草案</button></div>
   <p class="hint" id="craft-check-output" role="status" aria-live="polite">尚未检查。</p>
   <div class="field-pair"><div><label class="check"><input id="craft-researcher-ok" type="checkbox"> 研究员已确认</label></div><div><label class="check"><input id="craft-reviewer-ok" type="checkbox"> 审查员已确认</label></div></div>
   <p class="hint" id="craft-review-output" role="status" aria-live="polite">审查意见与双方立场记录在这里，导出时会一并附上。</p>
-  <div class="button-row"><button id="craft-finalize-btn" type="button">标为定稿</button><button id="craft-export-src-btn" type="button">一键导出源码片段</button><button id="craft-export-json-btn" type="button">导出配方 JSON</button></div>
+  <div class="button-row"><button id="craft-finalize-btn" type="button">标为定稿</button><button id="craft-preview-btn" type="button">预览源码</button><button id="craft-export-src-btn" type="button">一键导出源码片段</button><button id="craft-export-json-btn" type="button">导出配方 JSON</button></div>
+  <label for="craft-source-preview">源码预览（可复制）</label><textarea id="craft-source-preview" class="json-input" rows="6" spellcheck="false" readonly></textarea>
   <p class="hint" id="craft-export-status" role="status" aria-live="polite">导出由研究员与审查员决定；系统不拦截。</p>
   <details><summary>登记的产物与状态</summary><div id="craft-list" class="record-window"></div></details>
+  <details><summary>依赖图与效果链</summary><div id="craft-graph" class="record-window"></div></details>
 </section>
 <section class="panel" id="records"><h2>实验报告</h2><div class="button-row"><button id="report-generate-btn" type="button">预览报告</button><button id="report-export-btn" type="button">导出报告（Markdown）</button><button id="json-export-btn" type="button">导出 JSON</button></div><p class="hint" id="report-status" role="status" aria-live="polite"></p><div id="report-output" class="record-window"></div></section><details class="config-details"><summary>实验对照与每日记录</summary>
       <div class="overview-grid">
