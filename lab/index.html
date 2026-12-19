@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
-  <title>Olorua Lab · 单人研究室</title>
+  <title>Olorua Lab · AI 工具制造实验室</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='29' fill='%23172c22' stroke='%23b9de9f' stroke-width='3'/%3E%3Ctext x='32' y='44' text-anchor='middle' font-family='serif' font-size='36' fill='%23b9de9f'%3EO%3C/text%3E%3C/svg%3E">
   <link rel="stylesheet" href="style.css">
   <script defer src="materials.js"></script>
@@ -15,37 +15,33 @@
 </head>
 <body>
   <header class="topbar">
-    <a class="brand" href="#top" aria-label="Olorua Lab 首页"><span class="brand-mark" aria-hidden="true">O<span>✳</span></span><span>OLORUA <strong>LAB</strong><small>单人研究室 / RESEARCH WORKSPACE</small></span></a>
+    <a class="brand" href="#top" aria-label="Olorua Lab 首页"><span class="brand-mark" aria-hidden="true">O<span>✳</span></span><span>OLORUA <strong>LAB</strong><small>材料与工具实验</small></span></a>
     <nav class="top-nav" aria-label="页面导航"><a href="../index.html">← 生存主站</a><a href="#guide">使用说明</a><a href="#roadmap">研发路线</a><a href="#workspace">实验工作台</a><a href="#records">研究记录</a></nav>
     <div class="top-meta"><span class="status-dot"></span> 当前阶段：材料底板研发中 · 实验室 <span id="header-status">等待开始</span><br><span id="header-metrics">实验 — · 模拟时间 — · 调用 0 · Token 未知 · 费用未知 · 未保存</span></div>
   </header>
 
   <main id="top">
     <section class="hero shell" aria-labelledby="hero-title">
-      <div class="hero-copy"><p class="eyebrow"><span class="eyebrow-line"></span> RESEARCH NOTEBOOK <span class="eyebrow-muted">/ 01</span></p><h1 id="hero-title">从一个问题开始，<br><em>让实验持续生长。</em></h1><p class="hero-desc">一个人的生存模拟研究工作台。在这里配置世界、观察行动、审查证据，逐步积累可以复核的研究记录。</p><div class="hero-actions"><a class="button primary" href="#workspace">进入实验工作台 <span aria-hidden="true">↗</span></a><a class="button ghost" href="#guide">第一次使用？先看说明</a></div></div>
-      <aside class="hero-note"><span class="note-label">研究边界 <span>IMPORTANT</span></span><p>这里的实验矿产是<strong>虚构的模拟设定</strong>，不是 Olorua 的实测矿产数据。</p><small>模拟结果、模型推断与真实世界观测应分开记录，未经验证不能作为实测结论。</small></aside>
+      <div class="hero-copy">
+        <h1 id="hero-title">AI 工具制造实验室</h1>
+        <p class="hero-desc">测试 AI 能否自己采矿、做工具、搭炉子、冶炼金属。对比保留和不保留上次经验时，哪种更省时间和材料。</p>
+        <div class="hero-actions"><a class="button primary" href="#models">配置模型</a><a class="button ghost" href="#controls">实验控制台</a></div>
+      </div>
+      <aside class="hero-note"><strong>实验条件</strong><p>食物、水和体力不限。系统记录每一步的耗时、用料和结果。</p><small>矿产和加工参数是模拟设定。AI 可能已有相关知识，不能仅凭一次成功认定它学会了新技术。</small></aside>
     </section>
 
-    <section class="shell section-block" aria-label="本版范围和限制"><div class="hero-note"><span class="note-label">研究边界 · 实验版待验证</span><p>矿产为虚构设定，材料属性分级和工艺参数仅用于模拟，不代表本岛实测或现实工艺。</p><small>模型预训练带有先验知识，减少提示不等于零先验；模型输出与模拟结算都不能直接作为科学结论。浏览器跨域限制或服务商策略可能阻止连接；本机浏览器存档不是云备份，清除浏览器数据可能丢失记录，请及时导出。</small></div></section>
     <section class="shell section-block" id="guide" aria-labelledby="guide-title">
-      <div class="section-heading"><div><p class="eyebrow">GETTING STARTED <span class="eyebrow-muted">/ 11 STEPS</span></p><h2 id="guide-title">第一次使用，从这里开始</h2><p>按顺序走一遍；运行前先确认连接、参数与研究边界。</p></div><span class="section-index">01 / 使用说明</span></div>
+      <h2 id="guide-title">怎么操作</h2>
       <ol class="guide-grid">
-        <li><span>01</span><div><strong>阅读研究目标</strong><p>查看研发阶段和模拟边界。</p></div></li>
-        <li><span>02</span><div><strong>配置求生者 AI</strong><p>填写模型地址、名称与密钥。</p></div></li>
-        <li><span>03</span><div><strong>配置审查员 AI</strong><p>审查员可以使用独立模型。</p></div></li>
-        <li><span>04</span><div><strong>测试两个模型</strong><p>分别点击连接测试；可能产生服务费用。</p></div></li>
-        <li><span>05</span><div><strong>选择实验条件</strong><p>设定种子、资源倍率及磨损选项。</p></div></li>
-        <li><span>06</span><div><strong>设定研究目标与预算</strong><p>填写行动上限与模型调用次数上限。</p></div></li>
-        <li><span>07</span><div><strong>开始并观察</strong><p>一键开始，也可暂停和单步。</p></div></li>
-        <li><span>08</span><div><strong>查看审查问题</strong><p>按步核对审查意见，不直接视为事实。</p></div></li>
-        <li><span>09</span><div><strong>暂停并讨论</strong><p>向审查员提问或引用某一步。</p></div></li>
-        <li><span>10</span><div><strong>生成并导出报告</strong><p>查看并下载 Markdown 与 JSON。</p></div></li>
-        <li><span>11</span><div><strong>交组长审核</strong><p>提交报告和需要决策的问题。</p></div></li>
+        <li><span>01</span><div><strong><a href="#models">连接两个 AI</a></strong><p>求生者负责动手，审查员检查结果。分别填地址、模型名和密钥，点「测试连接」。调用可能收费。</p></div></li>
+        <li><span>02</span><div><strong><a href="#setup">设定任务</a></strong><p>填研究问题，例如“能否用石头做一把刀？”设置行动上限和模型调用上限。</p></div></li>
+        <li><span>03</span><div><strong><a href="#controls">观察行动</a></strong><p>点「新建实验」，再点「单步」看一次操作。确认无误后点「自动运行」，随时可暂停。</p></div></li>
+        <li><span>04</span><div><strong><a href="#records">复核并导出</a></strong><p>对照日志，向审查员追问有疑问的步骤。点「生成报告」，再点「导出 Markdown」。存档只保存在本机浏览器。</p></div></li>
       </ol>
     </section>
 
     <section class="shell section-block" id="roadmap" aria-labelledby="roadmap-title">
-      <div class="section-heading"><div><p class="eyebrow">RESEARCH ROADMAP <span class="eyebrow-muted">/ 06 PHASES</span></p><h2 id="roadmap-title">六阶段研发路线</h2><p>路线是研发计划，不等同于已经完成的功能或实验结果。展开可查看每阶段的目标与待核验事项。</p></div><span class="section-index">02 / 研发路线</span></div>
+      <div class="section-heading"><div><h2 id="roadmap-title">六阶段研发路线</h2><p>展开查看每个阶段要研究什么、还有哪些问题没验证。</p></div><span class="section-index">02 / 研发路线</span></div>
       <div class="roadmap-grid">
         <details class="road-card"><summary><span class="road-number">01</span><span><strong>材料科学调研</strong><small>材料性质与用途</small></span><b>待核查</b></summary><dl><dt>目标</dt><dd>整理材料性质、加工方式和适用条件。</dd><dt>现状</dt><dd>已有部分公开资料入口，尚待逐项核查与组内确认。</dd><dt>限制</dt><dd>资料的一般规律不能直接证明本岛条件或模拟数值。</dd><dt>下一步</dt><dd>补充来源、原文位置、单位和适用范围。</dd><dt>已实现</dt><dd>以本阶段现状描述和实验记录为准。</dd><dt>未实现</dt><dd>尚未核实的扩展功能仍待研发。</dd><dt>进度</dt><dd>研发中，待验证。</dd><dt>问题</dt><dd>模拟设定尚需科学和组内复核。</dd><dt>依据</dt><dd>见科学资料区，未找到的参数留待查。</dd><dt>假设</dt><dd>可重复观察有助于形成可核验假设，待检验。</dd><dt>审查</dt><dd>AI 审查待研究者核对，不自动修改规则。</dd></dl></details>
         <details class="road-card"><summary><span class="road-number">02</span><span><strong>材料底板建设</strong><small>种类与分布</small></span><b>待验证</b></summary><dl><dt>目标</dt><dd>建立材料种类、模拟物性、分布和库存。</dd><dt>现状</dt><dd>材料目录和模拟库存持续研发，具体能力以运行结果为准。</dd><dt>限制</dt><dd>虚构矿产不是本岛实测，属性分级仅为模拟。</dd><dt>下一步</dt><dd>核对初始化、分布及总质量账本。</dd><dt>已实现</dt><dd>以本阶段现状描述和实验记录为准。</dd><dt>未实现</dt><dd>尚未核实的扩展功能仍待研发。</dd><dt>进度</dt><dd>研发中，待验证。</dd><dt>问题</dt><dd>模拟设定尚需科学和组内复核。</dd><dt>依据</dt><dd>见科学资料区，未找到的参数留待查。</dd><dt>假设</dt><dd>可重复观察有助于形成可核验假设，待检验。</dd><dt>审查</dt><dd>AI 审查待研究者核对，不自动修改规则。</dd></dl></details>
@@ -57,7 +53,7 @@
     </section>
 
     <section class="shell section-block" id="workspace" aria-labelledby="workspace-title">
-      <div class="section-heading"><div><p class="eyebrow">YOUR WORKSPACE <span class="eyebrow-muted">/ SINGLE RESEARCHER</span></p><h2 id="workspace-title">研究室首页</h2><p>一处掌握研究进度，随时回到当前问题。</p></div><span class="section-index">03 / 工作台</span></div>
+      <div class="section-heading"><div><h2 id="workspace-title">实验工作台</h2><p>查看上次进度，继续实验或新建一局。</p></div><span class="section-index">03 / 工作台</span></div>
       <div class="overview-grid">
         <article class="overview-card"><span>LAST SESSION <b>01</b></span><h3>上次进度</h3><p id="last-progress">暂无已恢复的实验记录。</p></article>
         <article class="overview-card"><span>CURRENT FOCUS <b>02</b></span><h3>当前方向</h3><p id="current-direction">尚未设置研究方向。</p></article>
@@ -65,14 +61,14 @@
         <article class="overview-card accent-card"><span>NEXT ACTION <b>04</b></span><h3>今日建议</h3><p id="today-suggestion">先填写研究问题，确认模型连接，再从单步开始。</p></article>
       </div>
       <section class="panel" style="margin-top: 12px"><h3>实验记录对照</h3><p class="hint">仅对照本机已保存的实验；不同规则或配置下的差异不直接代表模型能力。</p><div id="experiment-comparison">尚无实验记录。</div></section>
-      <div class="runbar"><div><p class="eyebrow">EXPERIMENT CONTROL</p><strong>实验控制台</strong><span id="run-status" class="run-status" role="status" aria-live="polite">尚未开始</span></div><div class="button-row"><button class="primary" id="start-btn" type="button">一键开始 / 继续 <span aria-hidden="true">↗</span></button><button id="new-btn" type="button">新建实验</button><button id="run-btn" type="button">自动运行</button><button id="pause-btn" type="button" disabled>暂停</button><button id="step-btn" type="button">单步</button><button id="save-btn" type="button">保存</button><button id="restore-btn" type="button">恢复</button><button id="old-save-export-btn" type="button" hidden>导出旧档</button></div></div>
+      <div class="runbar" id="controls"><div><p class="eyebrow">EXPERIMENT CONTROL</p><strong>实验控制台</strong><span id="run-status" class="run-status" role="status" aria-live="polite">尚未开始</span></div><div class="button-row"><button class="primary" id="start-btn" type="button">一键开始 / 继续 <span aria-hidden="true">↗</span></button><button id="new-btn" type="button">新建实验</button><button id="run-btn" type="button">自动运行</button><button id="pause-btn" type="button" disabled>暂停</button><button id="step-btn" type="button">单步</button><button id="save-btn" type="button">保存</button><button id="restore-btn" type="button">恢复</button><button id="old-save-export-btn" type="button" hidden>导出旧档</button></div></div>
       <div class="status-panel" aria-label="模块状态"><div class="status-heading"><span>MODULE STATUS</span><small>状态由实际运行结果更新</small></div><div class="status-grid">
         <div class="module-status" id="status-world" data-state="idle"><i></i><span>材料结算</span><small>待运行</small></div><div class="module-status" id="status-survivor" data-state="idle"><i></i><span>求生者 AI</span><small>待运行</small></div><div class="module-status" id="status-judge" data-state="idle"><i></i><span>本地裁判</span><small>待运行</small></div><div class="module-status" id="status-resources" data-state="idle"><i></i><span>资源</span><small>待运行</small></div><div class="module-status" id="status-tools" data-state="idle"><i></i><span>工具</span><small>待运行</small></div><div class="module-status" id="status-facility" data-state="idle"><i></i><span>设施</span><small>待运行</small></div><div class="module-status" id="status-review" data-state="idle"><i></i><span>审查员 AI</span><small>待运行</small></div><div class="module-status" id="status-storage" data-state="idle"><i></i><span>存档</span><small>待运行</small></div><div class="module-status" id="status-report" data-state="idle"><i></i><span>报告</span><small>待运行</small></div>
       </div></div>
 
       <div class="work-grid">
         <aside class="column left-column" aria-label="实验配置和模型">
-          <section class="panel"><div class="panel-heading"><div><p class="eyebrow">01 / SETUP</p><h3>实验配置</h3></div><span class="panel-symbol">⌘</span></div>
+          <section class="panel" id="setup"><div class="panel-heading"><div><p class="eyebrow">01 / SETUP</p><h3>实验配置</h3></div><span class="panel-symbol">⌘</span></div>
             <label for="research-question">研究问题</label><textarea id="research-question" rows="3" placeholder="例如：不同资源条件下，求生者会如何选择行动？"></textarea>
             <label for="research-direction">研究方向</label><input id="research-direction" type="text" placeholder="例如：石材加工与工具磨损">
             <label for="initial-tech-level">初始技术水平</label><select id="initial-tech-level"><option value="none">未预设技术</option><option value="basic">基础技术</option><option value="intermediate">中等技术</option><option value="advanced">较高技术</option></select><p class="hint">技术水平是实验条件，不代表消除了模型原有知识。</p>
@@ -86,7 +82,7 @@
             </details>
           </section>
           <section class="panel"><div class="panel-heading"><div><p class="eyebrow">02 / INVENTORY</p><h3>材料与资源</h3></div><span class="panel-symbol">◇</span></div><p class="hint">资源均为模拟设定；矿产为虚构数据。</p><div id="resource-list" class="empty-state compact">开始实验后显示资源状态。</div><div id="inventory-list" class="empty-state compact">暂无背包物品。</div><details><summary>查看材料目录与待查性质</summary><div id="material-catalog" class="record-window"></div></details><details><summary>查看模拟物性与来源状态</summary><p class="hint">等级仅用于模拟；真实数值及来源未知时应标为待查。</p><div id="material-properties" class="record-window empty-state compact">暂无物性状态。</div></details></section>
-          <section class="panel"><div class="panel-heading"><div><p class="eyebrow">03 / MODELS</p><h3>模型连接</h3></div><span class="panel-symbol">◈</span></div><p class="hint">使用 OpenAI 兼容接口。密钥只留在当前页面内存，不写入本机存档或报告；请求时会发送给你填写的服务端，请先核实地址。浏览器跨域限制或服务商策略可能导致连接失败。费用仅按返回的 token 和手填单价估算，可能不含其他收费。</p>
+          <section class="panel" id="models"><div class="panel-heading"><div><p class="eyebrow">03 / MODELS</p><h3>模型连接</h3></div><span class="panel-symbol">◈</span></div><p class="hint">使用 OpenAI 兼容接口。密钥只留在当前页面内存，不写入本机存档或报告；请求时会发送给你填写的服务端，请先核实地址。浏览器跨域限制或服务商策略可能导致连接失败。费用仅按返回的 token 和手填单价估算，可能不含其他收费。</p>
             <details class="model-details" open><summary>求生者模型 <span>Survivor</span></summary><div class="model-fields">
               <label for="survivor-base-url">API Base URL</label><input id="survivor-base-url" type="url" placeholder="填写服务商接口地址" autocomplete="url">
               <label for="survivor-api-key">API Key</label><input id="survivor-api-key" type="password" autocomplete="off" spellcheck="false" placeholder="仅当前页面使用">
@@ -121,7 +117,7 @@
       </div>
     </section>
 
-    <section class="shell section-block" id="records" aria-labelledby="records-title"><div class="section-heading"><div><p class="eyebrow">RESEARCH RECORDS <span class="eyebrow-muted">/ TRACE &amp; REVIEW</span></p><h2 id="records-title">记录与研究资料</h2><p>保留过程，区分模型意见和可核验的证据。</p></div><span class="section-index">04 / 记录</span></div>
+    <section class="shell section-block" id="records" aria-labelledby="records-title"><div class="section-heading"><div><h2 id="records-title">记录与研究资料</h2><p>在这里向审查员提问、添加资料、导出报告。</p></div><span class="section-index">04 / 记录</span></div>
       <div class="records-grid"><section class="panel chat-panel"><div class="panel-heading"><div><p class="eyebrow">RESEARCHER CHAT</p><h3>研究者聊天</h3><p>与实验相关的独立交流区。</p></div><span class="panel-symbol">✧</span></div><div id="chat-messages" class="record-window" aria-live="polite"><div class="empty-state">暂无聊天记录。</div></div><label for="chat-step">引用行动步数（可留空）</label><input id="chat-step" type="number" min="1" placeholder="例如 32"><label for="chat-source">引用科学资料编号（可留空）</label><input id="chat-source" type="number" min="1" step="1" placeholder="例如 1，与资料列表编号对应"><label for="chat-input">消息</label><textarea id="chat-input" rows="3" placeholder="向审查员提问，或讨论指定行动"></textarea><div class="button-row"><button id="chat-send-btn" type="button">发送消息</button></div><p class="hint" id="chat-status" role="status" aria-live="polite"></p></section>
         <section class="panel"><div class="panel-heading"><div><p class="eyebrow">EXPERIMENT LOG</p><h3>实验日志</h3><p>行动、结果与状态变化。</p></div><span class="panel-symbol">≡</span></div><div id="log-output" class="record-window" aria-live="polite"><div class="empty-state">暂无实验日志。</div></div></section>
         <section class="panel"><div class="panel-heading"><div><p class="eyebrow">KNOWLEDGE BASE</p><h3>科学资料</h3><p>记录依据、来源与适用范围。</p></div><span class="panel-symbol">⌁</span></div><div id="science-output" class="record-window"><div class="empty-state">尚无科学资料。虚构矿产不是实测数据。</div></div>

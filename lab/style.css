@@ -38,12 +38,12 @@ a { color: inherit; }
 .top-nav a:hover { color: var(--accent); }
 .top-meta { color: var(--muted); white-space: nowrap; font-size: 12px; }
 .status-dot { display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: #748582; }
-.hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(250px, 330px); gap: 50px; align-items: end; padding-block: 77px 62px; border-bottom: 1px solid var(--line); }
+.hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(250px, 330px); gap: 50px; align-items: end; padding-block: 32px 26px; border-bottom: 1px solid var(--line); }
 .eyebrow { margin: 0 0 10px; color: var(--accent); font-size: 10px; font-weight: 700; letter-spacing: .15em; }
 .eyebrow-line { display: inline-block; width: 23px; height: 1px; margin: 0 8px 3px 0; background: var(--accent); }
 .eyebrow-muted { color: var(--faint); }
 h1, h2, h3, h4, p { margin-top: 0; }
-h1 { margin-bottom: 17px; font-size: clamp(34px, 4.2vw, 61px); line-height: 1.2; letter-spacing: -.04em; font-weight: 650; }
+h1 { margin-bottom: 17px; font-size: clamp(24px, 2.5vw, 36px); line-height: 1.2; letter-spacing: -.04em; font-weight: 650; }
 h1 em { color: var(--accent); font-style: normal; font-weight: 450; }
 .hero-desc { max-width: 620px; color: var(--muted); font-size: 15px; }
 .hero-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 28px; }
@@ -59,11 +59,11 @@ h1 em { color: var(--accent); font-style: normal; font-weight: 450; }
 .section-heading h2 { margin: 0 0 6px; font-size: 25px; font-weight: 650; letter-spacing: -.02em; }
 .section-heading p:not(.eyebrow) { margin: 0; color: var(--muted); }
 .section-index { color: var(--faint); white-space: nowrap; font-size: 11px; letter-spacing: .04em; }
-.guide-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 1px; margin: 0; padding: 1px; list-style: none; background: var(--line); border: 1px solid var(--line); }
+.guide-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; margin: 0; padding: 1px; list-style: none; background: var(--line); border: 1px solid var(--line); }
 .guide-grid li { display: flex; gap: 12px; min-height: 104px; padding: 17px 14px; background: #101c1e; }
 .guide-grid li > span { color: #91b59a; font-family: Georgia, serif; font-size: 14px; }
 .guide-grid strong { display: block; margin-bottom: 5px; font-size: 13px; }
-.guide-grid p { margin: 0; color: var(--muted); font-size: 12px; }
+.guide-grid p { margin: 0; color: var(--muted); font-size: 14px; }
 .roadmap-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; align-items: start; }
 .road-card { background: var(--surface); border: 1px solid var(--line); }
 .road-card summary { display: flex; align-items: center; gap: 13px; min-height: 80px; padding: 14px 16px; cursor: pointer; list-style: none; }
@@ -166,7 +166,7 @@ input::placeholder, textarea::placeholder { color: #71847e; }
   .topbar { padding: 15px 20px; flex-wrap: wrap; }
   .top-nav { order: 3; width: 100%; margin: 0; }
   .top-meta { margin-left: auto; }
-  .hero { padding-block: 50px 40px; }
+  .hero { padding-block: 26px 22px; }
   .overview-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .work-grid { grid-template-columns: minmax(240px, 1fr) minmax(0, 1.5fr); }
   .right-column { grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -177,7 +177,7 @@ input::placeholder, textarea::placeholder { color: #71847e; }
   .topbar { padding: 13px 14px; }
   .top-meta { width: 100%; max-width: 100%; margin-left: 0; white-space: normal; overflow-wrap: anywhere; }
   .top-nav { gap: 9px 15px; }
-  .hero { grid-template-columns: 1fr; gap: 28px; padding-block: 40px 30px; }
+  .hero { grid-template-columns: 1fr; gap: 16px; padding-block: 20px 16px; }
   .section-block { padding-top: 40px; }
   .section-heading { align-items: start; }
   .section-index { display: none; }
@@ -220,3 +220,8 @@ html { scroll-padding-top: 90px; }
   button, select, input:not([type=checkbox]) { min-height: 42px; }
   select, input, textarea { font-size: 16px; }
 }
+
+#guide { padding-top: 24px; }
+#guide-title { font-size: 21px; margin-bottom: 12px; }
+.guide-grid a { color: var(--accent); font-size: 15px; text-underline-offset: 4px; }
+#controls, #models, #setup { scroll-margin-top: 16px; }
