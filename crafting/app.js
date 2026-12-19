@@ -2,6 +2,17 @@
 (function () {
   'use strict';
   const $ = id => document.getElementById(id);
+  const THEME_KEY = 'olorua.crafting.theme.v1';
+  const themeSelect = $('ui-theme-select');
+  function applyTheme(name) {
+    const allowed = ['forest', 'paper', 'ocean', 'slate'];
+    const next = allowed.includes(name) ? name : 'forest';
+    document.documentElement.dataset.uiTheme = next;
+    if (themeSelect && themeSelect.value !== next) themeSelect.value = next;
+    try { localStorage.setItem(THEME_KEY, next); } catch (_) {}
+  }
+  try { applyTheme(localStorage.getItem(THEME_KEY) || 'forest'); } catch (_) { applyTheme('forest'); }
+  if (themeSelect) themeSelect.addEventListener('change', () => applyTheme(themeSelect.value));
   const KEY = 'olorua.lab.session.v1';
   const ARCHIVE = 'olorua.lab.archives.v1';
   const PENDING_CALLS = 'olorua.lab.pending-calls.v1';

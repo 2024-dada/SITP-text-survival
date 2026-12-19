@@ -392,6 +392,158 @@ html { scroll-padding-top: 90px; }
 .step-guide-list li { overflow-wrap: anywhere; }
 .step-chip { display: inline-block; margin-left: 6px; padding: 2px 8px; min-height: 26px; font-size: 11px; border-radius: 999px; border: 1px solid #4c7763; background: #183028; color: #d5f0cb; cursor: pointer; vertical-align: middle; }
 .step-chip:hover { border-color: var(--accent); background: #214034; }
-.hub-divider { border: 0; border-top: 1px solid #2c4141; margin: 14px 0; }
+.hub-divider { border: 0; border-top: 1px solid var(--line); margin: 16px 0; }
 @media (max-width: 960px) { .stage-split, .six-grid { grid-template-columns: minmax(0, 1fr); } .craft-side-column { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 480px) { #island-3d-canvas { height: 280px; } .trial-params { grid-template-columns: minmax(0, 1fr); } }
+
+/* ===== 多主题配色系统与整体清爽重排 ===== */
+:root, :root[data-ui-theme="forest"] {
+  --bg: #0a1214;
+  --topbar-bg: #0d191b;
+  --surface: #111e21;
+  --card-bg: #142326;
+  --sub-bg: #0d181a;
+  --input-bg: #0a1416;
+  --btn-bg: #1b2d30;
+  --btn-hover: #243b3e;
+  --line: #293e40;
+  --text: #e7f0ec;
+  --muted: #9eb3ae;
+  --faint: #758c87;
+  --accent: #b7df9c;
+  --accent-ink: #102116;
+  --accent-soft: #1a3026;
+}
+:root[data-ui-theme="paper"] {
+  color-scheme: light;
+  --bg: #f3f5f1;
+  --topbar-bg: #ffffff;
+  --surface: #ffffff;
+  --card-bg: #fafbf9;
+  --sub-bg: #eef2ec;
+  --input-bg: #ffffff;
+  --btn-bg: #eef2ec;
+  --btn-hover: #e1e9de;
+  --line: #cfd9cc;
+  --text: #1c2a24;
+  --muted: #52665d;
+  --faint: #6c8076;
+  --accent: #2b6e4e;
+  --accent-ink: #ffffff;
+  --accent-soft: #e3f0e8;
+}
+:root[data-ui-theme="ocean"] {
+  color-scheme: dark;
+  --bg: #09111f;
+  --topbar-bg: #0d1729;
+  --surface: #111d33;
+  --card-bg: #14233d;
+  --sub-bg: #0d1729;
+  --input-bg: #0a1222;
+  --btn-bg: #1b2e4f;
+  --btn-hover: #243d66;
+  --line: #284066;
+  --text: #e6effa;
+  --muted: #9ab0cc;
+  --faint: #7189a8;
+  --accent: #7dd3fc;
+  --accent-ink: #0b1b2b;
+  --accent-soft: #162e4d;
+}
+:root[data-ui-theme="slate"] {
+  color-scheme: dark;
+  --bg: #141517;
+  --topbar-bg: #191b1e;
+  --surface: #1e2024;
+  --card-bg: #23262b;
+  --sub-bg: #181a1d;
+  --input-bg: #141619;
+  --btn-bg: #2b2f36;
+  --btn-hover: #363b44;
+  --line: #373c45;
+  --text: #eceef2;
+  --muted: #a6adb8;
+  --faint: #7f8794;
+  --accent: #f0c674;
+  --accent-ink: #1e180c;
+  --accent-soft: #312a1d;
+}
+
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; }
+.theme-picker { flex: 0 0 auto; }
+.theme-picker select { min-height: 34px; padding: 5px 10px; font-size: 12px; border-radius: 999px; background: var(--btn-bg); color: var(--text); border: 1px solid var(--line); cursor: pointer; width: auto; }
+
+/* 统一全站颜色变量映射，消除杂乱硬编码色块 */
+body { background: var(--bg); color: var(--text); }
+.topbar { background: var(--topbar-bg); border-bottom-color: var(--line); gap: 22px; padding: 10px 28px; min-height: 64px; }
+.brand, .top-nav a { color: var(--text); }
+.top-nav { gap: 18px; }
+.shell { width: min(1560px, calc(100% - 48px)); }
+.bench { padding-block: 16px 40px; }
+#guide { padding: 4px 0 8px; }
+#guide h1 { font-size: clamp(20px, 2vw, 26px); margin: 0 0 4px; }
+#guide p { margin: 0; color: var(--muted); font-size: 13px; }
+.models-help { margin: 8px 0 10px; padding: 8px 12px; background: var(--surface); border-left: 3px solid var(--accent); border-radius: 6px; color: var(--muted); }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 18px; }
+.craft-card { background: var(--card-bg); border: 1px solid var(--line); border-radius: 10px; padding: 18px; }
+.craft-output-block, .step-guide-box, .empty-state, .craft-review-output, .craft-status-bar,
+#plan-dialog:not(:empty), #plan-summary, .craft-reference, .config-details, .craft-confirm, .craft-mass {
+  background: var(--sub-bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--text);
+}
+.craft-output-block h4, .panel h4, .craft-step-heading h3, .craft-confirm strong,
+.config-details > summary, .craft-reference > summary, label:not(.check), .check { color: var(--text); }
+.craft-help, .craft-step-heading p, .craft-confirm small, .hint, .island3d-text, #craft-check-output { color: var(--muted); }
+.craft-step-number { background: var(--accent-soft); color: var(--accent); border-color: var(--line); font-weight: 700; }
+.crafting-version { background: var(--accent-soft); color: var(--accent); border-color: var(--line); }
+button, .button { background: var(--btn-bg); color: var(--text); border-color: var(--line); border-radius: 7px; }
+button:hover:not(:disabled), .button:hover { background: var(--btn-hover); border-color: var(--accent); }
+button.primary, .button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+button.primary:hover:not(:disabled), .button.primary:hover { filter: brightness(1.06); background: var(--accent); border-color: var(--accent); }
+.craft-action-row #craft-review-btn { background: var(--accent-soft); border-color: var(--accent); color: var(--text); }
+.craft-finalize { background: var(--accent-soft); border-color: var(--accent); color: var(--text); }
+.step-chip { background: var(--accent-soft); border-color: var(--accent); color: var(--text); }
+input:not([type="checkbox"]), select, textarea, .craft-json {
+  background: var(--input-bg);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+}
+#log-output button { background: var(--sub-bg); border: 1px solid var(--line); border-radius: 8px; color: var(--text); }
+#log-output button[aria-pressed=true] { background: var(--accent-soft); border-color: var(--accent); }
+.world-view { background-color: var(--sub-bg); border-color: var(--line); }
+.status-panel { background: var(--sub-bg); border-color: var(--line); border-radius: 8px; }
+
+/* 放大聊天框与输入区，阅读与打字更宽敞 */
+#plan-dialog {
+  min-height: 200px;
+  max-height: 360px;
+  padding: 14px 16px;
+  font-size: 14px;
+  line-height: 1.75;
+  background: var(--sub-bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  margin-bottom: 12px;
+}
+#plan-dialog:empty::before { content: "还没有对话。选好左侧 3D 点位后，直接在下方告诉审查员你想做什么物品…"; color: var(--faint); font-size: 13px; }
+#plan-input { min-height: 92px; padding: 11px 12px; font-size: 14px; line-height: 1.6; }
+.plan-row { align-items: stretch; gap: 10px; }
+#plan-send { min-width: 120px; }
+#chat-messages { min-height: 180px; max-height: 280px; padding: 12px 14px; font-size: 13.5px; line-height: 1.7; background: var(--sub-bg); border: 1px solid var(--line); border-radius: 8px; }
+#chat-input { min-height: 76px; }
+.craft-review-output { min-height: 120px; max-height: 280px; font-size: 13.5px; }
+#models .panel { padding: 14px 16px; }
+#models h3 { margin: 0 0 8px; font-size: 15px; }
+.stage-split { gap: 18px; }
+.six-grid { gap: 18px; }
+.six-column { gap: 18px; }
+
+@media (max-width: 720px) {
+  .shell { width: calc(100% - 20px); }
+  .topbar { padding: 10px 14px; flex-wrap: wrap; gap: 10px; }
+  .top-meta { white-space: normal; }
+  #plan-dialog { min-height: 150px; max-height: 260px; }
+}

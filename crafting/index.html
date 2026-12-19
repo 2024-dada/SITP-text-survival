@@ -20,7 +20,8 @@
 <body>
   <header class="topbar">
     <a class="brand" href="#top" aria-label="Olorua Crafting 首页"><span class="brand-mark" aria-hidden="true">O<span>✳</span></span><span>OLORUA <strong>Crafting</strong></span></a>
-    <nav class="top-nav" aria-label="页面导航"><a href="../index.html">← 生存主站</a><a href="#planner">审查员协作</a><a href="#crafting">物品设计</a><a href="#island-3d-lab">3D 选点试验</a><a href="#controls">模拟测试</a><a href="#records">评估导出</a></nav>
+    <nav class="top-nav" aria-label="页面导航"><a href="../index.html">← 生存主站</a><a href="#island-3d-lab">3D 与审查员</a><a href="#crafting">01–06 工作台</a><a href="#records">评估导出</a></nav>
+    <div class="theme-picker"><label for="ui-theme-select" class="sr-only">配色主题</label><select id="ui-theme-select" aria-label="界面配色"><option value="forest">🌲 深海松林</option><option value="paper">☀️ 晨岛浅色</option><option value="ocean">🌊 夜海蓝调</option><option value="slate">🪵 极简暖炭</option></select></div>
     <div class="top-meta"><span class="status-dot"></span> <span id="header-status">等待开始</span><br><span id="header-metrics">实验 — · 模拟时间 — · 调用 0 · Token 未知 · 费用未知 · 未保存</span></div>  </header>
 
 <main id="top"><div class="shell bench">
@@ -86,7 +87,7 @@
         <label class="check"><input type="checkbox" id="plan-use-recipe" checked> 带上当前配方与 3D 选点一起讨论</label>
         <div id="plan-dialog" aria-live="polite"></div>
         <div class="plan-row">
-          <textarea id="plan-input" rows="2" maxlength="1800" aria-label="研究问题或修改意见" placeholder="比如：我想在左侧选中的礁岸用木枝和藤蔓做鱼叉捕鱼，请你帮我拟定配方、捕鱼成功率和耐久参数。"></textarea>
+          <textarea id="plan-input" rows="4" maxlength="1800" aria-label="研究问题或修改意见" placeholder="比如：我想在左侧选中的礁岸用木枝和藤蔓做鱼叉捕鱼，请你帮我拟定配方、捕鱼成功率和耐久参数。"></textarea>
           <button id="plan-send" type="button" class="primary">发送给审查员</button>
         </div>
         <p class="hint" role="status" id="plan-status">第 1 步：选好左侧 3D 点位后，直接在这里和审查员聊想法、定参数。</p>
@@ -114,7 +115,7 @@
           <h4 style="margin:12px 0 6px">逐条讨论记录（点击 03 号日志某步可引用）</h4>
           <div id="chat-messages" class="record-window" aria-live="polite"><div class="empty-state">暂无聊天记录。</div></div>
           <div class="field-pair"><div><label for="chat-step">讨论第几步</label><input id="chat-step" type="number" min="1" placeholder="例如 3"></div><div><label for="chat-source">资料编号（可选）</label><input id="chat-source" type="number" min="1" step="1" placeholder="例如 1"></div></div>
-          <label for="chat-input">针对本局追问（运行中发送会在本步结束后暂停）</label><textarea id="chat-input" rows="2" placeholder="问问审查员这一步为什么成功或失败，或参数是否合理。"></textarea>
+          <label for="chat-input">针对本局追问（运行中发送会在本步结束后暂停）</label><textarea id="chat-input" rows="3" placeholder="问问审查员这一步为什么成功或失败，或参数是否合理。"></textarea>
           <div class="button-row"><button id="chat-send-btn" type="button">发给审查员</button></div>
           <p class="hint" id="chat-status" role="status" aria-live="polite"></p>
         </div>
