@@ -841,6 +841,12 @@
       const label = [e.purpose !== '未提供' && e.purpose, e.reason].filter(Boolean).join(' · ');
       title.textContent += ' · ' + label;
       const facts = [];
+      if (e.action && typeof e.action === 'object' && e.action.type) {
+        const a = e.action;
+        const target = a.product || (a.material ? (LabCore.materials[a.material]?.name || a.material) : '') || a.direction || a.facility || a.mode || '';
+        const amt = a.amount ? ' ' + a.amount + ' g' : '';
+        facts.push('行动 ' + a.type + (target ? ' ' + target : '') + amt);
+      }
       if (e.time?.duration != null) facts.push('耗时 ' + e.time.duration + ' 分钟');
       for (const [name, list] of [['用料', e.inputs], ['产出', e.outputs]]) {
         if (list?.length) facts.push(name + ' ' + list.map(x => (LabCore.materials[x.material]?.name || x.material) + ' ' + x.mass + ' g').join('、'));
