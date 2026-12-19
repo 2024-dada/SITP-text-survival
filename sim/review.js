@@ -22,12 +22,18 @@
     return [...tally.entries()].map(([k, n]) => { const [verb, reason] = k.split('｜'); return { verb, reason, n }; }).sort((a, b) => b.n - a.n);
   }
 
-  /* 决策时间线：每次决策 + 这次动作的结果（世界日志里该求生者在这次与下次决策之间的记录）。 */
+  /* 决策时间线：每次决策 + 这次动作的结果（世界日志里该求生者在这次与下次决策之间的记录）。
+     12-20：日志按时间有序，用二分找区间，避免原先每个决策都 logs.filter 一遍（长局 O(n²)）。 */
   function decisionRows(world, sid) {
     const ds = world.decisions.filter(d => d.sid === sid), logs = logsOf(world, sid);
+    const upper = h => { let lo = 0, hi = logs.length; while (lo < hi) { const m = (lo + hi) >> 1; if (logs[m].hour <= h) lo = m + 1; else hi = m; } return lo; };
     return ds.map((d, i) => {
       const next = i + 1 < ds.length ? ds[i + 1].hour : Infinity;
-      const res = logs.filter(e => (e.hour > d.hour && e.hour <= next) || (e.hour === d.hour && /^说：/.test(e.text))).map(e => e.text);
+      const end = upper(next), begin = upper(d.hour);
+      const texts = [];
+      for (let k = begin - 1; k >= 0 && logs[k].hour === d.hour; k--) if (/^说：/.test(logs[k].text)) texts.unshift(logs[k].text);
+      for (let k = begin; k < end; k++) texts.push(logs[k].text);
+      const res = texts;
       return { hour: d.hour, time: hourLabel(d.hour), source: d.source, action: d.action, thought: d.thought || '', note: d.note || '', error: d.error || '', result: res.join(' '), failed: res.some(t => /失败/.test(t)) };
     });
   }

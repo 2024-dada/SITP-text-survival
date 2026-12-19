@@ -63,7 +63,8 @@
 
   // 与 local_wind、microclimate 一样按最近格心定位。原始坐标仍用于雨峰平移。
   function cell(pos) {
-    const key = pos[0] + '/' + pos[1];
+    // 12-20：位置按 0.5 米取整做缓存键，走动时不再每次线性扫 836 格（格心结果是 836 格里的最近点，取整不影响选定）
+    const key = Math.round(pos[0] * 2) + '/' + Math.round(pos[1] * 2);
     if (cells.has(key)) return cells.get(key);
     const c = G.WEATHER_LOOKUP.cells;
     let best = Infinity, id;

@@ -244,7 +244,7 @@
         ${dec ? `<p class="meta">这步谁决定的：${esc(XP ? XP.sourceZh(dec.source) : dec.source)}</p>` : ''}${dec && dec.thought ? `<p class="meta">最近想法：${esc(dec.thought)}</p>` : ''}${dec && dec.error ? `<p class="meta err">模型调用问题：${esc(dec.error)}（本步改用规则策略）</p>` : ''}
         ${(s.memory.notes || []).length ? `<details data-k="nt-${s.id}"><summary>自己记下的笔记（${s.memory.notes.length}）</summary><ol class="log">${s.memory.notes.map(n => `<li>第${n.day}天：${esc(n.text)}</li>`).join('')}</ol></details>` : ''}
         ${XP ? `<details data-k="xp-${s.id}" class="xpd"><summary><b>这一步怎么算的</b>（水、能量、体温、天气逐项拆开）</summary>${XP.cardHtml(s)}</details>` : ''}
-        <details data-k="pc-${s.id}"><summary>角色收到的文字（最近一次决策）</summary><pre>${esc(lastPercepts[s.id] || E.perceive(JSON.parse(JSON.stringify(world)), JSON.parse(JSON.stringify(s))).text)}</pre></details>
+        <details data-k="pc-${s.id}"><summary>角色收到的文字（最近一次决策）</summary><pre>${esc(lastPercepts[s.id] || E.perceive(world, s, { consume: false }).text)}</pre></details>
         <details data-k="ev-${s.id}"><summary>最近经历</summary><ol class="log">${evts}</ol></details></article>`;
     }).join('');
     for (const d of $('cards').querySelectorAll('details[data-k]')) if (open.has(d.dataset.k)) d.open = true;

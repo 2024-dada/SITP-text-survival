@@ -283,7 +283,8 @@
     return null;
   }
 
-  function perceive(world, s) {
+  /* opts.consume=false：只读（界面显示用）；默认把【听到】取走清空（决策时用）。 */
+  function perceive(world, s, opts) {
     const obs = M.observe(world.island, s.pos);
     const w = weatherAt(world, s.pos);
     const day = dayIndex(world.island.hour) - dayIndex(0) + 1;
@@ -314,7 +315,7 @@
       .concat(s.water_L > 0.005 ? [`随身容器里的水约${round2(s.water_L)}升（最多能装${round2(G.SimReferee.capacityL(s.crafted))}升）`] : []);   // referee-v1：自由行动做出的东西
     const todo = s.todo && s.todo.bases && s.todo.bases.length && G.SimEffects ? s.todo.bases.map(x => G.SimEffects.BY_ID[x.id].name + (x.times > 1 ? '×' + x.times : '')).join('、') : '';
     const structs = (world.structures || []).filter(x => dist(x.pos, s.pos) <= 10).map(x => `${x.name}（${x.by === s.id ? '自己' : '别人'}搭的${x.shelter ? '，能遮雨挡晒' : ''}${x.effect && G.SimReferee ? '，' + G.SimReferee.describe(x) : ''}）`);
-    const heard = s.memory.heard.splice(0);
+    const heard = opts && opts.consume === false ? s.memory.heard.slice() : s.memory.heard.splice(0);
     const last = s.memory.events.slice(-6).map(e => e.text);
     const lines = [];
     lines.push(`【时间】上岛第${day}天，${clockWords(world.island.hour)}。`);

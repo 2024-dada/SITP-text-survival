@@ -350,13 +350,17 @@
     if (st.cache[key]) return st.cache[key];
     let ruling = null;
     if (meta && meta.ruling && typeof meta.ruling === 'object') ruling = meta.ruling;   // 回放：用当时记下的裁决（仍按硬上限复核过）
-    else if (world._referee && library.get(key)) { ruling = { ...library.get(key).ruling, from_library: true }; judgeEvent(world, s, intent, ruling, null, true); }   // 做法库里已有：不再请裁判
     else if (world._referee) {
-      const day = dayIndex(world.island.hour), dk = `${s.id}:${day}`;
-      if ((st.daily[dk] || 0) >= H('new_rulings_per_day')) { setErr(world, s, `今天已经想了${H('new_rulings_per_day')}种新办法，先用已经会的做法`); return null; }
-      st.daily[dk] = (st.daily[dk] || 0) + 1;
-      try { const out = await world._referee(intent, st.crafts); st.calls++; ruling = normalize(out.raw, intent, st.crafts); if (out.model) ruling.ruled_by = out.model; if (ruling.feasible) library.put(key, ruling); judgeEvent(world, s, intent, ruling, out.raw, false); }
-      catch (e) { setErr(world, s, '裁判这次没能给出判定（' + String(e.message || e).slice(0, 80) + '）'); return null; }
+      // 12-20：做法库键带规则版本，旧规则下的裁决不再沿用；get 只读一次 localStorage
+      const libKey = key + '@' + R.version, hit = library.get(libKey);
+      if (hit) { ruling = { ...hit.ruling, from_library: true }; judgeEvent(world, s, intent, ruling, null, true); }   // 做法库里已有：不再请裁判
+      else {
+        const day = dayIndex(world.island.hour), dk = `${s.id}:${day}`;
+        if ((st.daily[dk] || 0) >= H('new_rulings_per_day')) { setErr(world, s, `今天已经想了${H('new_rulings_per_day')}种新办法，先用已经会的做法`); return null; }
+        st.daily[dk] = (st.daily[dk] || 0) + 1;
+        try { const out = await world._referee(intent, st.crafts); st.calls++; ruling = normalize(out.raw, intent, st.crafts); if (out.model) ruling.ruled_by = out.model; if (ruling.feasible) library.put(libKey, ruling); judgeEvent(world, s, intent, ruling, out.raw, false); }
+        catch (e) { setErr(world, s, '裁判这次没能给出判定（' + String(e.message || e).slice(0, 80) + '）'); return null; }
+      }
     } else return null;
     if (ruling.version !== VERSION || !Array.isArray(ruling.clamped)) ruling = normalize(ruling, intent, st.crafts);
     st.cache[key] = ruling; rememberCraft(st, ruling);
