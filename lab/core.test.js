@@ -527,3 +527,14 @@ test('自定义产物校验：编号、配方、质量守恒、工具要求非�
   assert.throws(() => core.create({ products: { good: { name: 'x', inputs: { fiber: 100 }, amount: 80, waste: 20, tool: { kind: 'heat', min: 1 } } } }), /工具/);
   assert.ok(core.create({ products: { good: { name: 'x', inputs: { fiber: 100 }, amount: 80, waste: 20 } } }));
 });
+
+test('旧存档无 products 字段时，perceive 与 craft 回退到内置产物而不报错', () => {
+  const s = core.create({ seed: 7, wear: 0 });
+  delete s.products; // 模拟加入产物系统之前的世界
+  assert.doesNotThrow(() => core.perceive(s), 'perceive 应在无 products 字段时回退到内置产物');
+  const p = core.perceive(s);
+  assert.ok(p.knownProducts.some(x => x.id === 'cord'), '应回退到内置 cord 配方');
+  s.inventory.fiber = 1000;
+  s.ledger.currentMass = Object.values(s.inventory).reduce((a, b) => a + b, 0);
+  assert.equal(core.act(s, { type: 'craft', product: 'cord' }).ok, true, 'craft 应回退到内置产物正常结算');
+});

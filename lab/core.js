@@ -361,8 +361,8 @@
       inventory: nonzero(state.inventory),
       tools: state.tools.map(toolView),
       // 可做产物：只给编号、名称、所需原料和工具/设施要求，让求生者知道能造什么；数值为模拟设定。
-      knownProducts: Object.keys(state.products || products).map(function (id) {
-        var r = (state.products || products)[id];
+      knownProducts: Object.keys(state.products || BUILTIN_PRODUCTS).map(function (id) {
+        var r = (state.products || BUILTIN_PRODUCTS)[id];
         return { id:id, name:r.name, inputs:r.inputs, tool:r.tool || null, facility:r.facility || null };
       }),
       timeMinutes: state.timeMinutes, steps: state.steps,
@@ -683,7 +683,7 @@
               state.tools.push(woodTool); record(event.outputs, 'wood_tool', 800, 'tool:' + woodTool.id);
               success('木制工具加工完成', 30); break;
             }
-            var catalog = state.products || products;
+            var catalog = state.products || BUILTIN_PRODUCTS;
             var recipe = typeof action.product === 'string' ? catalog[action.product] : null;
             if (!recipe) { fail('该产物配方待研究'); state.pendingResearch.push({ step: state.steps, action: savedAction, reason: message }); break; }
             var missing = Object.keys(recipe.inputs).filter(function (m) { return !has(state.inventory, m, recipe.inputs[m]); });
