@@ -102,7 +102,7 @@ table.review tr.f td{background:var(--warn-soft)}
 .clock{font-weight:600}
 .split{display:grid;grid-template-columns:minmax(280px,520px) 1fr;gap:18px;align-items:start}
 canvas{width:100%;height:auto;border-radius:10px;border:1px solid var(--line)}
-.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:12px}
 .sv{border:1px solid var(--line);border-left:5px solid var(--c);border-radius:10px;padding:10px 12px;background:var(--sunk)}
 .sv h3{margin:0 0 4px}.sv h3 small{color:var(--mute);font-weight:400}.sv em{color:var(--warn);font-style:normal}
 .now{margin:2px 0 8px;color:var(--mute)}.meta{margin:4px 0;font-size:.9rem;color:var(--mute)}.err{color:var(--warn)}
@@ -331,3 +331,52 @@ details.xpd>summary{color:var(--acc)}
 }
 .mapKey[hidden],#mapBar[hidden],.cyHud button[hidden]{display:none!important}
 .cyHud [data-act="locate"]{font-weight:700;color:var(--acc)}
+
+/* 各主题共用的页面布局与输入反馈 */
+html{scroll-padding-top:96px}
+main :is(section,details,.row,.split,.row>*,label,select,input,textarea){min-width:0;max-width:100%}
+main :is(p,.hint,.lead,.e,li){overflow-wrap:anywhere}
+main :is(input[type=checkbox],input[type=radio]){flex-shrink:0}
+:focus-visible{outline:2px solid var(--acc);outline-offset:3px}
+button:not(:disabled),summary,header a,.subnav a{touch-action:manipulation}
+button:not(:disabled):active{transform:translateY(1px)}
+.launch{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:16px 0}
+.launch a{display:grid;gap:5px;padding:18px;text-decoration:none;border:1px solid var(--line);border-radius:12px;background:linear-gradient(125deg,var(--acc-soft),var(--sunk));transition:border-color .16s,transform .16s}
+.launch a:hover{border-color:var(--acc);transform:translateY(-2px)}
+.launch b{font-size:1.08rem}
+.launch span{color:var(--ink);font-size:.9rem}
+#start .subnav{margin:14px 0 0}
+#story,#talk,.think,#worldLog{scrollbar-gutter:stable;overscroll-behavior:contain}
+#latestEntry{margin-top:8px}
+#batchResult,#rules,.reviewCols>*{min-width:0;max-width:100%;overflow-x:auto}
+@media(max-width:1100px){
+  html{scroll-padding-top:112px}
+  :root body>header{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 8px;padding:6px 14px}
+  header .brand{overflow:hidden;text-overflow:ellipsis}
+  header>.uiWrap{grid-area:1/2}
+  header>nav{grid-column:1/-1;flex-wrap:nowrap;overflow-x:auto;margin:0;scrollbar-width:thin}
+  header>nav a{padding:7px 10px}
+  header .uiPanel{max-height:calc(100dvh - 64px);overflow-y:auto}
+}
+@media(max-width:760px){
+  .launch{grid-template-columns:1fr;gap:8px}
+  .launch a{padding:12px 14px;gap:2px}
+  :root body>header .brand small{display:none}
+  :root body main{padding:12px 10px 40px}
+  :root body main .card{padding:14px}
+  main .row>label{flex-wrap:wrap;max-width:100%}
+  main :is(input:not([type=checkbox]):not([type=radio]),select,textarea){font-size:16px;max-width:100%;min-width:0}
+  main :is(button,.filebtn,summary){min-height:40px}
+  main table:is(.rules,.agg,.files,.survivorTable){display:block;overflow-x:auto;max-width:100%;scrollbar-width:thin}
+  main table.survivorTable :is(input,select){min-width:7rem}
+  main .agents,main .split{grid-template-columns:minmax(0,1fr)}
+  main .split>*{min-width:0}
+  main .costMeter>span{white-space:normal;overflow-wrap:anywhere}
+  header>nav{scrollbar-width:none}
+  header>nav::-webkit-scrollbar{display:none}
+  header>nav a{min-height:36px}
+  .uiWrap{justify-self:end}
+  main h2{flex-wrap:wrap;overflow-wrap:anywhere}
+  #story{min-height:250px;height:58dvh}
+}
+@media(prefers-reduced-motion:reduce){.launch a:hover,button:not(:disabled):active{transform:none}}

@@ -101,15 +101,22 @@
     if (st.talk.length > 300) st.talk.splice(0, st.talk.length - 300);
     paintTalk(st.talk.length - 1);
   }
-  function paintTalk(i) {
+  function paintTalk(i, fragment) {
     const box = $('talk'), x = st.talk[i]; if (!box || !x) return;
-    const follow = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
+    const follow = !fragment && box.scrollHeight - box.scrollTop - box.clientHeight < 60;
     const d = document.createElement('div'); d.className = 'm ' + x.from;
     d.innerHTML = '<span class="h"></span> <span class="who"></span><span class="tx"></span>';
     d.children[0].textContent = x.at; d.children[1].textContent = `${ROLE[x.from] || x.from}${x.to ? ' → ' + (ROLE[x.to] || x.to) : ''}：`; d.children[2].textContent = x.text;
-    box.appendChild(d); if (follow) box.scrollTop = box.scrollHeight;
+    (fragment || box).appendChild(d); if (follow) box.scrollTop = box.scrollHeight;
   }
-  function paintTalkAll() { const b = $('talk'); if (!b) return; b.innerHTML = ''; (st ? st.talk : []).forEach((_, i) => paintTalk(i)); for (const r in BOX) paintThink(r); }
+  function paintTalkAll() {
+    const box = $('talk'), fragment = document.createDocumentFragment();
+    if (!box) return;
+    (st ? st.talk : []).forEach((_, i) => paintTalk(i, fragment));
+    box.replaceChildren(fragment);
+    box.scrollTop = box.scrollHeight;
+    for (const r in BOX) paintThink(r);
+  }
 
   /* ---------- v8.0.0：岛屿 AI 描述变化（只描述，不改任何数值；描述依据是规则算出来的环境文字） ---------- */
   async function islandNarrate(call, config) {
@@ -542,11 +549,11 @@
 
   /* ---------- 页面 ---------- */
   function setStatus(t) { $('stStatus').textContent = t; }
-  function paint(i) {
+  function paint(i, fragment) {
     const box = $('story'), e = st.entries[i];
-    const follow = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+    const follow = !fragment && box.scrollHeight - box.scrollTop - box.clientHeight < 80;
     let n = nodes[i];
-    if (!n) { n = document.createElement('div'); nodes[i] = n; box.appendChild(n); }
+    if (!n) { n = document.createElement('div'); nodes[i] = n; (fragment || box).appendChild(n); }
     n.className = 'e ' + e.k; n.textContent = e.t;
     if (e.k === 'reflect' && e.state === 'pending') {
       n.textContent = e.title + '（可以改，改好后点“加入下一轮记忆”）';
@@ -563,7 +570,9 @@
   function paintAll() {
     $('story').innerHTML = ''; nodes = [];
     if (!st || !st.entries.length) { $('story').innerHTML = '<div class="empty">还没有故事。填好模型，点“开始”。</div>'; return; }
-    st.entries.forEach((_, i) => paint(i));
+    const fragment = document.createDocumentFragment();
+    st.entries.forEach((_, i) => paint(i, fragment));
+    $('story').replaceChildren(fragment);
     $('story').scrollTop = $('story').scrollHeight;
   }
   function ui() {
@@ -587,6 +596,11 @@
   }
 
   async function init() {
+    $('latestEntry').onclick = () => {
+      const box = $('story');
+      box.focus({ preventScroll: true });
+      box.scrollTop = box.scrollHeight;
+    };
     if (!$('story')) return;
     st = upgrade(await db.get('state').catch(() => null) || null);
     if (st && st.v !== 1) st = null;

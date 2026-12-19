@@ -139,17 +139,29 @@
       XP && XP.record(world);
       await E.runUntil(world, decide, target, async w => {
         XP && XP.record(w); // 运行透明：每 15 分钟拍一张快照（只读，不影响结算）
-        if (Math.abs(w.island.hour % 1) < 1e-9 || hours <= 0.25) { render(); if (world.survivors.some(s => s.ai)) refreshBalance(false); await (G.KeepAlive ? G.KeepAlive.tick() : new Promise(r => setTimeout(r, 0))); }
+        if (Math.abs(w.island.hour % 1) < 1e-9 || hours <= 0.25) {
+          // 最后一步由下方的存档和渲染统一刷新。
+          if (w.island.hour < target - 1e-9) {
+            render();
+            if (world.survivors.some(s => s.ai)) refreshBalance(false);
+          }
+          await (G.KeepAlive ? G.KeepAlive.tick() : new Promise(r => setTimeout(r, 0)));
+        }
         if (pauseRequested) { paused = true; return false; }
         return running;
       });
       if (paused) status(`已暂停在 ${hourLabel(world.island.hour)}，进度已存档。点“继续”接着跑。`);
       else status(world.finished ? (world.survivors.every(s => !s.body.alive) ? '所有求生者都已死亡，本局结束。' : '已到最长模拟时长，本局结束。') : '');
-    } catch (e) { status('运行出错：' + e.message); }
+    } catch (e) { paused = true; status('运行出错：' + e.message); }
     if (!paused && (world.finished || world.island.hour >= target - 1e-9)) setResumeTarget(0);
-    autosave(); render(); renderReview(); running = false; pauseRequested = false; setBusy(false); updatePauseControls();
-    if (world.survivors.some(s => s.ai)) refreshBalance(true);
-    if (aiRun) G.CostMeter?.endRun();
+    try {
+      autosave(); render(); renderReview();
+      if (world.survivors.some(s => s.ai)) refreshBalance(true);
+    } finally {
+      running = false; pauseRequested = false; setBusy(false); updatePauseControls();
+      if (aiRun) G.CostMeter?.endRun();
+    }
+    return !paused && world.island.hour >= target - 1e-9;
   }
   function showUsage() {
     $('usage').textContent = `模型调用 ${usage.calls} 次 · 输入 ${usage.prompt} tokens · 输出 ${usage.completion} tokens${usage.errors ? ` · 失败后改用规则 ${usage.errors} 次` : ''}${usage.thinking.size ? ` · 正在思考：${[...usage.thinking].join('、')}` : ''}`;
@@ -200,7 +212,11 @@
   }
   function scheduleBalance() { clearTimeout(bal.timer); bal.timer = setTimeout(() => refreshBalance(true), 600); }
 
-  function setBusy(b) { for (const id of ['step', 'hour', 'day', 'newWorld', 'runBatch']) $(id).disabled = b; }
+  function setBusy(b) {
+    const continuous = !!$('auto').dataset.on;
+    for (const id of ['step', 'hour', 'day', 'newWorld', 'runBatch', 'loadFile', 'replayFile', 'resume']) $(id).disabled = b || continuous;
+    $('auto').disabled = b && !continuous;
+  }
   function status(t) { $('status').textContent = t; }
 
   /* ---------- 绘制 ---------- */
@@ -239,7 +255,10 @@
       const b = s.body, H = G.SimBody;
       const inv = Object.entries(s.inventory).map(([k, v]) => `${R.ITEMS[k].name}${Math.round(v * 10) / 10}${R.ITEMS[k].unit}`).join('、') || '空手';
       const evts = s.memory.events.slice(-8).reverse().map(e => `<li><time>${hourLabel(e.hour)}</time>${esc(e.text)}</li>`).join('');
-      const dec = world.decisions.filter(d => d.sid === s.id).slice(-1)[0];
+      let dec;
+      for (let k = world.decisions.length - 1; k >= 0; k--) {
+        if (world.decisions[k].sid === s.id) { dec = world.decisions[k]; break; }
+      }
       return `<article class="sv" style="--c:${COLORS[i % COLORS.length]}"><h3>${esc(s.name)} <small>${s.ai ? 'AI' : (P.RULES[s.strategy] || {}).label || s.strategy}</small> ${b.alive ? '' : `<em>✝ ${esc(b.death_cause)}（第${b.death_hour}小时）</em>`}</h3>
         <p class="now">${b.alive ? (s.current ? `正在：${esc(s.current.verb)}（到第${s.current.end}小时）` : '等待决策') : '已死亡'}</p>
         ${bar('饥饿', H.hunger(b), 100, 70)}${bar('口渴', H.thirst(b), 100, 50)}${bar('疲劳', b.fatigue, 100, 80)}${bar('核心体温', b.core_temp_c, 42, 39.5, '℃')}${bar('伤情', b.injury, 100, 50)}${bar('困意', Math.round(100 * (b.sleep_pressure || 0)), 100, 85)}
@@ -347,8 +366,13 @@
     if (bad.length) { $('batchMsg').textContent = '不认识的策略：' + bad.join('、'); return; }
     if (!seeds.length || !groups.length) { $('batchMsg').textContent = '请填写种子和分组。'; return; }
     setBusy(true); const total = seeds.length * groups.length;
-    batchOut = await X.runBatch({ seeds, groups, hours }, async n => { $('batchMsg').textContent = `进行中 ${n}/${total} 局……`; await (G.KeepAlive ? G.KeepAlive.tick() : new Promise(r => setTimeout(r, 0))); });
-    setBusy(false); $('batchCsv').disabled = $('batchTimeline').disabled = false;
+    try {
+      batchOut = await X.runBatch({ seeds, groups, hours }, async n => { $('batchMsg').textContent = `进行中 ${n}/${total} 局……`; await (G.KeepAlive ? G.KeepAlive.tick() : new Promise(r => setTimeout(r, 0))); });
+    } catch (error) {
+      $('batchMsg').textContent = '批量实验已停止：' + error.message;
+      return;
+    } finally { setBusy(false); }
+    $('batchCsv').disabled = $('batchTimeline').disabled = false;
     const agg = X.aggregate(batchOut.rows);
     $('batchMsg').textContent = `完成 ${total} 局、${batchOut.rows.length} 人次（规则版本 ${R.version}）。`;
     $('batchResult').innerHTML = `<table class="agg"><thead><tr><th>策略｜单/多人</th><th>人次</th><th>结束时仍存活</th><th>平均存活(小时)</th><th>中位数(小时)</th><th>死因</th><th>平均摄入热量</th><th>平均摄入水(L)</th></tr></thead><tbody>${agg.map(a => `<tr><td>${esc((P.RULES[a.strategy.split('｜')[0]] || {}).label || a.strategy)}｜${a.strategy.split('｜')[1]}</td><td>${a.n}</td><td>${Math.round(a.alive_rate * 100)}%</td><td>${a.mean_survived_h}</td><td>${a.median_survived_h}</td><td>${esc(a.death_causes)}</td><td>${a.mean_kcal_in}</td><td>${a.mean_water_in_L}</td></tr>`).join('')}</tbody></table>`;
@@ -442,14 +466,31 @@
     $('resume').onclick = () => { const t = resumeTarget(); if (t) advance(t - world.island.hour, t); };
     updatePauseControls();
     $('step').onclick = () => advance(0.25); $('hour').onclick = () => advance(1); $('day').onclick = () => advance(24);
-    $('auto').onclick = async () => {
-      if ($('auto').dataset.on) { delete $('auto').dataset.on; running = false; $('auto').textContent = '连续运行'; return; }
-      $('auto').dataset.on = '1'; $('auto').textContent = '暂停';
-      while (world && !world.finished && $('auto').dataset.on) { await advance(1); await new Promise(r => setTimeout(r, 150)); }
-      delete $('auto').dataset.on; $('auto').textContent = '连续运行';
+    const auto = $('auto');
+    auto.onclick = async () => {
+      if (auto.dataset.on) {
+        auto.dataset.on = 'stopping';
+        auto.textContent = '正在停下…';
+        if (running) $('pause').click();
+        return;
+      }
+      if (!world || world.finished) { status('请先新建一局。'); return; }
+      auto.dataset.on = 'running';
+      auto.textContent = '停止连续运行';
+      setBusy(false);
+      try {
+        while (auto.dataset.on === 'running' && !world.finished) {
+          if (!await advance(1) || auto.dataset.on !== 'running') break;
+          await new Promise(r => setTimeout(r, 150));
+        }
+      } finally {
+        delete auto.dataset.on;
+        auto.textContent = '连续运行';
+        setBusy(false);
+      }
     };
     $('saveFile').onclick = () => world && download(`olorua-multi-seed${world.seed}-h${world.island.hour}.json`, E.serialize(world), 'application/json');
-    $('loadFile').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { world = E.restore(await f.text()); autosave(); render(); renderReview(); status('存档已载入。'); } catch (err) { status('载入失败：' + err.message); } e.target.value = ''; };
+    $('loadFile').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { world = E.restore(await f.text()); lastPercepts = {}; autosave(); render(); renderReview(); status('存档已载入。'); } catch (err) { status('载入失败：' + err.message); } e.target.value = ''; };
     $('csvSummary').onclick = () => world && download(`olorua-multi-summary-seed${world.seed}.csv`, E.toCSV(world.survivors.map(s => ({ seed: world.seed, rules_version: R.version, ...E.survivorSummary(world, s), ai: s.ai }))), 'text/csv');
     $('csvTimeline').onclick = () => world && download(`olorua-multi-timeline-seed${world.seed}.csv`, E.toCSV(world.timeline.map(t => ({ seed: world.seed, name: world.survivors.find(s => s.id === t.sid).name, ...t }))), 'text/csv');
     $('jsonDecisions').onclick = () => world && download(`olorua-multi-decisions-seed${world.seed}.json`, JSON.stringify({ kind: 'olorua-multi-decisions', seed: world.seed, maxHours: world.config.maxHours, rules_version: world.rules_tag || R.version, referee: world.referee || null, survivors: world.survivors.map(s => ({ id: s.id, name: s.name, strategy: s.strategy, ai: s.ai, persona: s.persona, lessons: s.lessons || '' })), instructions: world.instructions || [], reflections: world.reflections || {}, llm_settings: world.llm_settings || null, model_assumptions: R.ASSUMPTIONS, decisions: world.decisions }, null, 1), 'application/json');

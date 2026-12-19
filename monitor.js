@@ -5,7 +5,7 @@
    bug 清单（12-18 组长：“罗列某一次生存日志里面所有的裁判程序的 bug，然后我转交给修复的 AI”）：面板里选一份生存日志（一局 = 一个岛屿世界，
    按种子区分），点“复制 bug 清单”或“导出 .md”，得到这一局所有“错误 / 可疑”判定的清单：第几步、求生者原话、当时看到的、裁判怎么判、
    错在哪、建议怎么改、可能相关的代码位置。清单是监管员 AI 的初筛，交给修复的 AI 前最好抽查几条。
-   显示：每页右侧一个面板，进网站默认展开；点“收起”缩成右边一个小标签，再点展开。展开/收起、设置记在本机浏览器。
+   显示：每页右侧一个面板，宽屏沿用展开偏好，窄屏默认收起；点“收起”缩成右边一个小标签，再点展开。展开/收起、设置记在本机浏览器。
    Key：只存在本机浏览器（勾“记住 Key”才存），不进存档、记录和导出。
    下线方法：删掉本文件，再删掉 index.html、story.html、multi.html 里的 <script defer src="monitor.js"></script> 一行；
    policies.js / referee.js 里的 judgeEvent() 没人监听时什么也不做，可留可删。 */
@@ -194,7 +194,20 @@
 #monPanel .meta{color:var(--mute,#678);font-size:.76rem}#monPanel .pb{margin-top:3px}#monPanel .empty{color:var(--mute,#678);text-align:center;margin-top:30px}
 #monTab{position:fixed;right:0;top:45%;z-index:900;writing-mode:vertical-rl;padding:10px 5px;border:1px solid var(--line,#ccd);border-right:0;border-radius:8px 0 0 8px;background:var(--card,#fff);color:var(--ink,#123);cursor:pointer;font-size:.85rem;box-shadow:var(--shadow,0 4px 12px #0002)}
 #monTab .n{writing-mode:horizontal-tb;display:inline-block;margin-top:6px;background:var(--warn,#c4552f);color:#fff;border-radius:9px;padding:0 5px;font-size:.72rem}
-@media (min-width:1300px){body.mon-open{padding-right:380px}}`;
+@media (min-width:1300px){body.mon-open{padding-right:380px}}
+@media(max-width:1299px){
+  header #monTab{position:static;writing-mode:horizontal-tb;white-space:nowrap;padding:5px 8px;border:1px solid var(--line);border-radius:9px;box-shadow:none}
+  #monTab .n{margin:0 0 0 4px}
+  #monPanel{top:10px;bottom:10px;right:10px;width:min(390px,calc(100% - 20px));overflow:auto}
+  #monPanel .mh{position:sticky;top:0;z-index:1;background:var(--card)}
+  #monPanel .list{min-height:96px}
+  #monPanel button{min-height:34px}
+}
+@media(max-width:1100px){
+  :root body>header:has(#monTab){grid-template-columns:minmax(0,1fr) auto auto}
+  header #monTab{grid-area:1/2}
+  header:has(#monTab) .uiWrap{grid-area:1/3}
+}`;
   function build() {
     const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
     const p = document.createElement('aside'); p.id = 'monPanel'; p.setAttribute('aria-label', '监管裁判');
@@ -214,7 +227,7 @@
 <div class="cnt"></div>
 <div class="lg"><select data-k="log" title="选一份生存日志（一局）"></select><button type="button" data-a="copyBugs" title="复制这一局所有错误和可疑判定的清单，直接贴给修复的 AI">复制 bug 清单</button><button type="button" data-a="saveBugs">导出 .md</button><button type="button" data-a="recheck" title="这一局里没检查的判定（没填 Key、出错等）现在补查">补查未检查</button><div class="lm"></div></div>
 <div class="list"></div>`;
-    const tab = document.createElement('div'); tab.id = 'monTab'; tab.title = '展开监管裁判面板'; tab.setAttribute('role', 'button');
+    const tab = document.createElement('button'); tab.type = 'button'; tab.id = 'monTab'; tab.title = '展开监管裁判面板'; tab.setAttribute('role', 'button');
     document.body.append(p, tab);
     el = { p, tab, sel: p.querySelector('[data-k="log"]'), lm: p.querySelector('.lg .lm'), set: p.querySelector('.set'), list: p.querySelector('.list'), cnt: p.querySelector('.cnt'), msg: p.querySelector('.msg') };
     const f = k => p.querySelector(`[data-k="${k}"]`);
@@ -227,7 +240,7 @@
     p.addEventListener('click', async e => {
       const a = e.target.dataset && e.target.dataset.a; if (!a) return;
       if (a === 'set') el.set.hidden = !el.set.hidden;
-      else if (a === 'hide') setOpen(false);
+      else if (a === 'hide') { setOpen(false); tab.focus(); }
       else if (a === 'copyBugs' || a === 'saveBugs') {
         const id = curLog(); if (!id) { el.lm.textContent = '还没有生存日志：开始跑局后才有。'; return; }
         const t = bugReport(id), nb = recs.filter(r => r.log === id && isBad(r)).length;
@@ -254,18 +267,39 @@
         catch (err) { el.msg.textContent = '连接失败：' + String(err.message || err).slice(0, 100); }
       }
     });
-    tab.addEventListener('click', () => setOpen(true));
+    tab.setAttribute('aria-controls', 'monPanel');
+    tab.addEventListener('click', () => { setOpen(true); p.querySelector('[data-a="hide"]').focus(); });
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && !el.p.hidden) { setOpen(false); tab.focus(); }
+    });
     syncProv();
     if (G.ModelPicker) try { G.ModelPicker.attach('monModel', 'monBase'); } catch { }
-    setOpen(cfg.open);
+    const narrow = window.matchMedia('(max-width:1299px)');
+    function dock() {
+      const host = narrow.matches ? document.querySelector('header') : document.body;
+      (host || document.body).append(tab);
+      setOpen(!narrow.matches && cfg.open, false);
+    }
+    narrow.addEventListener('change', dock);
+    dock();
   }
-  function setOpen(v) { cfg.open = !!v; save(LS, cfg); el.p.hidden = !cfg.open; el.tab.hidden = cfg.open; document.body.classList.toggle('mon-open', cfg.open); paint(); }
+  function setOpen(value, remember = true) {
+    const open = !!value;
+    if (remember && !window.matchMedia('(max-width:1299px)').matches) {
+      cfg.open = open;
+      save(LS, cfg);
+    }
+    el.p.hidden = !open;
+    el.tab.hidden = open;
+    document.body.classList.toggle('mon-open', open);
+    paint();
+  }
   function paint() {
     if (!el) return;
     const n = { ok: 0, doubt: 0, wrong: 0 }; for (const r of recs) if (n[r.status] != null) n[r.status]++;
     const bad = n.doubt + n.wrong;
     el.tab.textContent = '监管裁判'; if (bad) { const s = document.createElement('span'); s.className = 'n'; s.textContent = bad; el.tab.appendChild(s); }
-    if (!cfg.open) return;
+    if (el.p.hidden) return;
     const cur = curLog();
     if (el.sel.options.length !== logs.length || el.sel.dataset.cur != cur || el.sel.dataset.n != recs.length) {
       el.sel.textContent = '';

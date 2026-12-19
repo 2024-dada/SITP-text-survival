@@ -28,8 +28,27 @@
   const clone = x => JSON.parse(JSON.stringify(x));
   const value = (id, fallback = '') => $(id) ? $(id).value : fallback;
   const checked = id => !!($(id) && $(id).checked);
-  const plain = (id, content) => { if ($(id)) $(id).textContent = String(content == null ? '' : content); };
-  const show = (id, content) => { if ($(id)) $(id).textContent = typeof content === 'string' ? content : JSON.stringify(content, null, 2); };
+  function plain(id, content) {
+    const node = $(id), text = String(content ?? '');
+    if (!node || node.textContent === text) return;
+    const follow = id === 'chat-messages' && node.scrollHeight - node.clientHeight - node.scrollTop < 48;
+    node.textContent = text;
+    if (follow) node.scrollTop = node.scrollHeight;
+  }
+  const show = (id, content) => plain(id, typeof content === 'string' ? content : JSON.stringify(content, null, 2));
+  // 归档只在新建或其他标签页写入时变化，渲染不反复解析完整实验。
+  let archiveCache;
+  function archivedSessions() {
+    if (archiveCache) return archiveCache;
+    try {
+      const list = JSON.parse(localStorage.getItem(ARCHIVE) || '[]');
+      archiveCache = Array.isArray(list) ? list : [];
+      return archiveCache;
+    } catch (_) { return []; }
+  }
+  window.addEventListener('storage', e => {
+    if (e.key === ARCHIVE || e.key === null) archiveCache = undefined;
+  });
   const flag = (id, state, msg) => { const e = $('status-' + id); if (e) { e.dataset.state = state; const label = e.querySelector('small'); if (label) label.textContent = msg; } };
   function readModel(role, withKey = true) {
     const price = suffix => { const value = $(role + '-' + suffix).value.trim(); return value === '' || !Number.isFinite(Number(value)) || Number(value) < 0 ? null : Number(value); };
@@ -163,6 +182,7 @@
         const saved = secretClean(previous), index = archives.findIndex(x => x && x.id === saved.id);
         if (index < 0) archives.push(saved); else archives[index] = saved;
         localStorage.setItem(ARCHIVE, JSON.stringify(archives));
+        archiveCache = archives;
       }
       const inheritedExperience = newCarry ? experienceFrom(previous) : [];
       const now = new Date();
@@ -380,7 +400,6 @@
       configReady('survivor'); if ($('review-mode').value !== 'manual') configReady('judge'); if (callLeft() <= 0) throw Error('模型调用预算已用完');
       const actionLimit = Number($('action-budget').value), scale = Number($('initial-resources').value), seed = Number($('seed').value);
       if (!Number.isInteger(actionLimit) || actionLimit < 1 || !Number.isFinite(scale) || scale < 0 || scale > 100 || !Number.isFinite(seed)) throw Error('实验配置无效；请检查行动上限、种子和资源倍率。');
-      configReady('survivor'); if ($('review-mode').value !== 'manual') configReady('judge'); if (callLeft() <= 0) throw Error('模型调用预算已用完');
     }
     catch (e) { plain('run-status', e.message); return; }
     if (session.world.steps >= session.world.config.maxSteps) {
@@ -396,16 +415,17 @@
     const cost = u && u.pricedReplies ? '估算 ¥' + (u.estimatedCny && u.estimatedCny < 0.000001 ? u.estimatedCny.toPrecision(3) : u.estimatedCny.toFixed(6)) + (u.unpricedReplies || u.unmeasuredCalls ? '（部分未知）' : '') : '费用未知';
     plain('header-metrics', '实验 ' + (session ? session.id : '—') + ' · 模拟 ' + (session ? session.world.timeMinutes : '—') + ' 分钟 · 调用 ' + (u ? u.calls : transientCalls) + ' · Token ' + tokens + ' · ' + cost + ' · ' + (lastSaved ? '已保存' : '未保存'));
   }
-  function renderControls() { $('pause-btn').disabled = !running; $('run-btn').disabled = running || busy; $('step-btn').disabled = running || busy; $('start-btn').disabled = busy || running; $('new-btn').disabled = busy || running; $('restore-btn').disabled = busy || running; }
+  function renderControls() {
+    plain('header-status', running ? '运行中' : busy ? '处理中' : session ? '已暂停' : '等待开始');
+    $('pause-btn').disabled = !running; $('run-btn').disabled = running || busy; $('step-btn').disabled = running || busy; $('start-btn').disabled = busy || running; $('new-btn').disabled = busy || running; $('restore-btn').disabled = busy || running; }
   function render() {
     renderMetrics(); renderControls();
     const exportBtn = $('old-save-export-btn'); if (exportBtn) exportBtn.hidden = staleRaw === null;
     if (!session) return;
     const w = session.world, here = w.locations[w.position], events = w.events || [], last = events[events.length - 1], unresolved = session.reviews.filter(x => x.status !== '已同意（未执行）' && x.status !== '已拒绝');
-    let histories = []; try { histories = JSON.parse(localStorage.getItem(ARCHIVE) || '[]'); } catch (_) { histories = []; }
+    const histories = archivedSessions();
     const comparison = histories.concat([session]).slice(-10).filter(x => x && x.world);
     show('experiment-comparison', comparison.map(x => { const es = x.world.events || [], s = x.settings || {}; return x.id + ' · 种子 ' + x.world.config.seed + ' · 规则 ' + x.world.version + ' · 资源倍率 ' + x.world.config.resourceScale + ' · 知识条件 ' + (s.knowledgeCondition || 'A') + ' · 技术条件 ' + (s.techLevel || '未指定') + ' · 继承经验 ' + ((x.inheritedExperience || []).length) + ' 条 · 步数 ' + x.world.steps + ' · 成功 ' + es.filter(e => e.status === 'success').length + ' · 失败 ' + es.filter(e => e.status === 'failed').length + ' · 审查 ' + (x.reviews || []).length + ' 条'; }).join('\n'));
-    plain('header-status', running ? '运行中' : '已暂停');
     plain('last-progress', session.id + '：第 ' + w.steps + ' 步，模拟 ' + w.timeMinutes + ' 分钟。');
     plain('current-direction', session.settings.direction || session.settings.question || $('research-question').value || '材料自主探索');
     plain('open-questions', unresolved.length + ' 条审查意见待复核，' + w.pendingResearch.length + ' 条新行为待研究。');
@@ -545,7 +565,7 @@
       '进度：第 ' + w.steps + '/' + w.config.maxSteps + ' 步，' + w.timeMinutes + ' 分钟；成功 ' + events.filter(x => x.status === 'success').length + ' 步，失败 ' + failed.length + ' 步；账本 ' + w.ledger.currentMass + ' g（初始 ' + w.ledger.initialMass + ' g）。',
       '异常：待研究行为 ' + pending.length + ' 条，未复核审查意见 ' + unresolved.length + ' 条，质量账回滚记录 ' + (session.reviews || []).filter(x => /MASS|红色/.test(x.id || x.severity || '')).length + ' 条。',
       '来源：已登记 ' + (session.sources || []).length + ' 条，其中 ' + sourceTodo.length + ' 条仍待核查；来源不能自动证明本岛条件或模拟数值。',
-      '对照：本机归档 ' + (() => { try { const a = JSON.parse(localStorage.getItem(ARCHIVE) || '[]'); return Array.isArray(a) ? a.length : 0; } catch (_) { return 0; } })() + ' 份；版本或参数不同不能直接作因果推断。',
+      '对照：本机归档 ' + archivedSessions().length + ' 份；版本或参数不同不能直接作因果推断。',
       '建议：' + (unresolved.length ? unresolved.slice(0, 3).map(x => x.description || x.suggestion || '见审查意见').join('；') : '暂无待复核意见；按研究问题自行设计下一步对照。')
     ];
   }
@@ -565,7 +585,7 @@
     const index = session.daily.findIndex(x => x.date === date), old = index >= 0 ? session.daily[index] : null;
     if (index >= 0) session.daily[index] = row; else session.daily.push(row);
     if (!save()) { if (old) session.daily[index] = old; else session.daily.pop(); plain('daily-status', '今日记录未保存，输入已保留。'); renderDaily(); return; }
-    plain('daily-status', '每日记录已保存；同日期再次保存会更新该日记录。'); renderDaily(); render();
+    plain('daily-status', '每日记录已保存；同日期再次保存会更新该日记录。'); render();
   });
   show('material-catalog', LabMaterials.materials.map(m => m.name + '｜' + m.statusLabel + (m.coreKey ? '（内核粗分类：' + m.coreKey + '）' : '') + '｜' + m.description + '\n属性：' + Object.keys(m.properties).join('、') + '（数值、单位、来源及适用条件均待查，模拟目录、待审核）').join('\n\n'));
   show('material-properties', LabMaterials.materials.map(m => {

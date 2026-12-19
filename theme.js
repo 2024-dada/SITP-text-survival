@@ -46,6 +46,11 @@
   }
   function build() {
     var header = document.querySelector('header'); if (!header || document.getElementById('uiBtn')) return;
+    var activeLink = header.querySelector('nav [aria-current="page"]');
+    if (activeLink) {
+      var nav = activeLink.parentElement;
+      if (nav.scrollWidth > nav.clientWidth) nav.scrollLeft = activeLink.offsetLeft - nav.offsetLeft - 48;
+    }
     var wrap = document.createElement('div'); wrap.className = 'uiWrap';
     wrap.innerHTML = '<button type="button" id="uiBtn" class="uiBtn" aria-haspopup="dialog" aria-expanded="false" title="外观设置">◐ 外观</button>' +
       '<div id="uiPanel" class="uiPanel" role="dialog" aria-label="外观设置" hidden>' +

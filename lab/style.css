@@ -198,3 +198,25 @@ input::placeholder, textarea::placeholder { color: #71847e; }
   .config-details { padding: 10px; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+
+html { scroll-padding-top: 90px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.top-nav a { white-space: nowrap; }
+.panel, .workspace-grid > *, .records-grid > * { min-width: 0; overflow-wrap: anywhere; }
+#chat-messages, #log-output, #review-output { scrollbar-gutter: stable; }
+@media (max-width: 1100px) {
+  .topbar { flex-wrap: wrap; gap: 6px 12px; padding: 8px 16px; }
+  .top-nav { width: 100%; order: 3; flex-wrap: nowrap; overflow-x: auto; margin: 0; }
+  .top-nav a { padding: 6px 0; }
+  html { scroll-padding-top: 132px; }
+}
+@media (max-width: 640px) {
+  .brand small { display: none; }
+  .top-meta { width: auto; margin-left: auto; }
+  .topbar { position: static; }
+  html { scroll-padding-top: 12px; }
+  .top-nav { scrollbar-width: none; }
+  .top-nav::-webkit-scrollbar { display: none; }
+  button, select, input:not([type=checkbox]) { min-height: 42px; }
+  select, input, textarea { font-size: 16px; }
+}
