@@ -7,10 +7,10 @@ import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 
 const edgePath = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
-const names = ['index.html', 'style.css', 'materials.js', 'core.js', 'crafting.js', 'ai.js', 'report.js', 'app.js', 'balance.js'];
+const names = ['index.html', 'style.css', 'materials.js', 'core.js', 'crafting.js', 'ai.js', 'report.js', 'island3d.js', 'app.js', 'balance.js'];
 const files = new Map(await Promise.all(names.map(async name => [name, await readFile(new URL(name, import.meta.url))])));
-// lab 页面通过 ../ 引用全站统一的识别脚本，测试服务器需要把它们映射到根路径。
-for (const rootName of ['provider-detect.js', 'provider-autofill.js']) files.set('/' + rootName, await readFile(new URL('../' + rootName, import.meta.url)));
+// lab 页面通过 ../ 引用全站统一的识别脚本和岛屿底图，测试服务器需要把它们映射到根路径。
+for (const rootName of ['provider-detect.js', 'provider-autofill.js', 'data.js']) files.set('/' + rootName, await readFile(new URL('../' + rootName, import.meta.url)));
 console.log('测试 app.js SHA-256：' + createHash('sha256').update(files.get('app.js')).digest('hex'));
 const server = createServer((req, res) => {
   const path = new URL(req.url, 'http://localhost').pathname;
@@ -190,6 +190,17 @@ try {
     await evaluate("document.querySelector('.craft-row:last-child button').click()");
     assert.ok(await evaluate("Array.from(document.querySelectorAll('#crafting .craft-card')).every(c => c.scrollWidth <= c.clientWidth + 1)"),'手机配方卡片溢出');
     await command('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false},pageSession);
+  });
+  await test('Olorua 3D 选点与藤蔓鱼叉 0 费用对照正常渲染且无异常', async () => {
+    assert.equal(await evaluate("typeof window.OloruaIsland3D === 'object' && !!document.getElementById('island-3d-canvas')"), true);
+    await click('trial-load-harpoon');
+    const info = await evaluate("document.getElementById('island-3d-info').textContent");
+    const mats = await evaluate("document.getElementById('island-3d-materials').textContent");
+    const out = await evaluate("document.getElementById('trial-3d-output').textContent");
+    assert.ok(info.includes('插值海拔') && info.includes('最近鱼点'), '3D 选点环境信息缺失：' + info);
+    assert.ok(mats.includes('branch') && mats.includes('vine'), '周边原料核对缺失：' + mats);
+    assert.ok(out.includes('对照组 · 徒手') && out.includes('无回收绳') && out.includes('藤蔓回收鱼叉'), '三方对照结果缺失：' + out);
+    assert.equal(await evaluate("document.getElementById('craft-id').value"), 'vine_harpoon');
   });
   await test('粘贴密钥先选择平台，选择前不查旧平台余额，取消清空新密钥', async () => {
     const count = (await requests()).length;

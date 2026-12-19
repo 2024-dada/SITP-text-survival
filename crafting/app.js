@@ -1394,4 +1394,117 @@
   if ($('daily-date')) $('daily-date').value = new Date().toISOString().slice(0, 10);
   try { restore(); } catch (_) { /* 页面仍可新建实验 */ }
   render();
+
+  // ===== Olorua 3D 选点与 0 费用对照试验 =====
+  let island3d = null, lastTrialText = '', topDown3d = false;
+  function refresh3dMaterials() {
+    if (!island3d) return;
+    let inputs = {};
+    try { inputs = craftDraft().inputs || {}; } catch (_) {}
+    const rows = island3d.checkRecipeMaterials(inputs);
+    if (!rows.length) {
+      plain('island-3d-materials', '当前配方未填写原料；填写后将自动检查选点 60m 内可否就地取材。');
+      island3d.setHighlights([]);
+      return;
+    }
+    plain('island-3d-materials', rows.map(r => (r.ok ? '✓ ' : '△ ') + r.text).join('\n'));
+    island3d.setHighlights(rows.filter(r => r.site).map(r => ({ x: r.site.east_m, z: r.site.north_m, near: r.ok })));
+  }
+  function render3dPoint(pt) {
+    if (!pt) return;
+    const lines = [
+      '坐标：东 ' + pt.x + ' m，北 ' + pt.z + ' m ｜ 插值海拔 ' + pt.elevation + ' m ｜ 坡度 ' + pt.slope + ' ｜ 距岸 ' + pt.coastDist + ' m',
+      '分区 / 生境：' + pt.zoneName + '（' + pt.biome + '）',
+      '最近鱼点（R05）：' + (pt.fish ? pt.fish.site.name + '（约 ' + Math.round(pt.fish.dist) + ' m）' : '无'),
+      '最近贝蟹（R06/R07）：' + (pt.shell ? pt.shell.site.name + '（约 ' + Math.round(pt.shell.dist) + ' m）' : '无'),
+      '最近木材 / 纤维 / 石块：' + [
+        pt.wood ? '木 ' + Math.round(pt.wood.dist) + 'm' : '木 无',
+        pt.fiber ? '纤 ' + Math.round(pt.fiber.dist) + 'm' : '纤 无',
+        pt.stone ? '石 ' + Math.round(pt.stone.dist) + 'm' : '石 无'
+      ].join(' ｜ ')
+    ];
+    plain('island-3d-info', lines.join('\n'));
+    refresh3dMaterials();
+  }
+  function run3dTrial() {
+    if (!island3d) return;
+    const toolName = value('craft-name').trim() || value('craft-id').trim() || '自定义工具';
+    const res = island3d.runComparison({
+      action: value('trial-action'),
+      toolName,
+      toolRate: Number(value('trial-rate')),
+      toolTime: Number(value('trial-time')),
+      yieldMult: Number(value('trial-yield')),
+      wearPerUse: Number(value('trial-wear')),
+      lossRisk: Number(value('trial-loss')),
+      tethered: checked('trial-tethered'),
+      trials: Number(value('trial-count')),
+      seed: Number(value('seed')) || 1
+    });
+    if (!res.ok) {
+      lastTrialText = '';
+      plain('trial-3d-output', '无法在此点展开对照：' + res.reason);
+      return;
+    }
+    const pt = island3d.getSelected();
+    const lines = [
+      '点位：' + pt.zoneName + '（东 ' + pt.x + 'm, 北 ' + pt.z + 'm, 海拔 ' + pt.elevation + 'm）',
+      '目标：' + res.actionName + ' · 最近斑块「' + res.nearestName + '」（' + res.nearestDist + 'm，密度系数 ' + res.densityFactor + '）',
+      '条件：种子 ' + res.seed + ' · 同点位各跑 ' + res.trials + ' 次 · ' + res.unitNote,
+      '------------------------------------------------------------'
+    ];
+    for (const g of res.groups) {
+      lines.push(g.label + '：成功 ' + g.wins + '/' + g.trials + '（' + g.winRatePct + '%）｜总产出 ' + g.totalGrams + ' g｜约 ' + g.perHour + ' g/小时' +
+        (g.durabilityLeft !== null ? '｜剩余耐久 ' + g.durabilityLeft + '%｜丢失 ' + g.lost + ' 次' : ''));
+    }
+    const bare = res.groups[0], exp = res.groups[res.groups.length - 1];
+    const ratio = bare.perHour > 0 ? (exp.perHour / bare.perHour).toFixed(2) + ' 倍' : '显著提升';
+    lines.push('------------------------------------------------------------');
+    lines.push('小结：相比徒手，每小时模拟产出约 ' + ratio + '（以上全为模拟设定，待审查员与组内核对）。');
+    lastTrialText = lines.join('\n');
+    plain('trial-3d-output', lastTrialText);
+  }
+  if ($('island-3d-canvas') && window.OloruaIsland3D && window.ISLAND_DATA) {
+    island3d = window.OloruaIsland3D.mount({ canvas: $('island-3d-canvas'), onSelect: render3dPoint });
+    rows.addEventListener('input', refresh3dMaterials);
+    rawRecipe.addEventListener('input', refresh3dMaterials);
+    $('island-3d-fish').onclick = () => { island3d.focusFish(); };
+    $('island-3d-reset').onclick = () => { topDown3d = false; island3d.resetView(); };
+    $('island-3d-top').onclick = () => { topDown3d = !topDown3d; island3d.setPitch(topDown3d ? 1.46 : 0.62); };
+    $('trial-run-btn').onclick = run3dTrial;
+    $('trial-load-harpoon').onclick = () => {
+      picker.value = '';
+      selectRecipe({
+        id: 'vine_harpoon',
+        name: '藤蔓回收鱼叉',
+        inputs: { branch: 600, vine: 200 },
+        amount: 700,
+        waste: 100,
+        time: 30,
+        tool: { kind: 'cutting', min: 1 },
+        effect: '近岸浅水插鱼，绑藤蔓投出未中可拉回回收（模拟设定）'
+      });
+      $('trial-action').value = 'fishing';
+      $('trial-rate').value = '48';
+      $('trial-time').value = '20';
+      $('trial-yield').value = '1.3';
+      $('trial-wear').value = '4';
+      $('trial-loss').value = '18';
+      $('trial-tethered').checked = true;
+      $('trial-count').value = '20';
+      island3d.focusFish();
+      run3dTrial();
+      plain('craft-status', '已载入「藤蔓回收鱼叉」样例并定位近岸鱼点，0 费用对照已生成。');
+    };
+    $('trial-to-judge').onclick = () => {
+      const pt = island3d.getSelected();
+      $('plan-next').checked = !!session;
+      renderDialog();
+      $('plan-use-recipe').checked = true;
+      $('plan-input').value = '我在 3D 地图选了' + pt.zoneName + '（东' + pt.x + 'm,北' + pt.z + 'm,海拔' + pt.elevation + 'm）测试当前配方，' +
+        (lastTrialText ? '0费用对照结果：\n' + lastTrialText + '\n请帮我评估配方和效果参数合不合理？' : '请帮我评估这个选点下的配方和效果参数。');
+      $('planner').scrollIntoView({ behavior: 'smooth' });
+      $('plan-input').focus();
+    };
+  }
 }());
