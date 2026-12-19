@@ -480,10 +480,10 @@
         }
       }
 
-      // 资源斑块点位（突出近岸鱼点、纤维、木材、石块）
+      // 资源斑块点位（突出近岸鱼点、贝蟹、纤维、木材、石块）
       const colorMap = {
-        fish: '#3ce6ff', shell: '#9be7ff', fiber: '#9be870',
-        wood: '#e8b366', stone: '#c7d2d9', other: 'rgba(210,220,210,0.45)'
+        fish: '#38bdf8', shell: '#c084fc', fiber: '#86efac',
+        wood: '#e8b366', stone: '#cbd5e1', other: 'rgba(210,220,210,0.45)'
       };
       for (let i = 0; i < markers.length; i++) {
         const m = markers[i];
@@ -588,12 +588,42 @@
         }
       }
 
-      // 简易指北与图例
-      ctx.fillStyle = 'rgba(8, 20, 24, 0.78)';
-      ctx.fillRect(10, 10, 290, 24);
-      ctx.fillStyle = '#d7ebe6';
+      // 彩色图例（每个圆点/线段用真实颜色绘制）
+      const legend = [
+        { color: '#38bdf8', text: '蓝=鱼点' },
+        { color: '#c084fc', text: '紫=贝蟹' },
+        { color: '#86efac', text: '绿=纤维' },
+        { color: '#e8b366', text: '棕=木材' },
+        { color: '#cbd5e1', text: '灰=石块' },
+        { color: '#ff9f43', text: '橙线=AI轨迹', line: true }
+      ];
       ctx.font = '12px system-ui, sans-serif';
-      ctx.fillText('● 青=鱼点  ● 绿=纤维  ● 棕=木  ● 橙线=AI轨迹', 16, 26);
+      const padX = 12;
+      let lx = 18;
+      const boxW = Math.min(W - 20, 420);
+      ctx.fillStyle = 'rgba(8, 20, 24, 0.82)';
+      ctx.fillRect(10, 10, boxW, 26);
+      for (const item of legend) {
+        if (lx + 62 > boxW + 8) break;
+        if (item.line) {
+          ctx.beginPath();
+          ctx.moveTo(lx, 23);
+          ctx.lineTo(lx + 10, 23);
+          ctx.strokeStyle = item.color;
+          ctx.lineWidth = 2.4;
+          ctx.stroke();
+          lx += 14;
+        } else {
+          ctx.beginPath();
+          ctx.arc(lx + 4, 23, 4, 0, Math.PI * 2);
+          ctx.fillStyle = item.color;
+          ctx.fill();
+          lx += 11;
+        }
+        ctx.fillStyle = '#e2f1ed';
+        ctx.fillText(item.text, lx, 27);
+        lx += ctx.measureText(item.text).width + padX;
+      }
 
       ctx.restore();
     }
