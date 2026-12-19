@@ -1,0 +1,31 @@
+name: 离线检查
+
+# 推送或提 PR 时自动跑一遍不需要浏览器、不联网、不花钱的检查（等价于在本机运行 node tools/check-all.mjs）。
+# 线上观察（online-observation-check）只手动触发，避免每次提交都去敲 GitHub Pages。
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  offline:
+    name: 离线检查（sim / 裁判 / 观测 / 天气 / crafting / 服务商识别）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node tools/check-all.mjs
+
+  online-manual:
+    name: 线上观察（仅手动触发）
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node tools/online-observation-check.mjs

@@ -7,9 +7,10 @@ import path from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const chrome=[process.env.CHROME,'/usr/bin/google-chrome','C:/Program Files/Google/Chrome/Application/chrome.exe','C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].filter(Boolean).find(p=>existsSync(p));
-if(!chrome){console.error('未找到 Chrome/Edge');process.exit(2);}
+if(!chrome){console.error('未找到 Chrome/Edge（可用环境变量 CHROME 指定浏览器路径）');process.exit(2);}
 const profile=mkdtempSync(path.join(tmpdir(),'olorua-story-'));
 const child=spawn(chrome,['--headless=new','--disable-gpu','--no-sandbox','--allow-file-access-from-files','--remote-debugging-port=0',`--user-data-dir=${profile}`,'about:blank'],{stdio:'ignore'});
+child.on('error',e=>{console.error('无法启动浏览器（'+chrome+'）：'+e.message);process.exit(2);});
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 let pass=0,fail=0;const ok=(c,m)=>{if(c){pass++;console.log('  ok  '+m);}else{fail++;console.log('  FAIL '+m);}};
 let page,port;

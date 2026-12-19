@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { mkdtemp, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -6,7 +7,9 @@ import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 
-const edgePath = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+// 与其他浏览器检查同一个找法：CHROME 环境变量优先，其次 Linux Chrome、Windows Chrome、Edge；可用 CHROME 指定路径
+const edgePath = [process.env.CHROME, '/usr/bin/google-chrome', 'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].filter(Boolean).find(p => existsSync(p));
+if (!edgePath) { console.error('未找到 Chrome/Edge（可用环境变量 CHROME 指定浏览器路径）'); process.exit(2); }
 const names = ['index.html', 'style.css', 'materials.js', 'core.js', 'crafting.js', 'ai.js', 'report.js', 'island3d.js', 'app.js', 'balance.js'];
 const files = new Map(await Promise.all(names.map(async name => [name, await readFile(new URL(name, import.meta.url))])));
 // lab 页面通过 ../ 引用全站统一的识别脚本和岛屿底图，测试服务器需要把它们映射到根路径。
@@ -25,12 +28,13 @@ const survivorKey = 'test-survivor-secret-8271';
 const judgeKey = 'test-reviewer-secret-5392';
 const scienceMarker = 'SCIENCE_PRIVATE_MARKER_42';
 const profile = await mkdtemp(join(tmpdir(), 'olorua-lab-cdp-'));
-console.log('Edge 临时数据及下载目录：' + profile);
+console.log('浏览器临时数据及下载目录：' + profile);
 const browser = spawn(edgePath, [
   '--headless=new', '--remote-debugging-port=0', '--user-data-dir=' + profile,
   '--no-first-run', '--no-default-browser-check', '--disable-background-networking',
   '--disable-component-update', '--disable-sync', '--disable-extensions', 'about:blank'
 ], { stdio: ['ignore', 'ignore', 'pipe'] });
+browser.on('error', err => { console.error('无法启动浏览器（' + edgePath + '）：' + err.message); process.exit(2); });
 let stderr = '';
 browser.stderr.on('data', chunk => { stderr += chunk.toString(); });
 const results = [];

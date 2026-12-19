@@ -9,8 +9,9 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const chrome = [process.env.CHROME, 'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/google-chrome'].filter(Boolean).find(p => existsSync(p));
-if (!chrome) { console.error('未找到 Chrome/Edge'); process.exit(2); }
+if (!chrome) { console.error('未找到 Chrome/Edge（可用环境变量 CHROME 指定浏览器路径）'); process.exit(2); }
 const BASE = process.env.LAB_BASE || 'https://2024-dada.github.io/SITP-text-survival';
+/* 每页检查的关键元素 id 与就绪标志集中列在这里；页面改了 id 要同步改这里（浏览器检查一跑就能发现）。 */
 const PAGES = [
   { path: '/', name: '主页', ids: ['start', 'trainConn', 'brEstimate', 'apiKey'], ready: 'window.SimBatchRun' },
   { path: '/multi.html', name: '单局观察', ids: ['setup', 'seed', 'addSurvivor', 'survivorRows', 'apiKey'], ready: 'window.SimEngine' },
@@ -21,6 +22,7 @@ const PAGES = [
 ];
 const profile = mkdtempSync(path.join(tmpdir(), 'olorua-online-'));
 const child = spawn(chrome, ['--headless=new', '--disable-gpu', '--no-sandbox', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
+child.on('error', err => { console.error('无法启动浏览器（' + chrome + '）：' + err.message); process.exit(2); });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) { pass++; console.log('  ok  ' + m); } else { fail++; console.log('  FAIL ' + m); } };
@@ -79,7 +81,7 @@ for (const page of PAGES) {
     ok(await evaluate("Array.from(document.querySelectorAll('input[type=password]')).every(k=>k.dataset.pd==='1')"),'全部 Key 输入框已接线');
     ok(await evaluate("document.querySelectorAll('#pd-provider option').length>=20 && !!document.querySelector('[data-provider=moonshot]')"),'Kimi 和其他服务商可选');
     if (page.path === '/crafting/') {
-      ok(await evaluate("window.LabCrafting && window.LabCrafting.VERSION === 'lab-crafting-1.2.0' && !!document.getElementById('craft-simulate-btn') && !!document.getElementById('craft-preview-btn') && !!document.getElementById('craft-graph')").catch(() => false), 'crafting v1.2 试跑/预览/依赖图已接入');
+      ok(await evaluate("window.LabCrafting && /^lab-crafting-/.test(window.LabCrafting.VERSION) && !!document.getElementById('craft-simulate-btn') && !!document.getElementById('craft-preview-btn') && !!document.getElementById('craft-graph')").catch(() => false), 'crafting 试跑/预览/依赖图已接入（版本号不写死，避免升级就误报）');
       ok(await evaluate("!!document.getElementById('judge-onboard-btn') && !!document.getElementById('advanced-settings') && !!document.getElementById('judge-onboarding-status')").catch(() => false), '审查员认识环节与折叠高级设置已接入');
     }
   }
