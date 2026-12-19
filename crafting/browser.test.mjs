@@ -288,7 +288,7 @@ try {
     assert.equal(await saved(),null);
     assert.equal(await evaluate("document.getElementById('plan-preview').hidden"),false);
     await sendPlan('更改调用上限',{...draft,callBudget:5000});
-    assert.equal(await evaluate("document.getElementById('call-budget').value"),'50');
+    assert.equal(await evaluate("document.getElementById('call-budget').value"),'500');
     assert.equal(await evaluate("document.getElementById('plan-start').disabled"),true);
     const recipe = {id:'trial_pack',name:'试验背篓',inputs:{fiber:100},amount:80,waste:20,time:10,effect:'节省时间',gatherMinutesSaved:3};
     await sendPlan('试不合法配方',{...draft,recipe:{...recipe,waste:200}});
@@ -508,6 +508,36 @@ try {
   const waitForHeldRequest = () => waitFor(() => evaluate('typeof window.__mockRelease === "function"'), '模拟请求进入等待');
   const releaseRequest = () => evaluate('if (window.__mockRelease) window.__mockRelease()');
 
+  await test('端到端完整创造新物品（藤蔓鱼叉）：3D选点→建局→采集→制造→轨迹→定稿→导出评估包', async () => {
+    await freshSession({ maxSteps: 5, reviewMode: 'manual' });
+    await click('trial-load-harpoon');
+    const harpoon = { id:'vine_harpoon', name:'藤蔓回收鱼叉', inputs:{ branch:600, vine:200 }, amount:700, waste:100, time:30, effect:'近岸插鱼可回收' };
+    await evaluate('document.getElementById("products-json").value=' + js(JSON.stringify({ vine_harpoon: harpoon })));
+    await click('new-btn');
+    await evaluate("window.__mockActions = [{type:'gather',material:'branch',amount:600},{type:'gather',material:'vine',amount:200},{type:'craft',product:'vine_harpoon'}]");
+    for (let stepIdx = 1; stepIdx <= 3; stepIdx++) {
+      await click('step-btn');
+      await waitFor(async () => (await saved())?.world.steps === stepIdx, '藤蔓鱼叉第 ' + stepIdx + ' 步');
+    }
+    const s = await saved();
+    assert.equal(s.world.inventory.vine_harpoon, 700, '鱼叉成品未入背包');
+    assert.equal(s.world.ledger.currentMass, s.world.ledger.initialMass, '造鱼叉后质量账不平');
+    const trailText = await evaluate("document.getElementById('ai-trail-log').textContent");
+    assert.ok(trailText.includes('vine_harpoon') && trailText.includes('branch'), '3D 轨迹日志未记录造鱼叉过程：' + trailText);
+    await set('craft-id', 'vine_harpoon');
+    await set('craft-name', '藤蔓回收鱼叉');
+    await set('craft-recipe', JSON.stringify({ inputs:{ branch:600, vine:200 }, amount:700, waste:100, time:30, effect:'近岸插鱼可回收' }));
+    await click('craft-register-btn');
+    await evaluate("document.getElementById('craft-researcher-ok').checked=true; document.getElementById('craft-reviewer-ok').checked=true;");
+    await click('craft-finalize-btn');
+    const prevDl = downloads.length;
+    await click('craft-candidate');
+    const file = await waitFor(() => downloads.slice(prevDl).find(d => d.suggestedFilename.includes('candidate_vine_harpoon') && d.state === 'completed'), '鱼叉评估包下载');
+    const bundle = JSON.parse(await readFile(join(profile, file.suggestedFilename), 'utf8'));
+    assert.equal(bundle.status, '已定稿');
+    assert.equal(bundle.evidence.length, 1);
+    assert.equal(bundle.evidence[0].status, 'success');
+  });
   await test('通用前缀不选默认服务商，手选同济或目录中其他平台', async () => {
     await freshSession();
     await set('survivor-base-url','');

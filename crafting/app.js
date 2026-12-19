@@ -584,7 +584,9 @@
   }
   function perception() {
     const p = LabCore.perceive(session.world);
-    const labels = Object.keys(p.location.resources || {}).map(k => ({ 交互代码:k, 外观:/ore|coal/.test(k) ? '颜色不同的石块，成分未知' : (LabCore.materials[k]?.name || '未辨识材料') }));
+    const labels = Object.entries(p.location.resources || {})
+      .filter(([, amt]) => amt > 0)
+      .map(([k, amt]) => ({ 交互代码:k, 外观:/ore|coal/.test(k) ? '颜色不同的石块，成分未知' : (LabCore.materials[k]?.name || '未辨识材料'), 当地可采约克: amt }));
     return { 当前位置: p.location.name, 附近线索_交互代码不证明材质: labels, 地面可见物品: Object.keys(p.location.ground || {}).map(k => LabCore.materials[k]?.name || '未辨识物品'), 可走方向: p.location.exits, 自己的物品: p.inventory, 自己的工具: p.tools, 附近设施: p.location.facilities, 模拟时间_分钟: p.timeMinutes, 近期经历: experienceFrom(session).slice(-6), 研究者干预: checked('allow-intervention') ? session.notes.filter(n => n.forSurvivor).slice(-2).map(n => n.text) : [] };
   }
   // 这里只说明可提交的接口格式，不提供研究资料、配方或后台状态；内核扩展时由其导出 actionGrammar。
@@ -691,9 +693,19 @@
   window.addEventListener('storage', event => { const changing = event.key === 'olorua.lab.in-flight-call' || event.key === KEY; if (changing && running && !busy && !(heldRequest && inFlight()?.owner === WORKER_ID)) pause('另一个 Crafting 页面已修改实验或调用状态；本页已暂停，请核对记录后继续。'); });
   async function loop() {
     if (!running) return;
+    let waitMs = Math.max(100, Number($('run-interval').value) || 100);
     try { await step(); }
-    catch (e) { pause('实验已暂停：' + e.message); flag('world', 'error', '待检查'); if (session) save(); }
-    if (running) timer = setTimeout(loop, Math.max(100, Number($('run-interval').value) || 100));
+    catch (e) {
+      const rateLimited = e && (e.status === 429 || /HTTP 429|rate limit|RPM/i.test(String(e.message || '')));
+      if (rateLimited && running) {
+        waitMs = 22000;
+        plain('run-status', '触发平台限速（HTTP 429），22 秒后自动继续下一轮（可点暂停中止）…');
+        if (session) save();
+      } else {
+        pause('实验已暂停：' + e.message); flag('world', 'error', '待检查'); if (session) save();
+      }
+    }
+    if (running) timer = setTimeout(loop, waitMs);
   }
   function run() {
     if (!session) create();
