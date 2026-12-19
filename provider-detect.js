@@ -17,6 +17,7 @@
   // 顺序：特殊前缀在前，裸 sk- 兜底放最后，避免被泛化规则先吃掉。
   var PROVIDERS = [
     { id: 'tongji', name: '同济 AGI', base: 'https://agi.tongji.edu.cn/v1', models: ['DeepSeek-V4.1-Flash'], forced: true },
+    { id: 'opencode', name: 'OpenCode Zen', base: 'https://opencode.ai/zen/v1', models: [], test: /^oc_sk_[A-Za-z0-9_-]{12,}$/ },
     { id: 'openrouter', name: 'OpenRouter', base: 'https://openrouter.ai/api/v1', models: [], test: /^sk-or-v1-[A-Za-z0-9]+$/ },
     { id: 'groq', name: 'Groq', base: 'https://api.groq.com/openai/v1', models: [], test: /^gsk_[A-Za-z0-9]+$/ },
     { id: 'modelgo', name: 'ModelGo', base: 'https://api.modelgo.ai/v1', models: [], test: /^mgk_[A-Za-z0-9]+$/ },
@@ -50,6 +51,8 @@
     { id: 'anthropic', name: 'Anthropic Claude', base: 'https://api.anthropic.com/v1', region: '国外', note: 'sk-ant- 开头可自动识别' },
     { id: 'google', name: 'Google Gemini', base: 'https://generativelanguage.googleapis.com/v1beta/openai', region: '国外', note: 'AIza 开头可自动识别' },
     { id: 'xai', name: 'xAI / Grok', base: 'https://api.grok.com/v1', region: '国外', note: 'xai- 开头可自动识别' },
+    { id: 'opencode', name: 'OpenCode Zen', base: 'https://opencode.ai/zen/v1', region: '中转', note: 'oc_sk_ 开头可自动识别；若浏览器报跨域 CORS 属服务端限制' },
+    { id: 'opencode-go', name: 'OpenCode Go', base: 'https://opencode.ai/zen/go/v1', region: '中转', note: 'OpenCode Go 订阅入口' },
     { id: 'openrouter', name: 'OpenRouter（中转）', base: 'https://openrouter.ai/api/v1', region: '中转', note: 'sk-or-v1- 开头可自动识别' },
     { id: 'groq', name: 'Groq', base: 'https://api.groq.com/openai/v1', region: '国外', note: 'gsk_ 开头可自动识别' },
     { id: 'mistral', name: 'Mistral AI', base: 'https://api.mistral.ai/v1', region: '国外', note: 'Key 前缀不公开，请在目录里选' },
