@@ -300,24 +300,26 @@
 
     const markers = sites.map(s => {
       const res = (s.stocks || []).map(x => x.resource);
-      let kind = 'other';
-      if (res.includes('R05')) kind = 'fish';
-      else if (res.includes('R06') || res.includes('R07')) kind = 'shell';
-      else if (res.includes('R02')) kind = 'fiber';
-      else if (res.includes('R01')) kind = 'wood';
-      else if (res.includes('R09')) kind = 'stone';
+      const kinds = [];
+      if (res.includes('R05')) kinds.push('fish');
+      if (res.includes('R06') || res.includes('R07')) kinds.push('shell');
+      if (res.includes('R02')) kinds.push('fiber');
+      if (res.includes('R01')) kinds.push('wood');
+      if (res.includes('R09')) kinds.push('stone');
+      if (!kinds.length) kinds.push('other');
       return {
         id: s.id, name: s.name, x: s.east_m, z: s.north_m,
-        h: sampler.elevation(s.east_m, s.north_m), kind, res
+        h: sampler.elevation(s.east_m, s.north_m), kind: kinds[0], kinds, res
       };
     });
 
     const view = { yaw: 0.48, pitch: 0.62, zoom: 1.05, tx: 0, tz: 0 };
-    const defaultFish = markers.find(m => m.kind === 'fish') || { x: -170, z: 217 };
+    const defaultFish = markers.find(m => m.kinds.includes('fish')) || { x: -170, z: 217 };
     let selected = sampler.inspect(defaultFish.x, defaultFish.z);
     let hovered = null;
     let highlightSites = [];
     let trailPoints = []; // [{x, z, step, label, status}]
+    let activeLayer = 'all'; // 'all' | 'fish' | 'shell' | 'fiber' | 'wood' | 'stone'
     let W = 640, H = 500, DPR = 1, dirty = true;
 
     function resize() {
@@ -480,24 +482,33 @@
         }
       }
 
-      // 资源斑块点位（突出近岸鱼点、贝蟹、纤维、木材、石块）
+      // 资源斑块点位：支持按图层筛选；「全部」时复合点位微偏并列显示，避免木材/贝蟹/石块被覆盖
       const colorMap = {
         fish: '#38bdf8', shell: '#c084fc', fiber: '#86efac',
         wood: '#e8b366', stone: '#cbd5e1', other: 'rgba(210,220,210,0.45)'
       };
+      const clusterOffsets = [[0, 0], [3.6, -2.2], [-3.6, -2.2], [0, 3.6], [4.2, 2.6]];
       for (let i = 0; i < markers.length; i++) {
         const m = markers[i];
         const p = project(m.x, m.h + 1.2, m.z);
         if (!p) continue;
-        const rad = m.kind === 'fish' ? 3.8 : m.kind === 'other' ? 2.0 : 2.8;
-        ctx.beginPath();
-        ctx.arc(p.sx, p.sy, rad, 0, Math.PI * 2);
-        ctx.fillStyle = colorMap[m.kind];
-        ctx.fill();
-        if (m.kind === 'fish') {
-          ctx.strokeStyle = 'rgba(10, 30, 40, 0.85)';
-          ctx.lineWidth = 1;
-          ctx.stroke();
+        const showKinds = activeLayer === 'all'
+          ? m.kinds
+          : (m.kinds.includes(activeLayer) ? [activeLayer] : []);
+        if (!showKinds.length) continue;
+        for (let k = 0; k < showKinds.length; k++) {
+          const kind = showKinds[k];
+          const off = showKinds.length > 1 ? (clusterOffsets[k] || [0, 0]) : [0, 0];
+          const rad = activeLayer !== 'all' ? 4.4 : (kind === 'fish' ? 3.5 : kind === 'other' ? 2.0 : 2.7);
+          ctx.beginPath();
+          ctx.arc(p.sx + off[0], p.sy + off[1], rad, 0, Math.PI * 2);
+          ctx.fillStyle = colorMap[kind];
+          ctx.fill();
+          if (kind === 'fish' || activeLayer !== 'all') {
+            ctx.strokeStyle = 'rgba(10, 26, 34, 0.85)';
+            ctx.lineWidth = 1;
+            ctx.stroke();
+          }
         }
       }
 
@@ -696,11 +707,22 @@
         return selected;
       },
       focusFish() {
-        const fishList = markers.filter(m => m.kind === 'fish');
+        const fishList = markers.filter(m => m.kinds.includes('fish'));
         if (!fishList.length) return selected;
         const idx = (fishList.findIndex(m => Math.hypot(m.x - selected.x, m.z - selected.z) < 5) + 1) % fishList.length;
         const m = fishList[idx];
         return this.selectPoint(m.x, m.z);
+      },
+      setLayer(layer) { activeLayer = layer || 'all'; requestDraw(); },
+      getCounts() {
+        return {
+          all: markers.length,
+          fish: markers.filter(m => m.kinds.includes('fish')).length,
+          shell: markers.filter(m => m.kinds.includes('shell')).length,
+          fiber: markers.filter(m => m.kinds.includes('fiber')).length,
+          wood: markers.filter(m => m.kinds.includes('wood')).length,
+          stone: markers.filter(m => m.kinds.includes('stone')).length
+        };
       },
       setPitch(p) { view.pitch = clamp(p, 0.22, 1.48); requestDraw(); },
       resetView() { view.yaw = 0.48; view.pitch = 0.62; view.zoom = 1.05; view.tx = 0; view.tz = 0; requestDraw(); },

@@ -1511,6 +1511,19 @@
     $('island-3d-reset').onclick = () => { topDown3d = false; island3d.resetView(); };
     $('island-3d-top').onclick = () => { topDown3d = !topDown3d; island3d.setPitch(topDown3d ? 1.46 : 0.62); };
     if ($('island-3d-clear-trail')) $('island-3d-clear-trail').onclick = () => { island3d.clearTrail(); plain('ai-trail-log', '已清空画布轨迹（实验日志仍保留）。'); };
+    if ($('island-3d-layers')) {
+      const counts = island3d.getCounts();
+      const labels = { all: '全部', fish: '蓝·鱼点', shell: '紫·贝蟹', fiber: '绿·纤维', wood: '棕·木材', stone: '灰·石块' };
+      const layerBtns = [...$('island-3d-layers').querySelectorAll('button[data-layer]')];
+      layerBtns.forEach(btn => {
+        const key = btn.dataset.layer;
+        if (counts[key] != null) btn.textContent = labels[key] + ' (' + counts[key] + ')';
+        btn.onclick = () => {
+          layerBtns.forEach(b => b.classList.toggle('primary', b === btn));
+          island3d.setLayer(key);
+        };
+      });
+    }
     sync3dTrail();
     $('trial-run-btn').onclick = run3dTrial;
     $('trial-load-harpoon').onclick = () => {
