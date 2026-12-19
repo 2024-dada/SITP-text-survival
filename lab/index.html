@@ -24,21 +24,24 @@
 <main id="top"><div class="shell bench">
 <section id="guide">
 <h1 id="hero-title">AI 工具制造实验室</h1>
-<p>观察 AI 如何采矿、做工具、搭炉和冶炼。食物、水和体力不限，耗时和用料由程序计算。矿产为模拟设定。</p>
+<p>设计物品配方，观察 AI 能否做出来、效果是否达标。和审查员商量实验条件，跑完导出给组里评估。食物、水和体力不限，矿产和效果均为模拟设定。</p>
 </section>
 <p class="hint models-help">只需填 API Key 即可：页面按 Key 开头自动识别服务商并填好接口地址；很多 Key 都以 sk- 开头分不清，属于同济 AGI 的请勾选「同济 AGI」；认不出或在用国外/中转平台的，直接在「选服务商」里选，自动填官方地址。密钥只留在当前页面内存，不写进存档或报告。</p>
 <div id="models" class="pair"><section class="panel model-card"><h3>求生者 AI · 选择行动</h3><div class="connections"><div><label for="survivor-api-key">API Key</label><input id="survivor-api-key" type="password" autocomplete="off" spellcheck="false" placeholder="仅当前页面使用"></div><div><label for="survivor-base-url">接口地址</label><input id="survivor-base-url" type="url" placeholder="填写服务商接口地址" autocomplete="url"></div><div><label for="survivor-model">模型名称</label><input id="survivor-model" type="text" list="survivor-model-list" placeholder="手动填写或获取列表"><datalist id="survivor-model-list"></datalist></div></div><div class="button-row"><button id="survivor-test-btn" type="button">测试连接</button><button id="survivor-models-btn" type="button">获取列表</button></div><p class="hint" id="survivor-connection-status" role="status" aria-live="polite">尚未测试连接。</p></section><section class="panel model-card"><h3>审查员 AI · 检查结果</h3><div class="connections"><div><label for="judge-api-key">API Key</label><input id="judge-api-key" type="password" autocomplete="off" spellcheck="false" placeholder="仅当前页面使用"></div><div><label for="judge-base-url">接口地址</label><input id="judge-base-url" type="url" placeholder="填写服务商接口地址" autocomplete="url"></div><div><label for="judge-model">模型名称</label><input id="judge-model" type="text" list="judge-model-list" placeholder="手动填写或获取列表"><datalist id="judge-model-list"></datalist></div></div><div class="button-row"><button id="judge-test-btn" type="button">测试连接</button><button id="judge-models-btn" type="button">获取列表</button><button id="judge-onboard-btn" type="button">先认识环节</button></div><p class="hint" id="judge-connection-status" role="status" aria-live="polite">尚未测试连接。</p><p class="hint" id="judge-onboarding-status" role="status" aria-live="polite">审查员尚未完成认识环节；首次审查或讨论时会先读取 crafting 与环境说明。</p></section></div>
 <p class="hint">填好两个模型后，直接告诉审查员想研究什么。密钥仅本页使用，请核实地址。讨论和测试也计入调用次数，可能收费。</p>
 <section id="planner" class="panel">
   <h3>和审查员定实验</h3>
+  <p class="hint">说出想做的物品、用途或想验证的问题。审查员会和你商量材料、环境、制作条件和测试方法。看过方案后再开局。</p>
+  <label class="check"><input type="checkbox" id="plan-use-recipe"> 带上工作台当前配方一起讨论</label>
   <div id="plan-dialog" aria-live="polite"></div>
   <div class="plan-row">
-    <textarea id="plan-input" rows="2" maxlength="1800" aria-label="研究问题或修改意见" placeholder="比如：我想看看木头少的时候，AI 还能不能做出工具。"></textarea>
-    <button id="plan-send" type="button">让审查员填参数</button>
+    <textarea id="plan-input" rows="2" maxlength="1800" aria-label="研究问题或修改意见" placeholder="比如：用藤条做个背篓，想测它能不能节省采集时间。材料怎么放比较合适？"></textarea>
+    <button id="plan-send" type="button">发送给审查员</button>
   </div>
   <p class="hint" role="status" id="plan-status">可以反复讨论。这里只准备新实验，不会改动当前实验。</p>
   <div id="plan-preview" hidden>
     <p id="plan-summary"></p>
+    <button type="button" id="plan-edit" hidden>把配方填到工作台</button>
     <button type="button" class="primary" id="plan-start">按方案开始新实验</button>
   </div>
   <button type="button" id="plan-reset" hidden>重新讨论</button>
@@ -84,12 +87,14 @@
       </div>
       <div class="craft-line craft-mass"><output id="craft-total"></output><button type="button" id="craft-balance">计算废料</button></div>
       <label for="craft-effect">用途（只作说明，不自动生效）</label><input id="craft-effect" type="text" maxlength="500">
-      <details class="craft-advanced"><summary>工具和设施要求</summary>
+      <details class="craft-advanced"><summary>工具、设施和可测试效果</summary>
         <div class="craft-weights">
           <label>工具能力<select id="craft-kind"><option value="">不需要</option><option value="cutting">切割</option><option value="impact">冲击</option><option value="edge">刃口</option></select></label>
           <label>最低值<input id="craft-min" type="number" min="0" max="6" value="0"></label>
           <label>完工设施<select id="craft-facility"><option value="">不需要</option><option value="hearth">火塘</option><option value="furnace">冶炼炉</option><option value="kiln">窑</option><option value="charcoal_pit">炭坑</option><option value="storage">仓库</option><option value="workbench">工作台</option><option value="metal_workshop">金属工坊</option></select></label>
         </div>
+        <label>每次采集节省的分钟数（新物品可填 1–10，留空无加速）<input type="number" min="1" max="10" id="craft-bonus"></label>
+        <p class="hint">仅对 gather 生效。背包需有一份完整成品，多件只取最大值。其他用途只记录设计。</p>
       </details>
       <p class="craft-help" id="craft-needs"></p>
       <details class="craft-advanced"><summary>高级设置 · 配方 JSON</summary>
@@ -98,7 +103,7 @@
       </details>
     <label class="check"><input id="craft-skip-tool" type="checkbox"> 试跑时仅验证配方本体（跳过工具门槛，会标明未验证）</label>
       <div class="craft-action-row">
-        <button id="craft-check-btn" type="button">检查配方</button><button id="craft-simulate-btn" type="button">试做一次</button><button id="craft-review-btn" type="button">请审查员给意见</button><button id="craft-register-btn" type="button" class="primary">保存为草案</button>
+        <button id="craft-check-btn" type="button">检查配方</button><button id="craft-simulate-btn" type="button">试做一次</button><button id="craft-discuss" type="button">讨论配方和环境</button><button id="craft-review-btn" type="button">请审查员给意见</button><button id="craft-register-btn" type="button" class="primary">保存为草案</button>
       </div>
       <div class="craft-output-block"><h4>系统检查 / 试跑结果</h4><p id="craft-check-output" role="status" aria-live="polite">尚未检查。</p></div>
     </section>
@@ -115,8 +120,8 @@
       </section>
 
       <section class="craft-card craft-export-card" aria-labelledby="craft-export-title">
-        <div class="craft-step-heading"><span class="craft-step-number">03</span><div><h3 id="craft-export-title">预览与导出</h3><p>分享配方用 JSON，开发接入用源码。草稿也能导出。</p></div></div>
-        <div class="craft-export-actions"><button id="craft-preview-btn" type="button">生成源码预览</button><button id="craft-export-src-btn" type="button">导出源码片段</button><button id="craft-export-json-btn" class="primary" type="button">导出 JSON</button></div>
+        <div class="craft-step-heading"><span class="craft-step-number">03</span><div><h3 id="craft-export-title">预览与导出</h3><p>提交组内评估时，导出配方、测试记录和双方意见。草稿也能导出，不会自动加入主站。</p></div></div>
+        <div class="craft-export-actions"><button type="button" class="primary" id="craft-candidate">导出物品评估包</button><button id="craft-preview-btn" type="button">生成源码预览</button><button id="craft-export-src-btn" type="button">导出源码片段</button><button id="craft-export-json-btn" type="button">导出 JSON</button></div>
         <label for="craft-source-preview">源码预览 <span class="craft-label-note">只读，可选择复制</span></label>
         <textarea id="craft-source-preview" class="craft-json craft-source-preview" rows="3" spellcheck="false" readonly placeholder="点击“生成源码预览”，检查后再复制或导出。"></textarea>
         <p class="craft-help" id="craft-export-status" role="status" aria-live="polite">导出不受检查意见或定稿状态限制。</p>

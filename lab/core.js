@@ -209,10 +209,22 @@
           if (typeof r.facility !== 'string' || !r.facility.trim()) throw new TypeError('产物 ' + id + ' 的设施要求无效');
           recipe.facility = r.facility.trim();
         }
+        if (typeof r.effect === 'string') recipe.effect = r.effect.slice(0,500);
+        if (r.gatherMinutesSaved !== undefined) {
+          if (!Number.isInteger(r.gatherMinutesSaved) || r.gatherMinutesSaved < 1 || r.gatherMinutesSaved > 10 ||
+              recipe.output !== id || own(materials,id) || id === 'wood_tool') throw Error('采集加速需独立的新产物编号，节省时间为 1–10 整数分钟');
+          recipe.gatherMinutesSaved = r.gatherMinutesSaved;
+        }
         if (r.note !== undefined) recipe.note = String(r.note).slice(0, 500);
         var inputSum = Object.keys(inputs).reduce(function (n, m) { return n + inputs[m]; }, 0);
         if (inputSum !== amount + waste) throw new TypeError('产物 ' + id + ' 质量不守恒：原料 ' + inputSum + ' g 应等于产量 ' + amount + ' + 废料 ' + waste + ' g');
         products[id] = recipe;
+      });
+      Object.keys(products).forEach(function (id) {
+        var p = products[id];
+        if (p.gatherMinutesSaved && Object.keys(products).some(function (other) {
+          return other !== id && products[other].output === id;
+        })) throw Error('加速产物不能与其他配方共用输出编号');
       });
     }
     var rng = hashSeed(seed);
@@ -363,7 +375,7 @@
       // 可做产物：只给编号、名称、所需原料和工具/设施要求，让求生者知道能造什么；数值为模拟设定。
       knownProducts: Object.keys(state.products || BUILTIN_PRODUCTS).map(function (id) {
         var r = (state.products || BUILTIN_PRODUCTS)[id];
-        return { id:id, name:r.name, inputs:r.inputs, tool:r.tool || null, facility:r.facility || null };
+        return { id:id, name:r.name, inputs:r.inputs, tool:r.tool || null, facility:r.facility || null, gatherMinutesSaved:r.gatherMinutesSaved || 0 };
       }),
       timeMinutes: state.timeMinutes, steps: state.steps,
       body: { energy: state.body.energy, food: state.body.food, water: state.body.water }
@@ -502,7 +514,16 @@
             record(event.inputs, action.material, action.amount, 'local resource');
             produce(action.material, action.amount);
             if (gatherTool) useTool(gatherTool);
-            success('采集完成', 20);
+            // 只有带足一份成品时才生效。不叠加，不改变材料产量或挖掘门槛。
+            var bonus = 0, sourceId = null;
+            if (action.type === 'gather') Object.keys(state.products || {}).forEach(function (id) {
+              var p = state.products[id];
+              if (p.gatherMinutesSaved > bonus && has(state.inventory, id, p.amount)) {
+                bonus = p.gatherMinutesSaved; sourceId = id;
+              }
+            });
+            if (bonus) event.productEffect = {id:sourceId, baseMinutes:20, savedMinutes:bonus};
+            success(bonus ? '采集完成，' + state.products[sourceId].name + ' 节省 ' + bonus + ' 分钟' : '采集完成', 20 - bonus);
             break;
           }
           case 'transport': {

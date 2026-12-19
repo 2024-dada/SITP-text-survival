@@ -102,6 +102,7 @@
       researcher: recipe.researcher === undefined ? null : recipe.researcher,
       reviewer: recipe.reviewer === undefined ? null : recipe.reviewer
     };
+    if (recipe.gatherMinutesSaved !== undefined) out.gatherMinutesSaved = recipe.gatherMinutesSaved;
     if (recipe.tool !== undefined) {
       if (!record(recipe.tool) || KINDS.indexOf(recipe.tool.kind) < 0 || !Number.isSafeInteger(recipe.tool.min) || recipe.tool.min < 0 || recipe.tool.min > 6) throw new TypeError('工具门槛无效');
       out.tool = { kind: recipe.tool.kind, min: recipe.tool.min };
@@ -141,6 +142,9 @@
     var materials = LabCore && LabCore.materials ? LabCore.materials : {};
     if (record(inputs)) Object.keys(inputs).forEach(function (m) { if (!own(materials, m)) add('warn', '原料 ' + m + ' 不在内核已登记材料中'); });
     if (recipe && recipe.output && !own(materials, recipe.output)) add('warn', '产物 ' + recipe.output + ' 不在内核已登记材料中');
+    if (recipe && recipe.gatherMinutesSaved !== undefined &&
+        (!Number.isInteger(recipe.gatherMinutesSaved) || recipe.gatherMinutesSaved < 1 || recipe.gatherMinutesSaved > 10 ||
+         own(materials,id) || (recipe.output && recipe.output !== id))) add('error','采集加速需要独立的新产物编号和 1–10 整数分钟');
     if (recipe && recipe.tool) {
       if (KINDS.indexOf(recipe.tool.kind) < 0) add('error', '工具能力种类无效');
       else if (!Number.isSafeInteger(recipe.tool.min) || recipe.tool.min < 0 || recipe.tool.min > 6) add('error', '工具门槛应为 0–6 的整数等级');
@@ -204,7 +208,7 @@
 
   // 内容：稳定指纹（字段排序后序列化再取哈希），供版本化与差异比对。
   function fingerprint(recipe) {
-    var core = { id:recipe.id, name:recipe.name, inputs:recipe.inputs, output:recipe.output, amount:recipe.amount,
+    var core = { gatherMinutesSaved:recipe.gatherMinutesSaved, id:recipe.id, name:recipe.name, inputs:recipe.inputs, output:recipe.output, amount:recipe.amount,
       waste:recipe.waste, time:recipe.time, tool:recipe.tool || null, facility:recipe.facility || null,
       category:recipe.category || '其它', tags:(recipe.tags || []).slice(), depends:(recipe.depends || []).slice(), effect:recipe.effect || '' };
     var s = JSON.stringify(core, function (k, v) {
@@ -365,6 +369,7 @@
     if (recipe.category && recipe.category !== '其它') parts.push('category:' + JSON.stringify(recipe.category));
     if (recipe.tags && recipe.tags.length) parts.push('tags:' + JSON.stringify(recipe.tags));
     if (recipe.depends && recipe.depends.length) parts.push('depends:' + JSON.stringify(recipe.depends));
+    if (recipe.gatherMinutesSaved !== undefined) parts.push('gatherMinutesSaved:' + JSON.stringify(recipe.gatherMinutesSaved));
     if (recipe.effect) parts.push('effect:' + JSON.stringify(recipe.effect));
     if (recipe.note) parts.push('note:' + JSON.stringify(recipe.note));
     if (!options.pretty) return id + ': Object.freeze({ ' + parts.join(', ') + ' })';

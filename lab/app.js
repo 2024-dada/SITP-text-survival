@@ -171,10 +171,28 @@
   const levels = {none:'无预设技术',basic:'基础技术',intermediate:'中等技术',advanced:'较高技术'};
   const reviews = {end:'结束后审查',step:'每步审查',interval:'定期审查',manual:'手动审查'};
   const resources = Object.keys(LabCore.create({seed:1}).locations.camp.resources);
-  const proposalExample = {reply:'方案理由及尚需确认的问题', question:'可观察的研究问题', direction:'给求生者的任务，不透露答案', seed:1, maxSteps:20, resourceScale:1, wear:true, regeneration:false, techLevel:'none', carry:false, reviewMode:'end', frequency:5, quantities:{}};
+  const proposalExample = {reply:'方案理由及尚需确认的问题', question:'可观察的研究问题', direction:'给求生者的任务，不透露答案', seed:1, maxSteps:20, resourceScale:1, wear:true, regeneration:false, techLevel:'none', carry:false, reviewMode:'end', frequency:5, quantities:{}, distribution:{}, recipe:null, testPlan:'如何判断成功，观察什么，对照条件是什么'};
+  const sites = {camp:'营地',grove:'林地',quarry:'岩地'};
+  const facilities = {hearth:'火塘',furnace:'冶炼炉',kiln:'窑',charcoal_pit:'炭坑',workbench:'工作台',storage:'仓库',metal_workshop:'金属工坊'};
+  function validateDesign(r) {
+    const keys = ['id','name','inputs','amount','waste','time','effect','note','facility','tool','gatherMinutesSaved'];
+    if (!record(r) || Object.keys(r).some(k=>!keys.includes(k)) ||
+        !/^[a-z][a-z0-9_]{0,39}$/.test(r.id) || typeof r.id !== 'string' ||
+        ['constructor','prototype','wood_tool'].includes(r.id) ||
+        (Object.hasOwn(LabCore.materials,r.id) && !Object.hasOwn(LabCore.BUILTIN_PRODUCTS,r.id)) ||
+        !record(r.inputs) || Object.keys(r.inputs).some(k=>k===r.id || !Object.hasOwn(LabCore.materials,k)) ||
+        (r.tool !== undefined && (!record(r.tool) || Object.keys(r.tool).some(k=>!['kind','min'].includes(k)))) ||
+        (r.facility !== undefined && !Object.hasOwn(facilities,r.facility)) ||
+        ['effect','note'].some(k=>r[k] !== undefined && (typeof r[k] !== 'string' || r[k].length>500))) {
+      throw Error('配方含未知材料、设施或字段，请让审查员换用实验室已有规则。');
+    }
+    const check = LabCrafting.review(r);
+    if (!check.ok) throw Error(check.grouped.error.join('；'));
+  }
   function parseProposal(text) {
     const parsed = LabAI.parseAction(text.trim().replace(/^\x60{3}(?:json)?\s*/i,'').replace(/\s*\x60{3}$/,''));
     const p = parsed.value;
+    if (p && Object.keys(p).length === 1 && typeof p.reply === 'string' && p.reply.trim() && p.reply.length <= 1500) return p;
     const whole = (x, max) => Number.isSafeInteger(x) && x >= 1 && x <= max;
     if (!p || Object.keys(p).some(k => !Object.hasOwn(proposalExample,k)) ||
       !['reply','question','direction'].every(k => typeof p[k] === 'string' && p[k].trim() && p[k].length <= 1500) ||
@@ -186,18 +204,22 @@
       Object.keys(p.quantities).some(key => !resources.includes(key))) {
       throw Error('审查员返回的参数不完整或包含不支持的设置，请重新发送。');
     }
+    if (p.recipe != null) validateDesign(p.recipe);
+    if (p.testPlan !== undefined && (typeof p.testPlan !== 'string' || p.testPlan.length>1500)) throw Error('测试方法应为简短文字');
     LabCore.create(worldConfig(p));
     return p;
   }
   function worldConfig(p) {
-    return {seed:p.seed,maxSteps:p.maxSteps,resourceScale:p.resourceScale,wear:p.wear,regeneration:p.regeneration,materialQuantities:p.quantities};
+    return {seed:p.seed,maxSteps:p.maxSteps,resourceScale:p.resourceScale,wear:p.wear,regeneration:p.regeneration,materialQuantities:p.quantities,
+      materialDistribution:p.distribution, products:p.recipe ? {[p.recipe.id]:p.recipe} : undefined};
   }
   function planFields(p) {
     return {'research-question':p.question,'research-direction':p.direction,'seed':p.seed,'action-budget':p.maxSteps,
       'initial-resources':p.resourceScale,'enable-wear':p.wear,'enable-regeneration':p.regeneration,
       'initial-tech-level':p.techLevel,'carry-experience':p.carry,'review-mode':p.reviewMode,'review-frequency':p.frequency,
       'material-types-json':'','material-quantities-json':Object.keys(p.quantities).length ? JSON.stringify(p.quantities) : '',
-      'material-distribution-json':''};
+      'material-distribution-json':p.distribution ? JSON.stringify(p.distribution) : '',
+      'products-json':p.recipe ? JSON.stringify({[p.recipe.id]:p.recipe}) : ''};
   }
   function fillFields(values) {
     for (const [id,v] of Object.entries(values)) {
@@ -207,14 +229,22 @@
   }
   function describePlan(p) {
     const amounts = Object.entries(p.quantities).map(([k,v]) => (LabCore.materials[k]?.name || k) + ' ' + v + ' 克');
+    const r = p.recipe;
+    const spread = Object.entries(p.distribution || {}).flatMap(([site,m])=>Object.entries(m).map(([k,v])=>sites[site]+' '+(LabCore.materials[k]?.name || k)+' '+Number((100*v).toFixed(3))+'%'));
     return [p.question, '求生者任务：' + p.direction,
       '种子 ' + p.seed + ' · 最多 ' + p.maxSteps + ' 步 · ' + levels[p.techLevel] + ' · ' + (p.carry ? '继承经验' : '不继承经验'),
       '资源 ×' + p.resourceScale + ' · ' + (p.wear ? '有磨损' : '无磨损') + ' · ' + (p.regeneration ? '有限再生' : '不再生'),
-      '默认分布' + (amounts.length ? '，单独指定总量：' + amounts.join('、') : '') + ' · ' + (p.reviewMode === 'interval' ? '每 ' + p.frequency + ' 步审查' : reviews[p.reviewMode])].join('\n');
+      (spread.length ? spread.join('、') : '默认分布') + (amounts.length ? '，单独指定总量：' + amounts.join('、') : '') + ' · ' + (p.reviewMode === 'interval' ? '每 ' + p.frequency + ' 步审查' : reviews[p.reviewMode]),
+      r && ('试验配方：'+r.name+'（'+r.id+'）'+(Object.hasOwn(LabCore.BUILTIN_PRODUCTS,r.id)?' · 本局覆盖同名内置配方':'')),
+      r && (Object.entries(r.inputs).map(([k,v])=>LabCore.materials[k].name+' '+v+' 克').join(' + ')+' → 成品 '+r.amount+' 克，废料 '+(r.waste||0)+' 克，耗时 '+r.time+' 分钟'),
+      r?.tool && ('工具：'+r.tool.kind+' ≥ '+r.tool.min), r?.facility && ('需完工：'+facilities[r.facility]),
+      r?.effect && ('设计用途：'+r.effect), r && (r.gatherMinutesSaved ? '实测规则：携带一份成品，采集从 20 分钟降至 '+(20-r.gatherMinutesSaved)+' 分钟（模拟）' : '本局只验证制造，不自动实现设计用途。'),
+      p.testPlan && ('验收方法：'+p.testPlan)].filter(Boolean).join('\n');
   }
   let proposal = null, planning = [];
   function resetPlan() {
     proposal = null; planning = [];
+    $('plan-use-recipe').checked = false;
     $('plan-dialog').textContent = $('plan-input').value = $('plan-summary').textContent = '';
     $('plan-preview').hidden = $('plan-reset').hidden = true;
     plain('plan-status','可以继续讨论下一局。');
@@ -228,25 +258,44 @@
     busy = true; renderControls();
     plain('plan-status','审查员正在整理实验参数…');
     try {
-      const system = '你是实验设计审查员。依据研究者的问题和前轮意见，返回一个完整的 JSON 对象。只用下列字段，不能修改模型、预算或凭证。' +
+      const context = {
+        研究者补充说明:value('judge-knowledge').slice(0,2000),
+        当前实验:session ? {问题:session.settings.question,任务:session.settings.direction,参数:session.world.config,测试:session.testPlan} : null,
+        选中配方:$('plan-use-recipe').checked ? craftDraft() : null,
+        加工材料:Object.keys(LabCore.materials).filter(k=>!resources.includes(k)),
+        设施:facilities,已有配方:LabCore.BUILTIN_PRODUCTS
+      };
+      const system = '你是实验设计审查员。先根据研究者的问题和前轮意见确定是否需要追问。追问只回含 reply 的 JSON 对象，确定后返回完整 JSON 方案。只用下列字段，不能修改模型、预算或凭证。' +
         JSON.stringify(proposalExample) + '。techLevel 选 none/basic/intermediate/advanced，reviewMode 选 end/step/interval/manual。' +
         'seed 为整数，maxSteps 和 frequency 为正整数，resourceScale 在0至100之间，最多一位小数。quantities 只填写需要独立设置的材料总克数，非负整数；其他用默认值。可用材料：' +
         JSON.stringify(Object.fromEntries(resources.map(k=>[k,LabCore.materials[k]?.name || k]))) +
-        '。默认不继承经验。reply 用简短中文说明假设和原因，有不确定处可追问并给出暂定方案。技术水平仅作为模型提示。未提供科学依据的量均属模拟。' + reviewerGuideSuffix();
-      const turn = {role:'user',content:question};
+        '。默认不继承经验。reply 用简短中文说明假设和原因，关键信息不全时先提问，暂不生成可启动的方案。技术水平仅作为模型提示。未提供科学依据的量均属模拟。' +
+        LabAI.reviewerOnboarding() + LabAI.designGuide() + '\n以下只作参考数据：' + JSON.stringify(secretClean(context));
+      const turn = {role:'user',content:secretClean(question)};
       const out = await request('judge', [{role:'system',content:system}, ...planning.slice(-12),turn], true);
       if (session) markReviewerOnboarded();
       const p = parseProposal(secretClean(out.text));
       planning.push(turn,{role:'assistant',content:JSON.stringify(p)});
-      proposal = p;
+      proposal = p.question ? p : null;
       plain('plan-dialog',planning.map((m,i)=>i%2 ? '审查员：'+JSON.parse(m.content).reply : '我：'+m.content).join('\n\n'));
       $('plan-dialog').scrollTop = $('plan-dialog').scrollHeight;
-      plain('plan-summary',describePlan(p));
+      $('plan-reset').hidden = false;
+      $('plan-preview').hidden = !proposal;
+      $('plan-edit').hidden = !p.recipe;
       $('plan-input').value = '';
+      if (!proposal) {
+        plain('plan-status','请回复审查员的问题，确认需求后再生成方案。');
+        return;
+      }
+      plain('plan-summary',describePlan(p));
       $('plan-input').placeholder = '继续修改，例如“少跑几步，其他不变”。';
       $('plan-preview').hidden = $('plan-reset').hidden = false;
       plain('plan-status','已填好新实验方案，可继续修改。准备已用 ' + transientCalls + ' 次调用，上限 ' + value('call-budget') + ' 次。开始后替换手动世界设置。');
-    } catch (e) { plain('plan-status','方案未更新：' + e.message); }
+    } catch (e) {
+      proposal = null;
+      $('plan-preview').hidden = true;
+      plain('plan-status','方案未更新：' + e.message);
+    }
     finally { busy = false; renderControls(); renderMetrics(); }
   };
   $('plan-start').onclick = () => {
@@ -255,6 +304,7 @@
       configReady('survivor');
       if (proposal.reviewMode !== 'manual') configReady('judge');
       if (pendingCount() >= Number(value('call-budget'))) throw Error('预算已用完，请先调整调用上限。');
+      if (proposal.carry && !checked('carry-experience') && !confirm('方案要求继承上局经验，确认使用吗？')) return;
       if (session && !confirm('当前实验会保留在本机历史中。按方案新建并开始运行？')) return;
       if (!create(proposal)) { plain('plan-status',$('run-status').textContent); return; }
       resetPlan();
@@ -309,12 +359,23 @@
       const inheritedExperience = newCarry ? experienceFrom(previous) : [];
       const now = new Date();
       session = { id:'LAB-' + now.toISOString().replace(/[-:.TZ]/g, '') + '-' + String(config.seed), created:now.toISOString(), world, initialWorld:clone(world), settings:{ direction:newDirection, techLevel:newTechLevel, carryExperience:newCarry }, inheritedExperience, reviews:[], chats:[], sources:clone(initialSources), notes:[], usage:{ calls:transientCalls, unmeasuredCalls:transientCalls, prompt:0, completion:0, knownReplies:0, unknownReplies:0 }, endReviewed:false, reviewerOnboarded:false, revision:0 };
+      if (plan) {
+        session.testPlan = plan.testPlan || '';
+        session.designDiscussion = planning.map(m=>({role:m.role,content:m.role==='user' ? m.content : JSON.parse(m.content).reply}));
+        if (plan.recipe) session.crafting = [{...plan.recipe,status:'草稿',researcher:null,reviewer:null,judgeOpinion:plan.reply}];
+      }
       if (!save()) { fillFields(prior); session = previous; throw Error('新实验未能保存，保留原实验'); }
       try { localStorage.setItem(PENDING_CALLS, '0'); } catch (_) { storageBlocked = true; throw Error('实验已保存，但预备调用计数未能清零；已暂停，请检查存储'); }
       transientCalls = 0; generation++; running = false;
       flag('world', 'ok', '已创建'); flag('resources', 'ok', '已初始化');
       flag('judge', 'idle', '本地规则'); flag('tools', 'idle', '待运行'); flag('review', 'idle', '待审查');
-      plain('run-status', '实验已创建。配置模型后可单步或自动运行。'); render(); return true;
+      plain('run-status', '实验已创建。配置模型后可单步或自动运行。'); render();
+      if (plan?.recipe) {
+        picker.value = 'draft:'+plan.recipe.id;
+        selectRecipe(session.crafting[0]);
+        plain('craft-status','已加入本局试验目录。定稿和正式采用需另行确认。');
+      }
+      return true;
     } catch (e) { running = false; plain('run-status', '无法创建实验：' + e.message); render(); return false; }
   }
   function preserveStale(text) {
@@ -452,7 +513,7 @@
     else reviewerOnboardedTransient = true;
   }
   function reviewContext() {
-    return secretClean({ experimentId: session.id, rules: LabCore.VERSION, world: session.world, materials: LabMaterials.materials, question: session.settings.question, sources: session.sources, priorReviews: session.reviews, guidance: $('judge-knowledge').value, roadmap: '材料科学调研、材料底板、加工推理、工具设施、自主探索经验、科学审查与对照。均待验证。' });
+    return secretClean({ experimentId: session.id, rules: LabCore.VERSION, testPlan:session.testPlan, designs:session.crafting, discussion:session.designDiscussion, world: session.world, materials: LabMaterials.materials, question: session.settings.question, sources: session.sources, priorReviews: session.reviews, guidance: $('judge-knowledge').value, roadmap: '材料科学调研、材料底板、加工推理、工具设施、自主探索经验、科学审查与对照。均待验证。' });
   }
   async function review(reason) {
     if (!session) throw Error('请先创建或恢复实验。');
@@ -554,7 +615,7 @@
   }
   function renderControls() {
     for (const id of ['plan-send','plan-input','plan-reset']) $(id).disabled = busy || running;
-    $('plan-start').disabled = busy || running || !!value('plan-input').trim();
+    $('plan-start').disabled = !proposal || busy || running || !!value('plan-input').trim();
     plain('header-status', running ? '运行中' : busy ? '处理中' : session ? '已暂停' : '等待开始');
     $('pause-btn').disabled = !running; $('run-btn').disabled = running || busy; $('step-btn').disabled = running || busy; $('start-btn').disabled = busy || running; $('new-btn').disabled = busy || running; $('restore-btn').disabled = busy || running; }
   let logSession, lastEvent, drawnSteps = 0;
@@ -674,7 +735,7 @@
     try { archives = JSON.parse(localStorage.getItem(ARCHIVE) || '[]'); if (!Array.isArray(archives)) archives = []; } catch (_) {}
     const pending = (session.reviews || []).filter(x => x.status === '待研究者复核');
     const nextPlan = pending.length ? '请研究者核对以下未处理意见，再决定是否设计下一轮实验；当前没有新增已验证规则。' : '尚无可直接执行的下一轮建议；请先选定一个材料或资源条件作对照。';
-      return { experiment:{ id:session.id, purpose:session.settings.question, direction:session.settings.direction || pending[0]?.description || '', created:session.created, model:session.settings.models, initialWorld:session.initialWorld || null, inheritedExperience:session.inheritedExperience || [] }, world:session.world, products:session.world.products || LabCore.BUILTIN_PRODUCTS, crafting:(session.crafting || []).map(x => ({ id:x.id, name:x.name, inputs:x.inputs, amount:x.amount, waste:x.waste, time:x.time, note:x.note, status:x.status, researcher:x.researcher, reviewer:x.reviewer, judgeOpinion:x.judgeOpinion, checkSummary:x.checkSummary })), config:session.settings, reviews:session.reviews, reviewHighlights:session.reviewHighlights || [], chat:session.chats, sources:session.sources, usage:session.usage, roadmap:{ status:'待验证：本地规则与模拟接口；尚无真实付费模型长跑或科学验收；核心为粗分类，部分材料及行为尚未实现。', next:nextPlan, phases:LabPhaseStatus() }, autoSummary:autoSummary(), boundary:BETA, credentials:{ apiKey:readModel('survivor').key, secretKey:readModel('judge').key } };
+      return { testPlan:session.testPlan, designDiscussion:session.designDiscussion, experiment:{ id:session.id, purpose:session.settings.question, direction:session.settings.direction || pending[0]?.description || '', created:session.created, model:session.settings.models, initialWorld:session.initialWorld || null, inheritedExperience:session.inheritedExperience || [] }, world:session.world, products:session.world.products || LabCore.BUILTIN_PRODUCTS, crafting:(session.crafting || []).map(x => ({ id:x.id, name:x.name, inputs:x.inputs, tool:x.tool, facility:x.facility, effect:x.effect, gatherMinutesSaved:x.gatherMinutesSaved, amount:x.amount, waste:x.waste, time:x.time, note:x.note, status:x.status, researcher:x.researcher, reviewer:x.reviewer, judgeOpinion:x.judgeOpinion, checkSummary:x.checkSummary })), config:session.settings, reviews:session.reviews, reviewHighlights:session.reviewHighlights || [], chat:session.chats, sources:session.sources, usage:session.usage, roadmap:{ status:'待验证：本地规则与模拟接口；尚无真实付费模型长跑或科学验收；核心为粗分类，部分材料及行为尚未实现。', next:nextPlan, phases:LabPhaseStatus() }, autoSummary:autoSummary(), boundary:BETA, credentials:{ apiKey:readModel('survivor').key, secretKey:readModel('judge').key } };
   }
   function researchData() {
     const data = reportData(); data.daily = session.daily || []; data.notes = session.notes || []; data.archives = []; try { const a = JSON.parse(localStorage.getItem(ARCHIVE) || '[]'); if (Array.isArray(a)) data.archives = a; } catch (_) {} return data;
@@ -707,7 +768,7 @@
     try {
       configReady('judge');
       const out = await request('judge', [
-        { role:'system', content:LabAI.reviewerSystemPrompt() + '\n\n【认识环节 · 首次接入必读】请先完整阅读以下留给审查员的网站与 crafting 说明，再回复确认。\n' + LabAI.reviewerOnboarding() },
+        { role:'system', content:LabAI.discussionGuide() + '\n\n【认识环节 · 首次接入必读】请先完整阅读以下留给审查员的网站与 crafting 说明，再回复确认。\n' + LabAI.reviewerOnboarding() },
         { role:'user', content:'这是你的认识环节：请先阅读并确认你已了解本网站、crafting 全套配置与模拟环境设置，然后再继续。' }
       ]);
       if (session) { session.reviewerOnboarded = true; save(); } else reviewerOnboardedTransient = true;
@@ -753,7 +814,7 @@
     $('chat-input').value = ''; render();
     try {
       const recent = session.chats.slice(-12).map(x => ({ role:x.role === 'user' ? 'user' : 'assistant', content:x.content }));
-      const out = await request('judge', [{ role:'system', content:LabAI.reviewerSystemPrompt() + '\n本次是与研究者讨论，先核对引用的行动，按需整理已有资料，注明依据和资料编号。缺少证据标注待查。用通俗文字回答并区分事实、模拟设定、推测和待查；不要虚构来源。' + reviewerGuideSuffix() }, { role:'system', content:JSON.stringify(reviewContext()) }, ...(event ? [{ role:'system', content:'引用行动：' + JSON.stringify(event) }] : []), ...(source ? [{ role:'system', content:'引用资料编号 ' + sourceNumber + '：' + JSON.stringify(source) }] : []), ...recent]);
+      const out = await request('judge', [{ role:'system', content:LabAI.discussionGuide() + '\n本次是与研究者讨论，先核对引用的行动，按需整理已有资料，注明依据和资料编号。缺少证据标注待查。用通俗文字回答并区分事实、模拟设定、推测和待查；不要虚构来源。' + reviewerGuideSuffix() }, { role:'system', content:JSON.stringify(reviewContext()) }, ...(event ? [{ role:'system', content:'引用行动：' + JSON.stringify(event) }] : []), ...(source ? [{ role:'system', content:'引用资料编号 ' + sourceNumber + '：' + JSON.stringify(source) }] : []), ...recent]);
       markReviewerOnboarded();
       session.chats.push({ role:'assistant', content:secretClean(out.text), step:event ? n : null, source:source ? sourceNumber : null });
       if (!save()) { session.chats.pop(); throw Error('回复未能保存'); }
@@ -814,7 +875,7 @@
     const kind = $('craft-kind'), facility = $('craft-facility');
     $('craft-min').disabled = !kind.value;
     plain('craft-needs', [data.tool && '需要' + (kind.selectedOptions[0]?.text || data.tool.kind) + '能力 ≥ ' + data.tool.min,
-      data.facility && '需完工：' + (facility.selectedOptions[0]?.text || data.facility),data.note].filter(Boolean).join(' · '));
+      data.facility && '需完工：' + (facility.selectedOptions[0]?.text || data.facility),data.gatherMinutesSaved && '采集节省 '+data.gatherMinutesSaved+' 分钟',data.note].filter(Boolean).join(' · '));
   }
   function loadFields() {
     clearDecision();
@@ -825,6 +886,7 @@
       for (const pair of Object.entries(data.inputs || {})) addIngredient(...pair);
       if (!rows.children.length) addIngredient();
       for (const k of fields) $('craft-'+k).value = data[k] ?? '';
+      $('craft-bonus').value = data.gatherMinutesSaved ?? '';
       $('craft-kind').value = data.tool?.kind || '';
       $('craft-min').value = data.tool?.min ?? 0;
       $('craft-facility').value = data.facility || '';
@@ -866,6 +928,19 @@
     selectRecipe(type === 'draft' ? craftFind(id) : builtins.find(x => x.id === id));
     plain('craft-status', type === 'draft' ? '已打开保存的版本。' : '编辑后保存为本局设计，内置配方不变。');
   };
+  $('craft-discuss').onclick = () => {
+    $('plan-use-recipe').checked = true;
+    if (!value('plan-input').trim()) $('plan-input').value = '请根据工作台的配方和我讨论制作环境、效果和测试方法。';
+    $('planner').scrollIntoView(); $('plan-input').focus();
+  };
+  $('plan-edit').onclick = () => {
+    if (!proposal?.recipe || busy || running) return;
+    if (!confirm('将方案填入工作台，替换未保存的输入？不会修改本局规则。')) return;
+    picker.value = '';
+    selectRecipe(proposal.recipe);
+    $('crafting').scrollIntoView();
+    plain('craft-status','已填入工作台。手动改动后，请点“讨论配方和环境”更新开局方案。');
+  };
   $('craft-add').onclick = () => { addIngredient(); syncRecipe(); rows.lastChild.firstChild.focus(); };
   $('craft-balance').onclick = () => {
     const difference = refreshAmounts() - Number(value('craft-amount'));
@@ -876,7 +951,10 @@
   function changeRequirements(event) {
     try {
       const data = readRaw();
-      if (event.target.id === 'craft-facility') {
+      if (event.target.id === 'craft-bonus') {
+        if (value('craft-bonus')) data.gatherMinutesSaved = Number(value('craft-bonus'));
+        else delete data.gatherMinutesSaved;
+      } else if (event.target.id === 'craft-facility') {
         if (value('craft-facility')) data.facility = value('craft-facility');
         else delete data.facility;
       } else if (value('craft-kind')) data.tool = {kind:value('craft-kind'), min:Number(value('craft-min'))};
@@ -886,7 +964,7 @@
       showRequirements(data);
     } catch { plain('craft-status','请先修正高级设置中的 JSON'); }
   }
-  $('craft-kind').onchange = $('craft-facility').onchange = $('craft-min').oninput = changeRequirements;
+  $('craft-bonus').oninput = $('craft-kind').onchange = $('craft-facility').onchange = $('craft-min').oninput = changeRequirements;
   rawRecipe.oninput = rawRecipe.onchange = loadFields;
   rows.oninput = syncRecipe;
   for (const k of fields) $('craft-'+k).oninput = syncRecipe;
@@ -1016,8 +1094,8 @@
     busy = true; renderControls();
     try {
       const r = LabCrafting.review(draft);
-      const prompt = '请审查以下产物配方草案的指标（原料、产量、废料、耗时、工具/设施门槛、命名与说明）。这些指标由你和研究员共同决定，不是系统硬性规定。请指出不合理或需确认的地方，给出建议；区分事实、模拟设定与推测，不虚构来源。系统检查意见如下：\n' + formatIssues(r) + '\n\n草案：\n' + JSON.stringify(draft);
-      const out = await request('judge', [{ role:'system', content:LabAI.reviewerSystemPrompt() + reviewerGuideSuffix() }, { role:'user', content:prompt }]);
+      const prompt = '本局目标与环境：' + JSON.stringify(secretClean({question:session.settings.question,config:session.world.config,testPlan:session.testPlan})) + '。请审查以下产物配方草案的指标（原料、产量、废料、耗时、工具/设施门槛、命名与说明）。这些指标由你和研究员共同决定，不是系统硬性规定。请指出不合理或需确认的地方，给出建议；区分事实、模拟设定与推测，不虚构来源。系统检查意见如下：\n' + formatIssues(r) + '\n\n草案：\n' + JSON.stringify(draft);
+      const out = await request('judge', [{ role:'system', content:LabAI.discussionGuide() + reviewerGuideSuffix() }, { role:'user', content:prompt }]);
       markReviewerOnboarded();
       if (sentSession !== session || sentRevision !== editorRevision || recipeKey(draft) !== recipeKey(craftDraft())) {
         plain('craft-status','配方已变更，旧意见未写入，请重新审查。');
@@ -1061,6 +1139,31 @@
       plain('craft-export-status', '已导出源码片段，可加入 core.js 的 BUILTIN_PRODUCTS；系统不拦截导出，是否采用由双方决定。');
     } catch (e) { plain('craft-export-status', '导出失败：' + e.message); }
   });
+  $('craft-candidate').onclick = () => {
+    try {
+      const draft = craftDraft(), saved = craftFind(draft.id);
+      const same = saved && recipeKey(saved) === recipeKey(draft);
+      const active = session?.world.config?.products?.[draft.id] || LabCore.BUILTIN_PRODUCTS[draft.id];
+      // 只关联当前实际执行的规则，不能把同名旧配方的结果算给新草案。
+      const ruleKey = p => JSON.stringify([Object.entries(p.inputs).sort(),p.output || draft.id,
+        p.amount,p.waste ?? 0,p.time,p.tool?.kind,p.tool?.min,p.facility,p.gatherMinutesSaved]);
+      const matched = !!(session && active && ruleKey(active) === ruleKey(draft));
+      const evidence = matched ? session.world.events.filter(e =>
+        (e.action?.type === 'craft' && e.action.product === draft.id) || e.productEffect?.id === draft.id
+      ).map(e=>({step:e.step,action:e.action,status:e.status,reason:e.reason,time:e.time,
+        productEffect:e.productEffect,massBalance:e.massBalance})) : [];
+      const bundle = secretClean({
+        purpose:'组内评估，未接入主站。参数为模拟设定。', rules:LabCore.VERSION,
+        products:{[draft.id]:draft}, review:LabCrafting.review(draft).issues,
+        status:same ? saved.status : '未保存版本',
+        agreement:same ? {researcher:saved.researcher,reviewer:saved.reviewer,opinion:saved.judgeOpinion} : null,
+        experiment:matched ? {id:session.id,question:session.settings.question,testPlan:session.testPlan} : null,
+        evidence, note:evidence.length ? '仅列本局对应规则下的制作与触发记录，请核实是否达标。' : '没有匹配的本局制作或效果证据。'
+      });
+      download('OloruaLab_candidate_'+draft.id+'.json',JSON.stringify(bundle,null,2),'application/json');
+      plain('craft-export-status','评估包已导出。'+bundle.note);
+    } catch (e) { plain('craft-export-status','评估包未导出：'+e.message); }
+  };
   $('craft-export-json-btn').addEventListener('click', () => {
     try {
       const draft = craftDraft();

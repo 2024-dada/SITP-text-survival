@@ -538,3 +538,17 @@ test('旧存档无 products 字段时，perceive 与 craft 回退到内置产物
   s.ledger.currentMass = Object.values(s.inventory).reduce((a, b) => a + b, 0);
   assert.equal(core.act(s, { type: 'craft', product: 'cord' }).ok, true, 'craft 应回退到内置产物正常结算');
 });
+
+test('新局背篓先制造再携带，采集计时有对照，其他动作不加速', () => {
+  const pack={name:'试验背篓',inputs:{fiber:100},amount:80,waste:20,time:10,gatherMinutesSaved:3};
+  const w=core.create({seed:1,products:{trial_pack:pack},materialQuantities:{fiber:1000},materialDistribution:{camp:{fiber:1}}});
+  const gather={type:'gather',material:'fiber',amount:100};
+  assert.equal(core.act(w,gather).event.time.duration,20);
+  assert.ok(core.act(w,{type:'craft',product:'trial_pack'}).ok);
+  const e=core.act(w,gather).event;
+  assert.equal(e.time.duration,17);
+  assert.equal(e.productEffect.id,'trial_pack');
+  assert.equal(e.massBalance.before,e.massBalance.after);
+  assert.equal(core.act(w,{...gather,type:'pickup'}).event.time.duration,20);
+  assert.throws(()=>core.create({seed:1,products:{trial_pack:{...pack,gatherMinutesSaved:20}}}));
+});
