@@ -13,6 +13,35 @@
   }
   try { applyTheme(localStorage.getItem(THEME_KEY) || 'forest'); } catch (_) { applyTheme('forest'); }
   if (themeSelect) themeSelect.addEventListener('change', () => applyTheme(themeSelect.value));
+  // 全屏审查员聊天与详细设置弹窗切换
+  let fsBackdrop = null;
+  function setPlannerFullscreen(open) {
+    const hub = $('planner'), btn = $('planner-fullscreen-btn');
+    if (!hub) return;
+    const next = !!open;
+    hub.classList.toggle('is-fullscreen', next);
+    if (btn) {
+      btn.setAttribute('aria-expanded', String(next));
+      btn.textContent = next ? '✕ 退出全屏（Esc）' : '⛶ 全屏聊天与设置';
+    }
+    if (next) {
+      if (!fsBackdrop) {
+        fsBackdrop = document.createElement('div');
+        fsBackdrop.id = 'fullscreen-backdrop';
+        fsBackdrop.onclick = () => setPlannerFullscreen(false);
+        document.body.append(fsBackdrop);
+      }
+      fsBackdrop.hidden = false;
+      document.body.style.overflow = 'hidden';
+    } else {
+      if (fsBackdrop) fsBackdrop.hidden = true;
+      document.body.style.overflow = '';
+    }
+  }
+  if ($('planner-fullscreen-btn')) $('planner-fullscreen-btn').addEventListener('click', () => setPlannerFullscreen(!$('planner').classList.contains('is-fullscreen')));
+  if ($('open-chat-from-bench')) $('open-chat-from-bench').addEventListener('click', () => { setPlannerFullscreen(true); $('plan-input')?.focus(); });
+  if ($('plan-dialog')) $('plan-dialog').addEventListener('click', () => { if (!$('planner').classList.contains('is-fullscreen')) setPlannerFullscreen(true); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('planner')?.classList.contains('is-fullscreen')) setPlannerFullscreen(false); });
   const KEY = 'olorua.lab.session.v1';
   const ARCHIVE = 'olorua.lab.archives.v1';
   const PENDING_CALLS = 'olorua.lab.pending-calls.v1';
@@ -1582,7 +1611,7 @@
       $('plan-use-recipe').checked = true;
       $('plan-input').value = '我在 3D 地图选了' + pt.zoneName + '（东' + pt.x + 'm,北' + pt.z + 'm,海拔' + pt.elevation + 'm）测试当前配方，' +
         (lastTrialText ? '0费用对照结果：\n' + lastTrialText + '\n请帮我评估配方和效果参数合不合理？' : '请帮我评估这个选点下的配方和效果参数。');
-      $('planner').scrollIntoView({ behavior: 'smooth' });
+      setPlannerFullscreen(true);
       $('plan-input').focus();
     };
     if ($('trial-to-judge')) $('trial-to-judge').onclick = sendTrialToJudge;
@@ -1594,6 +1623,7 @@
       renderDialog();
       $('plan-use-recipe').checked = true;
       $('plan-input').value = '我在 3D 地图选了' + pt.zoneName + '（东' + pt.x + 'm,北' + pt.z + 'm,海拔' + pt.elevation + 'm，生境' + pt.biome + '），想制作并测试「' + name + '」，请你帮我一起商定原料克数、耗时以及捕鱼/采集的模拟效果参数。';
+      setPlannerFullscreen(true);
       $('plan-input').focus();
     };
   }

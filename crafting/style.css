@@ -516,34 +516,112 @@ input:not([type="checkbox"]), select, textarea, .craft-json {
 .world-view { background-color: var(--sub-bg); border-color: var(--line); }
 .status-panel { background: var(--sub-bg); border-color: var(--line); border-radius: 8px; }
 
-/* 放大聊天框与输入区，阅读与打字更宽敞 */
+/* 放大聊天框与输入区，并支持紧凑预览 / 全屏弹窗两种形态 */
+.hub-top-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.fullscreen-toggle-btn { flex: 0 0 auto; min-height: 36px; padding: 6px 12px; font-size: 12px; }
+.step-guide-inline { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; font-size: 12px; }
+.compact-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 12px; }
+.compact-flow { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.flow-column { display: grid; gap: 12px; min-width: 0; }
+.compact-flow .craft-card { padding: 14px 16px; }
+.stage-split { grid-template-columns: minmax(0, 1.35fr) minmax(320px, .95fr); gap: 14px; align-items: start; }
+
 #plan-dialog {
-  min-height: 200px;
-  max-height: 360px;
-  padding: 14px 16px;
-  font-size: 14px;
-  line-height: 1.75;
+  min-height: 110px;
+  max-height: 185px;
+  padding: 12px 14px;
+  font-size: 13.5px;
+  line-height: 1.7;
   background: var(--sub-bg);
   border: 1px solid var(--line);
   border-radius: 8px;
-  margin-bottom: 12px;
+  margin-bottom: 10px;
+  cursor: pointer;
 }
-#plan-dialog:empty::before { content: "还没有对话。选好左侧 3D 点位后，直接在下方告诉审查员你想做什么物品…"; color: var(--faint); font-size: 13px; }
-#plan-input { min-height: 92px; padding: 11px 12px; font-size: 14px; line-height: 1.6; }
-.plan-row { align-items: stretch; gap: 10px; }
-#plan-send { min-width: 120px; }
-#chat-messages { min-height: 180px; max-height: 280px; padding: 12px 14px; font-size: 13.5px; line-height: 1.7; background: var(--sub-bg); border: 1px solid var(--line); border-radius: 8px; }
-#chat-input { min-height: 76px; }
-.craft-review-output { min-height: 120px; max-height: 280px; font-size: 13.5px; }
-#models .panel { padding: 14px 16px; }
-#models h3 { margin: 0 0 8px; font-size: 15px; }
-.stage-split { gap: 18px; }
-.six-grid { gap: 18px; }
-.six-column { gap: 18px; }
+#plan-dialog:empty::before { content: "还没有对话。点此或点右上角「⛶ 全屏聊天与设置」展开大聊天框…"; color: var(--faint); font-size: 13px; }
+#plan-input { min-height: 70px; padding: 10px 12px; font-size: 14px; line-height: 1.6; }
+.plan-row { align-items: stretch; gap: 8px; }
+#plan-send { min-width: 112px; }
+#chat-messages { min-height: 110px; max-height: 180px; padding: 10px 12px; font-size: 13px; line-height: 1.65; background: var(--sub-bg); border: 1px solid var(--line); border-radius: 8px; }
+#chat-input { min-height: 60px; }
+.craft-review-output { min-height: 80px; max-height: 160px; font-size: 13px; }
+#models .panel { padding: 12px 14px; }
+#models h3 { margin: 0 0 6px; font-size: 14px; }
+.bench .panel { margin-bottom: 12px; }
+
+/* 全屏弹出聊天与详细设置模式 */
+#fullscreen-backdrop { position: fixed; inset: 0; background: rgba(4, 10, 14, 0.72); backdrop-filter: blur(4px); z-index: 998; }
+.reviewer-hub.is-fullscreen {
+  position: fixed;
+  inset: 20px;
+  z-index: 999;
+  max-width: 1280px;
+  margin: auto;
+  overflow-y: auto;
+  padding: 22px 26px;
+  border: 1.5px solid var(--accent);
+  border-radius: 14px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6);
+}
+.reviewer-hub.is-fullscreen #plan-dialog { min-height: 300px; max-height: 44vh; font-size: 15px; padding: 16px 18px; cursor: auto; }
+.reviewer-hub.is-fullscreen #plan-input { min-height: 110px; font-size: 15px; }
+.reviewer-hub.is-fullscreen #chat-messages { min-height: 200px; max-height: 32vh; font-size: 14px; }
+.reviewer-hub.is-fullscreen #chat-input { min-height: 86px; }
+.reviewer-hub.is-fullscreen .craft-review-output { min-height: 120px; max-height: 260px; }
+
+@media (max-width: 960px) {
+  .stage-split { grid-template-columns: minmax(0, 1fr); }
+  .reviewer-hub.is-fullscreen { inset: 8px; padding: 14px; }
+}
+.step-ribbon {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  margin: 10px 0 14px;
+}
+.step-ribbon a {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  text-decoration: none;
+  color: var(--text);
+  transition: border-color .15s, background .15s;
+}
+.step-ribbon a:hover { border-color: var(--accent); background: var(--accent-soft); }
+.step-ribbon b { font-size: 11px; letter-spacing: .08em; color: var(--accent); }
+.step-ribbon span { font-size: 13px; font-weight: 600; }
+.step-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  margin: 4px 0 10px;
+  background: var(--accent-soft);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--accent);
+  border-radius: 9px;
+}
+.step-banner h2, .step-banner h3 { margin: 0 0 2px; font-size: 16px; color: var(--text); }
+.step-banner p { margin: 0; font-size: 12px; color: var(--muted); }
+.step-badge {
+  flex: 0 0 auto;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .08em;
+}
+@media (max-width: 900px) { .step-ribbon { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 480px) { .step-ribbon { grid-template-columns: minmax(0, 1fr); } .step-banner { flex-wrap: wrap; } }
 
 @media (max-width: 720px) {
   .shell { width: calc(100% - 20px); }
   .topbar { padding: 10px 14px; flex-wrap: wrap; gap: 10px; }
   .top-meta { white-space: normal; }
-  #plan-dialog { min-height: 150px; max-height: 260px; }
 }
