@@ -17,7 +17,7 @@ const PAGES = [
   { path: '/story.html', name: '生存日记', ids: ['trainConn', 'modelName', 'apiKey'], ready: 'document.readyState === "complete"' },
   { path: '/rules.html', name: '规则说明', ids: ['tldr', 'ver', 'actTable'], ready: 'document.readyState === "complete"' },
   { path: '/source.html', name: '推理框架源码', ids: ['rulesVer', 'flow', 'demo'], ready: 'document.readyState === "complete"' },
-  { path: '/crafting/', name: 'Crafting', ids: ['hero-title', 'craft-candidate', 'plan-use-recipe', 'craft-bonus', 'plan-edit', 'craft-picker', 'start-btn', 'step-btn', 'report-generate-btn', 'daily-output', 'material-properties', 'facility-status-detail', 'old-save-export-btn', 'survivor-api-key'], ready: 'window.LabCore && window.LabAI && window.LabReport' }
+  { path: '/crafting/', name: 'Crafting', ids: ['hero-title', 'craft-candidate', 'plan-next', 'plan-repair', 'plan-use-recipe', 'craft-bonus', 'plan-edit', 'craft-picker', 'start-btn', 'step-btn', 'report-generate-btn', 'daily-output', 'material-properties', 'facility-status-detail', 'old-save-export-btn', 'survivor-api-key'], ready: 'window.LabCore && window.LabAI && window.LabReport' }
 ];
 const profile = mkdtempSync(path.join(tmpdir(), 'olorua-online-'));
 const child = spawn(chrome, ['--headless=new', '--disable-gpu', '--no-sandbox', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });

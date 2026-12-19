@@ -371,3 +371,6 @@ html { scroll-padding-top: 90px; }
 .craft-weights label { min-width:0 }
 
 .craft-export-actions a { padding-block:10px; color:var(--accent) }
+
+#plan-mode { margin-bottom:8px }
+#plan-dialog { overflow-y:auto }

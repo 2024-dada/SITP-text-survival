@@ -107,7 +107,7 @@ const mockScript = `(() => {
     }
     if (!body) return new Response(JSON.stringify({data:[{id:'survivor-test'}]}), {status:200,headers:{'Content-Type':'application/json'}});
     let content;
-    if (body.model === 'reviewer-test' && body.messages[0].content.includes('实验设计审查员')) content = JSON.stringify(window.__proposal);
+    if (body.model === 'reviewer-test' && body.messages[0].content.includes('实验设计审查员')) content = typeof window.__proposal === 'string' ? window.__proposal : JSON.stringify(window.__proposal);
     else if (body.model === 'survivor-test') content = JSON.stringify({action:window.__mockActions.shift() || {type:'observe'},thought:'模拟决定'});
     else if (body.model === 'reviewer-test' && body.messages.some(m => m.content.includes('本次是与研究者讨论'))) content = '模拟审查员聊天回复：这是待核查的模拟记录。';
     else if (body.model === 'reviewer-test') content = JSON.stringify({items:[{severity:'黄色',step:1,description:'模拟审查意见',evidence:'行动记录',suggestion:'核对账目',priority:'P1'}]});
@@ -244,6 +244,13 @@ try {
       await click('plan-send');
       await waitFor(()=>evaluate("!document.getElementById('plan-send').disabled"),'审查员回复');
     };
+    await sendPlan('鱼叉，削尖的木枝和方便回收的藤蔓','藤蔓可以作为回收绳。你想先验证制作还是回收？');
+    assert.ok(await evaluate("document.getElementById('plan-dialog').textContent.includes('藤蔓可以作为回收绳')"));
+    await sendPlan('先做出来',{reply:'先测试能否做出来。',recipe:{id:'spear'}});
+    assert.equal(await evaluate("document.getElementById('plan-preview').hidden"),true);
+    assert.ok(await evaluate("document.getElementById('plan-dialog').textContent.includes('先测试能否做出来')"));
+    await sendPlan('继续补充','{"reply":"还需要测试绑扎。","recipe":{');
+    assert.ok(await evaluate("document.getElementById('plan-dialog').textContent.includes('还需要测试绑扎')"));
     await sendPlan('想试一个编织物品',{reply:'想测成品还是采集用时？'});
     assert.equal(await evaluate("document.getElementById('plan-preview').hidden"),true);
     assert.equal(await evaluate("document.getElementById('plan-start').disabled"),true);
@@ -256,7 +263,12 @@ try {
     const recipe = {id:'trial_pack',name:'试验背篓',inputs:{fiber:100},amount:80,waste:20,time:10,effect:'节省时间',gatherMinutesSaved:3};
     await sendPlan('试不合法配方',{...draft,recipe:{...recipe,waste:200}});
     assert.equal(await evaluate("document.getElementById('plan-preview').hidden"),true);
-    await sendPlan('木头减半，加试验背篓',{...draft,quantities:{wood:250},distribution:{camp:{wood:1}},recipe,testPlan:'核对采集时间'});
+    assert.equal(await evaluate("document.getElementById('plan-repair').hidden"),false);
+    await evaluate('window.__proposal='+js({...draft,quantities:{wood:250},distribution:{camp:{wood:1}},recipe,testPlan:'核对采集时间'}));
+    await click('plan-repair');
+    await waitFor(()=>evaluate("!document.getElementById('plan-send').disabled"),'一键补齐方案');
+    assert.ok((await requests()).at(-1).body.messages.at(-1).content.includes('补齐测试方案'));
+    assert.equal(await evaluate("document.getElementById('plan-repair').hidden"),true);
     assert.ok(await evaluate("document.getElementById('plan-summary').textContent.includes('17 分钟')"));
     assert.ok((await requests()).at(-1).body.messages.some(m=>m.content.includes('试一下做绳')));
     assert.equal(await saved(),null);
@@ -266,11 +278,17 @@ try {
     const s = await waitFor(async()=>{const x=await saved();return x?.world.steps===1 && x;},'按方案开始');
     assert.equal(s.world.config.materialQuantities.wood,250);
     assert.equal(s.settings.direction,draft.direction);
-    assert.equal(s.usage.calls,7);
+    assert.equal(s.usage.calls,10);
     assert.equal(s.world.locations.camp.resources.wood,250);
     assert.equal(s.world.products.trial_pack.gatherMinutesSaved,3);
     assert.equal(s.crafting[0].status,'草稿');
     assert.equal(s.testPlan,'核对采集时间');
+    assert.ok(await evaluate("document.getElementById('plan-dialog').textContent.includes('回收绳')"));
+    await set('plan-input','结束后复盘一下');
+    await click('plan-send');
+    await waitFor(async()=> (await saved()).chats.at(-1)?.role==='assistant','测试结束后仍能对话');
+    assert.equal((await saved()).world.steps,1);
+    assert.ok((await requests()).at(-1).body.messages.some(m=>m.content.includes('回收绳')));
     assert.equal(await evaluate("document.getElementById('craft-bonus').value"),'3');
   });
   await evaluate("localStorage.removeItem('olorua.lab.session.v1');window.__wasPlanner=true");
@@ -706,6 +724,23 @@ try {
       } finally { await releaseRequest(); }
     });
   }
+  await test('运行中发送问题，等本步结束自动暂停，顶部和日志共享对话', async () => {
+    await freshSession();
+    await evaluate("window.__mockHoldModel='survivor-test'");
+    try {
+      await click('run-btn');
+      await waitForHeldRequest();
+      await set('plan-input','刚才做了什么？');
+      await click('plan-send');
+      assert.equal((await requests()).length,1);
+      await releaseRequest();
+      await waitFor(async()=> (await saved()).chats.at(-1)?.role==='assistant','等待审查员回答');
+      await settle();
+      assert.equal((await saved()).world.steps,1);
+      assert.deepEqual((await requests()).map(x=>x.body.model),['survivor-test','reviewer-test']);
+      assert.ok(await evaluate("document.getElementById('chat-messages').textContent.includes('刚才做了什么')"));
+    } finally { await releaseRequest(); }
+  });
   await test('自动请求等待时暂停不会自动发起审查', async () => {
     await freshSession({reviewMode:'step'});
     await evaluate("window.__mockHoldModel = 'survivor-test'");

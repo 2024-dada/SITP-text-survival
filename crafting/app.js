@@ -189,20 +189,21 @@
     const check = LabCrafting.review(r);
     if (!check.ok) throw Error(check.grouped.error.join('；'));
   }
-  function parseProposal(text) {
-    const parsed = LabAI.parseAction(text.trim().replace(/^\x60{3}(?:json)?\s*/i,'').replace(/\s*\x60{3}$/,''));
-    const p = parsed.value;
-    if (p && Object.keys(p).length === 1 && typeof p.reply === 'string' && p.reply.trim() && p.reply.length <= 1500) return p;
+  function validateProposal(p) {
+    const unsupported = Object.keys(p).filter(k => !Object.hasOwn(proposalExample,k));
+    if (unsupported.length) throw Error('暂不支持这些设置：'+unsupported.join('、').slice(0,120));
+    const required = {question:'测试问题',direction:'求生者任务',seed:'随机种子',maxSteps:'行动步数',frequency:'审查间隔',resourceScale:'资源倍率',wear:'磨损',regeneration:'再生',carry:'继承经验',techLevel:'技术水平',reviewMode:'审查方式',quantities:'材料总量'};
+    const missing = Object.keys(required).filter(k=>p[k] == null).map(k=>required[k]);
+    if (missing.length) throw Error('审查员还需补充'+missing.slice(0,3).join('、')+(missing.length>3?'等设置':''));
     const whole = (x, max) => Number.isSafeInteger(x) && x >= 1 && x <= max;
-    if (!p || Object.keys(p).some(k => !Object.hasOwn(proposalExample,k)) ||
-      !['reply','question','direction'].every(k => typeof p[k] === 'string' && p[k].trim() && p[k].length <= 1500) ||
+    if (!['reply','question','direction'].every(k => typeof p[k] === 'string' && p[k].trim() && p[k].length <= 1500) ||
       !Number.isSafeInteger(p.seed) || !whole(p.maxSteps,1000000) || !whole(p.frequency,1000000) ||
       typeof p.resourceScale !== 'number' || !Number.isInteger(p.resourceScale * 10) ||
       !['wear','regeneration','carry'].every(k => typeof p[k] === 'boolean') ||
       !Object.hasOwn(levels,p.techLevel) || !Object.hasOwn(reviews,p.reviewMode) ||
       !p.quantities || typeof p.quantities !== 'object' || Array.isArray(p.quantities) ||
       Object.keys(p.quantities).some(key => !resources.includes(key))) {
-      throw Error('审查员返回的参数不完整或包含不支持的设置，请重新发送。');
+      throw Error('审查员需要核对材料编号、步数及环境参数的格式。');
     }
     if (p.recipe != null) validateDesign(p.recipe);
     if (p.testPlan !== undefined && (typeof p.testPlan !== 'string' || p.testPlan.length>1500)) throw Error('测试方法应为简短文字');
@@ -241,27 +242,88 @@
       r?.effect && ('设计用途：'+r.effect), r && (r.gatherMinutesSaved ? '实测规则：携带一份成品，采集从 20 分钟降至 '+(20-r.gatherMinutesSaved)+' 分钟（模拟）' : '本局只验证制造，不自动实现设计用途。'),
       p.testPlan && ('验收方法：'+p.testPlan)].filter(Boolean).join('\n');
   }
-  let proposal = null, planning = [];
+  // 对话始终可读。只有独立校验通过的完整方案才能写入新局。
+  function designAnswer(text) {
+    const raw = text.trim().replace(/^\x60{3}(?:json)?\s*/i,'').replace(/\s*\x60{3}$/,'');
+    if (!raw) throw Error('模型没有返回正文。请检查审查员的输出上限，原问题已保留。');
+    const p = LabAI.parseAction(raw).value;
+    if (!p) {
+      if (!raw.startsWith('{')) return {reply:raw};
+      const fragment = raw.match(/"reply"\s*:\s*("(?:[^"\\]|\\.)*")/);
+      let reply = '';
+      try { if (fragment) reply = JSON.parse(fragment[1]); } catch {}
+      return {reply:reply || '这次回复没有写完整。', issue:'方案内容不完整，可继续讨论或让审查员重新整理'};
+    }
+    const reply = [p.reply,p.message,p.content,p.question].find(v=>typeof v==='string' && v.trim());
+    if (Object.keys(p).length === 1 && reply) return {reply};
+    try { return {reply:p.reply, plan:validateProposal(p)}; }
+    catch(e) { return {reply:reply || '我还没整理出可运行的方案。',issue:e.message}; }
+  }
+  let proposal = null, planning = [], planIssue = '', queuedChat = null;
+  const currentChat = () => !!session && !$('plan-next').checked;
+  function conversation() {
+    return [...(session?.designDiscussion || []), ...(session?.chats || [])].map(x =>
+      (x.role === 'user' ? '研究者' : '审查员') + (x.step ? ' [第 ' + x.step + ' 步]' : '') +
+      (x.source ? ' [资料 ' + x.source + ']' : '') + '：' + x.content).join('\n\n');
+  }
+  function renderDialog() {
+    const live = currentChat();
+    $('plan-mode').hidden = !session;
+    $('plan-preview').hidden = live || !proposal;
+    $('plan-reset').hidden = live || !planning.length;
+    $('plan-repair').hidden = live || !planning.length || !!proposal;
+    const text = live ? conversation() : planning.map(m=>m.role==='user' ? '我：'+m.content : '审查员：'+JSON.parse(m.content).reply).join('\n\n');
+    if ($('plan-dialog').textContent !== text) {
+      plain('plan-dialog',text);
+      $('plan-dialog').scrollTop = $('plan-dialog').scrollHeight;
+    }
+    $('plan-input').placeholder = live ? '继续聊本局的配方、日志或测试结果。运行中发送会自动暂停。' :
+      planning.length ? '继续说你的想法，或让审查员补齐方案。' : '比如：想做一把鱼叉，用削尖的树枝和藤蔓，能测试什么？';
+  }
+  function selectedRecipe() {
+    if (!$('plan-use-recipe').checked) return null;
+    try { return craftDraft(); }
+    catch(e) { return {说明:'草案未填完整，请先讨论需求',名称:value('craft-name'),问题:e.message}; }
+  }
+  $('plan-next').onchange = () => {
+    renderDialog();
+    plain('plan-status',currentChat() ? '正在讨论本局，发送不会修改本局规则。' : '正在讨论下一局。开始前可继续调整方案。');
+  };
   function resetPlan() {
-    proposal = null; planning = [];
+    proposal = null; planning = []; planIssue = '';
+    $('plan-next').checked = false;
     $('plan-use-recipe').checked = false;
     $('plan-dialog').textContent = $('plan-input').value = $('plan-summary').textContent = '';
     $('plan-preview').hidden = $('plan-reset').hidden = true;
-    plain('plan-status','可以继续讨论下一局。');
+    renderDialog();
+    plain('plan-status',currentChat() ? '可继续讨论本局，运行中发送会在本步结束后暂停。' : '可以继续讨论下一局。');
   }
   $('plan-reset').onclick = resetPlan;
+  $('plan-repair').onclick = () => {
+    if (busy || running || currentChat()) return;
+    const input = $('plan-input');
+    if (input.value.trim()) {
+      plain('plan-status','输入框还有内容，请先发送或清空后再补齐。');
+      input.focus();
+      return;
+    }
+    input.value = '请根据刚才的讨论补齐测试方案。普通数值用标明的模拟设定，缺少关键决定再问我。';
+    return $('plan-send').onclick();
+  };
   $('plan-input').oninput = () => { $('plan-start').disabled = !!value('plan-input').trim() || running || busy; };
   $('plan-send').onclick = async () => {
+    if (currentChat()) return sendChat(true);
     if (running || busy) return;
     const question = value('plan-input').trim();
     if (!question) { plain('plan-status','先说说你想观察什么。'); return; }
     busy = true; renderControls();
-    plain('plan-status','审查员正在整理实验参数…');
+    plain('plan-status','审查员正在回复…');
     try {
       const context = {
         研究者补充说明:value('judge-knowledge').slice(0,2000),
         当前实验:session ? {问题:session.settings.question,任务:session.settings.direction,参数:session.world.config,测试:session.testPlan} : null,
-        选中配方:$('plan-use-recipe').checked ? craftDraft() : null,
+        选中配方:selectedRecipe(),
+        上次方案未通过原因:planIssue, 本局最近讨论:session?.chats?.slice(-6),
         加工材料:Object.keys(LabCore.materials).filter(k=>!resources.includes(k)),
         设施:facilities,已有配方:LabCore.BUILTIN_PRODUCTS
       };
@@ -274,17 +336,16 @@
       const turn = {role:'user',content:secretClean(question)};
       const out = await request('judge', [{role:'system',content:system}, ...planning.slice(-12),turn], true);
       if (session) markReviewerOnboarded();
-      const p = parseProposal(secretClean(out.text));
-      planning.push(turn,{role:'assistant',content:JSON.stringify(p)});
-      proposal = p.question ? p : null;
-      plain('plan-dialog',planning.map((m,i)=>i%2 ? '审查员：'+JSON.parse(m.content).reply : '我：'+m.content).join('\n\n'));
-      $('plan-dialog').scrollTop = $('plan-dialog').scrollHeight;
-      $('plan-reset').hidden = false;
-      $('plan-preview').hidden = !proposal;
-      $('plan-edit').hidden = !p.recipe;
+      const answer = designAnswer(secretClean(out.text));
+      const p = answer.plan;
+      planIssue = answer.issue || '';
+      planning.push(turn,{role:'assistant',content:JSON.stringify(p || {reply:answer.reply})});
+      proposal = p || null;
+      renderDialog();
+      $('plan-edit').hidden = !p?.recipe;
       $('plan-input').value = '';
-      if (!proposal) {
-        plain('plan-status','请回复审查员的问题，确认需求后再生成方案。');
+      if (!p) {
+        plain('plan-status',planIssue ? '对话已保留。'+planIssue+'。可以接着聊，无需重发原话。' : '可以继续聊，确定后让审查员生成方案。');
         return;
       }
       plain('plan-summary',describePlan(p));
@@ -293,13 +354,13 @@
       plain('plan-status','已填好新实验方案，可继续修改。准备已用 ' + transientCalls + ' 次调用，上限 ' + value('call-budget') + ' 次。开始后替换手动世界设置。');
     } catch (e) {
       proposal = null;
-      $('plan-preview').hidden = true;
-      plain('plan-status','方案未更新：' + e.message);
+      renderDialog();
+      plain('plan-status','这次未收到回复：' + e.message);
     }
     finally { busy = false; renderControls(); renderMetrics(); }
   };
   $('plan-start').onclick = () => {
-    if (!proposal || running || busy || value('plan-input').trim()) return;
+    if (currentChat() || !proposal || running || busy || value('plan-input').trim()) return;
     try {
       configReady('survivor');
       if (proposal.reviewMode !== 'manual') configReady('judge');
@@ -359,10 +420,10 @@
       const inheritedExperience = newCarry ? experienceFrom(previous) : [];
       const now = new Date();
       session = { id:'CRAFT-' + now.toISOString().replace(/[-:.TZ]/g, '') + '-' + String(config.seed), created:now.toISOString(), world, initialWorld:clone(world), settings:{ direction:newDirection, techLevel:newTechLevel, carryExperience:newCarry }, inheritedExperience, reviews:[], chats:[], sources:clone(initialSources), notes:[], usage:{ calls:transientCalls, unmeasuredCalls:transientCalls, prompt:0, completion:0, knownReplies:0, unknownReplies:0 }, endReviewed:false, reviewerOnboarded:false, revision:0 };
-      if (plan) {
-        session.testPlan = plan.testPlan || '';
+      if (plan || (!previous && planning.length)) {
+        session.testPlan = plan?.testPlan || '';
         session.designDiscussion = planning.map(m=>({role:m.role,content:m.role==='user' ? m.content : JSON.parse(m.content).reply}));
-        if (plan.recipe) session.crafting = [{...plan.recipe,status:'草稿',researcher:null,reviewer:null,judgeOpinion:plan.reply}];
+        if (plan?.recipe) session.crafting = [{...plan.recipe,status:'草稿',researcher:null,reviewer:null,judgeOpinion:plan.reply}];
       }
       if (!save()) { fillFields(prior); session = previous; throw Error('新实验未能保存，保留原实验'); }
       try { localStorage.setItem(PENDING_CALLS, '0'); } catch (_) { storageBlocked = true; throw Error('实验已保存，但预备调用计数未能清零；已暂停，请检查存储'); }
@@ -370,6 +431,7 @@
       flag('world', 'ok', '已创建'); flag('resources', 'ok', '已初始化');
       flag('judge', 'idle', '本地规则'); flag('tools', 'idle', '待运行'); flag('review', 'idle', '待审查');
       plain('run-status', '实验已创建。配置模型后可单步或自动运行。'); render();
+      if (!previous && !plan && planning.length) resetPlan();
       if (plan?.recipe) {
         picker.value = 'draft:'+plan.recipe.id;
         selectRecipe(session.crafting[0]);
@@ -614,7 +676,18 @@
     plain('header-metrics', '实验 ' + (session ? session.id : '—') + ' · 模拟 ' + (session ? session.world.timeMinutes : '—') + ' 分钟 · 调用 ' + (u ? u.calls : transientCalls) + ' · Token ' + tokens + ' · ' + cost + ' · ' + (lastSaved ? '已保存' : '未保存'));
   }
   function renderControls() {
-    for (const id of ['plan-send','plan-input','plan-reset']) $(id).disabled = busy || running;
+    $('plan-next').disabled = busy || !!queuedChat;
+    $('plan-repair').disabled = $('plan-reset').disabled = busy || running;
+    $('plan-send').disabled = $('plan-input').disabled = currentChat() ? !!queuedChat : busy || running;
+    $('chat-send-btn').disabled = $('chat-input').disabled = !!queuedChat;
+    if (queuedChat && !busy) queueMicrotask(() => {
+      if (!queuedChat || busy) return;
+      const job = queuedChat;
+      queuedChat = null;
+      renderControls();
+      if (session?.id === job.id) sendChat(job.top,job);
+      else plain(job.top?'plan-status':'chat-status','实验已切换，原消息未发送。');
+    });
     $('plan-start').disabled = !proposal || busy || running || !!value('plan-input').trim();
     plain('header-status', running ? '运行中' : busy ? '处理中' : session ? '已暂停' : '等待开始');
     $('pause-btn').disabled = !running; $('run-btn').disabled = running || busy; $('step-btn').disabled = running || busy; $('start-btn').disabled = busy || running; $('new-btn').disabled = busy || running; $('restore-btn').disabled = busy || running; }
@@ -667,14 +740,14 @@
     if (!row) return;
     $('chat-step').value = row.dataset.step;
     highlightStep();
-    plain('chat-status', '已引用第 ' + row.dataset.step + ' 步。' + (running || busy ? '请先暂停，等当前请求结束后再发送。' : '发送时会附上这一步的记录。'));
+    plain('chat-status', '已引用第 ' + row.dataset.step + ' 步。' + (running || busy ? '发送后会等待本步结束并暂停。' : '发送时会附上这一步的记录。'));
     $('chat-input').focus();
   });
   function render() {
     renderMetrics(); renderControls();
     renderCraftList();
     const exportBtn = $('old-save-export-btn'); if (exportBtn) exportBtn.hidden = staleRaw === null;
-    if (!session) return;
+    if (!session) { renderDialog(); return; }
     if ($('judge-onboarding-status')) plain('judge-onboarding-status', session.reviewerOnboarded ? '审查员已完成认识环节（已读取 crafting 与环境说明）。' : '审查员尚未完成认识环节；首次审查或讨论时会先读取 crafting 与环境说明。');
     const w = session.world, here = w.locations[w.position], events = w.events || [], last = events[events.length - 1], unresolved = session.reviews.filter(x => x.status !== '已同意（未执行）' && x.status !== '已拒绝');
     const histories = archivedSessions();
@@ -714,7 +787,8 @@
     });
     renderLog(events);
     show('science-output', session.sources.map((x,i) => (i+1) + '. ' + x.title + '｜' + (x.url || '链接待补') + '\n' + (x.limits || '适用限制待补')).join('\n\n'));
-    show('chat-messages', session.chats.length ? session.chats.map(x => (x.role === 'user' ? '研究者' : '审查员') + (x.step ? ' [第 ' + x.step + ' 步]' : '') + (x.source ? ' [资料 ' + x.source + ']' : '') + '：' + x.content).join('\n\n') : '暂无聊天记录。');
+    show('chat-messages', conversation() || '暂无聊天记录。');
+    renderDialog();
   }
   function LabPhaseStatus() {
     if (!session) return [];
@@ -797,31 +871,50 @@
     for (const id of ['science-title','science-author','science-publisher','science-year','science-url','science-doi','science-page','science-material','science-parameter','science-input','science-limits']) if ($(id)) $(id).value = '';
     plain('science-status', '资料已保存，仍需核对来源及适用范围。'); render();
   });
-  $('chat-send-btn').addEventListener('click', async () => {
-    if (!session) { plain('chat-status', '请先创建实验。'); return; }
-    if (busy || running) { plain('chat-status', '请先暂停并等待当前请求结束。'); return; }
-    const text = $('chat-input').value.trim(); if (!text) return;
-    const stepText = value('chat-step').trim(), sourceText = value('chat-source').trim();
+  $('chat-send-btn').addEventListener('click', () => sendChat(false));
+  async function sendChat(top, pending = null) {
+    const input = $(top ? 'plan-input' : 'chat-input'), status = top ? 'plan-status' : 'chat-status';
+    const text = pending?.text ?? input.value.trim();
+    if (!text || queuedChat) return;
+    if (!session) {
+      if (busy || value('plan-input').trim()) {
+        plain(status,'请先处理顶部输入框中的消息。');
+        return;
+      }
+      $('plan-input').value = text;
+      input.value = '';
+      $('planner').scrollIntoView();
+      return $('plan-send').onclick();
+    }
+    const stepText = pending?.stepText ?? (top ? '' : value('chat-step').trim());
+    const sourceText = pending?.sourceText ?? (top ? '' : value('chat-source').trim());
+    if (busy) {
+      queuedChat = {top,id:session.id,text,stepText,sourceText};
+      plain(status,'已排队，当前操作结束后自动暂停并发送。');
+      renderControls();
+      return;
+    }
+    if (running) pause('已暂停，讨论结束后点继续运行。');
     const n = Number(stepText), sourceNumber = Number(sourceText);
-    if (stepText && (!Number.isInteger(n) || n < 1)) { plain('chat-status', '行动步数须为正整数。'); return; }
-    if (sourceText && (!Number.isInteger(sourceNumber) || sourceNumber < 1)) { plain('chat-status', '资料编号须为正整数。'); return; }
+    if (stepText && (!Number.isInteger(n) || n < 1)) { plain(status, '行动步数须为正整数。'); return; }
+    if (sourceText && (!Number.isInteger(sourceNumber) || sourceNumber < 1)) { plain(status, '资料编号须为正整数。'); return; }
     const event = stepText ? session.world.events.find(x => x.step === n) : null;
     const source = sourceText ? session.sources[sourceNumber - 1] : null;
-    if (stepText && !event) { plain('chat-status', '未找到指定步数。'); return; }
-    if (sourceText && !source) { plain('chat-status', '未找到指定资料编号。'); return; }
+    if (stepText && !event) { plain(status, '未找到指定步数。'); return; }
+    if (sourceText && !source) { plain(status, '未找到指定资料编号。'); return; }
     busy = true; session.chats.push({ role:'user', content:secretClean(text), step:event ? n : null, source:source ? sourceNumber : null });
-    if (!save()) { session.chats.pop(); busy = false; plain('chat-status', '聊天记录未保存，未发送请求。'); render(); return; }
-    $('chat-input').value = ''; render();
+    if (!save()) { session.chats.pop(); busy = false; plain(status, '聊天记录未保存，未发送请求。'); render(); return; }
+    input.value = ''; plain(status,'审查员正在回复…'); render();
     try {
       const recent = session.chats.slice(-12).map(x => ({ role:x.role === 'user' ? 'user' : 'assistant', content:x.content }));
-      const out = await request('judge', [{ role:'system', content:LabAI.discussionGuide() + '\n本次是与研究者讨论，先核对引用的行动，按需整理已有资料，注明依据和资料编号。缺少证据标注待查。用通俗文字回答并区分事实、模拟设定、推测和待查；不要虚构来源。' + reviewerGuideSuffix() }, { role:'system', content:JSON.stringify(reviewContext()) }, ...(event ? [{ role:'system', content:'引用行动：' + JSON.stringify(event) }] : []), ...(source ? [{ role:'system', content:'引用资料编号 ' + sourceNumber + '：' + JSON.stringify(source) }] : []), ...recent]);
+      const out = await request('judge', [{ role:'system', content:LabAI.discussionGuide() + '\n本次是与研究者讨论，先核对引用的行动，按需整理已有资料，注明依据和资料编号。缺少证据标注待查。用通俗文字回答并区分事实、模拟设定、推测和待查；不要虚构来源。' + reviewerGuideSuffix() }, { role:'system', content:JSON.stringify({...reviewContext(),当前工作台配方:top ? secretClean(selectedRecipe()) : null}) }, ...(event ? [{ role:'system', content:'引用行动：' + JSON.stringify(event) }] : []), ...(source ? [{ role:'system', content:'引用资料编号 ' + sourceNumber + '：' + JSON.stringify(source) }] : []), ...recent]);
       markReviewerOnboarded();
       session.chats.push({ role:'assistant', content:secretClean(out.text), step:event ? n : null, source:source ? sourceNumber : null });
       if (!save()) { session.chats.pop(); throw Error('回复未能保存'); }
-      plain('chat-status', '已回复；意见由研究者决定是否采纳。'); render();
-    } catch (e) { plain('chat-status', '未收到可保存的回复：' + e.message); }
+      plain(status, '已回复；意见由研究者决定是否采纳。'); render();
+    } catch (e) { plain(status, '未收到可保存的回复：' + e.message); }
     finally { busy = false; render(); }
-  });
+  }
   // ===== crafting 通用接口：研究员与审查员共同定产物指标，系统不硬性拦截导出 =====
   const picker = $('craft-picker'), rows = $('craft-rows'), rawRecipe = $('craft-recipe');
   const builtins = LabCrafting.list();
@@ -929,6 +1022,8 @@
     plain('craft-status', type === 'draft' ? '已打开保存的版本。' : '编辑后保存为本局设计，内置配方不变。');
   };
   $('craft-discuss').onclick = () => {
+    $('plan-next').checked = !!session;
+    renderDialog();
     $('plan-use-recipe').checked = true;
     if (!value('plan-input').trim()) $('plan-input').value = '请根据工作台的配方和我讨论制作环境、效果和测试方法。';
     $('planner').scrollIntoView(); $('plan-input').focus();
