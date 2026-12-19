@@ -250,3 +250,16 @@ test('源码重新载入后保留默认产物编号和用料', () => {
   assert.equal(recipe.output, p.id);
   assert.equal(recipe.inputs.fiber, 100);
 });
+
+test('supplyMaterials 在克隆世界补足空背包原料，账本守恒且不改原世界', () => {
+  const w = core.create({ seed: 26 });
+  const beforeInv = JSON.stringify(w.inventory);
+  const p = { id:'harpoon_demo', name:'鱼叉', inputs:{ branch:500, vine:300 }, amount:700, waste:100, time:30 };
+  const failRes = C.simulate(p, w);
+  assert.equal(failRes.ok, false);
+  const okRes = C.simulate(p, w, { supplyMaterials: true });
+  assert.equal(okRes.ok, true);
+  assert.equal(okRes.massBalanced, true);
+  assert.ok(okRes.assumptions.some(x => x.includes('临时补足背包原料')));
+  assert.equal(JSON.stringify(w.inventory), beforeInv);
+});

@@ -283,6 +283,22 @@
       return { ok:false, reason:'invalid_recipe', message:r.id === 'wood_tool' ? 'wood_tool 是内核专用编号，请更换编号' : '请修正配方，质量上限 1000000 克，耗时 1–10000 分钟', review:check };
     }
     var assumptions = [], action = { type:'craft', product:r.id, purpose:'crafting 试跑验证' };
+    if (options.supplyMaterials === true) {
+      var added = [];
+      Object.keys(r.inputs || {}).forEach(function (m) {
+        var needAmt = r.inputs[m], haveAmt = Number(copy.inventory[m]) || 0;
+        if (haveAmt < needAmt) {
+          var diff = needAmt - haveAmt;
+          copy.inventory[m] = needAmt;
+          if (copy.ledger) {
+            copy.ledger.initialMass = (copy.ledger.initialMass || 0) + diff;
+            copy.ledger.currentMass = (copy.ledger.currentMass || 0) + diff;
+          }
+          added.push((LabCore.materials && LabCore.materials[m] ? LabCore.materials[m].name : m) + ' ' + diff + 'g');
+        }
+      });
+      if (added.length) assumptions.push('试跑已在克隆世界中临时补足背包原料（' + added.join('、') + '），不改动本局库存');
+    }
     var perception = null;
     try { perception = LabCore.perceive(copy); }
     catch (e) { return { ok:false, message:'无法读取克隆世界：' + e.message, assumptions:assumptions, issues:review(r).issues }; }
