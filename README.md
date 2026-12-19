@@ -26,6 +26,16 @@ Crafting观察台把模型连接和规则放在顶部，实验日志与审查聊
 
 **生存日记连接设置** · 已移除裁判独立连接和密钥选项。动作翻译自动共用求生者连接，仍可能计费。程序结算无需密钥。岛屿与Crafting审查员的配置不变。
 
+## 2026-12-20 · 修复批次（sim-rules-2.5.1，本地 main 已提交，待组长推送）
+
+按 2026-12-20 全面审查清单修复确定性 bug（明细见外层 `1_说明文档/改动记录.md` 第 53 条）：
+
+- **裁判与规则（sim-rules-2.5.1）**：效果基采集在所有情景按资源池实际存量截断（不再凭空多出产物）；通用格式收动物套子（鸟套/羊套）不再抛 TypeError；LLM 失败兜底与规则对照组都走 `rulePolicy` 包装；搭集雨器材料判定加浮点容差；日上限按实际采到量判定、跨午夜按开始那天记账；脚边捡椰果不再因“老椰”跳过嫩/老抽样；训练数据重放与回放还原情景设置（last-human-v1 / ground-v1），决策记录带 `config`、`rules_version`。**2.5.1 的局不与 2.5.0 及以前混训**。
+- **安全与服务商**：多人页导入回放时校验策略名白名单并转义策略显示（防 XSS）；xAI 接口地址改为 `https://api.x.ai/v1`、Together 改为 `https://api.together.xyz/v1`；生存日记 IndexedDB 写入失败时不再静默，改为在状态栏告警并提示先导出。
+- **Crafting**：随机失败掷骰的 `rngState` 按种子初始化（不同种子序列不同）；本页调用模型期间不再误判“另一页面正在调用”而停自动运行；清空日志/复原成功实验改为先写新档成功再替换并加确认；`craft` 对原型链属性名不再崩溃；自定义产物 output 校验；`validateDesign` 字段表补齐。
+- **仓库**：新增 `.gitattributes`（统一 LF）与 `.gitignore` 补充（`batch-out/`、`__pycache__/`）。
+- 检查：`sim-check` 191、`referee-check` 125（新增 3 项）、`observation-check` 71、`weather-skills-check` 81、Crafting 单元 99（新增 2 项）、`provider-detect` 测试全过；浏览器类（`multi-browser-check.mjs` / `story-check.mjs` / `crafting/browser.test.mjs`）本次沙箱无 Chrome/Edge 未跑。
+
 ## 2026-12-19 · v8.1.0 / sim-rules-2.5.0（GitHub Pages 已发布）
 
 功能发布提交 [860d7f6](https://github.com/2024-dada/SITP-text-survival/commit/860d7f6)，[Pages 部署成功](https://github.com/2024-dada/SITP-text-survival/actions/runs/50350366493)。[生存日记](https://2024-dada.github.io/SITP-text-survival/story.html)用于观察角色，[单局观察](https://2024-dada.github.io/SITP-text-survival/multi.html)用于检查共享世界，[主页](https://2024-dada.github.io/SITP-text-survival/)用于轮回和批量实验。
@@ -79,7 +89,7 @@ Crafting观察台把模型连接和规则放在顶部，实验日志与审查聊
 - **单局观察 / 多人实验 `multi.html`**：一步步看一局（1 个 AI 或多人同岛），复盘、让 AI 写反思、用决策记录回放；多局对比、规则策略批量实验、规则参数表收在“更多工具”里。
 - **推理源码（公开）`source.html`**（主页、日记页、多人页导航都有入口）：用大白话讲一次推理从输入到输出怎么走，现场生成一次真实提示词（不调用模型），并直接查看网站正在运行的推理源码。
 
-当前规则 sim-rules-2.4.0（`sim/`，身体用身体模型 v1，天气用 4 套全年底板；版本号以 `sim/rules.js` 为准），所有局按种子可复现。检查：`node tools/sim-check.js`、`node tools/referee-check.js`、`node tools/multi-browser-check.mjs`、`node tools/observation-check.js`、`node tools/weather-skills-check.cjs`。
+当前规则 sim-rules-2.5.1（`sim/`，身体用身体模型 v1，天气用 2021–2025 五年 ERA5 边界底板；版本号以 `sim/rules.js` 为准），所有局按种子可复现。检查：`node tools/sim-check.js`（191）、`node tools/referee-check.js`（125）、`node tools/observation-check.js`（71）、`node tools/weather-skills-check.cjs`（81）、`node --test crafting/*.test.js`（99）、`node provider-detect.test.js`；浏览器类：`node tools/multi-browser-check.mjs`、`node tools/story-check.mjs`、`node crafting/browser.test.mjs`。
 
 ## 2.4.0 历史记录 · 天气 skill 补：给岛屿 agent 调用的确定性天气工具（weather-skills-1.0）
 
