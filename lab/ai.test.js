@@ -20,7 +20,7 @@ function mock(data, status = 200) {
 test('浏览器全局与 Node 模块均导出接口', () => {
   const context = vm.createContext({ URL, AbortController, setTimeout, clearTimeout });
   vm.runInContext(fs.readFileSync(require.resolve('./ai.js'), 'utf8'), context);
-  for (const name of ['models', 'chat', 'parseAction', 'survivorSystemPrompt', 'reviewerSystemPrompt']) {
+  for (const name of ['models', 'chat', 'parseAction', 'survivorSystemPrompt', 'reviewerSystemPrompt', 'reviewerOnboarding']) {
     assert.equal(typeof AI[name], 'function');
     assert.equal(typeof context.LabAI[name], 'function');
   }
@@ -199,4 +199,9 @@ test('提示词区分预训练和隐藏信息，审查只读并要求实验 ID �
   assert.match(survivor, /不要.*泄露/);
   assert.match(reviewer, /只读/);
   for (const word of ['事实', '推测', '模拟', '待查', 'experimentId', 'step', '不得伪造来源']) assert.ok(reviewer.includes(word));
+});
+
+test('审查员认识环节说明覆盖 crafting 全套配置与模拟环境设置', () => {
+  const guide = AI.reviewerOnboarding();
+  for (const word of ['认识环节', 'Olorua Lab', '模拟设定', 'camp', 'grove', 'quarry', '质量账', 'LabCrafting v1.2.0', 'inputs', 'amount', 'waste', 'time', 'tool', 'facility', 'missing_tool', 'missing_facility', 'skipTool', 'toSource', '已定稿', '内置 12 种产物', '只读']) assert.ok(guide.includes(word), word);
 });

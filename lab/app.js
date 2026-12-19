@@ -18,7 +18,7 @@
     { title: 'An ancient wind-powered iron smelting technology in Sri Lanka', author: 'Gill Juleff', publisher: 'Nature 379, 60–63', year: '1996', doi: '10.1038/379060a0', url: 'https://www.nature.com/articles/379060a0', page: '摘要', material: '铁矿石', parameter: '早期还原炼铁', original: '摘要描述矿石还原形成铁块和炉渣，斯里兰卡有风力供风炉。', limits: '仅查看摘要；不支持 Olorua 矿产、当前模拟的温度、产率或工时。', status: '摘要已读，待组内审核' }
   ];
   const modes = ['survivor', 'judge'];
-  let session = null, running = false, busy = false, generation = 0, timer = null, lastSaved = false, requestSeq = 0;
+  let session = null, running = false, busy = false, generation = 0, timer = null, lastSaved = false, requestSeq = 0, reviewerOnboardedTransient = false;
   let transientCalls = 0, storageBlocked = false, pendingCallsInvalid = false, staleRaw = null, revision = 0;
   try {
     const pending = localStorage.getItem(PENDING_CALLS);
@@ -232,9 +232,10 @@
         JSON.stringify(proposalExample) + '。techLevel 选 none/basic/intermediate/advanced，reviewMode 选 end/step/interval/manual。' +
         'seed 为整数，maxSteps 和 frequency 为正整数，resourceScale 在0至100之间，最多一位小数。quantities 只填写需要独立设置的材料总克数，非负整数；其他用默认值。可用材料：' +
         JSON.stringify(Object.fromEntries(resources.map(k=>[k,LabCore.materials[k]?.name || k]))) +
-        '。默认不继承经验。reply 用简短中文说明假设和原因，有不确定处可追问并给出暂定方案。技术水平仅作为模型提示。未提供科学依据的量均属模拟。';
+        '。默认不继承经验。reply 用简短中文说明假设和原因，有不确定处可追问并给出暂定方案。技术水平仅作为模型提示。未提供科学依据的量均属模拟。' + reviewerGuideSuffix();
       const turn = {role:'user',content:question};
       const out = await request('judge', [{role:'system',content:system}, ...planning.slice(-12),turn], true);
+      if (session) markReviewerOnboarded();
       const p = parseProposal(secretClean(out.text));
       planning.push(turn,{role:'assistant',content:JSON.stringify(p)});
       proposal = p;
@@ -307,7 +308,7 @@
       fillFields(fields);
       const inheritedExperience = newCarry ? experienceFrom(previous) : [];
       const now = new Date();
-      session = { id:'LAB-' + now.toISOString().replace(/[-:.TZ]/g, '') + '-' + String(config.seed), created:now.toISOString(), world, initialWorld:clone(world), settings:{ direction:newDirection, techLevel:newTechLevel, carryExperience:newCarry }, inheritedExperience, reviews:[], chats:[], sources:clone(initialSources), notes:[], usage:{ calls:transientCalls, unmeasuredCalls:transientCalls, prompt:0, completion:0, knownReplies:0, unknownReplies:0 }, endReviewed:false, revision:0 };
+      session = { id:'LAB-' + now.toISOString().replace(/[-:.TZ]/g, '') + '-' + String(config.seed), created:now.toISOString(), world, initialWorld:clone(world), settings:{ direction:newDirection, techLevel:newTechLevel, carryExperience:newCarry }, inheritedExperience, reviews:[], chats:[], sources:clone(initialSources), notes:[], usage:{ calls:transientCalls, unmeasuredCalls:transientCalls, prompt:0, completion:0, knownReplies:0, unknownReplies:0 }, endReviewed:false, reviewerOnboarded:false, revision:0 };
       if (!save()) { fillFields(prior); session = previous; throw Error('新实验未能保存，保留原实验'); }
       try { localStorage.setItem(PENDING_CALLS, '0'); } catch (_) { storageBlocked = true; throw Error('实验已保存，但预备调用计数未能清零；已暂停，请检查存储'); }
       transientCalls = 0; generation++; running = false;
@@ -440,6 +441,16 @@
   // 这里只说明可提交的接口格式，不提供研究资料、配方或后台状态；内核扩展时由其导出 actionGrammar。
   const actionGrammar = '请只输出 JSON，例如 {"action":{"type":"move","direction":"north"},"thought":"理由"}。行动格式：observe；move direction；gather/pickup/dig material、整数克数 amount、可选 toolId；transport direction（take/drop/store/retrieve）、material、amount；knap；craft product、可选 toolId（product 填当前观察里 knownProducts 的编号，如 cord、fish_trap、basket、net、stone_blade、clay_pot，也可填研究者自定义产物）；bind toolId、可选 material；repair 或 test 指定 toolId 或 facility；assemble head、handle、binding；dismantle toolId；build facility；burn mode、可选 facility；smelt 可选 material、fuel；strike/cut/crush/grind/shape/dry/cool/heat 指定 material、整数克数 amount，可选 toolId、fuel。代码只表示行动接口，不代表已知配方或一定可行。未知行动记为待研究，结果由环境反馈。';
   window.LabActionGrammar = actionGrammar;
+  // 审查员“认识环节”：首次接入先读网站与 crafting 说明，之后再继续；已认识后只带简短提醒。
+  function reviewerGuideSuffix() {
+    const onboarded = session ? !!session.reviewerOnboarded : reviewerOnboardedTransient;
+    if (onboarded) return '\n\n【已完成认识环节】继续遵守 Olorua Lab crafting v1.2.0 与模拟环境约定：数值均为模拟设定；只读审查；区分事实、模拟设定、推测与待查；不虚构来源。';
+    return '\n\n【认识环节 · 首次接入必读】请先完整阅读以下留给审查员的网站与 crafting 说明，再继续本次任务。\n' + LabAI.reviewerOnboarding();
+  }
+  function markReviewerOnboarded() {
+    if (session) { if (!session.reviewerOnboarded) { session.reviewerOnboarded = true; save(); render(); } }
+    else reviewerOnboardedTransient = true;
+  }
   function reviewContext() {
     return secretClean({ experimentId: session.id, rules: LabCore.VERSION, world: session.world, materials: LabMaterials.materials, question: session.settings.question, sources: session.sources, priorReviews: session.reviews, guidance: $('judge-knowledge').value, roadmap: '材料科学调研、材料底板、加工推理、工具设施、自主探索经验、科学审查与对照。均待验证。' });
   }
@@ -447,7 +458,8 @@
     if (!session) throw Error('请先创建或恢复实验。');
     const step = session.world.steps;
     const prompt = '审查以下实验记录，重点检查物料账本、工具设施、失败、虚构参数、遗漏机制。每个 items 条目尽量包含 severity（绿色/黄色/橙色/红色/灰色）、step、description、evidence、suggestion、priority、acceptance。按优先级先列三个最值得关注的问题；资料不足时如实少列，不要编造。理由、结论与来源必须分开；没有科学来源时写待查。审查原因：' + reason + '\n' + JSON.stringify(reviewContext());
-    const result = await request('judge', [{ role:'system', content:LabAI.reviewerSystemPrompt() }, { role:'user', content:prompt }]);
+    const result = await request('judge', [{ role:'system', content:LabAI.reviewerSystemPrompt() + reviewerGuideSuffix() }, { role:'user', content:prompt }]);
+    markReviewerOnboarded();
     const parsed = LabAI.parseAction(result.text);
     if (parsed.error || !Array.isArray(parsed.value.items) || !parsed.value.items.length || parsed.value.items.some(x => !x || typeof x !== 'object' || Array.isArray(x))) throw Error('审查员未返回有效的 JSON items；原回复未当作审查结论。');
     const items = parsed.value.items.map((x, i) => ({ ...secretClean(x), experimentId: session.id, step: Number.isInteger(x.step) && x.step >= 0 && x.step <= step ? x.step : null, id:'R' + (session.reviews.length + i + 1), status:'待研究者复核' }));
@@ -601,6 +613,7 @@
     renderMetrics(); renderControls();
     const exportBtn = $('old-save-export-btn'); if (exportBtn) exportBtn.hidden = staleRaw === null;
     if (!session) return;
+    if ($('judge-onboarding-status')) plain('judge-onboarding-status', session.reviewerOnboarded ? '审查员已完成认识环节（已读取 crafting 与环境说明）。' : '审查员尚未完成认识环节；首次审查或讨论时会先读取 crafting 与环境说明。');
     const w = session.world, here = w.locations[w.position], events = w.events || [], last = events[events.length - 1], unresolved = session.reviews.filter(x => x.status !== '已同意（未执行）' && x.status !== '已拒绝');
     const histories = archivedSessions();
     const comparison = histories.concat([session]).slice(-10).filter(x => x && x.world);
@@ -687,6 +700,22 @@
       finally { if (session) save(); busy = false; renderControls(); }
     });
   }
+  $('judge-onboard-btn').addEventListener('click', async () => {
+    if (busy || running) { plain('judge-connection-status', '请先暂停并等待当前请求完成。'); return; }
+    busy = true; renderControls();
+    try {
+      configReady('judge');
+      const out = await request('judge', [
+        { role:'system', content:LabAI.reviewerSystemPrompt() + '\n\n【认识环节 · 首次接入必读】请先完整阅读以下留给审查员的网站与 crafting 说明，再回复确认。\n' + LabAI.reviewerOnboarding() },
+        { role:'user', content:'这是你的认识环节：请先阅读并确认你已了解本网站、crafting 全套配置与模拟环境设置，然后再继续。' }
+      ]);
+      if (session) { session.reviewerOnboarded = true; save(); } else reviewerOnboardedTransient = true;
+      plain('judge-onboarding-status', '审查员已完成认识环节：' + String(out.text || '').replace(/\s+/g, ' ').slice(0, 120));
+      plain('judge-connection-status', '审查员已完成认识环节。');
+      render();
+    } catch (e) { plain('judge-onboarding-status', '认识环节未完成：' + e.message); }
+    finally { busy = false; renderControls(); }
+  });
   $('start-btn').addEventListener('click', () => { if (!session && !create()) return; if (session && readModel('survivor').base && readModel('survivor').model) run(); });
   $('new-btn').addEventListener('click', () => { if (!session || window.confirm('新建实验会保留当前实验到本机历史记录，确认继续？')) create(); });
   $('run-btn').addEventListener('click', run);
@@ -723,7 +752,8 @@
     $('chat-input').value = ''; render();
     try {
       const recent = session.chats.slice(-12).map(x => ({ role:x.role === 'user' ? 'user' : 'assistant', content:x.content }));
-      const out = await request('judge', [{ role:'system', content:LabAI.reviewerSystemPrompt() + '\n本次是与研究者讨论，先核对引用的行动，按需整理已有资料，注明依据和资料编号。缺少证据标注待查。用通俗文字回答并区分事实、模拟设定、推测和待查；不要虚构来源。' }, { role:'system', content:JSON.stringify(reviewContext()) }, ...(event ? [{ role:'system', content:'引用行动：' + JSON.stringify(event) }] : []), ...(source ? [{ role:'system', content:'引用资料编号 ' + sourceNumber + '：' + JSON.stringify(source) }] : []), ...recent]);
+      const out = await request('judge', [{ role:'system', content:LabAI.reviewerSystemPrompt() + '\n本次是与研究者讨论，先核对引用的行动，按需整理已有资料，注明依据和资料编号。缺少证据标注待查。用通俗文字回答并区分事实、模拟设定、推测和待查；不要虚构来源。' + reviewerGuideSuffix() }, { role:'system', content:JSON.stringify(reviewContext()) }, ...(event ? [{ role:'system', content:'引用行动：' + JSON.stringify(event) }] : []), ...(source ? [{ role:'system', content:'引用资料编号 ' + sourceNumber + '：' + JSON.stringify(source) }] : []), ...recent]);
+      markReviewerOnboarded();
       session.chats.push({ role:'assistant', content:secretClean(out.text), step:event ? n : null, source:source ? sourceNumber : null });
       if (!save()) { session.chats.pop(); throw Error('回复未能保存'); }
       plain('chat-status', '已回复；意见由研究者决定是否采纳。'); render();
@@ -819,7 +849,8 @@
     try {
       const r = LabCrafting.review(draft);
       const prompt = '请审查以下产物配方草案的指标（原料、产量、废料、耗时、工具/设施门槛、命名与说明）。这些指标由你和研究员共同决定，不是系统硬性规定。请指出不合理或需确认的地方，给出建议；区分事实、模拟设定与推测，不虚构来源。系统检查意见如下：\n' + formatIssues(r) + '\n\n草案：\n' + JSON.stringify(draft);
-      const out = await request('judge', [{ role:'system', content:LabAI.reviewerSystemPrompt() }, { role:'user', content:prompt }]);
+      const out = await request('judge', [{ role:'system', content:LabAI.reviewerSystemPrompt() + reviewerGuideSuffix() }, { role:'user', content:prompt }]);
+      markReviewerOnboarded();
       const entry = Object.assign({}, draft, {
         status: '审查中', researcher: checked('craft-researcher-ok') ? '研究员已确认' : null,
         reviewer: checked('craft-reviewer-ok') ? '审查员已确认' : null,

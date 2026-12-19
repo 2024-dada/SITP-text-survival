@@ -280,6 +280,9 @@ try {
     assert.ok(added[0].url.includes('/mock-reviewer/'));
     assert.equal(s.reviews[0].description, '模拟审查意见');
     assert.ok(JSON.stringify(added[0].body.messages).includes(scienceMarker));
+    assert.ok(JSON.stringify(added[0].body.messages).includes('认识环节'), '首次审查未先读取认识环节说明');
+    assert.equal(s.reviewerOnboarded, true, '首次审查后未标记已认识网站');
+    assert.ok((await evaluate("document.getElementById('judge-onboarding-status').textContent")).includes('已完成认识环节'), '认识状态未更新');
   });
   await test('聊天使用独立模拟请求并保存对话', async () => {
     const n = (await requests()).length;
@@ -740,6 +743,18 @@ try {
     await command('Page.reload', {}, pageSession);
     await waitPage();
     assert.equal(await evaluate("document.getElementById('daily-output').textContent.includes('已复核采集记录（更新）')"), true);
+  });
+  await test('审查员认识环节：按钮先读取说明并更新状态', async () => {
+    await freshSession();
+    assert.ok((await evaluate("document.getElementById('judge-onboarding-status').textContent")).includes('尚未完成认识环节'));
+    await click('judge-onboard-btn');
+    const s = await waitFor(async () => { const x = await saved(); return x?.reviewerOnboarded === true && x; }, '认识环节完成');
+    assert.equal(s.reviewerOnboarded, true);
+    const req = (await requests()).at(-1);
+    assert.equal(req.body.model, 'reviewer-test');
+    assert.ok(JSON.stringify(req.body.messages).includes('认识环节'));
+    assert.ok(JSON.stringify(req.body.messages).includes('crafting 全套配置'));
+    assert.ok((await evaluate("document.getElementById('judge-onboarding-status').textContent")).includes('已完成认识环节'));
   });
   await test('异常旧版原始存档和不存在的 World 均保留，且不覆盖或发送模型请求', async () => {
     await freshSession();
