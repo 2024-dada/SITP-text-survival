@@ -2,10 +2,10 @@
    颜色全部走下面的变量；跟随系统深浅色，深色为默认外观。 */
 :root{
   --bg:#eef4fa;--card:#ffffff;--sunk:#f1f6fb;--track:#dde7f1;--ink:#0f2233;--mute:#56697b;--line:#d9e3ee;
-  --acc:#0b5fc7;--acc2:#0aa3c9;--acc-ink:#ffffff;--acc-soft:#e3eefb;--warn:#c4552f;--warn-soft:#fbe9e1;
-  --gold:#9a6400;--gold-soft:#f8eed8;--green:#2b7a4b;--green-soft:#e3f1e7;
+  --acc:#0b5fc7;--acc2:#0aa3c9;--acc-ink:#ffffff;--acc-soft:#e3eefb;--warn:#9c3d16;--warn-soft:#fbe9e1;
+  --gold:#7c5300;--gold-soft:#f8eed8;--green:#2b7a4b;--green-soft:#e3f1e7;
   --chart-bg:#faf9f5;--chart-ink:#33454c;--chart-grid:#00000014;
-  --k-sim:#9a6400;--k-ref:#2b7a4b;--k-island:#0b6a9c;
+  --k-sim:#7c5300;--k-ref:#2b7a4b;--k-island:#0b6a9c;
   --radius:14px;--shadow:0 1px 1px #0b2a4a0a,0 4px 16px -4px #0b2a4a1c,0 12px 32px -12px #0b2a4a1a;
   --glow1:#cfe4fb;--glow2:#d3f1f6;
   --map-sea:#cfe2f5;--map-land:#b3cd9f;--map-coast:#8a7440;--map-dot:rgba(30,50,60,.4);--map-water:#0b6a9c;--map-label:#10252c;--map-label-edge:#ffffff;

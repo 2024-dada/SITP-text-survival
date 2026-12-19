@@ -59,8 +59,9 @@
     }
     active = null;
     dialog.close();
-    if (!apply && key.dataset.providerPending) key.value = '';
+    const cleared = !apply && !!key.dataset.providerPending;
     delete key.dataset.providerPending;
+    if (cleared) { key.value = ''; key.dispatchEvent(new Event('input', { bubbles: true })); }   // 取消后通知监听方（如“记住 Key”同步删掉旧 Key）
     if (apply) {
       const next = p ? p.base : address.value.trim();
       const changed = next.replace(/\/+$/,'') !== base.value.trim().replace(/\/+$/,'');

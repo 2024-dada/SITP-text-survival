@@ -4,6 +4,7 @@
 (function () {
   'use strict';
   var KEY = 'olorua.ui.v1';
+  var RELEASE = '20261220';   // 与各页 HTML 里的 ?v= 保持一致，发版时一起改
   var THEMES = [
     { id: 'auto', name: '跟随系统', note: '白天浅色，晚上深色', sw: ['#eef4fa', '#050b18', '#38bdf8'] },
     { id: 'light', name: '晨岛', note: '浅海蓝', sw: ['#eef4fa', '#ffffff', '#0b5fc7'] },
@@ -55,8 +56,8 @@
     wrap.innerHTML = '<button type="button" id="uiBtn" class="uiBtn" aria-haspopup="dialog" aria-expanded="false" title="外观设置">◐ 外观</button>' +
       '<div id="uiPanel" class="uiPanel" role="dialog" aria-label="外观设置" hidden>' +
       '<div class="uiTitle">外观设置 <small>只存在本机浏览器</small></div>' +
-      '<div class="uiThemes">' + THEMES.map(function (t) {
-        return '<button type="button" class="uiTheme" data-k="theme" data-v="' + t.id + '" title="' + t.note + '"><span class="uiSw">' +
+      '<div class="uiThemes" role="radiogroup" aria-label="外观主题">' + THEMES.map(function (t) {
+        return '<button type="button" role="radio" class="uiTheme" data-k="theme" data-v="' + t.id + '" title="' + t.note + '"><span class="uiSw">' +
           t.sw.map(function (c) { return '<i style="background:' + c + '"></i>'; }).join('') + '</span><b>' + t.name + '</b><small>' + t.note + '</small></button>';
       }).join('') + '</div>' +
       seg('字号', 'size', [['s', '小'], ['m', '标准'], ['l', '大']]) +
@@ -84,7 +85,7 @@
     mark();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', build); else build();
-  window.OloruaUI = { THEMES: THEMES, get: function () { return Object.assign({}, state); } };
+  window.OloruaUI = { THEMES: THEMES, RELEASE: RELEASE, get: function () { return Object.assign({}, state); } };
 })();
 /* v7.3：赛博朋克主题的动态背景（cyber-bg.js）。每页都加载，脚本自己判断只在赛博朋克主题下才画。 */
-(function () { try { var me = document.currentScript, s = document.createElement('script'); s.defer = true; s.src = new URL('cyber-bg.js', me ? me.src : location.href).href; document.head.appendChild(s); } catch (e) { } })();
+(function () { try { var me = document.currentScript, s = document.createElement('script'); s.defer = true; s.src = new URL('cyber-bg.js', me ? me.src : location.href).href + '?v=' + ((window.OloruaUI && window.OloruaUI.RELEASE) || '20261220'); document.head.appendChild(s); } catch (e) { } })();

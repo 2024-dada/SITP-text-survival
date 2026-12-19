@@ -952,8 +952,9 @@
     const data = reportData(); data.daily = session.daily || []; data.notes = session.notes || []; data.archives = []; try { const a = JSON.parse(localStorage.getItem(ARCHIVE) || '[]'); if (Array.isArray(a)) data.archives = a; } catch (_) {} return data;
   }
   function download(name, text, mime) {
+    const safe = String(name).replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '_').replace(/^\.+/, '_');   // 文件名里的非法字符/路径穿越换成下划线
     const url = URL.createObjectURL(new Blob([text], { type:mime + ';charset=utf-8' }));
-    const a = document.createElement('a'); a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+    const a = document.createElement('a'); a.href = url; a.download = safe; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   $('old-save-export-btn').addEventListener('click', () => { if (staleRaw === null) { plain('run-status', '当前没有需要导出的旧档。'); return; } download('OloruaCrafting_旧版原始存档_未解析.txt', staleRaw, 'text/plain'); plain('run-status', '已导出旧档原始内容；处理前请先保留副本。'); });
   function syncRememberedKeys() {
@@ -1182,7 +1183,7 @@
       render();
       plain('success-history-status', '已复原 ' + formatLocalTime(item.savedAt) + ' 的成功实验（' + item.id + '），可在上方查看完整日志与 3D 轨迹。');
       plain('run-status', '已复原成功实验 ' + item.id + '（成功 ' + item.okSteps + '/' + item.steps + ' 步）。');
-      $('controls')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      $('controls')?.scrollIntoView({ behavior: (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) ? 'auto' : 'smooth', block: 'start' });
     } catch (e) { plain('success-history-status', '复原失败：' + e.message); }
   }
   function removeSuccessExperiment(id) {

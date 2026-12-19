@@ -514,7 +514,9 @@
               st.islandAt = slot;
               try { await islandNarrate(islandCall, ic || c); } catch (e) { addTalk({ from: 'island', text: '（这次没能描述：' + String(e.message || e).slice(0, 60) + '）' }); }
             }
-            if (Date.now() - lastSave > 8000) await persist();
+            // 长局里日志越来越长，每 8 秒整档写 IndexedDB 会越来越慢：条目多时自动拉长间隔（仍会在每条命结束、出结果时强制保存）
+            const saveEvery = st.entries.length > 800 ? 30000 : st.entries.length > 400 ? 15000 : 8000;
+            if (Date.now() - lastSave > saveEvery) await persist();
             if (pauseReq) return false;
             await (G.KeepAlive ? G.KeepAlive.tick() : new Promise(r => setTimeout(r, 0)));
             return true;

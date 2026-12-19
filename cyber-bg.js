@@ -591,8 +591,12 @@
     };
   }
 
+  const elevColorCache = new Map();   // 量化后的 海拔+坡度+主题 → 颜色，避免每帧给上千个地形点重复算 rgb
   function elevSlopeColor(h, slope, lightMode) {
     // 海拔 0..53m 色带叠加局部坡度明暗（坡度越大立体阴影越明显）
+    const ck = (lightMode ? 'L' : 'D') + Math.round(h * 8) + ':' + Math.round(slope * 40);
+    const hit = elevColorCache.get(ck);
+    if (hit) return hit;
     const t = clamp(h / 53, 0, 1);
     const shade = clamp(1 - slope * 0.65, 0.58, 1.06);
     let r, gg, b;
@@ -605,7 +609,10 @@
       else if (t < 0.72) { const k = (t - 0.35) / 0.37; r = lerp(46, 175, k); gg = lerp(198, 210, k); b = lerp(152, 98, k); }
       else { const k = (t - 0.72) / 0.28; r = lerp(175, 250, k); gg = lerp(210, 165, k); b = lerp(98, 86, k); }
     }
-    return `rgb(${(r * shade) | 0},${(gg * shade) | 0},${(b * shade) | 0})`;
+    const out = `rgb(${(r * shade) | 0},${(gg * shade) | 0},${(b * shade) | 0})`;
+    if (elevColorCache.size > 65536) elevColorCache.clear();
+    elevColorCache.set(ck, out);
+    return out;
   }
 
   /* ---------- 屏幕文字碰撞避让与图标绘制 ---------- */
@@ -1278,6 +1285,12 @@
     refreshMap();
     btn.textContent = '退出地图';
     btn.setAttribute('aria-pressed', 'true');
+    setPageInert(true);
+    cv.tabIndex = 0;
+    cv.removeAttribute('aria-hidden');
+    cv.setAttribute('role', 'application');
+    cv.setAttribute('aria-label', 'Olorua 岛三维背景模型：方向键旋转，Shift+方向键平移，加号减号缩放，0 重置视角，Esc 退出查看');
+    try { cv.focus({ preventScroll: true }); } catch (e) { try { cv.focus(); } catch (e2) { } }
     resize();
     requestDraw();
   }
@@ -1294,7 +1307,23 @@
     if (hudTip) hudTip.hidden = true;
     btn.textContent = window.storyMap ? '查看探索地图' : '查看背景';
     btn.setAttribute('aria-pressed', 'false');
+    setPageInert(false);
+    cv.tabIndex = -1;
+    cv.setAttribute('aria-hidden', 'true');
+    cv.removeAttribute('role');
+    cv.removeAttribute('aria-label');
+    if (cv.blur) { try { cv.blur(); } catch (e) { } }
     syncVisibility();
+    try { btn.focus({ preventScroll: true }); } catch (e) { try { btn.focus(); } catch (e2) { } }
+  }
+
+  /* 查看背景时把页面正文（header/main/footer）设为 inert：键盘 Tab 和读屏只落在画布与 HUD 上；退出时恢复。 */
+  function setPageInert(on) {
+    const els = document.querySelectorAll('header, main, footer');
+    for (let i = 0; i < els.length; i++) {
+      if (on) els[i].setAttribute('inert', '');
+      else els[i].removeAttribute('inert');
+    }
   }
 
   function bindCanvasInteractions() {
@@ -1336,6 +1365,22 @@
 
     cv.addEventListener('contextmenu', e => {
       if (peekMode) e.preventDefault();
+    });
+
+    // 键盘操作（查看背景时画布可聚焦）：方向键旋转、Shift+方向键平移、＋/－缩放、0 重置
+    cv.addEventListener('keydown', e => {
+      if (!peekMode) return;
+      const step = e.shiftKey ? 46 : 22;
+      let handled = true;
+      if (e.key === 'ArrowLeft') { if (e.shiftKey) panByPixels(W * 0.5, H * 0.5, W * 0.5 + step, H * 0.5); else orbitByPixels(-step, 0); }
+      else if (e.key === 'ArrowRight') { if (e.shiftKey) panByPixels(W * 0.5, H * 0.5, W * 0.5 - step, H * 0.5); else orbitByPixels(step, 0); }
+      else if (e.key === 'ArrowUp') { if (e.shiftKey) panByPixels(W * 0.5, H * 0.5, W * 0.5, H * 0.5 + step); else orbitByPixels(0, -step); }
+      else if (e.key === 'ArrowDown') { if (e.shiftKey) panByPixels(W * 0.5, H * 0.5, W * 0.5, H * 0.5 - step); else orbitByPixels(0, step); }
+      else if (e.key === '+' || e.key === '=') zoomAt(W * 0.5, H * 0.52, 1.32);
+      else if (e.key === '-' || e.key === '_') zoomAt(W * 0.5, H * 0.52, 1 / 1.32);
+      else if (e.key === '0') { view = Object.assign({}, DEFAULT_VIEW); requestDraw(); }
+      else handled = false;
+      if (handled) e.preventDefault();
     });
 
     // 滚轮：以鼠标所在位置为中心缩放（设定 MIN_ZOOM=0.85，MAX_ZOOM=9.0）
@@ -1409,6 +1454,7 @@
     if (built) return;
     cv = document.createElement('canvas');
     cv.className = 'cyScene';
+    cv.tabIndex = -1;
     cv.setAttribute('aria-hidden', 'true');
     document.body.prepend(cv);
     g = cv.getContext('2d');
@@ -1426,7 +1472,7 @@
     hud.className = 'cyHud';
     hud.hidden = true;
     hud.innerHTML =
-      '<span class="cyHudHint">左键拖动旋转（Shift/右键平移）· 滚轮/双指缩放</span>' +
+      '<span class="cyHudHint">左键拖动旋转（Shift/右键平移）· 滚轮/双指缩放 · 聚焦画面后可用方向键（Shift+方向键平移、＋－缩放、0 重置）</span>' +
       '<button type="button" data-act="mode">左键：旋转</button>' +
       '<button type="button" data-act="zout" title="缩小">－</button>' +
       '<span class="cyHudZoom">1.00× · 远景</span>' +

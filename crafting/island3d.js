@@ -698,6 +698,27 @@
       requestDraw();
     }, { passive: false });
 
+    // 键盘操作（画布聚焦时）：方向键旋转、Shift+方向键平移、＋/－缩放、0 重置视角
+    function panKeys(dx, dy) {
+      const s = 1.15 / view.zoom;
+      const cy = Math.cos(view.yaw), syaw = Math.sin(view.yaw);
+      view.tx = clamp(view.tx - (dx * cy - dy * syaw) * s, -340, 340);
+      view.tz = clamp(view.tz + (dx * syaw + dy * cy) * s, -420, 420);
+    }
+    canvas.addEventListener('keydown', e => {
+      const step = e.shiftKey ? 40 : 18;
+      let handled = true;
+      if (e.key === 'ArrowLeft') { if (e.shiftKey) panKeys(step, 0); else view.yaw -= step * 0.008; }
+      else if (e.key === 'ArrowRight') { if (e.shiftKey) panKeys(-step, 0); else view.yaw += step * 0.008; }
+      else if (e.key === 'ArrowUp') { if (e.shiftKey) panKeys(0, step); else view.pitch = clamp(view.pitch - step * 0.007, 0.22, 1.48); }
+      else if (e.key === 'ArrowDown') { if (e.shiftKey) panKeys(0, -step); else view.pitch = clamp(view.pitch + step * 0.007, 0.22, 1.48); }
+      else if (e.key === '+' || e.key === '=') view.zoom = clamp(view.zoom * 1.11, 0.6, 4.5);
+      else if (e.key === '-' || e.key === '_') view.zoom = clamp(view.zoom * 0.9, 0.6, 4.5);
+      else if (e.key === '0') { view.yaw = 0.48; view.pitch = 0.62; view.zoom = 1.05; view.tx = 0; view.tz = 0; }
+      else handled = false;
+      if (handled) { e.preventDefault(); requestDraw(); }
+    });
+
     G.addEventListener('resize', () => { resize(); draw(); });
     if (typeof G.ResizeObserver === 'function') {
       new G.ResizeObserver(() => { resize(); draw(); }).observe(canvas);
