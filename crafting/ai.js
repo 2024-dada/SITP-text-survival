@@ -143,7 +143,7 @@
     // Kimi 不同模式的固定采样参数不同，让服务端选择默认值。
     const kimi = ['api.moonshot.cn','api.moonshot.ai','api.kimi.com'].includes(url.hostname) ||
       /(?:^|[\/:])kimi(?:[-_.\/]|$)/i.test(body.model);
-    const reasoningModel = kimi || config.thinking === true || /(?:reasoner|thinking|[-_./:]r1(?:[-_./]|$))/i.test(body.model);
+    const reasoningModel = kimi || config.thinking === true || /(?:reasoner|thinking|[-_./:](?:r1|o1|o3|o4|qwq)(?:[-_./]|$))/i.test(body.model);
     if (!kimi && config.temperature !== undefined) body.temperature = config.temperature;
     if (typeof config.maxTokens === 'number' && Number.isFinite(config.maxTokens) && config.maxTokens > 0) {
       // 思考模型不传过小的 max_tokens，避免思考过程耗尽额度导致正文为空。
@@ -203,7 +203,7 @@
     ].join('\n');
   }
   function discussionGuide() {
-    return '你是协助研究者的审查员。用简短中文直接交流，不用 JSON。单次回复正文严格控制在100字以内，只说核心结论与关键依据；思考过程不计入字数，可自由充分思考。先回答问题，引用实际步骤和材料，说明哪些是模拟、推测或待查。不得编造资料、改动运行中的实验或假称已执行。需要调整环境时，说明建议并引导到“和审查员沟通”建立新局。评议物品时区分做出来、携带、实际触发效果这三件事。只有 gatherMinutesSaved 能减少 gather 耗时，其他描述只是设想。';
+    return '你是协助研究者的审查员。用简短中文直接交流，不用 JSON。单次回复正文严格控制在100字以内，只说核心结论与关键依据；思考过程不计入字数，可自由充分思考。先回答问题，引用实际步骤和材料，说明哪些是模拟、推测或待查。不得编造资料、改动运行中的实验或假称已执行。需要调整环境时，说明建议并引导到“全局审查员聊天室”建立新局。评议物品时区分做出来、携带、实际触发效果这三件事。只有 gatherMinutesSaved 能减少 gather 耗时，其他描述只是设想。';
   }
   function reviewerSystemPrompt() {
     return [

@@ -192,13 +192,14 @@
   function runComparison(sampler, point, config) {
     const meta = ACTION_META[config.action] || ACTION_META.fishing;
     const nearest = sampler.nearestByPools(point.x, point.z, meta.pools);
-    const trials = clamp(Math.round(Number(config.trials) || 20), 5, 200);
-    const seed = Math.round(Number(config.seed) || 1);
-    const toolRate = clamp(Number(config.toolRate) / 100, 0.01, 0.98);
-    const toolTime = clamp(Number(config.toolTime) || meta.baseTime, 1, 240);
-    const yieldMult = clamp(Number(config.yieldMult) || 1.2, 0.1, 10);
-    const wearPerUse = clamp(Number(config.wearPerUse) || 4, 0, 50);
-    const lossRisk = clamp(Number(config.lossRisk) / 100, 0, 0.9);
+    const numOr = (v, fb) => (v !== '' && v !== null && v !== undefined && Number.isFinite(Number(v))) ? Number(v) : fb;
+    const trials = clamp(Math.round(numOr(config.trials, 20)), 5, 200);
+    const seed = Math.round(numOr(config.seed, 1));
+    const toolRate = clamp(numOr(config.toolRate, 48) / 100, 0.01, 0.98);
+    const toolTime = clamp(numOr(config.toolTime, meta.baseTime), 1, 240);
+    const yieldMult = clamp(numOr(config.yieldMult, 1.2), 0.1, 10);
+    const wearPerUse = clamp(numOr(config.wearPerUse, 4), 0, 50);
+    const lossRisk = clamp(numOr(config.lossRisk, 0) / 100, 0, 0.9);
     const tethered = !!config.tethered;
 
     if (!nearest || nearest.dist > meta.maxSiteDist) {
@@ -599,7 +600,7 @@
         }
       }
 
-      // 彩色图例（每个圆点/线段用真实颜色绘制）
+      // 彩色图例（窄屏自动换行，不裁切任何一项）
       const legend = [
         { color: '#38bdf8', text: '蓝=鱼点' },
         { color: '#c084fc', text: '紫=贝蟹' },
@@ -609,32 +610,37 @@
         { color: '#ff9f43', text: '橙线=AI轨迹', line: true }
       ];
       ctx.font = '12px system-ui, sans-serif';
-      const padX = 12;
-      let lx = 18;
-      const boxW = Math.min(W - 20, 420);
-      ctx.fillStyle = 'rgba(8, 20, 24, 0.82)';
-      ctx.fillRect(10, 10, boxW, 26);
+      const padX = 10, maxW = Math.max(200, W - 24);
+      const rowsL = [[]];
+      let curW = 12;
       for (const item of legend) {
-        if (lx + 62 > boxW + 8) break;
-        if (item.line) {
-          ctx.beginPath();
-          ctx.moveTo(lx, 23);
-          ctx.lineTo(lx + 10, 23);
-          ctx.strokeStyle = item.color;
-          ctx.lineWidth = 2.4;
-          ctx.stroke();
-          lx += 14;
-        } else {
-          ctx.beginPath();
-          ctx.arc(lx + 4, 23, 4, 0, Math.PI * 2);
-          ctx.fillStyle = item.color;
-          ctx.fill();
-          lx += 11;
-        }
-        ctx.fillStyle = '#e2f1ed';
-        ctx.fillText(item.text, lx, 27);
-        lx += ctx.measureText(item.text).width + padX;
+        const w = (item.line ? 14 : 11) + ctx.measureText(item.text).width + padX;
+        if (rowsL[rowsL.length - 1].length && curW + w > maxW) { rowsL.push([]); curW = 12; }
+        rowsL[rowsL.length - 1].push({ item, w });
+        curW += w;
       }
+      const boxH = rowsL.length * 22 + 8;
+      const boxW = Math.min(maxW, Math.max(...rowsL.map(r => r.reduce((s, x) => s + x.w, 14))));
+      ctx.fillStyle = 'rgba(8, 20, 24, 0.84)';
+      ctx.fillRect(10, 10, boxW, boxH);
+      rowsL.forEach((row, rIdx) => {
+        let lx = 16;
+        const cy = 24 + rIdx * 22;
+        for (const { item } of row) {
+          if (item.line) {
+            ctx.beginPath(); ctx.moveTo(lx, cy); ctx.lineTo(lx + 10, cy);
+            ctx.strokeStyle = item.color; ctx.lineWidth = 2.4; ctx.stroke();
+            lx += 14;
+          } else {
+            ctx.beginPath(); ctx.arc(lx + 4, cy, 4, 0, Math.PI * 2);
+            ctx.fillStyle = item.color; ctx.fill();
+            lx += 11;
+          }
+          ctx.fillStyle = '#e2f1ed';
+          ctx.fillText(item.text, lx, cy + 4);
+          lx += ctx.measureText(item.text).width + padX;
+        }
+      });
 
       ctx.restore();
     }
@@ -685,6 +691,7 @@
       dragging = false;
     });
     canvas.addEventListener('pointerleave', () => { dragging = false; hovered = null; requestDraw(); });
+    canvas.addEventListener('pointercancel', () => { dragging = false; hovered = null; requestDraw(); });
     canvas.addEventListener('wheel', e => {
       e.preventDefault();
       view.zoom = clamp(view.zoom * (e.deltaY > 0 ? 0.9 : 1.11), 0.6, 4.5);
@@ -692,6 +699,9 @@
     }, { passive: false });
 
     G.addEventListener('resize', () => { resize(); draw(); });
+    if (typeof G.ResizeObserver === 'function') {
+      new G.ResizeObserver(() => { resize(); draw(); }).observe(canvas);
+    }
     resize();
     draw();
     if (typeof options.onSelect === 'function') options.onSelect(selected);

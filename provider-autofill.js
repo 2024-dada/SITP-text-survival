@@ -53,7 +53,8 @@
     if (apply && !p) {
       try {
         const url = new URL(address.value.trim());
-        if (list.value !== 'custom' || url.protocol !== 'https:' || url.username || url.password || url.hash || url.search) throw Error();
+        const local = url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+        if (list.value !== 'custom' || (url.protocol !== 'https:' && !local) || url.username || url.password || url.hash || url.search) throw Error();
       } catch { get('hint').textContent = '请填写有效的 HTTPS 接口地址。'; address.focus(); return; }
     }
     active = null;

@@ -99,7 +99,7 @@
       let url;
       try { url = new URL(address); } catch {}
       if (key.dataset.providerPending) return display('请先选择服务商');
-      if (key.id === 'iKey' && (!byId('iOn').checked || byId('iSame').checked)) return display('未启用独立连接');
+      if (key.id === 'iKey' && (!byId('iOn')?.checked || byId('iSame')?.checked)) return display('未启用独立连接');
       if (!url) return display('请填写接口地址');
       if (['localhost','127.0.0.1','[::1]'].includes(url.hostname)) return display('本地模型：不花钱（无平台余额）');
       if (url.hostname === 'agi.tongji.edu.cn') return display('同济 AGI 没有余额查询接入');

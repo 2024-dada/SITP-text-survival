@@ -99,12 +99,16 @@
     if (e.key === ARCHIVE || e.key === null) archiveCache = undefined;
   });
   const flag = (id, state, msg) => { const e = $('status-' + id); if (e) { e.dataset.state = state; const label = e.querySelector('small'); if (label) label.textContent = msg; } };
+  function cleanApiKey(raw) {
+    return typeof raw === 'string' ? raw.trim().replace(/^Bearer\s+/i, '').replace(/^["']|["']$/g, '').trim() : '';
+  }
   function readModel(role, withKey = true) {
     const price = suffix => { const value = $(role + '-' + suffix).value.trim(); return value === '' || !Number.isFinite(Number(value)) || Number(value) < 0 ? null : Number(value); };
     const rawMax = $(role + '-max-tokens').value.trim();
     const parsedMax = rawMax === '' ? undefined : Number(rawMax);
     const maxTokens = Number.isFinite(parsedMax) && parsedMax > 0 ? parsedMax : undefined;
-    return { base: $(role + '-base-url').value.trim(), key: withKey && !$(role + '-api-key').dataset.providerPending ? $(role + '-api-key').value : '', model: $(role + '-model').value.trim(), temperature: Number($(role + '-temperature').value), maxTokens, thinking: $(role + '-thinking').checked, inputPrice:price('input-price'), outputPrice:price('output-price') };
+    const rawKey = withKey && !$(role + '-api-key').dataset.providerPending ? cleanApiKey($(role + '-api-key').value) : '';
+    return { base: $(role + '-base-url').value.trim(), key: rawKey, model: $(role + '-model').value.trim(), temperature: Number($(role + '-temperature').value), maxTokens, thinking: $(role + '-thinking').checked, inputPrice:price('input-price'), outputPrice:price('output-price') };
   }
   function secretClean(data) {
     return LabReport.sanitize({ data, credentials: { apiKey: readModel('survivor').key, secretKey: readModel('judge').key } }).data;
@@ -434,6 +438,7 @@
       if (proposal.carry && !checked('carry-experience') && !confirm('方案要求继承上局经验，确认使用吗？')) return;
       if (session && !confirm('当前实验会保留在本机历史中。按方案新建并开始运行？')) return;
       if (!create(proposal)) { plain('plan-status',$('run-status').textContent); return; }
+      setPlannerFullscreen(false);
       resetPlan();
       $('controls').scrollIntoView({block:'start'});
       run();
@@ -740,17 +745,29 @@
   }
   function pause(reason) { running = false; if (timer) clearTimeout(timer); timer = null; plain('run-status', reason || '已暂停；正在进行的请求结束后停止。'); renderControls(); }
   window.addEventListener('storage', event => { const changing = event.key === 'olorua.lab.in-flight-call' || event.key === KEY; if (changing && running && !busy && !(heldRequest && inFlight()?.owner === WORKER_ID)) pause('另一个 Crafting 页面已修改实验或调用状态；本页已暂停，请核对记录后继续。'); });
+  let consecutive429 = 0;
   async function loop() {
     if (!running) return;
     let waitMs = Math.max(100, Number($('run-interval').value) || 100);
-    try { await step(); }
-    catch (e) {
+    try {
+      await step();
+      consecutive429 = 0;
+    } catch (e) {
       const rateLimited = e && (e.status === 429 || /HTTP 429|rate limit|RPM/i.test(String(e.message || '')));
       if (rateLimited && running) {
-        waitMs = 22000;
-        plain('run-status', '触发平台限速（HTTP 429），22 秒后自动继续下一轮（可点暂停中止）…');
+        consecutive429++;
+        if (consecutive429 > 4) {
+          consecutive429 = 0;
+          pause('连续 4 次触发平台限速（HTTP 429），已自动暂停；请检查账号配额或调大运行间隔后再继续。');
+          if (session) save();
+          return;
+        }
+        const delays = [22000, 45000, 90000, 120000];
+        waitMs = delays[Math.min(consecutive429 - 1, delays.length - 1)];
+        plain('run-status', '触发平台限速（HTTP 429，第 ' + consecutive429 + ' 次），' + Math.round(waitMs / 1000) + ' 秒后自动继续（可点暂停中止）…');
         if (session) save();
       } else {
+        consecutive429 = 0;
         pause('实验已暂停：' + e.message); flag('world', 'error', '待检查'); if (session) save();
       }
     }
@@ -847,7 +864,9 @@
     if (!row) return;
     $('chat-step').value = row.dataset.step;
     highlightStep();
+    plain('judge-context-badge', '当前交流模式：STEP 4 针对第 ' + row.dataset.step + ' 步日志向审查员追问（正文字数 ≤ 100 字，思考不限）');
     plain('chat-status', '已引用第 ' + row.dataset.step + ' 步。' + (running || busy ? '发送后会等待本步结束并暂停。' : '发送时会附上这一步的记录。'));
+    setPlannerFullscreen(true);
     $('chat-input').focus();
   });
   function render() {
@@ -939,9 +958,24 @@
     $(role + '-models-btn').addEventListener('click', async () => {
       if (busy || running) { plain(role + '-connection-status', '请先暂停并等待当前请求完成。'); return; }
       busy = true; renderControls();
-      try { const conf = readModel(role); if (!conf.base) throw Error('请填写 API 地址'); if (!Number.isInteger(Number($('call-budget').value)) || callLeft() <= 0) throw Error('模型调用预算已用完'); if (conf.key && conf.key.length < 8) throw Error('密钥少于 8 个字符，请检查或清空'); const list = await LabAI.models(conf, { fetch:async (url, init) => { if (!session) return prepareFetch(url, init); const sent = await budgetedFetch(url, init, requestSeq); releaseRequest(sent.token); return sent.response; }, credentials: Object.fromEntries(modes.map(key => [key, readModel(key).key])) }); const dl = $(role + '-model-list'); dl.replaceChildren(...list.map(x => { const option = document.createElement('option'); option.value = x; return option; })); plain(role + '-connection-status', '获取到 ' + list.length + ' 个模型。'); }
-      catch (e) { plain(role + '-connection-status', '获取失败：' + e.message); }
-      finally { if (session) save(); busy = false; renderControls(); }
+      let leasedToken = null;
+      try {
+        if ($(role + '-api-key')?.dataset.providerPending) throw Error('请先在弹窗中确认服务商');
+        const conf = readModel(role);
+        if (!conf.base) throw Error('请填写 API 地址');
+        if (!Number.isInteger(Number($('call-budget').value)) || callLeft() <= 0) throw Error('模型调用预算已用完');
+        if (conf.key && conf.key.length < 8) throw Error('密钥少于 8 个字符，请检查或清空');
+        const list = await LabAI.models(conf, { fetch:async (url, init) => {
+          if (!session) return prepareFetch(url, init);
+          const sent = await budgetedFetch(url, init, requestSeq);
+          leasedToken = sent.token;
+          return sent.response;
+        }, credentials: Object.fromEntries(modes.map(key => [key, readModel(key).key])) });
+        const dl = $(role + '-model-list');
+        dl.replaceChildren(...list.map(x => { const option = document.createElement('option'); option.value = x; return option; }));
+        plain(role + '-connection-status', '获取到 ' + list.length + ' 个模型。');
+      } catch (e) { plain(role + '-connection-status', '获取失败：' + e.message); }
+      finally { if (leasedToken) releaseRequest(leasedToken); if (session) save(); busy = false; renderControls(); }
     });
   }
   $('judge-onboard-btn').addEventListener('click', async () => {
@@ -960,7 +994,11 @@
     } catch (e) { plain('judge-onboarding-status', '认识环节未完成：' + e.message); }
     finally { busy = false; renderControls(); }
   });
-  $('start-btn').addEventListener('click', () => { if (!session && !create()) return; if (session && readModel('survivor').base && readModel('survivor').model) run(); });
+  $('start-btn').addEventListener('click', () => {
+    const hadSession = !!session;
+    if (!session && !create()) return;
+    if (hadSession || (readModel('survivor').base && readModel('survivor').model)) run();
+  });
   $('new-btn').addEventListener('click', () => { if (!session || window.confirm('新建实验会保留当前实验到本机历史记录，确认继续？')) create(); });
   $('run-btn').addEventListener('click', run);
   $('pause-btn').addEventListener('click', () => pause());
@@ -1095,6 +1133,7 @@
       formError = '';
     } catch { formError = '请先修正高级设置中的 JSON'; }
     refreshAmounts();
+    if (island3d) refresh3dMaterials();
   }
   function syncRecipe() {
     clearDecision();
@@ -1111,6 +1150,7 @@
       rawRecipe.value = JSON.stringify(data,null,2);
     } catch { formError = '请先修正高级设置中的 JSON'; }
     refreshAmounts();
+    if (island3d) refresh3dMaterials();
   }
   function selectRecipe(item = {}) {
     const {id,name,status,reviewer,researcher,judgeOpinion,checkSummary,...recipe} = item;
@@ -1133,16 +1173,20 @@
     $('plan-next').checked = !!session;
     renderDialog();
     $('plan-use-recipe').checked = true;
+    plain('judge-context-badge', '当前交流模式：STEP 3 讨论工作台配方与测试环境（正文字数 ≤ 100 字，思考不限）');
     if (!value('plan-input').trim()) $('plan-input').value = '请根据工作台的配方和我讨论制作环境、效果和测试方法。';
-    $('planner').scrollIntoView(); $('plan-input').focus();
+    renderControls();
+    setPlannerFullscreen(true);
+    $('plan-input').focus();
   };
   $('plan-edit').onclick = () => {
     if (!proposal?.recipe || busy || running) return;
     if (!confirm('将方案填入工作台，替换未保存的输入？不会修改本局规则。')) return;
+    setPlannerFullscreen(false);
     picker.value = '';
     selectRecipe(proposal.recipe);
     $('crafting').scrollIntoView();
-    plain('craft-status','已填入工作台。手动改动后，请点“讨论配方和环境”更新开局方案。');
+    plain('craft-status','已填入工作台。手动改动后，请点“发给审查员讨论”更新开局方案。');
   };
   $('craft-add').onclick = () => { addIngredient(); syncRecipe(); rows.lastChild.firstChild.focus(); };
   $('craft-balance').onclick = () => {
@@ -1241,7 +1285,7 @@
   });
   $('craft-simulate-btn').addEventListener('click', () => {
     if (!session) {
-      const msg = '请先点下方「新建实验」（或顶部「按方案开始新实验」）创建模拟世界，再点试做。';
+      const msg = '请先点 STEP 4「新建实验」（或在审查员聊天室点「按方案开始新实验」）创建模拟世界，再点试做。';
       plain('craft-status', msg);
       show('craft-check-output', msg);
       return;
@@ -1474,7 +1518,8 @@
     const trail = [];
     let curLoc = 'camp';
     for (const e of events.slice(-24)) {
-      if (e.location && offsets[e.location]) curLoc = e.location;
+      const loc = e.position || e.location;
+      if (loc && offsets[loc]) curLoc = loc;
       const act = e.action || {};
       let tx = base.x + (offsets[curLoc]?.[0] || 0);
       let tz = base.z + (offsets[curLoc]?.[1] || 0);
@@ -1527,6 +1572,7 @@
     ];
     plain('island-3d-info', lines.join('\n'));
     refresh3dMaterials();
+    if (session?.world?.events?.length) sync3dTrail();
   }
   function run3dTrial() {
     if (!island3d) return;
@@ -1621,6 +1667,7 @@
       plain('judge-context-badge', '当前交流模式：STEP 3 复核当前配方与 0 费用对照结果（正文字数 ≤ 100 字，思考不限）');
       $('plan-input').value = '我在 3D 地图选了' + pt.zoneName + '（东' + pt.x + 'm,北' + pt.z + 'm,海拔' + pt.elevation + 'm）测试当前配方，' +
         (lastTrialText ? '0费用对照结果：\n' + lastTrialText + '\n请帮我评估配方和效果参数合不合理？' : '请帮我评估这个选点下的配方和效果参数。');
+      renderControls();
       setPlannerFullscreen(true);
       $('plan-input').focus();
     };
@@ -1634,6 +1681,7 @@
       $('plan-use-recipe').checked = true;
       plain('judge-context-badge', '当前交流模式：STEP 2 按当前 3D 选点商定配方与测试参数（正文字数 ≤ 100 字，思考不限）');
       $('plan-input').value = '我在 3D 地图选了' + pt.zoneName + '（东' + pt.x + 'm,北' + pt.z + 'm,海拔' + pt.elevation + 'm，生境' + pt.biome + '），想制作并测试「' + name + '」，请你帮我一起商定原料克数、耗时以及捕鱼/采集的模拟效果参数。';
+      renderControls();
       setPlannerFullscreen(true);
       $('plan-input').focus();
     };
