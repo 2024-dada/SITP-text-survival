@@ -137,7 +137,7 @@ pre.lessons{margin:4px 0}
 /* 设置按钮与面板 */
 .uiWrap{position:relative}
 .uiBtn{padding:5px 12px;border-radius:999px;font-size:.9rem}
-.uiPanel{position:absolute;right:0;top:calc(100% + 10px);width:min(420px,calc(100vw - 32px));max-height:calc(100dvh - 84px);overflow-y:auto;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 40px #0000004d;padding:14px 16px;z-index:50}
+.uiPanel{position:absolute;right:0;top:calc(100% + 10px);width:min(380px,calc(100vw - 32px));background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 40px #0000004d;padding:14px;z-index:50}
 .uiTitle{font-weight:700;margin-bottom:10px}.uiTitle small{color:var(--mute);font-weight:400;margin-left:6px}
 .uiThemes{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
 .uiTheme{display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;column-gap:10px;align-items:center;text-align:left;padding:8px 10px;border-radius:10px}
@@ -397,48 +397,10 @@ button:not(:disabled):active{transform:translateY(1px)}
 .tuning[open]{padding:10px 12px;background:var(--sunk);border-radius:10px}
 .tuning .row:last-child{margin-bottom:2px}
 
-/* ================= 显示设置升级与全站排版整理（v8.2） ================= */
-/* 显示设置面板：分组标题、快速预设、说明 */
-.uiSec{font-size:.78rem;font-weight:700;letter-spacing:.06em;color:var(--mute);margin:14px 0 6px}
-.uiTitle+.uiSec{margin-top:4px}
-.uiPresets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.uiPreset{display:flex;flex-direction:column;align-items:flex-start;gap:1px;text-align:left;padding:8px 10px;border-radius:10px;line-height:1.35;min-height:0;white-space:normal}
-.uiPreset b{font-size:.9rem;color:var(--ink)}
-.uiPreset small{font-size:.74rem;color:var(--mute)}
-.uiPreset.on{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc);background:var(--acc-soft)}
-.uiNote{margin:8px 0 0;color:var(--mute);font-size:.82rem;line-height:1.55}
-.uiTheme:last-child:nth-child(odd){grid-column:1/-1}
-:root[data-theme="cyber"] .uiPreset{border-radius:0}
-:root[data-theme="terminal"] .uiPreset{border-radius:2px}
-:root[data-theme="cyber"] .uiSec{font-family:"Share Tech Mono",var(--font-body);color:var(--pink)}
-
-/* 折叠块：统一用箭头，收起 / 展开一眼可辨（替换浏览器默认小三角） */
+/* ================= 排版整理（v8.2 精简版）：折叠箭头、卡片标题分隔、提示行距 ================= */
 summary{list-style:none}
 summary::-webkit-details-marker{display:none}
 summary::before{content:"▸";display:inline-block;margin-right:6px;color:var(--acc);font-size:.86em}
 details[open]>summary::before{content:"▾"}
-
-/* 本页目录标签 */
-.subnav{align-items:center}
-.subnav::before{content:"本页";font-size:.8rem;color:var(--mute);letter-spacing:.08em;margin-right:2px}
-
-/* 新手引导、说明框、实验选项组 */
-.guide-block{margin:14px 0 4px}
-.field-title{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;margin:14px 0 4px;font-size:.95rem;font-weight:650;color:var(--ink)}
-.field-title small{font-size:.84rem;font-weight:400;color:var(--mute)}
-.callout{margin:10px 0 4px;padding:9px 12px;border-left:3px solid var(--acc);background:var(--acc-soft);border-radius:0 8px 8px 0;font-size:.93rem;line-height:1.65;color:var(--ink)}
-.callout b{color:var(--ink)}
-.callout.gold{border-left-color:var(--gold);background:var(--gold-soft)}
-.callout.small{font-size:.88rem}
-.opt-group{border:1px solid var(--line);border-radius:10px;padding:0 12px 10px;margin:12px 0}
-.opt-group .field-title{margin:10px 0 0}
-.opt-group .row{margin:8px 0 0}
-.launch b .pick{display:inline-block;margin-left:6px;padding:1px 8px;font-size:.72rem;font-weight:600;color:var(--acc);background:var(--acc-soft);border:1px solid var(--line);border-radius:999px;vertical-align:2px}
-:root[data-theme="cyber"] .callout,:root[data-theme="cyber"] .opt-group,:root[data-theme="cyber"] .launch b .pick{border-radius:0}
-:root[data-theme="terminal"] .callout,:root[data-theme="terminal"] .opt-group,:root[data-theme="terminal"] .launch b .pick{border-radius:2px}
-
-/* 默认三套外观的排版打磨（赛博朋克、绿屏终端保持自己风格） */
 :root:not([data-theme="cyber"]):not([data-theme="terminal"]) .card>h2{padding-bottom:10px;margin-bottom:12px;border-bottom:1px solid color-mix(in srgb,var(--line) 80%,transparent)}
 :root:not([data-theme="cyber"]):not([data-theme="terminal"]) .hint{line-height:1.68}
-:root:not([data-theme="cyber"]):not([data-theme="terminal"]) .opt-group{background:var(--sunk)}
-:root:not([data-theme="cyber"]):not([data-theme="terminal"]) .callout{box-shadow:0 1px 0 #ffffff30 inset}

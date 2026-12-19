@@ -12,24 +12,22 @@
   <h2>选择实验</h2>
   <p class="lead">在斐济 Olorua 岛，AI 只能通过文字了解周围环境。选一个入口，观察它怎样做决定。</p>
   <div class="launch">
-    <a href="story.html"><b>生存日记<span class="pick">推荐入门</span> ↗</b><span>设定角色，追踪行动和跨局记忆</span></a>
+    <a href="story.html"><b>生存日记 ↗</b><span>设定角色，追踪行动和跨局记忆</span></a>
     <a href="multi.html"><b>单局观察 ↗</b><span>逐步推进时间，对比多人决策</span></a>
     <a href="crafting/"><b>Crafting ↗</b><span>设计配方、测试物品效果并导出评估包</span></a>
   </div>
-  <div class="guide-block">
-    <p class="field-title">三步上手 <small>下面 1 → 2 → 3 就是这三步</small></p>
-    <ol class="steps">
-      <li><b>连模型</b>在线 API、同济 AGI 或本地 Ollama，填好后点“测试连接”。</li>
-      <li><b>跑轮回实验</b>一个 AI 活到死、写反思，带着经验活下一条命。</li>
-      <li><b>攒训练数据</b>批量跑一批种子，一键导出训练 JSONL。</li>
-    </ol>
-  </div>
+  <details><summary>本页如何开展轮回和批量实验</summary>
+  <ol class="steps">
+    <li><b>连模型</b>在线 API、同济 AGI 或本地 Ollama，填好后点“测试连接”。</li>
+    <li><b>跑轮回实验</b>一个 AI 活到死、写反思，带着经验活下一条命。</li>
+    <li><b>攒训练数据</b>批量跑一批种子，一键导出训练 JSONL。</li>
+  </ol></details>
   <nav class="subnav" aria-label="本页"><a href="#trainConn">1 模型连接</a><a href="#lives">2 轮回实验</a><a href="#batchRun">3 批量跑局</a></nav>
 </section>
 
 <section class="card" id="trainConn">
   <h2><span class="n">1</span>模型连接</h2>
-  <p class="callout small"><b>关于 Key：</b>只存在本机浏览器（勾“记住 Key”才保存），不进进度、记录和导出；共享电脑不要勾选。</p>
+  <p class="lead hint">Key 只存在本机浏览器（勾“记住 Key”才保存），不进进度、记录和导出。</p>
   <div class="row"><label>模型来源 <select id="provider"><option value="remote">在线 API（按量计费）</option><option value="tongji">同济大学 AGI</option><option value="ollama">本地 Ollama</option></select></label></div>
   <div id="ollamaHelp" class="ollamaHelp" hidden>
     <p class="hint">本地 Ollama：地址默认 <code>http://127.0.0.1:11434/v1</code>，模型名填 <code>ollama list</code> 里的名字，不需要 Key，花费记 0。思考自动关掉；格式不对自动重试一次，再不行这一步改用规则策略（复盘里看得到）。</p>
@@ -47,9 +45,8 @@
   </div>
   <div class="row"><label>模型 <input id="modelName" type="text" placeholder="模型名" list="modelList"><datalist id="modelList"></datalist></label><button id="listModels" type="button" title="向当前地址读取可用模型（要先填 Key；本地 Ollama 不用）">获取模型列表</button></div>
   <div class="row"><label>API Key <input id="apiKey" type="password" autocomplete="off"></label><button id="testConn" type="button" class="primary">测试连接</button> <button type="button" class="tjLink" title="在新标签页打开同济大学 AGI 平台（申请或查看同济 Key）" onclick="window.open('https://agi.tongji.edu.cn','_blank','noopener')">同济 AGI ↗</button><span id="connMsg" class="hint"></span></div>
-<div class="opt-group"><p class="field-title">实验选项 <small>按研究问题勾选；打开“允许清单外行动”后，这局规则标签带 +referee-v3，不能与其他版本混训</small></p>
-<div class="row"><label title="打开后 AI 求生者除了动作清单，还可以用一句话尝试清单以外的做法（做工具、搭棚子、用工具捕鱼……）。由同一个模型当裁判判定要花多久、消耗什么、成功率多少，再由程序按硬上限截住、按种子掷骰。每种新做法多花一次模型调用；这样跑的局记为 sim-rules-2.5.1+referee-v3，不能与其他版本混训。说明见 docs/裁判规则.md。"><input id="improvise" type="checkbox"> 允许清单外行动</label><label title="打开后不关模型的思考（同济 AGI 的 DeepSeek 等）：单次输出上限放大到 4000；思考把上限用光、没写出结论时，把这段思考交回给它，要求它据此直接给出动作。每步思考的结尾一段会带进后面几步（只留最近 3 步，旧的自动删掉），思考全文写进决策记录。比不思考慢、花费多几倍。"><input id="thinking" type="checkbox" checked> 先思考再行动</label></div></div>
-  <details class="tuning"><summary>自定义接口地址（一般不用改）</summary><div class="row"><label>接口地址 <input id="baseUrl" type="text" placeholder="如 https://api.deepseek.com/v1"></label></div></details>
+<div class="row"><label title="打开后 AI 求生者除了动作清单，还可以用一句话尝试清单以外的做法（做工具、搭棚子、用工具捕鱼……）。由同一个模型当裁判判定要花多久、消耗什么、成功率多少，再由程序按硬上限截住、按种子掷骰。每种新做法多花一次模型调用；这样跑的局记为 sim-rules-2.5.1+referee-v3，不能与其他版本混训。说明见 docs/裁判规则.md。"><input id="improvise" type="checkbox"> 允许清单外行动</label><label title="打开后不关模型的思考（同济 AGI 的 DeepSeek 等）：单次输出上限放大到 4000；思考把上限用光、没写出结论时，把这段思考交回给它，要求它据此直接给出动作。每步思考的结尾一段会带进后面几步（只留最近 3 步，旧的自动删掉），思考全文写进决策记录。比不思考慢、花费多几倍。"><input id="thinking" type="checkbox" checked> 先思考再行动</label></div>
+  <details class="tuning"><summary>自定义接口地址</summary><div class="row"><label>接口地址 <input id="baseUrl" type="text" placeholder="如 https://api.deepseek.com/v1"></label></div></details>
   <div id="costMeter" class="costMeter" aria-live="polite"></div>
 </section>
 
@@ -58,7 +55,7 @@
   <p class="lead hint">一个 AI 一条命接一条命地活：死后写经验并入经验库，带着经验开始下一条命。旁边同时跑两组参照：不带反思的 AI 和规则觅食者。</p>
   <details class="more"><summary>实验怎么设计</summary><p class="hint">每条命跑到死亡或观察上限，然后让它回顾这条命写经验，经验并入“经验库”（合并重复、精简，每条标明来自第几条命）。两组参照各在独立世界里跑：<b>不带反思的 AI</b>（同样种子、每条命从零开始，用来证明是反思起了作用）和<b>规则觅食者</b>（免费，作为环境难度参照）。模型用上面“1 模型连接”里的。</p></details>
   <div class="row"><label>条数 <input id="lvLives" type="number" value="8" min="1" max="50" step="1"></label><label>种子 <input id="lvSeed" type="number" value="1" step="1"></label><label>种子模式 <select id="lvSeedMode"><option value="same">每条命同一个种子（学会这张图）</option><option value="vary">每条命换种子（经验能否迁移）</option></select></label><label>每条命最多 <input id="lvDays" type="number" value="10" min="1" max="30">天</label><label><input id="lvControl" type="checkbox" checked> 加不带反思的对照</label></div>
-  <details><summary>可选设置：经验库大小、性格与单价</summary><div class="row"><label>经验库最多 <input id="lvItems" type="number" value="10" min="3" max="20">条</label><label>最多 <input id="lvChars" type="number" value="1000" min="300" max="1200" step="50">字</label><label>性格（可选）<input id="lvPersona" type="text" placeholder="如：谨慎，先找水源"></label><label title="只用于估计花费">单价（元/百万 tokens）输入 <input id="lvPriceIn" type="number" value="2" step="0.1" min="0"> 输出 <input id="lvPriceOut" type="number" value="8" step="0.1" min="0"></label></div></details>
+  <details><summary>经验库、性格与单价</summary><div class="row"><label>经验库最多 <input id="lvItems" type="number" value="10" min="3" max="20">条</label><label>最多 <input id="lvChars" type="number" value="1000" min="300" max="1200" step="50">字</label><label>性格（可选）<input id="lvPersona" type="text" placeholder="如：谨慎，先找水源"></label><label title="只用于估计花费">单价（元/百万 tokens）输入 <input id="lvPriceIn" type="number" value="2" step="0.1" min="0"> 输出 <input id="lvPriceOut" type="number" value="8" step="0.1" min="0"></label></div></details>
   <p id="lvEstimate" class="hint"></p>
   <div class="row"><button id="lvNew" class="primary" type="button">开始新实验</button><button id="lvPause" type="button" disabled>暂停</button><button id="lvResume" type="button" disabled>继续</button><button id="lvCsv" type="button" disabled>导出 CSV</button><button id="lvReport" type="button" disabled>导出复盘报告</button><button id="lvRecords" type="button" disabled>导出每条命的决策记录</button><button id="lvClear" type="button" disabled>清除实验</button></div>
   <div id="mapBar" hidden><button type="button" id="mapOpen">定位人物 ↗</button> <span class="hint" id="mapSummary"></span></div>
@@ -75,7 +72,7 @@
   <p class="lead hint">每个种子一座岛、一个 AI，跑到死亡或上限。种子约定：<b>1–70 训练</b>、<b>71–85 验证</b>、<b>1001–1100 测试</b>；验证和测试种子可以跑来评测，但<b>永远不会</b>导出成训练数据。</p>
   <details class="more"><summary>运行细节</summary><p class="hint">自动接着跑下一个种子；可 1–8 局并行，模型可选 DeepSeek、同济 AGI 或本地 Ollama；遇到限流自动降低同时请求数并重试；随时暂停，正在跑的局存档，刷新也不丢。</p></details>
   <div class="row"><label>种子 <input id="brSeeds" type="text" value="1-70" size="16" placeholder="如 1-70, 80"></label><label>每局最多 <input id="brDays" type="number" value="5" min="1" max="30">天</label><label title="同时跑几个岛（1–8）。遇到服务限流（如同济 AGI 返回 429）会自动减少同时请求数、等待后重试，不用手动调">并行 <input id="brConc" type="number" value="4" min="1" max="8">局</label></div>
-  <details><summary>可选设置：性格、单价与参数随机化</summary>
+  <details><summary>性格、单价与参数随机化</summary>
     <div class="row"><label>性格（可选）<input id="brPersona" type="text" placeholder="如：谨慎，先找水源"></label><label title="只用于估计花费">单价（元/百万 tokens）输入 <input id="brPriceIn" type="number" value="2" step="0.1" min="0"> 输出 <input id="brPriceOut" type="number" value="8" step="0.1" min="0"></label></div>
     <div class="row"><label title="每个种子在文献或合理范围里抽一组关键参数（见下方），写进这局记录和导出数据"><input id="brRandom" type="checkbox" checked> 参数随机化</label><label title="把这局的关键参数换算成角色能感知的估计（每小时失水、椰水量、采集难易）写进感知"><input id="brHints" type="checkbox" checked> 感知里写入参数估计</label><label title="同一个种子想换一组参数时填，例如 b">换一组参数（可选）<input id="brSalt" type="text" size="6" maxlength="20"></label></div>
     <p class="hint"><b>随机化的参数和范围：</b></p><div id="brParamInfo" class="hint"></div>

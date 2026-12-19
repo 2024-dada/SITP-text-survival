@@ -820,7 +820,7 @@
       mapKey.querySelectorAll('span')[1].textContent = '━ 近期轨迹 ' + (m.trail.length - 1) + ' 段';
     }
     hoveredSite = null; hudTip.hidden = true;
-    if (!peekMode) btn.textContent = m ? '查看 3D 探索地图' : '查看 3D 岛图';
+    if (!peekMode) btn.textContent = m ? '查看探索地图' : '查看背景';
     requestDraw();
   }
 
@@ -1305,7 +1305,7 @@
     root.classList.remove('cy-peek');
     hud.hidden = true;
     if (hudTip) hudTip.hidden = true;
-    btn.textContent = window.storyMap ? '查看 3D 探索地图' : '查看 3D 岛图';
+    btn.textContent = window.storyMap ? '查看探索地图' : '查看背景';
     btn.setAttribute('aria-pressed', 'false');
     setPageInert(false);
     cv.tabIndex = -1;
@@ -1462,7 +1462,7 @@
     btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'cyPeek';
-    btn.textContent = window.storyMap ? '查看 3D 探索地图' : '查看 3D 岛图';
+    btn.textContent = window.storyMap ? '查看探索地图' : '查看背景';
     btn.setAttribute('aria-pressed', 'false');
     btn.title = '查看 Olorua 岛背景模型：可拖拽旋转/平移、滚轮按光标缩放看分级细节';
     btn.addEventListener('click', () => { if (peekMode) exitPeek(); else enterPeek(); });
