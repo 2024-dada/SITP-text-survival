@@ -22,7 +22,7 @@ test('可区分前缀识别到官方文档给出的兼容地址', () => {
     ['sk-kimi-abcdef123456', 'moonshot', 'https://api.moonshot.cn/v1'],
     ['a1b2c3d4e5f6a7b8.0123456789abcdef01', 'zhipu', 'https://open.bigmodel.cn/api/paas/v4'],
     ['sk-' + 'a'.repeat(32), 'dashscope', 'https://dashscope.aliyuncs.com/compatible-mode/v1'],
-    ['xai-' + 'A'.repeat(24), 'xai', 'https://api.grok.com/v1'],
+    ['xai-' + 'A'.repeat(24), 'xai', 'https://api.x.ai/v1'],
     ['hf_' + 'a'.repeat(30), 'huggingface', 'https://router.huggingface.co/v1'],
     ['nvapi-' + 'A'.repeat(28), 'nvidia', 'https://integrate.api.nvidia.com/v1'],
     ['r8_' + 'a'.repeat(28), 'replicate', 'https://api.replicate.com/v1']
@@ -77,7 +77,7 @@ test('服务商目录覆盖主流国外与中转站，均可一键取到官方�
   // 前缀认不出的服务商：目录能选到地址，但 detect 不会瞎猜
   assert.equal(D.detect('some-random-no-prefix-key'), null);
   assert.equal(D.byId('mistral').base, 'https://api.mistral.ai/v1');
-  assert.equal(D.byId('together').base, 'https://api.together.ai/v1');
+  assert.equal(D.byId('together').base, 'https://api.together.xyz/v1');
 });
 
 test('suggest 返回不可变副本，改动结果不污染服务商表', () => {

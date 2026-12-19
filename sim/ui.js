@@ -236,7 +236,7 @@
       for (let k = world.decisions.length - 1; k >= 0; k--) {
         if (world.decisions[k].sid === s.id) { dec = world.decisions[k]; break; }
       }
-      return `<article class="sv" style="--c:${COLORS[i % COLORS.length]}"><h3>${esc(s.name)} <small>${s.ai ? 'AI' : (P.RULES[s.strategy] || {}).label || s.strategy}</small> ${b.alive ? '' : `<em>✝ ${esc(b.death_cause)}（第${b.death_hour}小时）</em>`}</h3>
+      return `<article class="sv" style="--c:${COLORS[i % COLORS.length]}"><h3>${esc(s.name)} <small>${esc(s.ai ? 'AI' : (P.RULES[s.strategy] || {}).label || s.strategy || '')}</small> ${b.alive ? '' : `<em>✝ ${esc(b.death_cause)}（第${b.death_hour}小时）</em>`}</h3>
         <p class="now">${b.alive ? (s.current ? `正在：${esc(s.current.verb)}（到第${s.current.end}小时）` : '等待决策') : '已死亡'}</p>
         ${bar('饥饿', H.hunger(b), 100, 70)}${bar('口渴', H.thirst(b), 100, 50)}${bar('疲劳', b.fatigue, 100, 80)}${bar('核心体温', b.core_temp_c, 42, 39.5, '℃')}${bar('伤情', b.injury, 100, 50)}${bar('困意', Math.round(100 * (b.sleep_pressure || 0)), 100, 85)}
         <p class="meta">失水 ${b.water_deficit_L.toFixed(2)} L · 糖原 ${Math.round(b.glycogen_kcal)} kcal · 脂肪 ${Math.round(b.reserve_kcal)} kcal · 心率 ${Math.round(b.heart_rate_bpm || 0)} · 湿润 ${Math.round(b.wetness * 100)}% · 已走 ${Math.round(s.stats.distance_m)} m</p>
@@ -461,8 +461,11 @@
       try {
         const j = JSON.parse(await f.text());
         if (j.kind !== 'olorua-multi-decisions') throw Error('不是决策记录文件');
-        if (j.rules_version !== R.version) throw Error(`提醒：记录的规则版本 ${j.rules_version} 与当前 ${R.version} 不同，请在原版回放。`);
-        world = E.create({ seed: j.seed, maxHours: j.maxHours, survivors: j.survivors });
+        const recVer = String(j.rules_version || '');
+        if (recVer !== R.version && !recVer.startsWith(R.version + '+')) throw Error(`提醒：记录的规则版本 ${j.rules_version} 与当前 ${R.version} 不同，请在原版回放。`);
+        // 策略名称只接受已知规则策略，避免导入文件里的任意文字进入页面
+        const survivors = (j.survivors || []).map(x => ({ ...x, strategy: typeof x.strategy === 'string' && Object.prototype.hasOwnProperty.call(P.RULES, x.strategy) ? x.strategy : 'forager' }));
+        world = E.create({ seed: j.seed, maxHours: j.maxHours, survivors });
         const until = Math.max(0, ...j.decisions.map(d => d.hour)) + 0.25;
         // 研究者的话按原来的时刻重新说出，回放才与原局一致。
         const said = (j.instructions || []).slice().sort((a, b) => a.hour - b.hour);

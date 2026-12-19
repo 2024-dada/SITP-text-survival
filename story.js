@@ -14,7 +14,7 @@
   const db = (() => {
     let p = null;
     const open = () => p || (p = new Promise((res, rej) => { const r = indexedDB.open('olorua-story-' + G.SimRules.version, 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }));
-    const tx = async (mode, fn) => { const d = await open(); return new Promise((res, rej) => { const t = d.transaction('kv', mode), q = fn(t.objectStore('kv')); t.oncomplete = () => res(q && q.result); t.onerror = () => rej(t.error); }); };
+    const tx = async (mode, fn) => { const d = await open(); return new Promise((res, rej) => { const t = d.transaction('kv', mode), q = fn(t.objectStore('kv')); const timer = setTimeout(() => rej(new Error('浏览器存储响应超时')), 10000); const finish = f => { clearTimeout(timer); f(); }; t.oncomplete = () => finish(() => res(q && q.result)); t.onerror = () => finish(() => rej(t.error || new Error('浏览器存储错误'))); t.onabort = () => finish(() => rej(t.error || new Error('浏览器存储事务被中止'))); }); };
     return { get: k => tx('readonly', s => s.get(k)), set: (k, v) => tx('readwrite', s => s.put(v, k)), del: k => tx('readwrite', s => s.delete(k)) };
   })();
 
@@ -184,12 +184,21 @@
     const el = $('lifeTable'); if (!el) return;
     el.textContent = st && st.results.length ? '每条命：' + st.results.map(r => `第${r.life}条 ${r.alive ? '活满' : '活了'} ${fmtHours(r.hours)}${r.alive ? '' : '（' + r.cause + '）'}`).join('；') : '';
   }
+  let saveWarned = false, saveWarnMsg = '';
   async function persist(withWorld = true) {
     lastSave = Date.now();
     try {
       await db.set('state', JSON.parse(JSON.stringify(st)));
       if (withWorld) { if (world) await db.set('world', E.serialize(world)); else await db.del('world'); }
-    } catch { }
+      if (saveWarned) { saveWarned = false; saveWarnMsg = ''; const el = $('stStatus'); if (el) el.textContent = ''; }
+    } catch (e) {
+      // 以前这里静默吞掉错误，刷新会丢档；现在明确告警（只在第一次失败时更新提示）
+      if (!saveWarned) {
+        saveWarned = true;
+        saveWarnMsg = '⚠ 自动保存失败（' + ((e && e.message) || '浏览器存储不可用或已满') + '）。请先导出日志；现在刷新页面可能丢失进度。';
+        const el = $('stStatus'); if (el) el.textContent = saveWarnMsg;
+      }
+    }
   }
 
   /* ---------- 文字整理 ---------- */
@@ -541,7 +550,7 @@
   }
 
   /* ---------- 页面 ---------- */
-  function setStatus(t) { $('stStatus').textContent = t; }
+  function setStatus(t) { const el = $('stStatus'); if (el) el.textContent = saveWarned ? (saveWarnMsg + (t ? ' ' + t : '')) : t; }
   function paint(i, fragment) {
     const box = $('story'), e = st.entries[i];
     const follow = !fragment && box.scrollHeight - box.scrollTop - box.clientHeight < 80;
