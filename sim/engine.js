@@ -70,6 +70,8 @@
     const seed = Number.isInteger(config.seed) ? config.seed : 42;
     if (!M.usesBoundary() || !G.WeatherBoundary || !G.WEATHER_LOOKUP) throw Error('2.5 天气资料未加载完整，请刷新重试');
     const island = M.create(seed);
+    // 12-20：把“最后一个人类”情景传给 create 时，一并还原地表明料（ground-v1），供训练数据重放使用
+    if (config.scenario === 'last-human-v1' && M.spreadMaterials) M.spreadMaterials(island);
     const start = config.start || [D.sites[0].east_m, D.sites[0].north_m];
     const survivors = (config.survivors || []).map((c, i) => {
       const off = [((i % 3) - 1) * 3, -Math.floor(i / 3) * 3];
@@ -92,7 +94,7 @@
     const world = {
       version: VERSION, rules_version: R.version, seed, island, survivors,
       weather_start: G.WeatherBoundary.startIndex(seed), weather_source: G.WeatherBoundary.source,
-      config: { maxHours: config.maxHours || 24 * 14, label: config.label || '' },
+      config: { maxHours: config.maxHours || 24 * 14, label: config.label || '', ...(config.scenario ? { scenario: config.scenario } : {}) },
       decisions: [], timeline: [], log: [], finished: false
     };
     if (config.params) world.params = JSON.parse(JSON.stringify(config.params));
@@ -494,16 +496,17 @@
         const sites = sources(world, s, rid);
         if (!sites.length) return fail('采集' + rule.label, '脚边没找到可采的' + rule.label + '，远处需要先走近查看');
         if (rule.shore && (!w.daylight || w.tide > 0)) return fail('采集' + rule.label, w.daylight ? '潮水太高，礁岸被水盖住' : '天黑看不清礁岸');
-        if (rule.dayCap != null && dailyCount(s, rid, h) + rule.yield > rule.dayCap + 1e-9) return fail('采集' + rule.label, `今天${rule.label}已采到上限`);
         const st = sites.find(x => available(world, x.pools.find(a => a.resource === rid)) > 1e-9);
         const met = R.MET[rule.met].value, hours = rule.minutes / 60;
         if (!st) return fail('采集' + rule.label, '这里的' + rule.label + '已经被采光了', hours, met);
+        const pool = st.pools.find(a => a.resource === rid), qty = Math.min(available(world, pool), rule.yield);
+        if (!qty) return fail('采集', '这里暂时没有完整的' + rule.label);
+        // 12-20 修：按这次实际能采到的 qty 判日上限（池里只剩一点时以前按满额 yield 判，剩余额度永远凑不满）
+        if (rule.dayCap != null && dailyCount(s, rid, h) + qty > rule.dayCap + 1e-9) return fail('采集' + rule.label, `今天${rule.label}已采到上限`);
         const gate = harvestGate(world, s, rid, w, st.id);
         if (gate) return fail('采集' + rule.label, gate);
         const roll = rng(world, `forage:${s.id}:${s.decisions}:${rid}`);
         if (roll >= Math.min(1, rule.success * PX(world, 'harvest_success_mult', 1)) * Body.capacity(s.body)) return { ok: false, verb: '采集' + rule.label, reason: Body.capacity(s.body) < 0.6 ? '身体太虚，手脚不听使唤，找了一阵没有收获' : '找了一阵没有收获', hours: q4(hours), met, mode: 'active' };
-        const pool = st.pools.find(a => a.resource === rid), qty = Math.min(available(world, pool), rule.yield);
-        if (!qty) return fail('采集', '这里暂时没有完整的' + rule.label);
         const harvest = { site: st.id, rid, qty };
         let what = `${R.HARVEST[rid].label}${round2(qty)}${pool.unit}${qty < rule.yield - 1e-9 ? '（这里只剩这么多）' : ''}`;
         if (rid === 'R03') {   // 采到的每个椰果按该地点的嫩椰比例决定是嫩是老（结算时确定，可复现）
@@ -553,7 +556,8 @@
             return { ok: false, verb: '捡' + R.ITEMS[item].name, reason: `在脚边找了一阵，没捡到能吃的${R.ITEMS[item].name}`, hours: q4(fr.minutes / 60), met: R.MET[fr.met].value, mode: 'active' };
           const pool = world.island.sites.find(x => x.id === spot.site).pools.find(a => a.resource === rid);
           pick = { site: spot.site, rid, qty: Math.min(available(world, pool), fr.yield), minutes: fr.minutes };
-          if (rid === 'R03') { const f = youngFrac(world, spot.site); const wantOld = /老|成熟/.test(String(action.item || '')); pick.young = wantOld ? 0 : Array.from({ length: Math.round(pick.qty) }, (_, i) => rng(world, `young:${s.id}:${s.decisions}:${i}`) < f).filter(Boolean).length; }
+          // 12-20 修：脚边捡起的椰果一律按该地点的嫩/老比例抽样，不再因为说了“老椰”就把 0 个嫩椰当成全是老椰（全是嫩椰的地点也照发老椰）
+          if (rid === 'R03') { const f = youngFrac(world, spot.site); pick.young = Array.from({ length: Math.round(pick.qty) }, (_, i) => rng(world, `young:${s.id}:${s.decisions}:${i}`) < f).filter(Boolean).length; }
           have += pick.qty;
         }
         if (have < rule.per - 1e-9) return fail('进食', '身上没有' + R.ITEMS[item].name + '，脚边也没有');
@@ -589,7 +593,7 @@
         if (!suitable(world,s.pos)) return fail('搭集雨器', '这里太靠近岸线或坡度过大，换块平缓地面');
         if (world.island.collector) return fail('搭集雨器', '已经有集雨器了');
         if (world.collectorBy && world.collectorBy !== s.id) return fail('搭集雨器', `${(world.survivors.find(x => x.id === world.collectorBy) || {}).name || '别人'}正在这里搭集雨器`);
-        if ((s.inventory.wood || 0) < A('collector_wood_kg') || (s.inventory.fiber || 0) < A('collector_fiber_kg'))
+        if ((s.inventory.wood || 0) < A('collector_wood_kg') - 1e-9 || (s.inventory.fiber || 0) < A('collector_fiber_kg') - 1e-9)
           return fail('搭集雨器', `材料不够（需要枯木${A('collector_wood_kg')}kg、纤维${A('collector_fiber_kg')}kg，身上有枯木${round2(s.inventory.wood || 0)}kg、纤维${round2(s.inventory.fiber || 0)}kg）`);
         return { ok: true, verb: '搭集雨器', hours: q4(A('collector_hours')), met: R.MET.craft.value, mode: 'active', build: true, text: '用枯木和纤维搭好了一个简易集雨器，完工后才开始接雨' };
       }
@@ -686,6 +690,7 @@
     const I = world.island;
     for (const hv of harvestsOf(res)) {
       const st = siteAt(I, hv.site), pool = st.pools.find(a => a.resource === hv.rid);
+      hv.day = dayIndex(world.island.hour);   // 12-20：记下开始那天的日计数桶，跨午夜结束时不会记到第二天
       const qty = Math.min(pool.amount, hv.qty);
       pool.amount -= qty; hv.qty = qty;
       I.ledger.harvest[hv.rid] = (I.ledger.harvest[hv.rid] || 0) + qty;
@@ -729,7 +734,9 @@
       s.inventory[item] = (s.inventory[item] || 0) + hv.qty;
       if (hv.young) s.coconut_young = (s.coconut_young || 0) + Math.min(hv.young, Math.round(hv.qty));
       s.stats.harvested[hv.rid] = (s.stats.harvested[hv.rid] || 0) + hv.qty;
-      dailyCount(s, hv.rid, world.island.hour); s.daily.counts[hv.rid] = (s.daily.counts[hv.rid] || 0) + hv.qty;
+      const hd = hv.day != null ? hv.day : dayIndex(world.island.hour);
+      if (s.daily.day !== hd) s.daily = { day: hd, counts: {} };
+      s.daily.counts[hv.rid] = (s.daily.counts[hv.rid] || 0) + hv.qty;
     }
     if (res.drink) { Body.drink(b, res.drink.L); s.stats.drunk_L += res.drink.L; }
     if (res.distill) {

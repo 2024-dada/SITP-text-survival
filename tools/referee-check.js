@@ -538,6 +538,40 @@ async function runActs(w, pol, n) { for (let i = 0; i < n && !w.finished; i++) {
     ok(res.ok && (s.crafted.羊肉干 || 0) === 2 && (s.crafted.生羊肉 || 0) === 16 && s.stats.eaten_kcal > kc1 + 200, '羊内脏烤熟（F29）、生羊肉蘸海水烤成肉干（F30，2 kg）并进食烤羊内脏（E29）');
   }
 
+  section('12-20 修：效果基采集按资源池截断、收动物套子不崩溃');
+  {
+    let spot = null;
+    for (let seed = 1; seed <= 60 && !spot; seed++) {
+      const w0 = E.create({ seed, survivors: [{ name: '甲' }] }), s0 = w0.survivors[0];
+      const sd = D.sites.find(st => w0.island.sites.find(y => y.id === st.id).pools.some(a => a.resource === 'R09' && a.amount > 0.5));
+      if (sd) spot = { w: w0, s: s0, sd };
+    }
+    ok(!!spot, '找到一个有石块的地点');
+    if (spot) {
+      const { w, s, sd } = spot;
+      const st = w.island.sites.find(y => y.id === sd.id), pool = st.pools.find(a => a.resource === 'R09');
+      pool.amount = 1;
+      s.pos = [sd.east_m, sd.north_m]; s.inventory = {}; s.crafted = {}; s.decisions = 0; w.island.hour = 9;
+      F.attach(w, null);
+      const intent = '捡三块石头打三把石刀';
+      w.referee.cache[F.keyOf(intent)] = F.normalize({ feasible: true, verb: '打石刀', bases: [{ id: 'G27', times: 3 }, { id: 'M01', times: 3 }] }, intent, {});
+      const env = (o = {}) => ({ fail: (v, r) => ({ ok: false, verb: v, reason: r }), weather: { daylight: true, rain: 0, tide: -0.3 }, atShore: false, inWoods: false, atCamp: true, canBuild: true, capacity: 1, rng: () => 0, vary: () => 1,
+        harvestSpot: () => ({ site: sd.id }), siteFor: () => sd.id, poolAt: (site, rid) => { const x = w.island.sites.find(y => y.id === site); return x && x.pools.find(a => a.resource === rid); }, ...o });
+      const res = F.settle(w, s, { intent }, env());
+      const steps = (res.improv && res.improv.basis) || [];
+      ok(res.ok && steps.length === 1 && steps[0].id === 'G27' && res.todo && res.todo.bases.some(x => x.id === 'M01') && /采到石块1/.test(res.text),
+        '资源池只有 1 kg 石块、却要做 3 把石刀：只采到 1 kg，石刀做不成留作“接着做”，不再凭空多出产物');
+    }
+    const w2 = E.create({ seed: 6, survivors: [{ name: '乙' }] }), s2 = w2.survivors[0]; s2.inventory = {}; s2.crafted = {};
+    w2.structures = [{ id: 'st1', name: '鸟套', effect: 'trap', rid: 'R08', pos: s2.pos.slice(), hold: 1, by: s2.id }];
+    F.attach(w2, null);
+    w2.referee.cache[F.keyOf('收鸟套')] = F.normalize({ feasible: true, verb: '收套子', hours: 0.25, met: 2, collect: '鸟套', success: 1 }, '收鸟套', {});
+    const env2 = { fail: (v, r) => ({ ok: false, verb: v, reason: r }), weather: { daylight: true, rain: 0, tide: -0.3 }, atShore: false, inWoods: false, atCamp: false, canBuild: true, capacity: 1, rng: () => 0, vary: () => 1 };
+    let r2, err = '';
+    try { r2 = F.settle(w2, s2, { intent: '收鸟套' }, env2); if (r2.ok) F.apply(w2, s2, r2, G.SimBody, s2.pos); } catch (e) { err = String(e && e.message || e); }
+    ok(!err && r2 && r2.ok && /陆鸟/.test(r2.text) && Math.abs((s2.inventory['生鸟肉'] || 0) - 0.15) < 1e-9, '通用格式“收鸟套”（R08 不在 R.HARVEST 里）不再抛 TypeError，取出陆鸟并得到生鸟肉 0.15 kg' + (err ? '：' + err : ''));
+  }
+
   if (process.argv.includes('--demo')) {
     section('样例裁决（假裁判原始 JSON 经硬上限后的结果）');
     for (const [k, v] of Object.entries(RAW)) { const n = F.normalize(v, k, {}); console.log(`\n【${k}】\n  ${n.feasible ? '可行' : '不可行：' + n.reason}；${n.hours}h、${n.met}MET、地点 ${F.WHERE[n.where]}、成功率 ${n.success}${Object.keys(n.consumes).length ? '、消耗 ' + JSON.stringify(n.consumes) : ''}${n.makes ? '、做出 ' + JSON.stringify(n.makes) : ''}${n.water ? '、得水 ' + n.water.L + 'L' : ''}${n.harvest ? '、采 ' + JSON.stringify(n.harvest) : ''}\n  被截：${n.clamped.join('；') || '无'}`); }

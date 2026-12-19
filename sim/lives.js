@@ -112,6 +112,8 @@
   }
   function decisionsRecord(world, job, extra = {}) {
     return { kind: 'olorua-multi-decisions', lives: { arm: job.arm, life: job.life }, seed: world.seed, maxHours: world.config.maxHours, rules_version: world.rules_tag || R.version, params: world.params || null,
+      // 12-20：记下情景设置，训练数据重放与回放才能还原（普通多人局 scenario 为空）
+      config: { scenario: world.config?.scenario || undefined, label: world.config?.label || '' },
       survivors: world.survivors.map(s => ({ id: s.id, name: s.name, strategy: s.strategy, ai: s.ai, persona: s.persona, lessons: s.lessons || '', ...(s.role ? { role: s.role } : {}), ...(s.rules ? { rules: s.rules } : {}), ...(s.recall ? { recall: s.recall } : {}) })),
       instructions: [], reflections: extra.reflection ? { [NAME]: extra.reflection } : {}, llm_settings: extra.llm_settings || null, decisions: world.decisions };
   }

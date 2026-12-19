@@ -464,7 +464,11 @@
     else if (improv.makes) bits.push(`得到${improv.makes.name}${improv.makes.count > 1 ? improv.makes.count + '个' : ''}`);
     if (improv.fuel) bits.push(`往火里添了${+improv.fuel.wood.toFixed(2)}kg柴`);
     if (transform) bits.push(`把${+transform.amount.toFixed(2)}${R.ITEMS[transform.from].unit}${itemLabel(transform.from)}${transform.by === 'fire' ? '烤成了' : '晒成了'}${transform.to}`);
-    if (collect) { const t = world.structures.find(x => x.id === collect.id); bits.push(t.hold > 0 ? `从${t.name}里取出${R.HARVEST[t.rid].label}${+(t.hold * R.HARVEST[t.rid].yield).toFixed(2)}` : `${t.name}里还是空的`); }
+    if (collect) {
+      const t = world.structures.find(x => x.id === collect.id);
+      const ca = G.SimEffects && G.SimEffects.ANIMALS[t.rid], ch = R.HARVEST[t.rid];
+      bits.push(!(t.hold > 0) ? `${t.name}里还是空的` : ca ? `从${t.name}里取出${ca.name}${+t.hold}只` : ch ? `从${t.name}里取出${ch.label}${+(t.hold * ch.yield).toFixed(2)}` : `从${t.name}里取出了东西`);
+    }
     if (improv.water) bits.push(`喝到约${improv.water.toFixed(2)}升淡水`);
     if (harvest) bits.push(`采到${R.HARVEST[harvest.rid].label}${+harvest.qty.toFixed(2)}${R.ITEMS[R.RESOURCE_ITEM[harvest.rid]].unit}`);
     if (picks.length) bits.unshift(`先在脚边捡起${picks.map(p => R.HARVEST[p.rid].label + +p.qty.toFixed(2) + R.ITEMS[R.RESOURCE_ITEM[p.rid]].unit).join('、')}`);
@@ -507,7 +511,13 @@
       if (im.collect) {
         const t = (world.structures || []).find(x => x.id === im.collect.id);
         const n = t ? Math.min(t.hold || 0, im.collect.qty) : 0;
-        if (n > 0) { const item = R.RESOURCE_ITEM[t.rid], q = n * R.HARVEST[t.rid].yield; t.hold -= n; s.inventory[item] = (s.inventory[item] || 0) + q; s.stats.harvested[t.rid] = (s.stats.harvested[t.rid] || 0) + q; }
+        if (n > 0) {
+          const EFc = G.SimEffects, A = EFc && EFc.ANIMALS[t.rid], hr = R.HARVEST[t.rid];
+          // 12-20 修：鸟套/羊套的 rid（R08/R04）在 R.HARVEST 里没有条目，以前直接取 .yield 会抛 TypeError，整局中断
+          if (A) { t.hold -= n; for (const [k, a] of Object.entries(A.out)) s.inventory[k] = (s.inventory[k] || 0) + a * n; }
+          else if (hr) { const item = R.RESOURCE_ITEM[t.rid], q = n * hr.yield; t.hold -= n; s.inventory[item] = (s.inventory[item] || 0) + q; s.stats.harvested[t.rid] = (s.stats.harvested[t.rid] || 0) + q; }
+          else t.hold -= n;
+        }
       }
     }
     if (im.injury) Body.injure(s.body, im.injury);
@@ -610,12 +620,15 @@
         const whole = ['个','只','条'].includes(R.ITEMS[R.RESOURCE_ITEM[b.rid]].unit);
         if (whole) qty = Math.max(1, Math.round(qty));
         const spot = env.harvestSpot(b.rid, before + qty, { night: !!b.night_ok, tooled: (b.tools || []).length > 0 }); if (spot.err) return { err: spot.err };
-        if (solo) {
+        // 12-20 修：所有情景都按该地点资源池的实际存量截断（以前只有 last-human-v1 截断，普通局文字报 2.83kg、实际只入库 1kg，后面的制作却按满额算，会凭空多出产物）
+        if (env.poolAt) {
           const pool = env.poolAt(spot.site, b.rid);
-          const reserved = harvests.filter(x => x.rid === b.rid && x.site === spot.site).reduce((sum, x) => sum + x.qty, 0);
-          qty = Math.min(qty, pool.amount - reserved);
-          if (whole) qty = Math.floor(qty);
-          if (!(qty > 0)) return { err: '这里已经没有足够的' + rule.label };
+          if (pool) {
+            const reserved = harvests.filter(x => x.rid === b.rid && x.site === spot.site).reduce((sum, x) => sum + x.qty, 0);
+            qty = Math.min(qty, pool.amount - reserved);
+            if (whole) qty = Math.floor(qty);
+            if (!(qty > 0)) return { err: '这里已经没有足够的' + rule.label };
+          }
         }
         const yg = b.rid === 'R03' && env.youngCount ? env.youngCount(spot.site, qty) : 0;
         return { st, bit: `采到${rule.label}${+qty.toFixed(2)}${R.ITEMS[R.RESOURCE_ITEM[b.rid]].unit}${b.rid === 'R03' ? `（嫩椰${yg}个、老椰${Math.round(qty) - yg}个）` : ''}`, commit: () => {

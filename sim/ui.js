@@ -281,7 +281,9 @@
   /* 导出训练数据：按同一种子重放本局（不调用模型），还原每次 AI 决策时看到的完整对话 + 它的回答。 */
   async function exportTraining() {
     if (!world) return;
-    const rec = { seed: world.seed, maxHours: world.config.maxHours, survivors: world.survivors.map(s => ({ id: s.id, name: s.name, strategy: s.strategy, ai: s.ai, persona: s.persona, lessons: s.lessons || '' })), instructions: world.instructions || [], decisions: world.decisions };
+    const rec = { seed: world.seed, maxHours: world.config.maxHours, rules_version: world.rules_tag || world.rules_version, config: world.config, params: world.params || null,
+      survivors: world.survivors.map(s => ({ id: s.id, name: s.name, strategy: s.strategy, ai: s.ai, persona: s.persona, lessons: s.lessons || '', ...(s.role ? { role: s.role } : {}), ...(s.rules ? { rules: s.rules } : {}), ...(s.recall ? { recall: s.recall } : {}) })),
+      instructions: world.instructions || [], decisions: world.decisions };
     if (!rec.decisions.some(d => /^llm:/.test(d.source || ''))) { $('saveMsg').textContent = '这一局没有模型亲自做的决定，没有训练数据可导出。'; return; }
     $('saveMsg').textContent = '正在重放本局、整理训练数据……';
     try {
@@ -455,7 +457,7 @@
     $('loadFile').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { world = E.restore(await f.text()); lastPercepts = {}; autosave(); render(); renderReview(); status('存档已载入。'); } catch (err) { status('载入失败：' + err.message); } e.target.value = ''; };
     $('csvSummary').onclick = () => world && download(`olorua-multi-summary-seed${world.seed}.csv`, E.toCSV(world.survivors.map(s => ({ seed: world.seed, rules_version: R.version, ...E.survivorSummary(world, s), ai: s.ai }))), 'text/csv');
     $('csvTimeline').onclick = () => world && download(`olorua-multi-timeline-seed${world.seed}.csv`, E.toCSV(world.timeline.map(t => ({ seed: world.seed, name: world.survivors.find(s => s.id === t.sid).name, ...t }))), 'text/csv');
-    $('jsonDecisions').onclick = () => world && download(`olorua-multi-decisions-seed${world.seed}.json`, JSON.stringify({ kind: 'olorua-multi-decisions', seed: world.seed, maxHours: world.config.maxHours, rules_version: world.rules_tag || R.version, referee: world.referee || null, survivors: world.survivors.map(s => ({ id: s.id, name: s.name, strategy: s.strategy, ai: s.ai, persona: s.persona, lessons: s.lessons || '' })), instructions: world.instructions || [], reflections: world.reflections || {}, llm_settings: world.llm_settings || null, model_assumptions: R.ASSUMPTIONS, decisions: world.decisions }, null, 1), 'application/json');
+    $('jsonDecisions').onclick = () => world && download(`olorua-multi-decisions-seed${world.seed}.json`, JSON.stringify({ kind: 'olorua-multi-decisions', seed: world.seed, maxHours: world.config.maxHours, rules_version: world.rules_tag || R.version, config: world.config || null, params: world.params || null, referee: world.referee || null, survivors: world.survivors.map(s => ({ id: s.id, name: s.name, strategy: s.strategy, ai: s.ai, persona: s.persona, lessons: s.lessons || '', ...(s.role ? { role: s.role } : {}), ...(s.rules ? { rules: s.rules } : {}), ...(s.recall ? { recall: s.recall } : {}) })), instructions: world.instructions || [], reflections: world.reflections || {}, llm_settings: world.llm_settings || null, model_assumptions: R.ASSUMPTIONS, decisions: world.decisions }, null, 1), 'application/json');
     $('replayFile').onchange = async e => {
       const f = e.target.files[0]; if (!f) return; e.target.value = '';
       try {
@@ -465,7 +467,8 @@
         if (recVer !== R.version && !recVer.startsWith(R.version + '+')) throw Error(`提醒：记录的规则版本 ${j.rules_version} 与当前 ${R.version} 不同，请在原版回放。`);
         // 策略名称只接受已知规则策略，避免导入文件里的任意文字进入页面
         const survivors = (j.survivors || []).map(x => ({ ...x, strategy: typeof x.strategy === 'string' && Object.prototype.hasOwnProperty.call(P.RULES, x.strategy) ? x.strategy : 'forager' }));
-        world = E.create({ seed: j.seed, maxHours: j.maxHours, survivors });
+        const scenario = j.config?.scenario || (/[+]last-human-v1(?:[+]|$)/.test(recVer) ? 'last-human-v1' : undefined);
+        world = E.create({ seed: j.seed, maxHours: j.maxHours, survivors, ...(j.params ? { params: j.params } : {}), scenario });
         const until = Math.max(0, ...j.decisions.map(d => d.hour)) + 0.25;
         // 研究者的话按原来的时刻重新说出，回放才与原局一致。
         const said = (j.instructions || []).slice().sort((a, b) => a.hour - b.hour);

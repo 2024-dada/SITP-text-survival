@@ -192,7 +192,7 @@
     '能否成功、花多久、消耗多少由世界规则决定，你无法决定结果，也不要假设结果。'
   ].join('\n');
   /* referee-v1：打开“自由行动”时，在动作清单里多加一条 improvise（清单以外的做法交给 AI 裁判判定）。
-     不打开时提示词与基础规则完全相同；打开后跑出的局记为 <规则版本>+referee-v3（现为 sim-rules-2.5.0+referee-v3），不能与基础规则的局混训。 */
+     不打开时提示词与基础规则完全相同；打开后跑出的局记为 <规则版本>+referee-v3（现为 sim-rules-2.5.1+referee-v3），不能与基础规则的局混训。 */
   const IMPROVISE_LINE = '- {"type":"improvise","intent":"一句话说清想做什么、用什么材料，如：用纤维和枯木编一个鱼笼"}  清单以外的做法（做工具、搭棚子、用自己做的工具捕鱼等）。由裁判按常识和岛上材料判定要花多久、消耗什么、成功率多少，只能用身上有的东西；岛上没有金属、塑料、布、玻璃、现成容器和火柴。清单里有的事直接用清单里的动作';
   const ACTION_GUIDE_IMPROVISE = ACTION_GUIDE.replace(/(\n- \{"type":"give"[^\n]*)/, '$1\n' + IMPROVISE_LINE);
   const R_TAG = G.SimRules.version + '+referee-v3'; // 2.3 起跟着规则版本走（天气底板）
@@ -200,7 +200,7 @@
 
   /* v8.0.0 自由模式（free-v1）：求生者不再从动作清单里选，只用一句话说想做什么；
      由“裁判”一方先翻译：清单里的事翻成固定动作（结算照旧按规则），清单以外的事交给 referee-v1 裁决。
-     这样跑的局记为 <规则版本>+referee-v3+free-v1（现为 sim-rules-2.5.0+…），不能与其他局混训。 */
+     这样跑的局记为 <规则版本>+referee-v3+free-v1（现为 sim-rules-2.5.1+…），不能与其他局混训。 */
   const FREE_TAG = G.SimRules.version + '+referee-v3+free-v1';
   const ACTION_LINES = ACTION_GUIDE.split('\n').filter(l => /^- \{"type"/.test(l)).join('\n');
   /* v8.0.2：组长看了跑局思考后指出“模型被框死了”：它把【脚边可动手】当成唯一能做的事，反复纠结“一次只做一件事”“走路最少15分钟”，
@@ -538,7 +538,7 @@
     })() : null;
     const policy = async (s, p, ctx) => {
       if (referee && ctx && ctx.world && ctx.world._referee !== referee) { G.SimReferee.attach(ctx.world, referee); ctx.world.rules_tag = (freeform ? FREE_TAG : R_TAG) + (conn.scenario ? '+' + conn.scenario : '') + (ctx.world.island.scatter ? '+ground-v1' : '') + (ctx.world.survivors.some(hasMind) ? '+mind-v1' : ''); }
-      if (!s.ai) return { action: (RULES[s.strategy] || RULES.forager).decide(s, p, ctx), meta: { source: 'rule:' + s.strategy } };
+      if (!s.ai) return rulePolicy(ctx && ctx.world)(s, p, ctx);
       if (conn.onStart) conn.onStart(s);
       if (freeform) return freePolicy(s, p, ctx);
       let messages = buildMessages(s, p, { ...conn, improvise: !!referee });
@@ -565,8 +565,9 @@
         return { action: out.action, meta: { source: 'llm:' + conn.model, thought: out.thought, note: out.note, usage, ...(reasoning ? { reasoning: String(reasoning).slice(0, 6000), forced } : {}) } };
       } catch (e) {
         if (conn.onCall) conn.onCall(s, usage, e);
-        const r = RULES[fallbackStrategy] || RULES.forager;
-        return { action: r.decide(s, p, ctx), meta: { source: 'fallback:' + fallbackStrategy, error: String(e.message || e).slice(0, 200), usage } };
+        // 12-20 修：兜底也走 rulePolicy 包装（保留 _poolDry/_rainSinceCollector/_failStreak 状态），否则 AI 失败后会和规则对照组行为不一致
+        const r = rulePolicy(ctx && ctx.world)(s, p, ctx);
+        return { action: r.action, meta: { source: 'fallback:' + fallbackStrategy, error: String(e.message || e).slice(0, 200), usage } };
       }
     };
     /* v8.0.0 自由模式：求生者说一句话 → 裁判翻译（固定动作照规则结算；其余交 referee-v1 裁决）。 */
@@ -606,8 +607,8 @@
         return { action: tr.action, meta: { source: 'llm:' + conn.model, thought: out.thought, note: out.note, intent: out.intent, ...(out.plan ? { plan: out.plan } : {}), translated: tr.kind, translate_why: tr.why, usage, ...(reasoning ? { reasoning: String(reasoning).slice(0, 6000), forced } : {}) } };
       } catch (e) {
         if (conn.onCall) conn.onCall(s, usage, e);
-        const r = RULES[fallbackStrategy] || RULES.forager;
-        return { action: r.decide(s, p, ctx), meta: { source: 'fallback:' + fallbackStrategy, error: String(e.message || e).slice(0, 200), usage } };
+        const r = rulePolicy(ctx && ctx.world)(s, p, ctx);
+        return { action: r.action, meta: { source: 'fallback:' + fallbackStrategy, error: String(e.message || e).slice(0, 200), usage } };
       }
     }
     policy.settings = call.settings;
@@ -621,7 +622,9 @@
      只取来源为 llm 的决定（规则兜底、回放、规则对照组都不算）。 */
   async function trainingExamples(rec, opts = {}) {
     const E = G.SimEngine;
-    const world = E.create({ seed: rec.seed, maxHours: rec.maxHours, survivors: rec.survivors, params: rec.params || null });
+    // 12-20 修：重放时还原情景（如 last-human-v1 / ground-v1），否则训练输入与实跑时不一致
+    const scenario = rec.config?.scenario || (/[+]last-human-v1(?:[+]|$)/.test(String(rec.rules_tag || rec.rules_version || '')) ? 'last-human-v1' : undefined);
+    const world = E.create({ seed: rec.seed, maxHours: rec.maxHours, survivors: rec.survivors, params: rec.params || null, scenario });
     const decisions = rec.decisions || [];
     const byKey = new Map(decisions.map(d => [d.sid + ':' + d.n, d]));
     const until = Math.max(0, ...decisions.map(d => d.hour)) + 0.25;
@@ -635,7 +638,7 @@
       const d = byKey.get(s.id + ':' + s.decisions);
       if (!d) return fallback(s, p, ctx);
       if (s.ai && /^llm:/.test(d.source || '')) {
-        let msgs = buildMessages({ ...s, agentLog: logs[s.id] || [] }, p, { historyTurns: turns, improvise: improv, freeform: freeRun, scenario: rec.config?.scenario || (rec.rules_tag?.includes('+last-human-v1') ? 'last-human-v1' : undefined) });
+        let msgs = buildMessages({ ...s, agentLog: logs[s.id] || [] }, p, { historyTurns: turns, improvise: improv, freeform: freeRun, scenario });
         if (freeRun) msgs = withPlan(msgs, (planHold[s.id] || ''));
         // v7.9.4：开思考跑的局，输入里接上当时的【我最近几步的思考】，回答前面放这一步的思考（<think>…</think>，Qwen3 的思考格式）。
         if (thinkRun) msgs = withThinkMemory(msgs, (thinkHold[s.id] = thinkHold[s.id] || {}).thinkLog);
