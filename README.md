@@ -43,6 +43,14 @@ Crafting观察台把模型连接和规则放在顶部，实验日志与审查聊
 - **文档**：README/SPEC 的历史大段迁到 `CHANGELOG.md` 并修掉坏链；`docs/复核说明_六向观测_20261107.md`、`docs/区域.md` 标注历史存档/快照；裁判样例标注 referee-v1 时期；README 改为“六个页面”并写明生成文件来源（`sim/weather-data.js`、`sim/weather-lookup.js`、`sim/body_v1_core.js`）。
 - 检查：`node tools/check-all.mjs` 6 组全过（sim 191、referee 125、observation 71、weather 81、Crafting 99、provider-detect 8）；浏览器类仍未在沙箱跑。未做：旧分支清理（删除前需组长确认）、大文件拆分式重构（无浏览器测试不建议动）。
 
+**同日第三批（显示设置、上手引导、排版与 3D 可读性；不改结算，规则仍为 sim-rules-2.5.1）**
+
+- **显示设置（`theme.js` + `sim/multi.css`）**：原“◐ 外观”改名“◐ 显示”，面板分“快速预设 / 主题 / 阅读与排版 / 动效”四段；新增 4 个一键预设（推荐·跟随系统、浅色省眼、深色研究、一屏多看），字号/间距/特效每个选项带悬停说明，底部说明“只改外观、不影响实验数据”。面板可滚动、超长屏幕不出界。
+- **整体排版与逻辑（`sim/multi.css`、`index.html`、`multi.html`、`story.html`、`source.html`）**：主页“三步上手”改为默认展开的引导卡，生存日记与单局观察各加三张步骤卡；“本页”目录加可见标签；所有折叠块统一用 ▸/▾ 箭头；Key 提示、单局“新手建议”、源码“一句话概括”改成左侧色条说明框；主页“实验选项”单独成组并写明规则标签影响；可选设置标题加“可选设置：”前缀；默认三套主题的卡片标题加分隔线。
+- **Crafting 3D 与排版（`crafting/island3d.js`、`crafting/style.css`、`crafting/index.html`）**：地形配色改为按海拔分层（每 5 m 一档，低地浅、高处亮）+ 更鲜明的海岸线/浅水晕；默认视角拉近到 1.18 倍；资源点加大并加深色描边；图例加标题并新增“黄虚线=60m 取材圈”“红旗=当前选点”；画布直接显示“当前选点 · 海拔 / 分区 / 距岸”说明牌和悬停小提示；右下角按当前视角算方向画指北针，左下角加近似比例尺；画布加高到 560 px（手机 320 px），下方补操作说明；正文 15px、步骤条/卡片标题/提示文字层次统一，步骤状态条加圆点；配色下拉选项标明深色/浅色。
+- **背景查看按钮更名**：`cyber-bg.js` 的“查看背景”→“查看 3D 岛图”、“查看探索地图”→“查看 3D 探索地图”（只改按钮文字，拖动/缩放/分级逻辑未动）。
+- 检查：`node tools/check-all.mjs` 6 组全过；改动 JS 全部 `node --check` 通过；用模拟画布在 Node 里对 Crafting 3D 的挂载、选点、悬停、轨迹、俯视、重置做了冒烟测试通过。浏览器类仍待组长本机或推送后跑。
+
 ## 2026-12-19 · v8.1.0 / sim-rules-2.5.0（GitHub Pages 已发布）
 
 功能发布提交 [860d7f6](https://github.com/2024-dada/SITP-text-survival/commit/860d7f6)，[Pages 部署成功](https://github.com/2024-dada/SITP-text-survival/actions/runs/50350366493)。[生存日记](https://2024-dada.github.io/SITP-text-survival/story.html)用于观察角色，[单局观察](https://2024-dada.github.io/SITP-text-survival/multi.html)用于检查共享世界，[主页](https://2024-dada.github.io/SITP-text-survival/)用于轮回和批量实验。

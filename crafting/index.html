@@ -21,13 +21,13 @@
   <header class="topbar">
     <a class="brand" href="#top" aria-label="Olorua Crafting 首页"><span class="brand-mark" aria-hidden="true">O<span>✳</span></span><span>OLORUA <strong>Crafting</strong></span></a>
     <nav class="top-nav" aria-label="页面导航"><a href="../index.html">← 生存主站</a><a href="#island-3d-lab">3D 主视图</a><a href="#crafting">工作台</a><a href="#controls">日志</a><a href="#records">导出</a></nav>
-    <div class="theme-picker"><label for="ui-theme-select" class="sr-only">配色主题</label><select id="ui-theme-select" aria-label="界面配色"><option value="forest">🌲 深海松林</option><option value="paper">☀️ 晨岛浅色</option><option value="ocean">🌊 夜海蓝调</option><option value="slate">🪵 极简暖炭</option></select></div>
+    <div class="theme-picker"><label for="ui-theme-select" class="sr-only">配色主题</label><select id="ui-theme-select" aria-label="界面配色" title="只改本页配色，不影响实验数据；自动记住在本机"><option value="forest">🌲 深海松林（深色）</option><option value="paper">☀️ 晨岛浅色（浅色）</option><option value="ocean">🌊 夜海蓝调（深色）</option><option value="slate">🪵 极简暖炭（深色）</option></select></div>
     <div class="top-meta"><span class="status-dot"></span> <span id="header-status">等待开始</span><br><span id="header-metrics">实验 — · 模拟时间 — · 调用 0 · Token 未知 · 费用未知 · 未保存</span></div>  </header>
 
 <main id="top"><div class="shell bench">
 <section id="guide">
 <h1 id="hero-title">Olorua 3D 选点与物品试验台</h1>
-<p>从上到下按 <b>STEP 1 → STEP 5</b> 依次完成，不走回头路；审查员是贯穿全程的搭档，点每一步里的按钮或右下角 <b>💬 问审查员</b> 即可随时弹出全屏大聊天框。</p>
+<p>按 <b>STEP 1 → STEP 5</b> 从上往下做：先连模型 → 在 3D 岛选点看原料 → 配配方并跑 0 费用对照 → 跑 AI 实战 → 定稿导出。随时可点右下角 <b>💬 问审查员</b> 打开全屏聊天。</p>
 </section>
 <nav class="step-ribbon" aria-label="五步使用流程">
   <a href="#step-1"><b>STEP 1</b><span>连接模型</span></a>
@@ -48,11 +48,12 @@
 </section>
 
 <section class="panel stage-split-panel step-section" id="island-3d-lab" aria-labelledby="island-3d-title">
-  <div id="step-2" class="step-banner"><span class="step-badge">STEP 2</span><div><h2 id="island-3d-title">在三维 Olorua 岛上选点并查看周边原料</h2><p>左键拖动旋转、Shift/右键平移、滚轮缩放、单击岛屿插旗选点（聚焦画布后也可用方向键旋转、Shift+方向键平移、＋－缩放、0 重置）；选好点后再点右侧按钮找审查员定配方或进入 STEP 3。</p></div><span class="crafting-version">3D 主视图</span></div>
+  <div id="step-2" class="step-banner"><span class="step-badge">STEP 2</span><div><h2 id="island-3d-title">在三维 Olorua 岛上选点并查看周边原料</h2><p>左键拖动旋转、Shift/右键平移、滚轮缩放、单击岛屿插旗选点（聚焦画布后也可用方向键）。选好点后在右侧核对原料，再进入 STEP 3。</p></div><span class="crafting-version">3D 主视图</span></div>
   <div class="stage-split">
     <div class="stage-map-col">
       <canvas id="island-3d-canvas" width="700" height="480" tabindex="0" aria-label="Olorua 3D 地形选点与 AI 轨迹画布：鼠标拖拽旋转；聚焦后方向键旋转、Shift+方向键平移、加号减号缩放、0 重置视角"></canvas>
-      <div class="button-row" style="margin-top:10px">
+      <p class="canvas-help"><b>拖动</b>旋转 · <b>Shift+拖动 / 右键</b>平移 · <b>滚轮</b>缩放 · <b>单击</b>选点 · 点画布后可用<b>方向键</b>（0 重置）</p>
+      <div class="button-row" style="margin-top:8px">
         <button type="button" class="primary" id="trial-load-harpoon">载入「藤蔓鱼叉」样例</button>
         <button type="button" id="island-3d-fish">定位近岸鱼点</button>
         <button type="button" id="island-3d-top">切换俯视 / 3D 斜视</button>
@@ -73,11 +74,11 @@
       <div class="craft-card">
         <div class="craft-step-heading"><span class="craft-step-number">2</span><div><h3>当前选点环境与取材核对</h3><p>确认这个点位有你要测试的资源（如近岸鱼点）和附近原料。</p></div></div>
         <div class="craft-output-block" style="margin-top:8px">
-          <h4>当前选点环境（主站 data.js 真实底图）</h4>
+          <h4>当前选点环境（来自主站底图 data.js）</h4>
           <p id="island-3d-info" class="island3d-text">正在加载 Olorua 3D 地形…</p>
         </div>
         <div class="craft-output-block">
-          <h4>当前配方原料的 60m 周边取材检查</h4>
+          <h4>当前配方原料的 60m 周边取材检查（模拟设定）</h4>
           <p id="island-3d-materials" class="island3d-text">选择点位后自动核对工作台配方的原料分布。</p>
         </div>
         <div class="button-row" style="margin-top:12px">

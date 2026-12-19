@@ -696,3 +696,32 @@ input:not([type="checkbox"]), select, textarea, .craft-json {
   .topbar { padding: 10px 14px; flex-wrap: wrap; gap: 10px; }
   .top-meta { white-space: normal; }
 }
+
+/* ================= 显示与排版整理（v8.2）：更清楚的层次、字号与 3D 画布 ================= */
+body { font-size: 15px; line-height: 1.62; }
+html { scroll-padding-top: 100px; }
+.bench h1 { font-size: clamp(22px, 2.1vw, 28px); letter-spacing: -.02em; margin-bottom: 8px; }
+.bench #guide { padding: 6px 0 10px; }
+.bench #guide p { font-size: 14px; line-height: 1.7; color: var(--muted); max-width: 1040px; }
+.step-ribbon { margin: 12px 0 16px; gap: 10px; }
+.step-ribbon a { padding: 11px 14px; border-radius: 10px; background: var(--card-bg); }
+.step-ribbon b { font-size: 11px; letter-spacing: .1em; }
+.step-ribbon span { font-size: 13.5px; }
+.step-banner { padding: 12px 16px; gap: 14px; margin: 8px 0 12px; border-radius: 10px; }
+.step-banner h2, .step-banner h3 { font-size: 17px; line-height: 1.4; }
+.step-banner p { font-size: 12.5px; line-height: 1.65; }
+.step-badge { padding: 5px 11px; font-size: 11.5px; }
+.craft-step-heading h3 { font-size: 16.5px; }
+.craft-step-heading p { font-size: 12.5px; line-height: 1.6; }
+.craft-card > label, .craft-name-fields label { font-size: 13px; }
+.hint, .craft-help, .island3d-text { font-size: 12.5px; line-height: 1.68; }
+.craft-status-bar { gap: 10px; }
+.craft-status-bar::before { content: ""; width: 8px; height: 8px; flex: 0 0 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.config-details > summary, .craft-advanced > summary, .craft-reference > summary { font-size: 13px; }
+.config-details > summary::marker, .craft-advanced > summary::marker { color: var(--accent); }
+#island-3d-canvas { height: 560px; border-radius: 12px; border-color: #35595d; box-shadow: 0 12px 32px rgba(0, 0, 0, .30); }
+#island-3d-canvas:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.canvas-help { display: flex; flex-wrap: wrap; gap: 2px 6px; margin: 8px 2px 0; color: var(--muted); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+.canvas-help b { color: var(--text); font-weight: 600; }
+@media (max-width: 480px) { #island-3d-canvas { height: 320px; } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }

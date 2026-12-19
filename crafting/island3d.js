@@ -4,6 +4,29 @@
 
   const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
   const EX = 2.6; // 仅视觉高程拉伸，不改海拔数值
+  const DEFAULT_VIEW = { yaw: 0.48, pitch: 0.62, zoom: 1.18, tx: 0, tz: 0 }; // 默认视角：岛屿占满画布、留出图例位置
+
+  // 地形配色：岸带浅黄绿、灌草绿、林地深绿，越往高处越亮；每 5 m 一档，直接读出海拔层次
+  function terrainColor(h, sl, biome) {
+    const t = clamp(h / 52, 0, 1);
+    let r = 44, g = 112, b = 74;
+    if (biome === 'shore') { r = 150; g = 142; b = 104; }
+    else if (biome === 'scrub') { r = 96; g = 144; b = 88; }
+    r += (236 - r) * t * 0.34; g += (226 - g) * t * 0.30; b += (190 - b) * t * 0.24;
+    const bandK = (Math.floor(h / 5) % 2 === 0) ? 1.0 : 1.07;
+    const shade = clamp((0.88 + t * 0.22 - sl * 0.24) * bandK, 0.6, 1.3);
+    return 'rgb(' + Math.round(clamp(r * shade, 0, 255)) + ',' + Math.round(clamp(g * shade, 0, 255)) + ',' + Math.round(clamp(b * shade, 0, 255)) + ')';
+  }
+  function roundRectPath(ctx, x, y, w, h, r) {
+    const rr = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + rr, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rr);
+    ctx.arcTo(x + w, y + h, x, y + h, rr);
+    ctx.arcTo(x, y + h, x, y, rr);
+    ctx.arcTo(x, y, x + w, y, rr);
+    ctx.closePath();
+  }
 
   // Crafting 材料编号到主站 data.js 资源池的近似映射（用于提示周边取材距离，模拟设定）
   const MATERIAL_TO_POOL = {
@@ -296,7 +319,7 @@
       const c = z.center || [0, 0];
       const h = sampler.elevation(c[0], c[1]);
       const sl = sampler.slopeAt(c[0], c[1]);
-      return { poly: z.polygon || [], cx: c[0], cz: c[1], h, sl, biome: z.biome };
+      return { poly: z.polygon || [], cx: c[0], cz: c[1], h, sl, biome: z.biome, col: terrainColor(h, sl, z.biome) };
     });
 
     const markers = sites.map(s => {
@@ -314,10 +337,10 @@
       };
     });
 
-    const view = { yaw: 0.48, pitch: 0.62, zoom: 1.05, tx: 0, tz: 0 };
+    const view = Object.assign({}, DEFAULT_VIEW);
     const defaultFish = markers.find(m => m.kinds.includes('fish')) || { x: -170, z: 217 };
     let selected = sampler.inspect(defaultFish.x, defaultFish.z);
-    let hovered = null;
+    let hovered = null, hoverInfo = null;
     let highlightSites = [];
     let trailPoints = []; // [{x, z, step, label, status}]
     let activeLayer = 'all'; // 'all' | 'fish' | 'shell' | 'fiber' | 'wood' | 'stone'
@@ -385,13 +408,13 @@
 
       // 深海背景渐变
       const bg = ctx.createLinearGradient(0, 0, 0, H);
-      bg.addColorStop(0, '#071419');
-      bg.addColorStop(1, '#0c242b');
+      bg.addColorStop(0, '#05121a');
+      bg.addColorStop(1, '#0d2b35');
       ctx.fillStyle = bg;
       ctx.fillRect(0, 0, W, H);
 
       // 海面 3D 网格
-      ctx.strokeStyle = 'rgba(82, 178, 196, 0.10)';
+      ctx.strokeStyle = 'rgba(110, 205, 224, 0.13)';
       ctx.lineWidth = 1;
       for (let g = -420; g <= 420; g += 60) {
         const a = project(-420, 0, g), b = project(420, 0, g);
@@ -409,10 +432,13 @@
         if (!started) { ctx.moveTo(p.sx, p.sy); started = true; } else ctx.lineTo(p.sx, p.sy);
       }
       ctx.closePath();
-      ctx.fillStyle = 'rgba(26, 94, 102, 0.32)';
+      ctx.fillStyle = 'rgba(26, 94, 102, 0.36)';
       ctx.fill();
-      ctx.strokeStyle = 'rgba(130, 224, 214, 0.55)';
-      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = 'rgba(90, 220, 230, 0.16)';   // 浅水礁缘晕
+      ctx.lineWidth = 9;
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(176, 242, 236, 0.92)';  // 清晰海岸线
+      ctx.lineWidth = 1.8;
       ctx.stroke();
 
       // 按深度由远及近绘制 836 个三维高程细分格
@@ -439,14 +465,9 @@
         }
         if (!ok) continue;
         ctx.closePath();
-        const shade = clamp(0.76 + c.h / 80 - c.sl * 0.25, 0.55, 1.32);
-        let r = 46, gCol = 104, bCol = 64;
-        if (c.biome === 'shore') { r = 132; gCol = 128; bCol = 92; }
-        else if (c.biome === 'scrub') { r = 74; gCol = 122; bCol = 70; }
-        else { r = 38; gCol = 96; bCol = 58; }
-        ctx.fillStyle = 'rgb(' + Math.round(r * shade) + ',' + Math.round(gCol * shade) + ',' + Math.round(bCol * shade) + ')';
+        ctx.fillStyle = c.col;
         ctx.fill();
-        ctx.strokeStyle = 'rgba(12, 28, 24, 0.22)';
+        ctx.strokeStyle = 'rgba(8, 22, 18, 0.30)';
         ctx.lineWidth = 0.5;
         ctx.stroke();
       }
@@ -488,7 +509,7 @@
         fish: '#38bdf8', shell: '#c084fc', fiber: '#86efac',
         wood: '#e8b366', stone: '#cbd5e1', other: 'rgba(210,220,210,0.45)'
       };
-      const clusterOffsets = [[0, 0], [3.6, -2.2], [-3.6, -2.2], [0, 3.6], [4.2, 2.6]];
+      const clusterOffsets = [[0, 0], [5, -3], [-5, -3], [0, 5], [6, 3.6]];
       for (let i = 0; i < markers.length; i++) {
         const m = markers[i];
         const p = project(m.x, m.h + 1.2, m.z);
@@ -500,28 +521,35 @@
         for (let k = 0; k < showKinds.length; k++) {
           const kind = showKinds[k];
           const off = showKinds.length > 1 ? (clusterOffsets[k] || [0, 0]) : [0, 0];
-          const rad = activeLayer !== 'all' ? 4.4 : (kind === 'fish' ? 3.5 : kind === 'other' ? 2.0 : 2.7);
+          const rad = activeLayer !== 'all' ? 5.2 : (kind === 'fish' ? 4.2 : kind === 'other' ? 2.4 : 3.3);
           ctx.beginPath();
           ctx.arc(p.sx + off[0], p.sy + off[1], rad, 0, Math.PI * 2);
           ctx.fillStyle = colorMap[kind];
           ctx.fill();
-          if (kind === 'fish' || activeLayer !== 'all') {
-            ctx.strokeStyle = 'rgba(10, 26, 34, 0.85)';
-            ctx.lineWidth = 1;
-            ctx.stroke();
-          }
+          ctx.strokeStyle = 'rgba(6, 20, 26, 0.9)';
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
         }
       }
 
-      // 悬停预览点
+      // 悬停预览点 + 小提示（分区、海拔）
       if (hovered) {
         const ph = project(hovered.x, hovered.h + 1, hovered.z);
         if (ph) {
           ctx.beginPath();
           ctx.arc(ph.sx, ph.sy, 6, 0, Math.PI * 2);
-          ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
           ctx.lineWidth = 1.4;
           ctx.stroke();
+          const ht = (hoverInfo && hoverInfo.zoneName ? hoverInfo.zoneName + ' · ' : '') +
+            '海拔 ' + (Number.isFinite(hovered.h) ? hovered.h.toFixed(1) : '0') + ' m';
+          ctx.font = '11px system-ui, sans-serif';
+          const tw = ctx.measureText(ht).width + 12;
+          const tx = clamp(ph.sx + 10, 8, Math.max(8, W - tw - 8));
+          const ty = clamp(ph.sy - 30, 8, Math.max(8, H - 24));
+          roundRectPath(ctx, tx, ty, tw, 20, 5);
+          ctx.fillStyle = 'rgba(8, 24, 30, 0.88)'; ctx.fill();
+          ctx.fillStyle = '#eaf6f2'; ctx.fillText(ht, tx + 6, ty + 14);
         }
       }
 
@@ -548,6 +576,23 @@
           ctx.fillStyle = '#ff6f61';
           ctx.fill();
         }
+        // 选点说明牌：在画布上直接写清“当前选点、海拔、分区”
+        if (baseP) {
+          const tag1 = '当前选点 · 海拔 ' + (Number.isFinite(selected.elevation) ? selected.elevation + ' m' : '—');
+          const tag2 = (selected.zoneName || '') + (Number.isFinite(selected.coastDist) ? ' · 距岸 ' + selected.coastDist + ' m' : '');
+          ctx.font = 'bold 12px system-ui, sans-serif';
+          const w1 = ctx.measureText(tag1).width;
+          ctx.font = '11px system-ui, sans-serif';
+          const w2 = ctx.measureText(tag2).width;
+          const bw = Math.max(w1, w2) + 16, bh = 40;
+          const bx = clamp(baseP.sx + 12, 8, Math.max(8, W - bw - 8));
+          const by = clamp(baseP.sy - bh - 12, 8, Math.max(8, H - bh - 8));
+          roundRectPath(ctx, bx, by, bw, bh, 6);
+          ctx.fillStyle = 'rgba(8, 24, 30, 0.88)'; ctx.fill();
+          ctx.strokeStyle = 'rgba(255, 224, 122, 0.75)'; ctx.lineWidth = 1; ctx.stroke();
+          ctx.fillStyle = '#ffe9a8'; ctx.font = 'bold 12px system-ui, sans-serif'; ctx.fillText(tag1, bx + 8, by + 16);
+          ctx.fillStyle = '#cfe9e4'; ctx.font = '11px system-ui, sans-serif'; ctx.fillText(tag2, bx + 8, by + 32);
+        }
       }
 
       // AI 行动轨迹（3D 折线 + 步数节点 + 当前 AI 光柱与标签）
@@ -560,8 +605,11 @@
           if (!p) continue;
           if (!startedTrail) { ctx.moveTo(p.sx, p.sy); startedTrail = true; } else ctx.lineTo(p.sx, p.sy);
         }
+        ctx.strokeStyle = 'rgba(5, 18, 22, 0.8)';
+        ctx.lineWidth = 5.2;
+        ctx.stroke();
         ctx.strokeStyle = '#ff9f43';
-        ctx.lineWidth = 2.6;
+        ctx.lineWidth = 2.8;
         ctx.stroke();
 
         for (let i = 0; i < trailPoints.length; i++) {
@@ -600,48 +648,103 @@
         }
       }
 
-      // 彩色图例（窄屏自动换行，不裁切任何一项）
+      // 图例（标题 + 自动换行的条目），放在左上角深色底板上
       const legend = [
         { color: '#38bdf8', text: '蓝=鱼点' },
         { color: '#c084fc', text: '紫=贝蟹' },
         { color: '#86efac', text: '绿=纤维' },
         { color: '#e8b366', text: '棕=木材' },
         { color: '#cbd5e1', text: '灰=石块' },
-        { color: '#ff9f43', text: '橙线=AI轨迹', line: true }
+        { color: '#ff9f43', text: '橙线=AI 轨迹', line: true },
+        { color: '#ffe07a', text: '黄虚线=60m 取材圈', dash: true },
+        { color: '#ff6f61', text: '红旗=当前选点', flag: true }
       ];
       ctx.font = '12px system-ui, sans-serif';
-      const padX = 10, maxW = Math.max(200, W - 24);
+      const padX = 12, maxW = Math.max(180, W - 24);
       const rowsL = [[]];
       let curW = 12;
       for (const item of legend) {
-        const w = (item.line ? 14 : 11) + ctx.measureText(item.text).width + padX;
+        const w = (item.line || item.dash ? 16 : 12) + ctx.measureText(item.text).width + padX;
         if (rowsL[rowsL.length - 1].length && curW + w > maxW) { rowsL.push([]); curW = 12; }
         rowsL[rowsL.length - 1].push({ item, w });
         curW += w;
       }
-      const boxH = rowsL.length * 22 + 8;
+      const boxH = rowsL.length * 21 + 28;
       const boxW = Math.min(maxW, Math.max(...rowsL.map(r => r.reduce((s, x) => s + x.w, 14))));
-      ctx.fillStyle = 'rgba(8, 20, 24, 0.84)';
-      ctx.fillRect(10, 10, boxW, boxH);
+      roundRectPath(ctx, 10, 10, boxW, boxH, 8);
+      ctx.fillStyle = 'rgba(6, 18, 24, 0.86)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(140, 210, 220, 0.3)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.font = 'bold 11px system-ui, sans-serif';
+      ctx.fillStyle = '#9fe8e0';
+      ctx.fillText('图例', 20, 26);
+      ctx.font = '12px system-ui, sans-serif';
       rowsL.forEach((row, rIdx) => {
         let lx = 16;
-        const cy = 24 + rIdx * 22;
+        const cy = 40 + rIdx * 21;
         for (const { item } of row) {
-          if (item.line) {
-            ctx.beginPath(); ctx.moveTo(lx, cy); ctx.lineTo(lx + 10, cy);
+          if (item.line || item.dash) {
+            if (item.dash) ctx.setLineDash([4, 3]);
+            ctx.beginPath(); ctx.moveTo(lx, cy); ctx.lineTo(lx + 11, cy);
             ctx.strokeStyle = item.color; ctx.lineWidth = 2.4; ctx.stroke();
-            lx += 14;
+            if (item.dash) ctx.setLineDash([]);
+            lx += 16;
+          } else if (item.flag) {
+            ctx.fillStyle = item.color; ctx.fillRect(lx + 3, cy - 5, 7, 6);
+            ctx.strokeStyle = item.color; ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.moveTo(lx + 3, cy + 1); ctx.lineTo(lx + 3, cy + 7); ctx.stroke();
+            lx += 12;
           } else {
             ctx.beginPath(); ctx.arc(lx + 4, cy, 4, 0, Math.PI * 2);
             ctx.fillStyle = item.color; ctx.fill();
-            lx += 11;
+            lx += 12;
           }
-          ctx.fillStyle = '#e2f1ed';
+          ctx.fillStyle = '#e6f4f0';
           ctx.fillText(item.text, lx, cy + 4);
           lx += ctx.measureText(item.text).width + padX;
         }
       });
 
+      // 指北针：按当前视角算出“北”在屏幕上的方向；放在右下角，避开图例
+      const c0 = project(view.tx, 0, view.tz);
+      const cN = project(view.tx, 0, view.tz + 120);
+      if (c0 && cN) {
+        const nx = cN.sx - c0.sx, ny = cN.sy - c0.sy, nl = Math.hypot(nx, ny) || 1;
+        const cx = W - 26, cy = H - 28;
+        ctx.beginPath(); ctx.arc(cx, cy, 16, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(6, 18, 24, 0.8)'; ctx.fill();
+        ctx.strokeStyle = 'rgba(140, 210, 220, 0.35)'; ctx.lineWidth = 1; ctx.stroke();
+        const ux = nx / nl, uy = ny / nl;
+        ctx.beginPath(); ctx.moveTo(cx - ux * 8, cy - uy * 8); ctx.lineTo(cx + ux * 8, cy + uy * 8);
+        ctx.strokeStyle = '#ffe07a'; ctx.lineWidth = 2; ctx.stroke();
+        ctx.beginPath(); ctx.arc(cx + ux * 8, cy + uy * 8, 2.6, 0, Math.PI * 2); ctx.fillStyle = '#ffe07a'; ctx.fill();
+        ctx.font = 'bold 10px system-ui, sans-serif'; ctx.fillStyle = '#ffe07a';
+        ctx.fillText('N', cx - ux * 13 - 3, cy - uy * 13 + 3);
+      }
+
+      // 比例尺（近似）：取画面中心地面 100 m（太宽时改 50 m）的投影长度
+      const s0 = project(view.tx, 0, view.tz);
+      let scaleLabel = '约 100 m';
+      let s1 = project(view.tx + 100, 0, view.tz);
+      let scaleLen = s0 && s1 ? Math.hypot(s1.sx - s0.sx, s1.sy - s0.sy) : 0;
+      if (!(scaleLen > 0) || scaleLen > W * 0.45) {
+        scaleLabel = '约 50 m';
+        s1 = project(view.tx + 50, 0, view.tz);
+        scaleLen = s0 && s1 ? Math.hypot(s1.sx - s0.sx, s1.sy - s0.sy) : 0;
+      }
+      if (scaleLen >= 12) {
+        const x0 = 14, y0 = H - 16;
+        ctx.strokeStyle = 'rgba(230, 244, 240, 0.9)'; ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(x0, y0); ctx.lineTo(x0 + scaleLen, y0);
+        ctx.moveTo(x0, y0 - 4); ctx.lineTo(x0, y0 + 4);
+        ctx.moveTo(x0 + scaleLen, y0 - 4); ctx.lineTo(x0 + scaleLen, y0 + 4);
+        ctx.stroke();
+        ctx.font = '11px system-ui, sans-serif'; ctx.fillStyle = '#d6ece8';
+        ctx.fillText(scaleLabel, x0 + scaleLen + 6, y0 + 4);
+      }
       ctx.restore();
     }
 
@@ -663,6 +766,7 @@
       const sx = e.clientX - rect.left, sy = e.clientY - rect.top;
       if (!dragging) {
         hovered = screenToWorld(sx, sy);
+        hoverInfo = hovered ? sampler.inspect(hovered.x, hovered.z) : null;
         requestDraw();
         return;
       }
@@ -690,8 +794,8 @@
       }
       dragging = false;
     });
-    canvas.addEventListener('pointerleave', () => { dragging = false; hovered = null; requestDraw(); });
-    canvas.addEventListener('pointercancel', () => { dragging = false; hovered = null; requestDraw(); });
+    canvas.addEventListener('pointerleave', () => { dragging = false; hovered = null; hoverInfo = null; requestDraw(); });
+    canvas.addEventListener('pointercancel', () => { dragging = false; hovered = null; hoverInfo = null; requestDraw(); });
     canvas.addEventListener('wheel', e => {
       e.preventDefault();
       view.zoom = clamp(view.zoom * (e.deltaY > 0 ? 0.9 : 1.11), 0.6, 4.5);
@@ -714,7 +818,7 @@
       else if (e.key === 'ArrowDown') { if (e.shiftKey) panKeys(0, -step); else view.pitch = clamp(view.pitch + step * 0.007, 0.22, 1.48); }
       else if (e.key === '+' || e.key === '=') view.zoom = clamp(view.zoom * 1.11, 0.6, 4.5);
       else if (e.key === '-' || e.key === '_') view.zoom = clamp(view.zoom * 0.9, 0.6, 4.5);
-      else if (e.key === '0') { view.yaw = 0.48; view.pitch = 0.62; view.zoom = 1.05; view.tx = 0; view.tz = 0; }
+      else if (e.key === '0') { Object.assign(view, DEFAULT_VIEW); }
       else handled = false;
       if (handled) { e.preventDefault(); requestDraw(); }
     });
@@ -756,7 +860,7 @@
         };
       },
       setPitch(p) { view.pitch = clamp(p, 0.22, 1.48); requestDraw(); },
-      resetView() { view.yaw = 0.48; view.pitch = 0.62; view.zoom = 1.05; view.tx = 0; view.tz = 0; requestDraw(); },
+      resetView() { Object.assign(view, DEFAULT_VIEW); requestDraw(); },
       setHighlights(list) { highlightSites = list || []; requestDraw(); },
       setTrail(points) { trailPoints = Array.isArray(points) ? points : []; requestDraw(); },
       clearTrail() { trailPoints = []; requestDraw(); },

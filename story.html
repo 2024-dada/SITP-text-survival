@@ -61,7 +61,7 @@ ol.rules .del{padding:3px 9px}
 <nav class="subnav" aria-label="本页"><a href="#trainConn">1 连接</a><a href="#experiment">2 运行</a><a href="#dialogues">3 对话</a><a href="#journal">4 日志</a></nav>
 <section class="card" id="trainConn">
   <h2><span class="n">1</span>模型连接</h2>
-  <p class="hint">动作翻译自动使用求生者的模型连接，可能产生额外调用费用。程序按规则结算，无需另填裁判 Key。岛屿 AI 只描述环境。</p>
+  <p class="callout small">动作翻译自动使用求生者的模型连接，可能产生额外调用费用；程序按规则结算，无需另填裁判 Key；岛屿 AI 只描述环境。</p>
   <div class="agents">
     <div class="agent">
       <h3>求生者</h3>
@@ -96,12 +96,17 @@ ol.rules .del{padding:3px 9px}
 
 <section class="card" id="experiment">
   <h2><span class="n">2</span>实验设置</h2>
+  <ol class="steps">
+    <li><b>先连模型</b>在上面填好求生者的模型和 Key（岛屿默认共用这个连接，可关）。</li>
+    <li><b>选好观察方式</b>观察天数、实验次数可改；性格特长可留空。</li>
+    <li><b>开始实验</b>点“开始实验”，在“3 角色对话与思考”和“4 生存日志”看进展。</li>
+  </ol>
   <div class="row"><label title="打开后求生者没有动作清单，像真人一样用一句话说要做什么；裁判把它翻成规则里的动作，清单外的做法（做工具、搭棚子……）由裁判判定、程序按硬上限截住、按种子掷骰。这样跑的局记为 sim-rules-2.5.1+referee-v3+free-v1，不能与别的局混训。"><input id="freeform" type="checkbox" checked> 允许自由行动</label></div>
   <p>新故事 · 最后一个人类。没有救援或外部补给，每次实验独立开始。观察期只供研究者使用，最长 365 天，长局会增加模型调用量。旧故事续跑保留原情景。</p>
   <div class="row"><label>独立实验次数 <input id="stLives" type="number" value="1" min="1" max="50"></label><label>每次观察 <input id="stDays" type="number" value="10" min="1" max="365"> 天</label></div>
   <label class="persona">性格特长（可选）<textarea id="stPersona" rows="3" placeholder="写给求生者的人物设定：性格、特长、你给它的指示。例如：谨慎、动手能力强，会打绳结；先找水源，不要冒险下海。"></textarea></label>
   <p class="hint">开始前求生者会先读这段文字，写下自己的角色设定，再读规则栏里的规则，然后才上岸。</p>
-  <details><summary>种子与反思设置</summary><div class="row"><label>种子 <input id="stSeed" type="number" placeholder="留空随机" step="1"></label><label><input id="stVary" type="checkbox" checked> 每条命换种子（岛屿与天气）</label></div>种子决定五年资料中的起始日。底板提供区域边界，岛上各处的天气由局地模型推算。导出日记可查看各条命的种子和底板。固定环境对照请填入种子并取消勾选。<div class="row"><label><input id="stReview" type="checkbox" checked> 每条命的反思写好后先暂停，等我改完再开下一条命</label></div>不勾选时，反思原文自动加入下一轮记忆。</details>
+  <details><summary>可选设置：种子与反思</summary><div class="row"><label>种子 <input id="stSeed" type="number" placeholder="留空随机" step="1"></label><label><input id="stVary" type="checkbox" checked> 每条命换种子（岛屿与天气）</label></div>种子决定五年资料中的起始日。底板提供区域边界，岛上各处的天气由局地模型推算。导出日记可查看各条命的种子和底板。固定环境对照请填入种子并取消勾选。<div class="row"><label><input id="stReview" type="checkbox" checked> 每条命的反思写好后先暂停，等我改完再开下一条命</label></div>不勾选时，反思原文自动加入下一轮记忆。</details>
   <div class="row"><button id="stStart" class="primary" type="button">开始实验</button><button id="stPause" type="button" disabled>暂停</button><button id="stResume" type="button" disabled>继续</button><button id="stExport" type="button" disabled>导出全文 txt</button><button id="stClear" type="button" disabled>清空</button></div>
   <p id="stStatus" class="hint" aria-live="polite"></p>
 </section>

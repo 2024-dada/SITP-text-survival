@@ -11,9 +11,14 @@
 <section class="card" id="setup">
   <h2><span class="n">1</span>设置一局</h2>
   <p class="lead hint">第一次来先花 3 分钟看 <a href="rules.html">规则说明</a>。一步一步看一局：只放 1 个 AI 慢慢看，或让几个人同岛生存（同一时钟、同一份资源）。选“AI”的由模型决定动作，其余用规则策略（免费）。</p>
+  <ol class="steps">
+    <li><b>选人</b>点“＋ 加一名求生者”，或直接用“预设：3 AI + 2 对照”。</li>
+    <li><b>连 AI（可选）</b>只有把某人设为“AI”才需要填 Key；规则对照组不花钱。</li>
+    <li><b>新建这一局</b>点“新建这一局”，再到下面“2 运行”一步步推进。</li>
+  </ol>
   <div class="row"><label>实验种子 <input id="seed" type="number" value="42" step="1"></label><label>最长模拟 <input id="maxDays" type="number" value="14" min="1" max="60">天</label><button id="addSurvivor" type="button">＋ 加一名求生者</button><button id="presetAI" type="button" title="3 个性格不同的 AI 求生者 + 2 个规则对照组">预设：3 AI + 2 对照</button></div>
   <table class="survivorTable"><thead><tr><th>名字</th><th>决策方式</th><th>AI 性格/策略提示（可选）</th><th></th></tr></thead><tbody id="survivorRows"></tbody></table>
-  <details id="conn"><summary>AI 模型连接（只在有“AI”求生者时需要）</summary>
+  <details id="conn"><summary>AI 模型连接（只有把某人设为“AI”时才需要填）</summary>
     <p class="hint">和主页同一种 OpenAI 兼容接口。在这里勾过“记住 Key”会自动带出；Key 只存在本机浏览器，不进存档和导出。</p>
     <div class="row"><label>模型来源 <select id="provider"><option value="remote">在线 API（按量计费）</option><option value="tongji">同济大学 AGI</option><option value="ollama">本地 Ollama</option></select></label></div>
     <div id="ollamaHelp" class="ollamaHelp" hidden>
@@ -37,7 +42,7 @@
     <p class="hint">每个 AI 求生者是独立的 Agent：只在空闲、需要决定下一步时调用一次模型（约每人每模拟日 40 次），输入是自己的感知文字、最近 4 轮经历和自己的笔记。遇到 429/5xx 自动等待重试。</p>
   </details>
   <div class="row"><label title="每个 AI 求生者按名字带上自己上一局写下的反思经验"><input id="useLessons" type="checkbox" checked> AI 带上自己上一局的反思</label><span id="lessonsInfo" class="hint"></span><button id="viewLessons" type="button">查看/清空已存的经验</button></div>
-  <details><summary>高级选项</summary><div class="row"><label title="AI 两小时内做了 6 件以上的事、没有任何收获、离两小时前的位置不到 60 米，或同一个动作连续失败 3 次时，这一步改由规则策略走（复盘里标成“规则接管”，不进训练数据）。默认关，研究 AI 本身的行为时别开。"><input id="guardStuck" type="checkbox"> AI 原地打转时由规则接管一步</label></div></details>
+  <details><summary>高级选项（一般不用改）</summary><div class="row"><label title="AI 两小时内做了 6 件以上的事、没有任何收获、离两小时前的位置不到 60 米，或同一个动作连续失败 3 次时，这一步改由规则策略走（复盘里标成“规则接管”，不进训练数据）。默认关，研究 AI 本身的行为时别开。"><input id="guardStuck" type="checkbox"> AI 原地打转时由规则接管一步</label></div></details>
   <pre id="lessonsView" class="lessons" hidden></pre>
   <div class="row"><button id="newWorld" class="primary" type="button">新建这一局</button><span id="setupMsg" class="hint"></span></div>
 </section>
@@ -45,7 +50,7 @@
 <section class="card" id="run">
   <h2><span class="n">2</span>运行</h2>
   <div class="row controls"><button id="step" type="button">走 15 分钟</button><button id="hour" type="button">跑 1 小时</button><button id="day" type="button" class="primary">跑完 1 个模拟日</button><button id="auto" type="button">连续运行</button><button id="pause" type="button" disabled title="等当前这 15 分钟算完后停下，进度不丢">暂停</button><button id="resume" type="button" hidden>继续</button><label class="filebtn" title="载入导出的决策记录，从头按同一种子重放，不调用模型">用决策记录回放 <input id="replayFile" type="file" accept=".json,application/json"></label></div>
-  <p class="hint">想看清每步怎么算：点“走 15 分钟”，再展开右边卡片里的 <b>“这一步怎么算的”</b>，出汗、喝水、消耗、体温、岩池水量都逐项写明来源。</p>
+  <p class="callout small"><b>新手建议：</b>先点“走 15 分钟”，再展开右边卡片里的「这一步怎么算的」——出汗、喝水、消耗、体温、岩池水量都逐项写明来源。</p>
   <div id="weatherMonitor"></div>
   <div class="row"><span id="clock" class="clock">尚未开始</span><span id="status" class="hint"></span></div>
   <div class="row"><span id="usage" class="hint">模型调用 0 次</span><span id="balance" class="hint" aria-live="polite">Key 余额：选择 DeepSeek 或 Kimi 官方平台后自动查询</span><button id="refreshBalance" type="button">刷新余额</button></div>
