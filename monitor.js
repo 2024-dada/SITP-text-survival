@@ -217,7 +217,7 @@
 <label>来源 <select data-k="prov"><option value="tongji">同济大学 AGI</option><option value="remote">在线 API（DeepSeek 等）</option><option value="ollama">本地 Ollama（免费）</option></select></label>
 <label>接口地址 <input type="text" id="monBase" data-k="base"></label>
 <label>模型 <input type="text" id="monModel" data-k="model" placeholder="点这里选模型"></label>
-<label>Key <input type="password" data-k="key" autocomplete="off"> <button type="button" data-a="test">测试</button></label>
+<label>Key <input type="password" id="monKey" data-k="key" autocomplete="off"> <button type="button" data-a="test">测试</button></label>
 <label><input type="checkbox" data-k="keep"> 记住 Key（仅本机浏览器）</label>
 <label><input type="checkbox" data-k="fixed"> 检查固定动作翻译（每步一次，调用较多）</label>
 <label><input type="checkbox" data-k="free"> 检查自由做法裁决</label>
@@ -234,9 +234,10 @@
     for (const k of ['on', 'keep', 'fixed', 'free', 'onlyBad']) f(k).checked = !!cfg[k];
     f('base').value = cfg.base; f('model').value = cfg.model; f('key').value = key;
     const syncProv = () => { const b = f('base').value.trim(); f('prov').value = P() && P().isLocalEndpoint(b) ? 'ollama' : /agi\.tongji\.edu\.cn/i.test(b) ? 'tongji' : 'remote'; f('key').disabled = f('prov').value === 'ollama'; };
-    const store = () => { cfg.base = f('base').value.trim(); cfg.model = f('model').value.trim(); key = f('key').value.trim(); for (const k of ['on', 'keep', 'fixed', 'free', 'onlyBad']) cfg[k] = f(k).checked; save(LS, cfg); try { if (cfg.keep && key) localStorage.setItem(LSK, key); else localStorage.removeItem(LSK); } catch { } };
+    const store = () => { cfg.base = f('base').value.trim(); cfg.model = f('model').value.trim(); key = f('key').dataset.providerPending ? '' : f('key').value.trim(); for (const k of ['on', 'keep', 'fixed', 'free', 'onlyBad']) cfg[k] = f(k).checked; save(LS, cfg); try { if (cfg.keep && key) localStorage.setItem(LSK, key); else localStorage.removeItem(LSK); } catch { } };
     p.addEventListener('change', e => { const k = e.target.dataset.k; if (k === 'log') { pick = +e.target.value === logs.length ? 0 : +e.target.value; return paint(); } if (k === 'prov') { const v = PROV[e.target.value]; f('base').value = v[0]; f('model').value = v[1]; } store(); syncProv(); if (k === 'onlyBad') paint(); if (k === 'on' && cfg.on) pump(); });
     f('key').addEventListener('input', store);
+    f('key').addEventListener('providerselected', store);
     p.addEventListener('click', async e => {
       const a = e.target.dataset && e.target.dataset.a; if (!a) return;
       if (a === 'set') el.set.hidden = !el.set.hidden;

@@ -10,6 +10,8 @@
   'use strict';
   const PRESETS = {
     'agi.tongji.edu.cn': ['DeepSeek-V4.1-Flash', 'GLM-5.3', 'GLM-5.3-Flash', 'MiMo-V2.6-Pro', 'MiMo-V2.6-Flash', 'Kimi-K3.1-Pro', 'Qwen4-35B-A3B', 'Qwen3.8-Flash-Next', 'Qwen3.8-27B', 'MiniMax-M3.1-Flash'],
+    'api.moonshot.cn': ['kimi-k3.1-pro'],
+    'api.moonshot.ai': ['kimi-k3.1-pro'],
     'api.deepseek.com': ['deepseek-chat', 'deepseek-reasoner'],
     local: ['olorua-v2', 'olorua-v2.2', 'qwen3-8b-base-8k']
   };

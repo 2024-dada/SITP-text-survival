@@ -55,7 +55,7 @@
   }
   /* 读取模型列表（OpenAI 兼容 /models；同济 AGI、DeepSeek、Ollama 都支持）。只把 Key 放在请求头里。 */
   async function listModels() {
-    const base = $('baseUrl').value.trim().replace(/\/+$/, ''), local = P.isLocalEndpoint(base), key = local ? '' : $('apiKey').value.trim();
+    const base = $('baseUrl').value.trim().replace(/\/+$/, ''), local = P.isLocalEndpoint(base), key = local || $('apiKey').dataset.providerPending ? '' : $('apiKey').value.trim();
     if (!base) { $('connMsg').textContent = '请先填 Base URL。'; return; }
     if (!key && !local) { $('connMsg').textContent = '请先填 Key 再获取模型列表。'; return; }
     $('connMsg').textContent = '正在读取模型列表……';
@@ -82,7 +82,7 @@
   }
   function conn() {
     const base = $('baseUrl').value.trim().replace(/\/+$/, ''), model = $('modelName').value.trim(), local = P.isLocalEndpoint(base);
-    const key = local ? '' : $('apiKey').value.trim();
+    const key = local || $('apiKey').dataset.providerPending ? '' : $('apiKey').value.trim();
     try { localStorage.setItem('olorua.multi.base', base); localStorage.setItem('olorua.multi.model', model); } catch { }
     if (!base || !model || (!key && !local)) return null;
     return { endpoint: /\/chat\/completions$/.test(base) ? base : base + '/chat/completions', model, apiKey: key, local, maxTokens: 800, historyTurns: 4, improvise: !!(G.SimReferee && G.SimReferee.uiOn()), thinking: !!(G.SimPolicies && G.SimPolicies.thinkingOn && G.SimPolicies.thinkingOn()),
@@ -405,20 +405,7 @@
       conn(); syncProvider(); refreshBalance(true); $('connMsg').textContent = '';
     };
     $('baseUrl').addEventListener('input', syncProvider);
-    // v7.1：粘贴 Key 时按开头自动识别运营商、填好地址并读模型列表（只在“在线 API”来源下；同济、Ollama 不动）。
-    let keyTimer = null;
-    $('apiKey').addEventListener('input', () => {
-      if ($('provider').value !== 'remote') return;
-      const hit = P.detectProvider($('apiKey').value);
-      if (!hit) return;
-      if ($('baseUrl').value.trim().replace(/\/+$/, '') !== hit.base) {
-        $('baseUrl').value = hit.base;
-        $('modelName').value = /deepseek/.test(hit.base) ? 'deepseek-chat' : '';
-        syncProvider();
-      }
-      $('connMsg').textContent = `已按 Key 识别为 ${hit.name}，地址已填好，正在读取模型列表……`;
-      clearTimeout(keyTimer); keyTimer = setTimeout(listModels, 900);
-    });    $('trainJsonl').onclick = exportTraining;
+    $('trainJsonl').onclick = exportTraining;
     $('refreshBalance').onclick = () => refreshBalance(true);
     G.CostMeter?.mount($('costMeter'));
     $('presetAI').onclick = () => { $('survivorRows').innerHTML = ''; [['阿岩', 'ai', '谨慎，先找水源和遮蔽，再考虑食物'], ['小林', 'ai', '外向，喜欢和别人合作、分享发现'], ['海生', 'ai', '大胆，愿意走远探索'], ['对照-觅食', 'forager', ''], ['对照-原地', 'passive', '']].forEach(([name, st, persona]) => addRow({ name, strategy: st === 'ai' ? 'forager' : st, ai: st === 'ai', persona })); };

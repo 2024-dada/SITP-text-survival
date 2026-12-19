@@ -180,6 +180,20 @@ try {
     assert.ok(await evaluate("Array.from(document.querySelectorAll('#crafting .craft-card')).every(c => c.scrollWidth <= c.clientWidth + 1)"),'手机配方卡片溢出');
     await command('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false},pageSession);
   });
+  await test('粘贴密钥先选择平台，选择前不查旧平台余额，取消清空新密钥', async () => {
+    const count = (await requests()).length;
+    await set('judge-base-url','https://api.deepseek.com/v1');
+    const paste = () => evaluate("(()=>{const k=document.getElementById('judge-api-key');k.value='mock-platform-choice';k.dispatchEvent(new InputEvent('input',{inputType:'insertFromPaste',bubbles:true}));return document.getElementById('provider-dialog').open;})()");
+    assert.ok(await paste());
+    await evaluate("window.KeyBalance.refresh()");
+    assert.equal((await requests()).length,count);
+    await evaluate("document.querySelector('[data-provider=moonshot]').click()");
+    assert.equal(await evaluate("document.getElementById('judge-base-url').value"),'https://api.moonshot.cn/v1');
+    assert.ok(await paste());
+    await click('pd-cancel');
+    assert.equal(await evaluate("document.getElementById('judge-api-key').value"),'');
+    await set('judge-model','');
+  });
   await test('两个 Key 独立显示余额，更换为其他接口不查询或残留旧余额', async () => {
     for (const [role,suffix] of [['survivor','A'],['judge','B']]) {
       await set(role+'-base-url','https://api.deepseek.com/v1');
@@ -425,39 +439,17 @@ try {
   const waitForHeldRequest = () => waitFor(() => evaluate('typeof window.__mockRelease === "function"'), '模拟请求进入等待');
   const releaseRequest = () => evaluate('if (window.__mockRelease) window.__mockRelease()');
 
-  await test('填 Key 自动识别接口地址，同济复选框无条件优先', async () => {
+  await test('通用前缀不选默认服务商，手选同济或目录中其他平台', async () => {
     await freshSession();
-    assert.equal(await evaluate("typeof window.ProviderDetect === 'object' && typeof window.ProviderAutofill === 'object'"), true, '识别脚本未加载');
-    // OpenRouter 前缀可区分：地址为空时自动填地址，不改同济
-    await set('survivor-base-url', '');
-    await set('survivor-api-key', 'sk-or-v1-abc123def456');
-    await evaluate('new Promise(resolve => setTimeout(resolve, 600))');
-    assert.equal(await evaluate("document.getElementById('survivor-base-url').value"), 'https://openrouter.ai/api/v1');
-    assert.equal(await evaluate("document.getElementById('survivor-tongji-auto').checked"), false);
-    // 勾选同济：任何 Key 都按同济处理，覆盖上面的地址
-    await evaluate("document.getElementById('survivor-tongji-auto').checked = true; document.getElementById('survivor-tongji-auto').dispatchEvent(new Event('change', {bubbles:true}));");
-    assert.equal(await evaluate("document.getElementById('survivor-base-url').value"), 'https://agi.tongji.edu.cn/v1');
-    // 取消勾选且换成裸 sk-：兜底 DeepSeek 并给出混淆提示
-    await evaluate("document.getElementById('survivor-tongji-auto').checked = false; document.getElementById('survivor-tongji-auto').dispatchEvent(new Event('change', {bubbles:true}));");
-    await set('survivor-api-key', 'sk-abcdefghijklmnopqrst');
-    await evaluate('new Promise(resolve => setTimeout(resolve, 600))');
-    assert.equal(await evaluate("document.getElementById('survivor-base-url').value"), 'https://api.deepseek.com/v1');
-    const msg = await evaluate("document.getElementById('survivor-connection-status').textContent");
-    assert.ok(msg.includes('sk-') && msg.includes('选服务商'), '缺少 sk- 混淆提示：' + msg);
-    // 新前缀：xAI / HuggingFace 自动识别
-    await set('survivor-api-key', 'xai-' + 'A'.repeat(24));
-    await evaluate('new Promise(resolve => setTimeout(resolve, 600))');
-    assert.equal(await evaluate("document.getElementById('survivor-base-url').value"), 'https://api.grok.com/v1');
-    // 前缀认不出的服务商：用“选服务商”下拉一键填官方地址（Mistral/Together）
-    const sel = await evaluate("(() => { const s=document.getElementById('survivor-provider-catalog'); return !!s && s.querySelectorAll('option').length >= 20; })()");
-    assert.equal(sel, true, '“选服务商”下拉缺失或选项不足');
-    await evaluate("(() => { const s=document.getElementById('survivor-provider-catalog'); s.value='mistral'; s.dispatchEvent(new Event('change',{bubbles:true})); })()");
-    assert.equal(await evaluate("document.getElementById('survivor-base-url').value"), 'https://api.mistral.ai/v1');
-    await evaluate("(() => { const s=document.getElementById('survivor-provider-catalog'); s.value='together'; s.dispatchEvent(new Event('change',{bubbles:true})); })()");
-    assert.equal(await evaluate("document.getElementById('survivor-base-url').value"), 'https://api.together.ai/v1');
-    // 选中同济时下拉同步为同济，且取消勾选后仍可用下拉切回
-    await evaluate("document.getElementById('survivor-tongji-auto').checked = true; document.getElementById('survivor-tongji-auto').dispatchEvent(new Event('change', {bubbles:true}));");
-    assert.equal(await evaluate("document.getElementById('survivor-provider-catalog').value"), 'tongji');
+    await set('survivor-base-url','');
+    await evaluate("(()=>{const k=document.getElementById('survivor-api-key');k.value='mock-ambiguous-key';k.dispatchEvent(new InputEvent('input',{inputType:'insertFromPaste',bubbles:true}));})()");
+    assert.equal(await evaluate("document.getElementById('survivor-base-url').value"),'');
+    await evaluate("document.querySelector('[data-provider=tongji]').click()");
+    assert.equal(await evaluate("document.getElementById('survivor-base-url').value"),'https://agi.tongji.edu.cn/v1');
+    await evaluate("document.querySelector('#models .pd-open').click()");
+    await set('pd-provider','mistral');
+    await click('pd-apply');
+    assert.equal(await evaluate("document.getElementById('survivor-base-url').value"),'https://api.mistral.ai/v1');
   });
   await test('材料目录、模拟物性与来源限制可读，真实数值标待查', async () => {
     await freshSession();

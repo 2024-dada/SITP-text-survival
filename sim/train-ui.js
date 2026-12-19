@@ -22,7 +22,7 @@
   }
   /* 读取模型列表（OpenAI 兼容 /models；同济 AGI、DeepSeek、Ollama 都支持）。只把 Key 放在请求头里。 */
   async function listModels() {
-    const base = $('baseUrl').value.trim().replace(/\/+$/, ''), local = P.isLocalEndpoint(base), key = local ? '' : $('apiKey').value.trim();
+    const base = $('baseUrl').value.trim().replace(/\/+$/, ''), local = P.isLocalEndpoint(base), key = local || $('apiKey').dataset.providerPending ? '' : $('apiKey').value.trim();
     if (!base) { $('connMsg').textContent = '请先填 Base URL。'; return; }
     if (!key && !local) { $('connMsg').textContent = '请先填 Key 再获取模型列表。'; return; }
     $('connMsg').textContent = '正在读取模型列表……';
@@ -43,7 +43,7 @@
   }
   function conn() {
     const base = $('baseUrl').value.trim().replace(/\/+$/, ''), model = $('modelName').value.trim(), local = P.isLocalEndpoint(base);
-    const key = local ? '' : $('apiKey').value.trim();
+    const key = local || $('apiKey').dataset.providerPending ? '' : $('apiKey').value.trim();
     ls.set('olorua.multi.base', base); ls.set('olorua.multi.model', model);
     if (!base || !model || (!key && !local)) return null;
     return { endpoint: /\/chat\/completions$/.test(base) ? base : base + '/chat/completions', model, apiKey: key, local, maxTokens: 800, historyTurns: 4, improvise: !!(G.SimReferee && G.SimReferee.uiOn()), thinking: !!(G.SimPolicies && G.SimPolicies.thinkingOn && G.SimPolicies.thinkingOn()),
@@ -74,20 +74,7 @@
       for (const id of ['brDays', 'lvDays']) $(id)?.dispatchEvent(new Event('input'));
     };
     $('baseUrl').addEventListener('input', syncProvider);
-    // v7.1：粘贴 Key 时按开头自动识别运营商、填好地址并读模型列表（只在“在线 API”来源下；同济、Ollama 不动）。
-    let keyTimer = null;
-    $('apiKey').addEventListener('input', () => {
-      if ($('provider').value !== 'remote') return;
-      const hit = P.detectProvider($('apiKey').value);
-      if (!hit) return;
-      if ($('baseUrl').value.trim().replace(/\/+$/, '') !== hit.base) {
-        $('baseUrl').value = hit.base;
-        $('modelName').value = /deepseek/.test(hit.base) ? 'deepseek-chat' : '';
-        syncProvider();
-      }
-      $('connMsg').textContent = `已按 Key 识别为 ${hit.name}，地址已填好，正在读取模型列表……`;
-      clearTimeout(keyTimer); keyTimer = setTimeout(listModels, 900);
-    });    $('testConn').onclick = testConn;
+    $('testConn').onclick = testConn;
     $('listModels').onclick = listModels;
     G.CostMeter?.mount($('costMeter'));
   }

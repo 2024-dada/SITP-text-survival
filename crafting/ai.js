@@ -139,9 +139,12 @@
     if (!Array.isArray(messages) || !messages.length) throw failure('消息列表不能为空。', 'INVALID_MESSAGES');
     const url = baseURL(config.base);
     const body = { model: config.model.trim(), messages, stream: false };
-    if (config.temperature !== undefined) body.temperature = config.temperature;
+    // Kimi 不同模式的固定采样参数不同，让服务端选择默认值。
+    const kimi = ['api.moonshot.cn','api.moonshot.ai','api.kimi.com'].includes(url.hostname) ||
+      /(?:^|[\/:])kimi(?:[-_.\/]|$)/i.test(body.model);
+    if (!kimi && config.temperature !== undefined) body.temperature = config.temperature;
     if (config.maxTokens !== undefined) body.max_tokens = config.maxTokens;
-    if (typeof config.thinking === 'boolean') {
+    if (!kimi && typeof config.thinking === 'boolean') {
       if (url.hostname === 'api.deepseek.com') body.thinking = { type: config.thinking ? 'enabled' : 'disabled' };
       else if (url.hostname === 'agi.tongji.edu.cn' && !config.thinking) {
         body.reasoning_effort = 'none';

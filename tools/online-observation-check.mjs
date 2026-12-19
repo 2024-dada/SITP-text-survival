@@ -75,9 +75,9 @@ for (const page of PAGES) {
   ok(bad.length === 0, '本站资源无 4xx/5xx' + (bad.length ? '：' + JSON.stringify(bad.slice(0, 3)) : ''));
   const hasModel = page.ids.includes('apiKey') || page.ids.includes('survivor-api-key');
   if (hasModel) {
-    ok(await evaluate("typeof window.ProviderDetect === 'object' && typeof window.ProviderAutofill === 'object'").catch(() => false), '按 Key 识别模块已加载');
-    ok(await evaluate("['tongjiAuto','survivor-tongji-auto','judge-tongji-auto'].some(id => !!document.getElementById(id))").catch(() => false), '同济 AGI 复选框已接入');
-    ok(await evaluate("['providerCatalog','survivor-provider-catalog','judge-provider-catalog'].some(id => !!document.getElementById(id)) && window.ProviderDetect.CATALOG.length >= 20").catch(() => false), '选服务商下拉已接入且覆盖主流服务商');
+    ok(await evaluate("!!document.getElementById('provider-dialog')"),'服务商弹窗就绪');
+    ok(await evaluate("Array.from(document.querySelectorAll('input[type=password]')).every(k=>k.dataset.pd==='1')"),'全部 Key 输入框已接线');
+    ok(await evaluate("document.querySelectorAll('#pd-provider option').length>=20 && !!document.querySelector('[data-provider=moonshot]')"),'Kimi 和其他服务商可选');
     if (page.path === '/crafting/') {
       ok(await evaluate("window.LabCrafting && window.LabCrafting.VERSION === 'lab-crafting-1.2.0' && !!document.getElementById('craft-simulate-btn') && !!document.getElementById('craft-preview-btn') && !!document.getElementById('craft-graph')").catch(() => false), 'crafting v1.2 试跑/预览/依赖图已接入');
       ok(await evaluate("!!document.getElementById('judge-onboard-btn') && !!document.getElementById('advanced-settings') && !!document.getElementById('judge-onboarding-status')").catch(() => false), '审查员认识环节与折叠高级设置已接入');

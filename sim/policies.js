@@ -423,12 +423,14 @@
     const isDeepSeek = (() => { try { return new URL(conn.endpoint).hostname === 'api.deepseek.com'; } catch { return false; } })();
     const isTongji = (() => { try { return new URL(conn.endpoint).hostname === 'agi.tongji.edu.cn'; } catch { return false; } })();
     const local = conn.local ?? isLocalEndpoint(conn.endpoint);
+    const kimi = !local && (/(?:^|[\/:])kimi(?:[-_.\/]|$)/i.test(conn.model) ||
+      /^https:\/\/api\.(?:moonshot\.(?:cn|ai)|kimi\.com)(?:\/|$)/i.test(conn.endpoint));
     let localExtras = true;
     // v5.6.1：本机 Ollama（端口 11434）改走原生 /api/chat：采样参数放进 options（OpenAI 兼容接口会忽略 repeat_penalty、top_k、num_ctx），
     // 用 think:false 关思考、format:"json" 要求 JSON、num_ctx 直接给够上下文。原生接口不可用（404）时退回 /v1。
     const nativeUrl = (() => { try { const u = new URL(conn.endpoint); return local && u.port === '11434' && conn.native !== false ? u.origin + '/api/chat' : ''; } catch { return ''; } })();
     let useNative = !!nativeUrl;
-    const sampling = local ? { temperature: conn.temperature ?? 0.7, top_p: 0.8, top_k: 20, repeat_penalty: 1.1, presence_penalty: 1.5, num_ctx: 8192 } : { temperature: conn.temperature ?? 0 };
+    const sampling = local ? { temperature: conn.temperature ?? 0.7, top_p: 0.8, top_k: 20, repeat_penalty: 1.1, presence_penalty: 1.5, num_ctx: 8192 } : kimi ? {} : { temperature: conn.temperature ?? 0 };
     async function callNative(messages, opts) {
       const body = { model: conn.model, messages, stream: false, think: false, options: { ...sampling, num_predict: opts.maxTokens || conn.maxTokens || 800 } };
       if (opts.json !== false) body.format = 'json';
@@ -461,6 +463,10 @@
       const think = !!conn.thinking && !opts.noThinking && !local;
       if ((isTongji && !think) || (opts.noThinking && !isDeepSeek && !local)) { body.reasoning_effort = 'none'; body.chat_template_kwargs = { enable_thinking: false }; }
       if (think) { body.max_tokens = Math.max(body.max_tokens, conn.thinkTokens || 4000); if (isTongji && conn.reasoningEffort) body.reasoning_effort = conn.reasoningEffort; }
+      if (kimi) {
+        delete body.reasoning_effort;
+        delete body.chat_template_kwargs;
+      }
       if (local && localExtras) { body.reasoning_effort = 'none'; if (opts.json !== false) body.response_format = { type: 'json_object' }; }
       const headers = { 'Content-Type': 'application/json' };
       if (conn.apiKey) headers.Authorization = 'Bearer ' + conn.apiKey;

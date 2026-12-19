@@ -1,72 +1,133 @@
-/* 各页面共用：在 API Key 旁加“同济 AGI”复选框和“选服务商”下拉，填 Key 时按前缀自动识别并填好接口地址。
-   不填写 Key 不改动任何东西；同济复选框勾选时无条件按同济处理（避免 sk- 混淆）；
-   前缀认不出的服务商在“选服务商”里一键选官方地址。
-   识别逻辑在 provider-detect.js；本文件只管生成界面并接线，不碰结算、不上传 Key、不写存档。
-   加载顺序：provider-detect.js 先于本文件；本文件 defer 等 DOM 就绪即可。 */
+/* 所有密钥框共用。只在用户选定服务商之后更新这一组连接。 */
 (function (G) {
   'use strict';
-  var doc = G.document;
-  if (!doc || !G.ProviderDetect) return;
-  var D = G.ProviderDetect;
-
-  // 自包含样式：下拉与复选框在窄屏换行，不撑破布局；各站主题变量优先，缺失时用中性色。
-  if (!doc.getElementById('provider-autofill-style')) {
-    var style = doc.createElement('style');
-    style.id = 'provider-autofill-style';
-    style.textContent = '.tongji-auto,.provider-catalog{display:inline-flex;align-items:center;gap:4px;margin:4px 8px 0 0;font-size:.9em;white-space:nowrap}' +
-      '.provider-catalog select{max-width:210px;min-width:120px}' +
-      '@media(max-width:520px){.tongji-auto,.provider-catalog{white-space:normal;margin-right:0}.provider-catalog select{max-width:100%}}';
-    (doc.head || doc.documentElement).appendChild(style);
-  }
-
-  // 每个连接组：key 输入框 → 接口地址框、模型框、状态提示、同济复选框、服务商下拉。
-  // 主站主页/多人/日记：apiKey + baseUrl + modelName；
-  // lab：survivor-api-key / judge-api-key + 对应 base/model/status。
-  var GROUPS = [
-    { key:'apiKey', base:'baseUrl', model:'modelName', status:'connMsg', tongji:'tongjiAuto', catalog:'providerCatalog' },
-    { key:'survivor-api-key', base:'survivor-base-url', model:'survivor-model', status:'survivor-connection-status', tongji:'survivor-tongji-auto', catalog:'survivor-provider-catalog' },
-    { key:'judge-api-key', base:'judge-base-url', model:'judge-model', status:'judge-connection-status', tongji:'judge-tongji-auto', catalog:'judge-provider-catalog' }
+  const doc = G.document, providers = G.ProviderDetect;
+  if (!doc || !providers) return;
+  const groups = [
+    ['apiKey','baseUrl','modelName','主模型'],
+    ['iKey','iBase','iModel','岛屿模型'],
+    ['monKey','monBase','monModel','监管裁判'],
+    ['survivor-api-key','survivor-base-url','survivor-model','求生者'],
+    ['judge-api-key','judge-base-url','judge-model','审查员']
   ];
-
-  function addCheckbox(key, id) {
-    var box = doc.getElementById(id);
-    if (box) return box;
-    var label = doc.createElement('label');
-    label.className = 'tongji-auto';
-    label.title = '勾选后直接按同济 AGI 处理（地址 https://agi.tongji.edu.cn/v1），不勾选则按 Key 开头自动识别其他服务商；很多 Key 都以 sk- 开头，分不清时勾选这个。';
-    label.innerHTML = '<input id="' + id + '" type="checkbox"> 同济 AGI';
-    var anchor = key.closest('label') || key;
-    if (anchor.parentNode) anchor.parentNode.insertBefore(label, anchor.nextSibling);
-    return doc.getElementById(id);
+  const defaults = {'moonshot-global':'kimi-k3.1-pro',moonshot:'kimi-k3.1-pro', deepseek:'deepseek-chat', tongji:'DeepSeek-V4.1-Flash'};
+  const style = doc.createElement('style');
+  style.textContent = `
+  #provider-dialog{box-sizing:border-box;width:min(440px,94vw);max-height:90dvh;overflow:auto;margin:auto;padding:22px;border:1px solid #47645e;border-radius:14px;background:#101c1e;color:#edf5f2;text-align:left;font:15px/1.55 system-ui}
+  #provider-dialog::backdrop{background:#020909ad}
+  #provider-dialog h2{color:inherit;margin:0;font-size:20px}
+  #provider-dialog p{color:#bed0cc;margin:8px 0 15px;font-size:13px;overflow-wrap:anywhere}
+  #provider-dialog .pd-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:16px}
+  #provider-dialog :is(button,select,input){display:block;box-sizing:border-box;width:100%;min-width:0;min-height:42px;color:inherit;background:#1c3031;border:1px solid #466061;border-radius:7px;padding:8px;font:inherit;cursor:pointer}
+  #provider-dialog select{margin:6px 0}
+  #provider-dialog button:hover,#provider-dialog button:focus-visible{border-color:#bddc99}
+  #provider-dialog [hidden]{display:none}
+  #provider-dialog #pd-apply{background:#c5dfaa;color:#142112;font-weight:700}
+  #provider-dialog #pd-apply:disabled{opacity:.5}
+  #provider-dialog .pd-actions{display:flex;gap:10px;margin-top:14px}
+  button.pd-open{font-size:12px;min-height:32px;margin:4px 0;padding:4px 9px;max-width:100%;white-space:normal}
+  `;
+  doc.head.append(style);
+  const dialog = doc.createElement('dialog');
+  dialog.id = 'provider-dialog';
+  dialog.setAttribute('aria-labelledby','pd-title');
+  dialog.innerHTML = '<h2 id="pd-title">选择服务商</h2><p id="pd-info"></p><div class="pd-grid"></div>' +
+    '<label for="pd-provider">全部服务商</label><select id="pd-provider"><option value="">请选择</option></select>' +
+    '<input id="pd-address" type="url" aria-label="自定义接口地址" placeholder="https://…/v1" hidden>' +
+    '<p id="pd-hint" role="status"></p><div class="pd-actions"><button type="button" id="pd-cancel">取消</button><button type="button" id="pd-apply" disabled>确定</button></div>';
+  const get = id => dialog.querySelector('#pd-'+id);
+  const list = get('provider'), address = get('address');
+  for (const item of providers.CATALOG) list.add(new Option(item.name,item.id));
+  list.add(new Option('自定义接口','custom'));
+  let active;
+  function preview() {
+    const p = providers.byId(list.value);
+    address.hidden = list.value !== 'custom';
+    get('hint').textContent = p ? p.base : address.hidden ? '选择后自动填写接口地址。' : '请确认地址属于你的服务商。';
+    get('apply').disabled = !list.value;
   }
-
-  function addCatalog(key, id) {
-    var sel = doc.getElementById(id);
-    if (sel) return sel;
-    var label = doc.createElement('label');
-    label.className = 'provider-catalog';
-    label.title = 'Key 前缀认不出或想换服务商时，在这里直接选，自动填官方 OpenAI 兼容接口地址。';
-    label.innerHTML = '选服务商 <select id="' + id + '"><option value="">自动识别 / 手动</option>' + D.CATALOG.map(function (p) {
-      return '<option value="' + p.id + '">' + p.region + ' · ' + p.name + '</option>';
-    }).join('') + '</select>';
-    var anchor = key.closest('label') || key;
-    if (anchor.parentNode) anchor.parentNode.insertBefore(label, anchor.nextSibling);
-    return doc.getElementById(id);
+  function finish(apply) {
+    if (!active) return;
+    const {key,base,model,button,source} = active;
+    const p = providers.byId(list.value);
+    if (apply && !p) {
+      try {
+        const url = new URL(address.value.trim());
+        if (list.value !== 'custom' || url.protocol !== 'https:' || url.username || url.password || url.hash || url.search) throw Error();
+      } catch { get('hint').textContent = '请填写有效的 HTTPS 接口地址。'; address.focus(); return; }
+    }
+    active = null;
+    dialog.close();
+    if (!apply && key.dataset.providerPending) key.value = '';
+    delete key.dataset.providerPending;
+    if (apply) {
+      const next = p ? p.base : address.value.trim();
+      const changed = next.replace(/\/+$/,'') !== base.value.trim().replace(/\/+$/,'');
+      base.value = next;
+      if (p && (changed || !model.value.trim() || (p.id.startsWith('moonshot') && !/^(kimi|moonshot)/i.test(model.value)))) {
+        model.value = defaults[p.id] || '';
+      }
+      if (source) source.value = p?.id === 'tongji' || /^https:\/\/agi\.tongji\.edu\.cn\//i.test(next) ? 'tongji' : 'remote';
+      button.textContent = (p?.name || '自定义') + ' · 更换';
+      base.dispatchEvent(new Event('input',{bubbles:true}));
+      base.dispatchEvent(new Event('change',{bubbles:true}));
+      model.dispatchEvent(new Event('change',{bubbles:true}));
+    }
+    key.dispatchEvent(new Event('providerselected',{bubbles:true}));
+    if (!apply && !key.value) key.focus();
   }
-
-  function wire(group) {
-    var key = doc.getElementById(group.key), base = doc.getElementById(group.base);
-    if (!key || !base || key.dataset.pd) return;
+  for (const id of ['moonshot','deepseek','tongji','openai']) {
+    const b = doc.createElement('button');
+    b.type = 'button'; b.dataset.provider = id;
+    b.textContent = id === 'moonshot' ? 'Kimi · 国内' : providers.byId(id).name;
+    b.onclick = () => { list.value = id; finish(true); };
+    dialog.querySelector('.pd-grid').append(b);
+  }
+  list.onchange = preview;
+  get('apply').onclick = () => finish(true);
+  get('cancel').onclick = () => finish(false);
+  dialog.oncancel = e => { e.preventDefault(); finish(false); };
+  function wire([id,baseId,modelId,label]) {
+    const key = doc.getElementById(id), base = doc.getElementById(baseId), model = doc.getElementById(modelId);
+    if (!key || !base || !model || key.dataset.pd) return;
     key.dataset.pd = '1';
-    var tongji = addCheckbox(key, group.tongji);
-    var catalog = addCatalog(key, group.catalog);
-    D.attach({
-      keyId: group.key, baseId: group.base, modelId: group.model,
-      tongjiId: group.tongji, catalogId: group.catalog, statusId: group.status
+    const source = id === 'monKey' ? doc.querySelector('#monPanel [data-k="prov"]') :
+      doc.getElementById(id === 'apiKey' ? 'provider' : id === 'iKey' ? 'iProvider' : '');
+    const button = doc.createElement('button');
+    button.type = 'button'; button.className = 'pd-open'; button.textContent = '选服务商';
+    (key.closest('label') || key).after(button);
+    let timer;
+    function open() {
+      clearTimeout(timer);
+      if (active || key.disabled) return;
+      active = {key,base,model,button,source};
+      list.value = '';
+      address.value = base.value;
+      get('info').textContent = label + ' · 请选择签发这把 Key 的平台。通过同济调用 Kimi，请选同济 AGI。' +
+        (key.dataset.providerPending ? '取消会清空刚输入的 Key。' : '');
+      preview();
+      dialog.showModal();
+    }
+    button.onclick = open;
+    key.addEventListener('input',e=>{
+      clearTimeout(timer);
+      if (!key.value.trim()) { delete key.dataset.providerPending; return; }
+      key.dataset.providerPending = '1';
+      if (e.inputType === 'insertFromPaste' || e.inputType === 'insertReplacementText') open();
+      else if (!e.inputType || (e.data && e.data.length > 1)) timer = setTimeout(open,50);
+    },true);
+    key.addEventListener('blur',()=>{ if (key.dataset.providerPending && key.value.trim()) open(); });
+    key.addEventListener('change',()=>{ if (key.dataset.providerPending) open(); });
+    key.addEventListener('keydown',e=>{ if (e.key === 'Enter' && key.dataset.providerPending) {e.preventDefault(); open();} });
+    base.addEventListener('input',()=>{
+      const match = providers.CATALOG.find(p=>p.base===base.value.trim());
+      button.textContent = match ? match.name+' · 更换' : '选服务商';
     });
   }
-
-  function init() { for (var i = 0; i < GROUPS.length; i++) wire(GROUPS[i]); }
-  if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', init); else init();
-  G.ProviderAutofill = { init:init, groups:GROUPS };
+  function init() {
+    if (!dialog.isConnected) doc.body.append(dialog);
+    groups.forEach(wire);
+  }
+  if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded',init); else init();
+  G.ProviderAutofill = {init,groups};
 })(globalThis);

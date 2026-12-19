@@ -52,7 +52,7 @@
   const flag = (id, state, msg) => { const e = $('status-' + id); if (e) { e.dataset.state = state; const label = e.querySelector('small'); if (label) label.textContent = msg; } };
   function readModel(role, withKey = true) {
     const price = suffix => { const value = $(role + '-' + suffix).value.trim(); return value === '' || !Number.isFinite(Number(value)) || Number(value) < 0 ? null : Number(value); };
-    return { base: $(role + '-base-url').value.trim(), key: withKey ? $(role + '-api-key').value : '', model: $(role + '-model').value.trim(), temperature: Number($(role + '-temperature').value), maxTokens: Number($(role + '-max-tokens').value), thinking: $(role + '-thinking').checked, inputPrice:price('input-price'), outputPrice:price('output-price') };
+    return { base: $(role + '-base-url').value.trim(), key: withKey && !$(role + '-api-key').dataset.providerPending ? $(role + '-api-key').value : '', model: $(role + '-model').value.trim(), temperature: Number($(role + '-temperature').value), maxTokens: Number($(role + '-max-tokens').value), thinking: $(role + '-thinking').checked, inputPrice:price('input-price'), outputPrice:price('output-price') };
   }
   function secretClean(data) {
     return LabReport.sanitize({ data, credentials: { apiKey: readModel('survivor').key, secretKey: readModel('judge').key } }).data;

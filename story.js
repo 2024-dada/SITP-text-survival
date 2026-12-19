@@ -37,14 +37,14 @@
   const LSK = 'olorua.story.agents';
   function agentConn(r) {
     if ($(r + 'Same').checked) return null;   // null = 用求生者的连接
-    const base = $(r + 'Base').value.trim().replace(/\/+$/, ''), model = $(r + 'Model').value.trim(), local = P.isLocalEndpoint(base), key = local ? '' : $(r + 'Key').value.trim();
+    const base = $(r + 'Base').value.trim().replace(/\/+$/, ''), model = $(r + 'Model').value.trim(), local = P.isLocalEndpoint(base), key = local || $(r + 'Key').dataset.providerPending ? '' : $(r + 'Key').value.trim();
     if (!base || !model || (!key && !local)) return undefined;   // undefined = 没填好
     return { endpoint: /\/chat\/completions$/.test(base) ? base : base + '/chat/completions', model, apiKey: key, local, maxTokens: 800, thinking: $(r + 'Think').checked };
   }
   function saveAgents() {
     const o = {};
     const r = 'i';
-    o.i = { same: $(r + 'Same').checked, base: $(r + 'Base').value.trim(), model: $(r + 'Model').value.trim(), think: $(r + 'Think').checked, key: $('keepKeys').checked ? $(r + 'Key').value.trim() : '' };
+    o.i = { same: $(r + 'Same').checked, base: $(r + 'Base').value.trim(), model: $(r + 'Model').value.trim(), think: $(r + 'Think').checked, key: $('keepKeys').checked && !$(r + 'Key').dataset.providerPending ? $(r + 'Key').value.trim() : '' };
     o.iOn = $('iOn').checked; o.iEvery = +$('iEvery').value || 6; o.keep = $('keepKeys').checked; o.free = $('freeform').checked;
     try { localStorage.setItem(LSK, JSON.stringify(o)); } catch { }
   }

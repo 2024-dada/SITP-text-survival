@@ -205,3 +205,12 @@ test('审查员认识环节说明覆盖 crafting 全套配置与模拟环境设�
   const guide = AI.reviewerOnboarding();
   for (const word of ['认识环节', 'Olorua Crafting', '模拟设定', 'camp', 'grove', 'quarry', '质量账', 'LabCrafting v1.2.0', 'inputs', 'amount', 'waste', 'time', 'tool', 'facility', 'missing_tool', 'missing_facility', 'skipTool', 'toSource', '已定稿', '内置 12 种产物', '只读']) assert.ok(guide.includes(word), word);
 });
+
+test('Kimi 官方、同济和中转模型不传固定温度或禁用推理参数', async () => {
+  for (const [base,model] of [['https://api.moonshot.cn/v1','kimi-k3.1-pro'],['https://api.moonshot.ai/v1','alias'],['https://agi.tongji.edu.cn/v1','Kimi-K3.1-Pro'],['https://example.invalid/v1','moonshotai/kimi-k2.5']]) {
+    const fake=mock(completion('连接成功'));
+    await AI.chat({...config,base,model,temperature:0.3,thinking:false},messages,{fetch:fake.fetch});
+    const body=JSON.parse(fake.calls[0].init.body);
+    for (const key of ['temperature','reasoning_effort','chat_template_kwargs']) assert.ok(!(key in body));
+  }
+});

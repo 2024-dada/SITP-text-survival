@@ -55,6 +55,11 @@ try{
   ok(await ev("/不是规则格式/.test(document.getElementById('rulesMsg').textContent)&&!StoryRules.list().some(t=>/OLORUA|\\[规则/.test(t))"),'坏文件被拒，导入后不留格式标记');
   await ev(`(()=>{const a=document.querySelectorAll('#rulesList .del');window.confirm=()=>true;a[5].click();a[4].click();a[3].click();})()`);
   ok(await ev("StoryRules.list().length===3"),'删除规则');
+  ok(await ev(`(()=>{const k=document.getElementById('iKey'),b=document.getElementById('iBase'),main=document.getElementById('baseUrl').value;
+    k.value='mock-island';k.dispatchEvent(new InputEvent('input',{inputType:'insertFromPaste',bubbles:true}));
+    if(!document.getElementById('provider-dialog').open)return false;
+    document.querySelector('[data-provider=moonshot]').click();k.value='';
+    return b.value==='https://api.moonshot.cn/v1'&&document.getElementById('baseUrl').value===main;})()`),'岛屿模型可独立选择 Kimi');
   console.log('## 开局：性格特长 → 角色设定 → 读规则');
   await ev("window.__missRule=true");
   await ev(`(()=>{const $=id=>document.getElementById(id);$('provider').value='remote';$('baseUrl').value='https://example.invalid/v1';$('modelName').value='fake';$('apiKey').value='k';$('thinking').checked=false;$('freeform').checked=false;$('iOn').checked=true;$('stLives').value=2;$('stDays').value=1;$('stSeed').value=7;$('stPersona').value='谨慎，会打绳结。先找水源，不要冒险下海。';$('stReview').checked=true;$('stStart').click();})()`);
