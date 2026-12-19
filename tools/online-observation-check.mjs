@@ -67,6 +67,7 @@ for (const page of PAGES) {
   if (hasModel) {
     ok(await evaluate("typeof window.ProviderDetect === 'object' && typeof window.ProviderAutofill === 'object'").catch(() => false), '按 Key 识别模块已加载');
     ok(await evaluate("['tongjiAuto','survivor-tongji-auto','judge-tongji-auto'].some(id => !!document.getElementById(id))").catch(() => false), '同济 AGI 复选框已接入');
+    ok(await evaluate("['providerCatalog','survivor-provider-catalog','judge-provider-catalog'].some(id => !!document.getElementById(id)) && window.ProviderDetect.CATALOG.length >= 20").catch(() => false), '选服务商下拉已接入且覆盖主流服务商');
   }
   ok(externals.length === 0, '无外部第三方请求' + (externals.length ? '：' + externals.slice(0, 3).join(',') : ''));
   ok(exceptions.length === 0, '无未捕获页面异常' + (exceptions.length ? '：' + exceptions[0].slice(0, 160) : ''));

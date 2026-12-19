@@ -404,7 +404,21 @@ try {
     await evaluate('new Promise(resolve => setTimeout(resolve, 600))');
     assert.equal(await evaluate("document.getElementById('survivor-base-url').value"), 'https://api.deepseek.com/v1');
     const msg = await evaluate("document.getElementById('survivor-connection-status').textContent");
-    assert.ok(msg.includes('sk-') && msg.includes('同济'), '缺少 sk- 混淆提示：' + msg);
+    assert.ok(msg.includes('sk-') && msg.includes('选服务商'), '缺少 sk- 混淆提示：' + msg);
+    // 新前缀：xAI / HuggingFace 自动识别
+    await set('survivor-api-key', 'xai-' + 'A'.repeat(24));
+    await evaluate('new Promise(resolve => setTimeout(resolve, 600))');
+    assert.equal(await evaluate("document.getElementById('survivor-base-url').value"), 'https://api.grok.com/v1');
+    // 前缀认不出的服务商：用“选服务商”下拉一键填官方地址（Mistral/Together）
+    const sel = await evaluate("(() => { const s=document.getElementById('survivor-provider-catalog'); return !!s && s.querySelectorAll('option').length >= 20; })()");
+    assert.equal(sel, true, '“选服务商”下拉缺失或选项不足');
+    await evaluate("(() => { const s=document.getElementById('survivor-provider-catalog'); s.value='mistral'; s.dispatchEvent(new Event('change',{bubbles:true})); })()");
+    assert.equal(await evaluate("document.getElementById('survivor-base-url').value"), 'https://api.mistral.ai/v1');
+    await evaluate("(() => { const s=document.getElementById('survivor-provider-catalog'); s.value='together'; s.dispatchEvent(new Event('change',{bubbles:true})); })()");
+    assert.equal(await evaluate("document.getElementById('survivor-base-url').value"), 'https://api.together.ai/v1');
+    // 选中同济时下拉同步为同济，且取消勾选后仍可用下拉切回
+    await evaluate("document.getElementById('survivor-tongji-auto').checked = true; document.getElementById('survivor-tongji-auto').dispatchEvent(new Event('change', {bubbles:true}));");
+    assert.equal(await evaluate("document.getElementById('survivor-provider-catalog').value"), 'tongji');
   });
   await test('材料目录、模拟物性与来源限制可读，真实数值标待查', async () => {
     await freshSession();
