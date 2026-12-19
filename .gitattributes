@@ -1,0 +1,13 @@
+# 统一行尾：仓库与工作区都用 LF，避免 Windows 编辑器把整仓改成 CRLF
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.webp binary
+*.zip binary
+
+# 生成的天气数据/查找表：单行超大文件，不在 diff 里展开
+sim/weather-data.js -diff linguist-generated
+sim/weather-lookup.js -diff linguist-generated

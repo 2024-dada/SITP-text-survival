@@ -3,3 +3,5 @@
 .env
 node_modules/
 ai-run-out/
+batch-out/
+__pycache__/
