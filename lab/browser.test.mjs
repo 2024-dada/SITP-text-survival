@@ -9,10 +9,12 @@ import assert from 'node:assert/strict';
 const edgePath = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
 const names = ['index.html', 'style.css', 'materials.js', 'core.js', 'ai.js', 'report.js', 'app.js', 'balance.js'];
 const files = new Map(await Promise.all(names.map(async name => [name, await readFile(new URL(name, import.meta.url))])));
+// lab 页面通过 ../ 引用全站统一的识别脚本，测试服务器需要把它们映射到根路径。
+for (const rootName of ['provider-detect.js', 'provider-autofill.js']) files.set('/' + rootName, await readFile(new URL('../' + rootName, import.meta.url)));
 console.log('测试 app.js SHA-256：' + createHash('sha256').update(files.get('app.js')).digest('hex'));
 const server = createServer((req, res) => {
   const path = new URL(req.url, 'http://localhost').pathname;
-  const name = path === '/lab/' ? 'index.html' : path.startsWith('/lab/') ? path.slice(5) : '';
+  const name = path === '/lab/' ? 'index.html' : path.startsWith('/lab/') ? path.slice(5) : path;
   if (!files.has(name)) { res.writeHead(404).end(); return; }
   res.writeHead(200, {'Content-Type': name.endsWith('.html') ? 'text/html; charset=utf-8' : name.endsWith('.css') ? 'text/css; charset=utf-8' : 'text/javascript; charset=utf-8', 'Cache-Control': 'no-store'}).end(files.get(name));
 });
@@ -384,6 +386,26 @@ try {
   const waitForHeldRequest = () => waitFor(() => evaluate('typeof window.__mockRelease === "function"'), '模拟请求进入等待');
   const releaseRequest = () => evaluate('if (window.__mockRelease) window.__mockRelease()');
 
+  await test('填 Key 自动识别接口地址，同济复选框无条件优先', async () => {
+    await freshSession();
+    assert.equal(await evaluate("typeof window.ProviderDetect === 'object' && typeof window.ProviderAutofill === 'object'"), true, '识别脚本未加载');
+    // OpenRouter 前缀可区分：地址为空时自动填地址，不改同济
+    await set('survivor-base-url', '');
+    await set('survivor-api-key', 'sk-or-v1-abc123def456');
+    await evaluate('new Promise(resolve => setTimeout(resolve, 600))');
+    assert.equal(await evaluate("document.getElementById('survivor-base-url').value"), 'https://openrouter.ai/api/v1');
+    assert.equal(await evaluate("document.getElementById('survivor-tongji-auto').checked"), false);
+    // 勾选同济：任何 Key 都按同济处理，覆盖上面的地址
+    await evaluate("document.getElementById('survivor-tongji-auto').checked = true; document.getElementById('survivor-tongji-auto').dispatchEvent(new Event('change', {bubbles:true}));");
+    assert.equal(await evaluate("document.getElementById('survivor-base-url').value"), 'https://agi.tongji.edu.cn/v1');
+    // 取消勾选且换成裸 sk-：兜底 DeepSeek 并给出混淆提示
+    await evaluate("document.getElementById('survivor-tongji-auto').checked = false; document.getElementById('survivor-tongji-auto').dispatchEvent(new Event('change', {bubbles:true}));");
+    await set('survivor-api-key', 'sk-abcdefghijklmnopqrst');
+    await evaluate('new Promise(resolve => setTimeout(resolve, 600))');
+    assert.equal(await evaluate("document.getElementById('survivor-base-url').value"), 'https://api.deepseek.com/v1');
+    const msg = await evaluate("document.getElementById('survivor-connection-status').textContent");
+    assert.ok(msg.includes('sk-') && msg.includes('同济'), '缺少 sk- 混淆提示：' + msg);
+  });
   await test('材料目录、模拟物性与来源限制可读，真实数值标待查', async () => {
     await freshSession();
     const catalog = await evaluate("document.getElementById('material-catalog').textContent");

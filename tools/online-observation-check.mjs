@@ -12,12 +12,12 @@ const chrome = [process.env.CHROME, 'C:/Program Files/Google/Chrome/Application/
 if (!chrome) { console.error('未找到 Chrome/Edge'); process.exit(2); }
 const BASE = process.env.LAB_BASE || 'https://2024-dada.github.io/SITP-text-survival';
 const PAGES = [
-  { path: '/', name: '主页', ids: ['start', 'trainConn', 'brEstimate'], ready: 'window.SimBatchRun' },
-  { path: '/multi.html', name: '单局观察', ids: ['setup', 'seed', 'addSurvivor', 'survivorRows'], ready: 'window.SimEngine' },
+  { path: '/', name: '主页', ids: ['start', 'trainConn', 'brEstimate', 'apiKey'], ready: 'window.SimBatchRun' },
+  { path: '/multi.html', name: '单局观察', ids: ['setup', 'seed', 'addSurvivor', 'survivorRows', 'apiKey'], ready: 'window.SimEngine' },
   { path: '/story.html', name: '生存日记', ids: ['trainConn', 'modelName', 'apiKey'], ready: 'document.readyState === "complete"' },
   { path: '/rules.html', name: '规则说明', ids: ['tldr', 'ver', 'actTable'], ready: 'document.readyState === "complete"' },
   { path: '/source.html', name: '推理框架源码', ids: ['rulesVer', 'flow', 'demo'], ready: 'document.readyState === "complete"' },
-  { path: '/lab/', name: '材料研究室', ids: ['hero-title', 'start-btn', 'step-btn', 'report-generate-btn', 'daily-output', 'material-properties', 'facility-status-detail', 'old-save-export-btn'], ready: 'window.LabCore && window.LabAI && window.LabReport' }
+  { path: '/lab/', name: '材料研究室', ids: ['hero-title', 'start-btn', 'step-btn', 'report-generate-btn', 'daily-output', 'material-properties', 'facility-status-detail', 'old-save-export-btn', 'survivor-api-key'], ready: 'window.LabCore && window.LabAI && window.LabReport' }
 ];
 const profile = mkdtempSync(path.join(tmpdir(), 'olorua-online-'));
 const child = spawn(chrome, ['--headless=new', '--disable-gpu', '--no-sandbox', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
@@ -63,6 +63,11 @@ for (const page of PAGES) {
   ok(missing.length === 0, '关键元素齐全' + (missing.length ? '，缺：' + missing.join(',') : ''));
   const bad = statuses.filter(x => x.status >= 400);
   ok(bad.length === 0, '本站资源无 4xx/5xx' + (bad.length ? '：' + JSON.stringify(bad.slice(0, 3)) : ''));
+  const hasModel = page.ids.includes('apiKey') || page.ids.includes('survivor-api-key');
+  if (hasModel) {
+    ok(await evaluate("typeof window.ProviderDetect === 'object' && typeof window.ProviderAutofill === 'object'").catch(() => false), '按 Key 识别模块已加载');
+    ok(await evaluate("['tongjiAuto','survivor-tongji-auto','judge-tongji-auto'].some(id => !!document.getElementById(id))").catch(() => false), '同济 AGI 复选框已接入');
+  }
   ok(externals.length === 0, '无外部第三方请求' + (externals.length ? '：' + externals.slice(0, 3).join(',') : ''));
   ok(exceptions.length === 0, '无未捕获页面异常' + (exceptions.length ? '：' + exceptions[0].slice(0, 160) : ''));
 }

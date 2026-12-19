@@ -400,7 +400,17 @@
     { name: 'Groq', base: 'https://api.groq.com/openai/v1', test: /^gsk_\S+$/ },
     { name: 'DeepSeek（sk- 开头，也可能是 OpenAI 等，必要时手动改地址）', base: 'https://api.deepseek.com/v1', test: /^sk-[A-Za-z0-9]{16,}$/ }
   ];
-  function detectProvider(key) { const k = String(key || '').trim(); return KEY_PROVIDERS.find(p => p.test.test(k)) || null; }
+  function detectProvider(key) {
+    // 统一识别入口（provider-detect.js）：若已加载就用全站规则，失败时退回下面的旧表。
+    // 保持 {name, base} 形状不变，原有调用方和检查脚本无需改。
+    try {
+      if (G.ProviderDetect && typeof G.ProviderDetect.detect === 'function') {
+        const hit = G.ProviderDetect.detect(key);
+        return hit ? { name:hit.name, base:hit.base } : null;
+      }
+    } catch { }
+    const k = String(key || '').trim(); return KEY_PROVIDERS.find(p => p.test.test(k)) || null;
+  }
 
   function isLocalEndpoint(url) {
     try { const h = new URL(url).hostname.replace(/^\[|\]$/g, ''); return h === 'localhost' || h === '127.0.0.1' || h === '::1' || h.endsWith('.localhost'); } catch { return false; }
