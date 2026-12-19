@@ -215,7 +215,7 @@ test('Kimi 官方、同济和中转模型不传固定温度或禁用推理参数
   }
 });
 
-test('思考模型不传过小的 max_tokens，且所有提示词限制正文100字以内不限思考', async () => {
+test('思考模型不传过小的 max_tokens，且所有提示词不强制限制100字以内', async () => {
   const kimiSmall = mock(completion('ok'));
   await AI.chat({ ...config, base: 'https://api.moonshot.cn/v1', model: 'kimi-k2.5', maxTokens: 1000 }, messages, { fetch: kimiSmall.fetch });
   assert.equal('max_tokens' in JSON.parse(kimiSmall.calls[0].init.body), false);
@@ -229,7 +229,6 @@ test('思考模型不传过小的 max_tokens，且所有提示词限制正文100
   assert.equal(JSON.parse(thinkLarge.calls[0].init.body).max_tokens, 16000);
 
   for (const text of [AI.survivorSystemPrompt(), AI.designGuide(), AI.discussionGuide(), AI.reviewerSystemPrompt()]) {
-    assert.ok(text.includes('100字以内'), '缺少100字正文限制：' + text);
-    assert.ok(text.includes('思考'), '缺少思考不计入说明：' + text);
+    assert.equal(/100\s*字/.test(text), false, '仍残留100字正文限制：' + text);
   }
 });

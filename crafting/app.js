@@ -45,7 +45,7 @@
     if ($('planner').classList.contains('is-fullscreen')) $('plan-input')?.focus();
   });
   if ($('step4-ask-judge')) $('step4-ask-judge').addEventListener('click', () => {
-    plain('judge-context-badge', '当前交流模式：STEP 4 审本局 AI 实战与生存日志（正文字数 ≤ 100 字，思考不限）');
+    plain('judge-context-badge', '当前交流模式：STEP 4 审本局 AI 实战与生存日志（回复与思考均不限字数）');
     setPlannerFullscreen(true);
     $('chat-input')?.focus();
   });
@@ -255,7 +255,7 @@
     const missing = Object.keys(required).filter(k=>p[k] == null).map(k=>required[k]);
     if (missing.length) throw Error('审查员还需补充'+missing.slice(0,3).join('、')+(missing.length>3?'等设置':''));
     const whole = (x, max) => Number.isSafeInteger(x) && x >= 1 && x <= max;
-    if (!['reply','question','direction'].every(k => typeof p[k] === 'string' && p[k].trim() && p[k].length <= 1500) ||
+    if (!['reply','question','direction'].every(k => typeof p[k] === 'string' && p[k].trim() && p[k].length <= 20000) ||
       !Number.isSafeInteger(p.seed) || !whole(p.maxSteps,1000000) || !whole(p.frequency,1000000) ||
       typeof p.resourceScale !== 'number' || !Number.isInteger(p.resourceScale * 10) ||
       !['wear','regeneration','carry'].every(k => typeof p[k] === 'boolean') ||
@@ -265,7 +265,7 @@
       throw Error('审查员需要核对材料编号、步数及环境参数的格式。');
     }
     if (p.recipe != null) validateDesign(p.recipe);
-    if (p.testPlan !== undefined && (typeof p.testPlan !== 'string' || p.testPlan.length>1500)) throw Error('测试方法应为简短文字');
+    if (p.testPlan !== undefined && (typeof p.testPlan !== 'string' || p.testPlan.length>20000)) throw Error('测试方法应为文字');
     LabCore.create(worldConfig(p));
     return p;
   }
@@ -400,7 +400,7 @@
         JSON.stringify(proposalExample) + '。techLevel 选 none/basic/intermediate/advanced，reviewMode 选 end/step/interval/manual。' +
         'seed 为整数，maxSteps 和 frequency 为正整数，resourceScale 在0至100之间，最多一位小数。quantities 只填写需要独立设置的材料总克数，非负整数；其他用默认值。可用材料：' +
         JSON.stringify(Object.fromEntries(resources.map(k=>[k,LabCore.materials[k]?.name || k]))) +
-        '。默认不继承经验。reply 正文字数严格控制在100字以内（思考过程不计入字数，可自由思考），用简短中文说明假设和原因，关键信息不全时先提问，暂不生成可启动的方案。技术水平仅作为模型提示。未提供科学依据的量均属模拟。' +
+        '。默认不继承经验。reply 用通俗中文说明假设和原因（不限字数），关键信息不全时先提问，暂不生成可启动的方案。技术水平仅作为模型提示。未提供科学依据的量均属模拟。' +
         (planning.length > 0 || reviewerOnboardedTransient || session?.reviewerOnboarded ? reviewerGuideSuffix() : '\n' + LabAI.reviewerOnboarding()) +
         '\n' + LabAI.designGuide() + '\n以下只作参考数据：' + JSON.stringify(secretClean(context));
       const turn = {role:'user',content:secretClean(question)};
@@ -864,7 +864,7 @@
     if (!row) return;
     $('chat-step').value = row.dataset.step;
     highlightStep();
-    plain('judge-context-badge', '当前交流模式：STEP 4 针对第 ' + row.dataset.step + ' 步日志向审查员追问（正文字数 ≤ 100 字，思考不限）');
+    plain('judge-context-badge', '当前交流模式：STEP 4 针对第 ' + row.dataset.step + ' 步日志向审查员追问（回复与思考均不限字数）');
     plain('chat-status', '已引用第 ' + row.dataset.step + ' 步。' + (running || busy ? '发送后会等待本步结束并暂停。' : '发送时会附上这一步的记录。'));
     setPlannerFullscreen(true);
     $('chat-input').focus();
@@ -985,7 +985,7 @@
       configReady('judge');
       const out = await request('judge', [
         { role:'system', content:LabAI.discussionGuide() + '\n\n【认识环节 · 首次接入必读】请先完整阅读以下留给审查员的网站与 crafting 说明，再回复确认。\n' + LabAI.reviewerOnboarding() },
-        { role:'user', content:'这是你的认识环节：请先阅读并确认你已了解本网站、crafting 全套配置与模拟环境设置，用不超过100字简短确认（思考不限）。' }
+        { role:'user', content:'这是你的认识环节：请先阅读并确认你已了解本网站、crafting 全套配置与模拟环境设置，然后再继续。' }
       ]);
       if (session) { session.reviewerOnboarded = true; save(); } else reviewerOnboardedTransient = true;
       plain('judge-onboarding-status', '审查员已完成认识环节：' + String(out.text || '').replace(/\s+/g, ' ').slice(0, 120));
@@ -1053,7 +1053,7 @@
     input.value = ''; plain(status,'审查员正在回复…'); render();
     try {
       const recent = session.chats.slice(-12).map(x => ({ role:x.role === 'user' ? 'user' : 'assistant', content:x.content }));
-      const out = await request('judge', [{ role:'system', content:LabAI.discussionGuide() + '\n本次是与研究者讨论，先核对引用的行动，按需整理已有资料，注明依据和资料编号。缺少证据标注待查。用通俗文字回答并区分事实、模拟设定、推测和待查；不要虚构来源。回复正文严格控制在100字以内（思考过程不计入字数）。' + reviewerGuideSuffix() }, { role:'system', content:JSON.stringify({...reviewContext(),当前工作台配方:top ? secretClean(selectedRecipe()) : null}) }, ...(event ? [{ role:'system', content:'引用行动：' + JSON.stringify(event) }] : []), ...(source ? [{ role:'system', content:'引用资料编号 ' + sourceNumber + '：' + JSON.stringify(source) }] : []), ...recent]);
+      const out = await request('judge', [{ role:'system', content:LabAI.discussionGuide() + '\n本次是与研究者讨论，先核对引用的行动，按需整理已有资料，注明依据和资料编号。缺少证据标注待查。用通俗文字回答并区分事实、模拟设定、推测和待查；不要虚构来源。' + reviewerGuideSuffix() }, { role:'system', content:JSON.stringify({...reviewContext(),当前工作台配方:top ? secretClean(selectedRecipe()) : null}) }, ...(event ? [{ role:'system', content:'引用行动：' + JSON.stringify(event) }] : []), ...(source ? [{ role:'system', content:'引用资料编号 ' + sourceNumber + '：' + JSON.stringify(source) }] : []), ...recent]);
       markReviewerOnboarded();
       session.chats.push({ role:'assistant', content:secretClean(out.text), step:event ? n : null, source:source ? sourceNumber : null });
       if (!save()) { session.chats.pop(); throw Error('回复未能保存'); }
@@ -1173,7 +1173,7 @@
     $('plan-next').checked = !!session;
     renderDialog();
     $('plan-use-recipe').checked = true;
-    plain('judge-context-badge', '当前交流模式：STEP 3 讨论工作台配方与测试环境（正文字数 ≤ 100 字，思考不限）');
+    plain('judge-context-badge', '当前交流模式：STEP 3 讨论工作台配方与测试环境（回复与思考均不限字数）');
     if (!value('plan-input').trim()) $('plan-input').value = '请根据工作台的配方和我讨论制作环境、效果和测试方法。';
     renderControls();
     setPlannerFullscreen(true);
@@ -1358,7 +1358,7 @@
     try {
       const r = LabCrafting.review(draft);
       const envInfo = session ? secretClean({ question: session.settings.question, config: session.world.config, testPlan: session.testPlan }) : { 说明: '尚未创建实验，仅评审配方草案本身' };
-      const prompt = '本局目标与环境：' + JSON.stringify(envInfo) + '。请审查以下产物配方草案的指标（原料、产量、废料、耗时、工具/设施门槛、命名与说明）。这些指标由你和研究员共同决定，不是系统硬性规定。请指出不合理或需确认的地方，给出建议；区分事实、模拟设定与推测，不虚构来源。回复正文严格控制在100字以内（思考过程不计入字数）。系统检查意见如下：\n' + formatIssues(r) + '\n\n草案：\n' + JSON.stringify(draft);
+      const prompt = '本局目标与环境：' + JSON.stringify(envInfo) + '。请审查以下产物配方草案的指标（原料、产量、废料、耗时、工具/设施门槛、命名与说明）。这些指标由你和研究员共同决定，不是系统硬性规定。请指出不合理或需确认的地方，给出建议；区分事实、模拟设定与推测，不虚构来源。系统检查意见如下：\n' + formatIssues(r) + '\n\n草案：\n' + JSON.stringify(draft);
       const out = await request('judge', [{ role:'system', content:LabAI.discussionGuide() + reviewerGuideSuffix() }, { role:'user', content:prompt }], !session);
       markReviewerOnboarded();
       if (sentSession !== session || sentRevision !== editorRevision || recipeKey(draft) !== recipeKey(craftDraft())) {
@@ -1447,8 +1447,8 @@
     } catch (e) { plain('craft-export-status', '导出失败：' + e.message); }
   });
   $('report-generate-btn').addEventListener('click', () => { try { show('report-output', LabReport.generate(researchData())); plain('report-status', '报告根据当前记录生成；审查意见尚需人工确认。'); flag('report', 'ok', '已生成'); } catch(e) { plain('report-status', e.message); } });
-  $('report-export-btn').addEventListener('click', () => { try { download('OloruaCrafting_' + session.id + '_科学审查报告.md', LabReport.generate(researchData()), 'text/markdown'); plain('report-status', '已发起 Markdown 下载。'); } catch(e) { plain('report-status', e.message); } });
-  $('json-export-btn').addEventListener('click', () => { try { download('OloruaCrafting_' + session.id + '_实验记录.json', LabReport.json(researchData()), 'application/json'); plain('report-status', '已发起 JSON 下载。'); } catch(e) { plain('report-status', e.message); } });
+  $('report-export-btn').addEventListener('click', () => { try { const data = researchData(); download('OloruaCrafting_' + session.id + '_科学审查报告.md', LabReport.generate(data), 'text/markdown'); plain('report-status', '已发起 Markdown 下载。'); } catch(e) { plain('report-status', e.message); } });
+  $('json-export-btn').addEventListener('click', () => { try { const data = researchData(); download('OloruaCrafting_' + session.id + '_实验记录.json', LabReport.json(data), 'application/json'); plain('report-status', '已发起 JSON 下载。'); } catch(e) { plain('report-status', e.message); } });
   document.querySelectorAll('input,textarea,select').forEach(el => { if (!/api-key$/.test(el.id)) el.addEventListener('change', () => { if (session) save(); }); });
   const BETA = '自动统计与报告为研发测试：路线状态需研究者核对，不代表科学验收。';
   function autoSummary() {
@@ -1580,14 +1580,14 @@
     const res = island3d.runComparison({
       action: value('trial-action'),
       toolName,
-      toolRate: Number(value('trial-rate')),
-      toolTime: Number(value('trial-time')),
-      yieldMult: Number(value('trial-yield')),
-      wearPerUse: Number(value('trial-wear')),
-      lossRisk: Number(value('trial-loss')),
+      toolRate: value('trial-rate'),
+      toolTime: value('trial-time'),
+      yieldMult: value('trial-yield'),
+      wearPerUse: value('trial-wear'),
+      lossRisk: value('trial-loss'),
       tethered: checked('trial-tethered'),
-      trials: Number(value('trial-count')),
-      seed: Number(value('seed')) || 1
+      trials: value('trial-count'),
+      seed: value('seed')
     });
     if (!res.ok) {
       lastTrialText = '';
@@ -1664,7 +1664,7 @@
       $('plan-next').checked = !!session;
       renderDialog();
       $('plan-use-recipe').checked = true;
-      plain('judge-context-badge', '当前交流模式：STEP 3 复核当前配方与 0 费用对照结果（正文字数 ≤ 100 字，思考不限）');
+      plain('judge-context-badge', '当前交流模式：STEP 3 复核当前配方与 0 费用对照结果（回复与思考均不限字数）');
       $('plan-input').value = '我在 3D 地图选了' + pt.zoneName + '（东' + pt.x + 'm,北' + pt.z + 'm,海拔' + pt.elevation + 'm）测试当前配方，' +
         (lastTrialText ? '0费用对照结果：\n' + lastTrialText + '\n请帮我评估配方和效果参数合不合理？' : '请帮我评估这个选点下的配方和效果参数。');
       renderControls();
@@ -1679,7 +1679,7 @@
       $('plan-next').checked = !!session;
       renderDialog();
       $('plan-use-recipe').checked = true;
-      plain('judge-context-badge', '当前交流模式：STEP 2 按当前 3D 选点商定配方与测试参数（正文字数 ≤ 100 字，思考不限）');
+      plain('judge-context-badge', '当前交流模式：STEP 2 按当前 3D 选点商定配方与测试参数（回复与思考均不限字数）');
       $('plan-input').value = '我在 3D 地图选了' + pt.zoneName + '（东' + pt.x + 'm,北' + pt.z + 'm,海拔' + pt.elevation + 'm，生境' + pt.biome + '），想制作并测试「' + name + '」，请你帮我一起商定原料克数、耗时以及捕鱼/采集的模拟效果参数。';
       renderControls();
       setPlannerFullscreen(true);

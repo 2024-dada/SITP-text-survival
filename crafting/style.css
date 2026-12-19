@@ -516,6 +516,8 @@ button.primary, .button.primary { background: var(--accent); color: var(--accent
 button.primary:hover:not(:disabled), .button.primary:hover { filter: brightness(1.06); background: var(--accent); border-color: var(--accent); }
 .craft-action-row #craft-review-btn { background: var(--accent-soft); border-color: var(--accent); color: var(--text); }
 .craft-finalize { background: var(--accent-soft); border-color: var(--accent); color: var(--text); }
+.craft-finalize:hover:not(:disabled) { background: var(--btn-hover); border-color: var(--accent); }
+.road-number { color: var(--accent); }
 .step-chip { background: var(--accent-soft); border-color: var(--accent); color: var(--text); }
 input:not([type="checkbox"]), select, textarea, .craft-json {
   background: var(--input-bg);
