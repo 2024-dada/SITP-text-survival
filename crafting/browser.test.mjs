@@ -101,6 +101,13 @@ const mockScript = `(() => {
       const available_balance = String(url).includes('.cn/') ? 12.345 : 0;
       return new Response(JSON.stringify({code:0,data:{available_balance,cash_balance:1,voucher_balance:2}}),{status:200});
     }
+    if (String(url)==='https://openrouter.ai/api/v1/credits') {
+      if (init.headers.Authorization.endsWith('KEYONLY')) return new Response(JSON.stringify({error:{message:'Forbidden'}}),{status:403});
+      return new Response(JSON.stringify({data:{total_credits:25.5,total_usage:5.25}}),{status:200});
+    }
+    if (String(url)==='https://openrouter.ai/api/v1/key') {
+      return new Response(JSON.stringify({data:{limit:10,limit_remaining:4.5,usage:5.5}}),{status:200});
+    }
     if (String(url)==='https://api.deepseek.com/user/balance') {
       const amount = init.headers.Authorization.endsWith('A') ? '11.25' : '22.50';
       return new Response(JSON.stringify({is_available:true,balance_infos:[{currency:'CNY',total_balance:amount}]}));
@@ -214,6 +221,18 @@ try {
     await evaluate('window.KeyBalance.refresh()');
     assert.equal((await requests()).length,n);
     assert.ok(await evaluate("!document.querySelector('.key-balance').textContent.includes('12.345')"));
+  });
+  await test('OpenRouter 余额支持账户总额与 403 回退 Key 余量', async () => {
+    await set('survivor-base-url','https://openrouter.ai/api/v1');
+    await set('survivor-api-key','mock-or-MAIN');
+    await set('judge-base-url','https://openrouter.ai/api/v1');
+    await set('judge-api-key','mock-or-KEYONLY');
+    await evaluate('window.KeyBalance.refresh()');
+    await waitFor(()=>evaluate("Array.from(document.querySelectorAll('.key-balance span')).map(e=>e.textContent).join(' ').match(/USD 20[.]25.*USD 4[.]5（Key 余量/) !== null"),'OpenRouter 余额与回退');
+    await set('survivor-api-key','');
+    await set('judge-api-key','');
+    await set('survivor-base-url','');
+    await set('judge-base-url','');
   });
   await test('两个 Key 独立显示余额，更换为其他接口不查询或残留旧余额', async () => {
     for (const [role,suffix] of [['survivor','A'],['judge','B']]) {

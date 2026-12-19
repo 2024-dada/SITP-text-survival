@@ -6,7 +6,8 @@
   const services = new Map([
     ['https://api.deepseek.com', {name:'DeepSeek',path:'/user/balance'}],
     ['https://api.moonshot.cn', {name:'Kimi 国内',path:'/v1/users/me/balance',currency:'CNY'}],
-    ['https://api.moonshot.ai', {name:'Kimi 国际',path:'/v1/users/me/balance',currency:'USD'}]
+    ['https://api.moonshot.ai', {name:'Kimi 国际',path:'/v1/users/me/balance',currency:'USD'}],
+    ['https://openrouter.ai', {name:'OpenRouter',path:'/api/v1/credits',fallbackPath:'/api/v1/key',kind:'openrouter',currency:'USD'}]
   ]);
   const interval = 30000;
 
@@ -15,10 +16,40 @@
     if (pending.has(requestId)) return pending.get(requestId);
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 10000);
-    const result = fetch(origin + service.path, {
+    const fetchJSON = path => fetch(origin + path, {
       headers: { Authorization: 'Bearer ' + key, Accept: 'application/json' },
       credentials: 'omit', redirect: 'error', cache: 'no-store', signal: controller.signal
-    }).then(async response => {
+    });
+    const result = fetchJSON(service.path).then(async response => {
+      if (service.kind === 'openrouter') {
+        if (response.ok) {
+          const payload = (await response.json())?.data;
+          if (payload && Number.isFinite(payload.total_credits) && Number.isFinite(payload.total_usage)) {
+            const remaining = Number((payload.total_credits - payload.total_usage).toFixed(4));
+            const used = Number(payload.total_usage.toFixed(4));
+            return {info:{currency:'USD',total_balance:remaining},
+              text:'USD ' + remaining + (remaining <= 0 ? '（余额不足）' : '') + '（已用 ' + used + '） · ' + new Date().toLocaleTimeString()};
+          }
+        } else if (response.status === 401) {
+          return {error:'密钥无效'};
+        } else if (response.status !== 403) {
+          return {error:'查询失败，请稍后重试'};
+        }
+        const keyRes = await fetchJSON(service.fallbackPath);
+        if (!keyRes.ok) return {error: keyRes.status === 401 ? '密钥无效' : '查询失败，请稍后重试'};
+        const info = (await keyRes.json())?.data;
+        if (!info) return {error:'OpenRouter 未返回余额信息'};
+        const used = Number.isFinite(info.usage) ? Number(info.usage.toFixed(4)) : null;
+        if (Number.isFinite(info.limit_remaining)) {
+          const rem = Number(info.limit_remaining.toFixed(4));
+          return {info:{currency:'USD',total_balance:rem},
+            text:'USD ' + rem + (rem <= 0 ? '（余额不足）' : '') + '（Key 余量' + (used !== null ? '，已用 ' + used : '') + '） · ' + new Date().toLocaleTimeString()};
+        }
+        if (used !== null) {
+          return {text:'Key 已用 USD ' + used + '（未设 Key 限额） · ' + new Date().toLocaleTimeString()};
+        }
+        return {error:'OpenRouter 未返回余额信息'};
+      }
       if (!response.ok) return {error: response.status === 401 ? '密钥无效' : '查询失败，请稍后重试'};
       const data = await response.json();
       if (service.currency) {
@@ -61,7 +92,7 @@
       clearTimeout(timer);
       timer = null;
       clearTimeout(next);
-      const token = key.value.trim(), address = base.value.trim();
+      const token = key.value.trim().replace(/^Bearer\s+/i, '').replace(/^["']|["']$/g, '').trim(), address = base.value.trim();
       const id = ++version;
       button.hidden = true;
       button.disabled = false;
@@ -83,7 +114,7 @@
       button.disabled = true;
       display('查询中…');
       const result = await query(token,url.origin,service);
-      if (version !== id || token !== key.value.trim() || address !== base.value.trim()) return;
+      if (version !== id || token !== key.value.trim().replace(/^Bearer\s+/i, '').replace(/^["']|["']$/g, '').trim() || address !== base.value.trim()) return;
       button.disabled = false;
       let text = result.error || result.text;
       if (primary && result.info && byId('refreshBalance')) {
