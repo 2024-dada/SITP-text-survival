@@ -1,4 +1,4 @@
-/* Olorua Lab 控制器：独立实验存档，不读取或修改主站数据。 */
+/* Olorua Crafting 控制器：独立实验存档，不读取或修改主站数据。 */
 (function () {
   'use strict';
   const $ = id => document.getElementById(id);
@@ -11,7 +11,7 @@
   let lockTail = Promise.resolve();
   // 同一来源的页面通过浏览器锁串行核对并保存调用计数；不支持锁时仅在本页串行。
   let serializing = false;
-  function serial(work) { return (async () => { if (serializing) throw Error('本页已有存档或调用操作正在执行，请稍后重试。'); serializing = true; try { if (nativeLocks) return await nativeLocks.request('olorua-lab:' + location.origin + ':budget', { mode:'exclusive', ifAvailable:true }, lock => lock ? work() : Promise.reject(Error('另一研究室页面正在调用模型，请等它结束后重试。'))); return await work(); } finally { serializing = false; } })(); }
+  function serial(work) { return (async () => { if (serializing) throw Error('本页已有存档或调用操作正在执行，请稍后重试。'); serializing = true; try { if (nativeLocks) return await nativeLocks.request('olorua-lab:' + location.origin + ':budget', { mode:'exclusive', ifAvailable:true }, lock => lock ? work() : Promise.reject(Error('另一个 Crafting 页面正在调用模型，请等它结束后重试。'))); return await work(); } finally { serializing = false; } })(); }
   const initialSources = [
     { title: 'Early Stone Age Tools', author: 'Smithsonian Human Origins Program', publisher: 'Smithsonian Institution', year: '未注明', doi: '', url: 'https://humanorigins.si.edu/evidence/behavior/stone-tools/early-stone-age-tools/', page: '正文：Oldowan toolkit', material: '石材', parameter: '打制方式与碎屑', original: '石器包括锤石、石核、锋利石片及打制碎屑。', limits: '支持一般工艺概念，不支持本岛岩性、工时或产率。', status: '已读网页，待组内审核' },
     { title: 'The Conservation of Mass', author: 'Robert W. Sterner; Gaston E. Small; James M. Hood', publisher: 'Nature Education Knowledge', year: '2011', doi: '', url: 'https://www.nature.com/scitable/knowledge/library/the-conservation-of-mass-17395478/', page: '正文：质量守恒', material: '全部', parameter: '总质量', original: '封闭体系计入所有反应物与产物时总质量守恒；开放体系需计入输入输出。', limits: '不证明模拟配方、化学组成、产率或加工时间真实。', status: '已读网页，待组内审核' },
@@ -84,8 +84,8 @@
       if (disk) disk.diskNonce = disk.nonce || 0;
       if (disk && (!disk.world || disk.world.version !== LabCore.VERSION)) throw Error('另一页面或旧版存档不可解析；保留原记录，请先导出并刷新');
       const active = inFlight();
-      if (active && active.owner) throw Error('另一研究室页面正在调用模型；此期间禁止保存，等待该调用结束，避免覆盖调用计数。');
-      if (disk && disk.id === session.id && (score(disk.world) > score(session.world) || (disk.revision || 0) > (session.revision || 0) || (session.diskNonce || 0) < (disk.nonce || 0))) throw Error('其他研究室页面已修改该实验；本页操作已停止，未覆盖保存。请刷新核对最新实验后再继续。');
+      if (active && active.owner) throw Error('另一个 Crafting 页面正在调用模型；此期间禁止保存，等待该调用结束，避免覆盖调用计数。');
+      if (disk && disk.id === session.id && (score(disk.world) > score(session.world) || (disk.revision || 0) > (session.revision || 0) || (session.diskNonce || 0) < (disk.nonce || 0))) throw Error('其他 Crafting 页面已修改该实验；本页操作已停止，未覆盖保存。请刷新核对最新实验后再继续。');
       session.revision = (session.revision || 0) + 1;
       session.diskNonce = disk && disk.id === session.id ? disk.nonce || 0 : session.diskNonce || 0;
       session.updated = new Date().toISOString();
@@ -104,7 +104,7 @@
     if (busy || running) { plain('run-status', '请先暂停并等待正在进行的请求结束，再恢复存档。'); return false; }
     try {
       const text = localStorage.getItem(KEY);
-      if (!text) { plain('run-status', '本机还没有研究室存档。'); return false; }
+      if (!text) { plain('run-status', '本机还没有Crafting存档。'); return false; }
       const x = JSON.parse(text);
       if (!x || !x.world || x.world.version !== LabCore.VERSION || !x.settings || !Array.isArray(x.world.events)) {
         preserveStale(text);
@@ -184,7 +184,7 @@
         (r.tool !== undefined && (!record(r.tool) || Object.keys(r.tool).some(k=>!['kind','min'].includes(k)))) ||
         (r.facility !== undefined && !Object.hasOwn(facilities,r.facility)) ||
         ['effect','note'].some(k=>r[k] !== undefined && (typeof r[k] !== 'string' || r[k].length>500))) {
-      throw Error('配方含未知材料、设施或字段，请让审查员换用实验室已有规则。');
+      throw Error('配方含未知材料、设施或字段，请让审查员换用现有制作规则。');
     }
     const check = LabCrafting.review(r);
     if (!check.ok) throw Error(check.grouped.error.join('；'));
@@ -331,7 +331,7 @@
       catch (_) { preserveStale(diskText); throw Error('原实验存档无法解析，原始内容已保留，可导出旧档；为避免覆盖暂不能新建'); }
       if (diskText && (!disk || !disk.world || disk.world.version !== LabCore.VERSION)) preserveStale(diskText);
       if (!previous && disk) throw Error('本机已有未恢复的实验，先刷新或恢复后再新建或导出');
-      if (disk && previous && disk.world && (score(disk.world) > score(previous.world) || (disk.revision || 0) > (previous.revision || 0) || (disk.nonce || 0) > (previous.diskNonce || 0))) throw Error('另一研究室页面已修改实验；已阻止覆盖，请先刷新核对');
+      if (disk && previous && disk.world && (score(disk.world) > score(previous.world) || (disk.revision || 0) > (previous.revision || 0) || (disk.nonce || 0) > (previous.diskNonce || 0))) throw Error('另一个 Crafting 页面已修改实验；已阻止覆盖，请先刷新核对');
       transientCalls = pendingCount();
       if (inFlight()) throw Error('请等待当前请求完成。');
       if (!Number.isInteger(budget) || budget < 1 || (!plan && (!Number.isInteger(freq) || freq < 1))) throw Error('调用上限和审查间隔必须是正整数');
@@ -358,7 +358,7 @@
       fillFields(fields);
       const inheritedExperience = newCarry ? experienceFrom(previous) : [];
       const now = new Date();
-      session = { id:'LAB-' + now.toISOString().replace(/[-:.TZ]/g, '') + '-' + String(config.seed), created:now.toISOString(), world, initialWorld:clone(world), settings:{ direction:newDirection, techLevel:newTechLevel, carryExperience:newCarry }, inheritedExperience, reviews:[], chats:[], sources:clone(initialSources), notes:[], usage:{ calls:transientCalls, unmeasuredCalls:transientCalls, prompt:0, completion:0, knownReplies:0, unknownReplies:0 }, endReviewed:false, reviewerOnboarded:false, revision:0 };
+      session = { id:'CRAFT-' + now.toISOString().replace(/[-:.TZ]/g, '') + '-' + String(config.seed), created:now.toISOString(), world, initialWorld:clone(world), settings:{ direction:newDirection, techLevel:newTechLevel, carryExperience:newCarry }, inheritedExperience, reviews:[], chats:[], sources:clone(initialSources), notes:[], usage:{ calls:transientCalls, unmeasuredCalls:transientCalls, prompt:0, completion:0, knownReplies:0, unknownReplies:0 }, endReviewed:false, reviewerOnboarded:false, revision:0 };
       if (plan) {
         session.testPlan = plan.testPlan || '';
         session.designDiscussion = planning.map(m=>({role:m.role,content:m.role==='user' ? m.content : JSON.parse(m.content).reply}));
@@ -396,7 +396,7 @@
       const active = inFlight();
       if (disk && (!disk.world || disk.world.version !== LabCore.VERSION)) throw Error('另一页面保留的存档不可解析');
       if (session && active?.owner === WORKER_ID) throw Error('调用仍在使用本页实验，暂不能同步其他页面操作');
-      if (active) throw Error('另一研究室页面正在调用模型，不能同步或恢复旧档案');
+      if (active) throw Error('另一个 Crafting 页面正在调用模型，不能同步或恢复旧档案');
       const currentNonce = session?.diskNonce || 0, nextNonce = disk?.nonce || 0;
       const ownsOldCopy = session && disk && disk.id === session.id && nextNonce >= currentNonce && nextNonce > 0;
       if (disk && (!session || ownsOldCopy && !generationMatches(disk)) || (nextNonce === currentNonce && disk.id === session?.id && (disk.revision || 0) > (session?.revision || 0))) { session = disk; revision = Math.max(revision, session.revision || 0); }
@@ -416,7 +416,7 @@
     if (pendingCallsInvalid || storageBlocked) throw Error('存储异常，未发送请求；请先成功保存或检查浏览器存储。');
     const disk = session ? JSON.parse(localStorage.getItem(KEY) || 'null') : null;
     if (session && (!disk || disk.id !== session.id || (disk.nonce || 0) !== (session.diskNonce || 0) || (disk.revision || 0) !== (session.revision || 0))) throw Error('本页的配置或实验已变化，未发送请求；请核对当前实验后重试。');
-    if (inFlight()) throw Error('另一研究室页面正在使用调用预算，请等它结束。');
+    if (inFlight()) throw Error('另一个 Crafting 页面正在使用调用预算，请等它结束。');
     if (!Number.isInteger(Number($('call-budget').value)) || callLeft() <= 0) throw Error('模型调用次数预算已用完，实验已暂停；可调整预算后继续。');
     if (session) { session.usage.calls++; session.usage.unmeasuredCalls = (session.usage.unmeasuredCalls || 0) + 1; }
     else {
@@ -448,7 +448,7 @@
       const currentSession = freshDisk();
       const active = inFlight();
       if (active) {
-        if (!localHeldMatches(active) || !generationMatches(currentSession)) { const error = new Error('另一研究室页面正在使用调用预算，请等它结束。'); error.code = 'LAB_CONTROL'; throw error; }
+        if (!localHeldMatches(active) || !generationMatches(currentSession)) { const error = new Error('另一个 Crafting 页面正在使用调用预算，请等它结束。'); error.code = 'LAB_CONTROL'; throw error; }
         return { token:active, response:window.fetch(url, init) };
       }
       if (heldRequest) { const error = new Error('另有模型请求正在等待响应，未发送或扣取。'); error.code = 'LAB_CONTROL'; throw error; }
@@ -489,7 +489,7 @@
         return result;
       }
       addUsage(result, conf);
-      if (session && inFlight()) throw Error('另一研究室页面正在调用模型；此结果未保存或推进世界，请等该调用结束并核对记录。');
+      if (session && inFlight()) throw Error('另一个 Crafting 页面正在调用模型；此结果未保存或推进世界，请等该调用结束并核对记录。');
       if (session && !save()) throw Error('模型用量未能保存，已暂停，未进行后续结算');
       flag(role === 'survivor' ? 'survivor' : 'review', 'idle', '待机'); return result;
     } catch (e) { releaseRequest(heldRequest); flag(role === 'survivor' ? 'survivor' : 'review', 'error', '请求失败'); throw errorSafeControl(e); }
@@ -505,7 +505,7 @@
   // 审查员“认识环节”：首次接入先读网站与 crafting 说明，之后再继续；已认识后只带简短提醒。
   function reviewerGuideSuffix() {
     const onboarded = session ? !!session.reviewerOnboarded : reviewerOnboardedTransient;
-    if (onboarded) return '\n\n【已完成认识环节】继续遵守 Olorua Lab crafting v1.2.0 与模拟环境约定：数值均为模拟设定；只读审查；区分事实、模拟设定、推测与待查；不虚构来源。';
+    if (onboarded) return '\n\n【已完成认识环节】继续遵守 Olorua Crafting v1.2.0 与模拟环境约定：数值均为模拟设定；只读审查；区分事实、模拟设定、推测与待查；不虚构来源。';
     return '\n\n【认识环节 · 首次接入必读】请先完整阅读以下留给审查员的网站与 crafting 说明，再继续本次任务。\n' + LabAI.reviewerOnboarding();
   }
   function markReviewerOnboarded() {
@@ -580,7 +580,7 @@
     } finally { busy = false; renderControls(); }
   }
   function pause(reason) { running = false; if (timer) clearTimeout(timer); timer = null; plain('run-status', reason || '已暂停；正在进行的请求结束后停止。'); renderControls(); }
-  window.addEventListener('storage', event => { const changing = event.key === 'olorua.lab.in-flight-call' || event.key === KEY; if (changing && running && !busy && !(heldRequest && inFlight()?.owner === WORKER_ID)) pause('另一研究室页面已修改实验或调用状态；本页已暂停，请核对记录后继续。'); });
+  window.addEventListener('storage', event => { const changing = event.key === 'olorua.lab.in-flight-call' || event.key === KEY; if (changing && running && !busy && !(heldRequest && inFlight()?.owner === WORKER_ID)) pause('另一个 Crafting 页面已修改实验或调用状态；本页已暂停，请核对记录后继续。'); });
   async function loop() {
     if (!running) return;
     try { await step(); }
@@ -593,7 +593,7 @@
     try { refreshSession(); } catch (e) { plain('run-status', '本页未启动：' + e.message); return; }
     if (!session || running || busy) return;
     const active = inFlight();
-    if (active) { plain('run-status', '另一研究室页面正在使用档案或调用模型，本页未启动；请等待并核对后再继续。'); return; }
+    if (active) { plain('run-status', '另一个 Crafting 页面正在使用档案或调用模型，本页未启动；请等待并核对后再继续。'); return; }
     try {
       configReady('survivor'); if ($('review-mode').value !== 'manual') configReady('judge'); if (callLeft() <= 0) throw Error('模型调用预算已用完');
       const actionLimit = Number($('action-budget').value), scale = Number($('initial-resources').value), seed = Number($('seed').value);
@@ -608,7 +608,7 @@
     }
     running = true; plain('run-status', '自动运行中；到达上限、严重异常或预算耗尽会暂停。'); renderControls(); loop();
   }
-  function renderMetrics() { const active = inFlight(), local = heldRequest && active && heldRequest.owner === WORKER_ID && heldRequest.nonce === active.nonce; if (session && active && !local) { plain('header-metrics', '另一研究室页面正在使用模型调用；本页等待核对。' + (lastSaved ? '已保存' : '未保存')); return; }
+  function renderMetrics() { const active = inFlight(), local = heldRequest && active && heldRequest.owner === WORKER_ID && heldRequest.nonce === active.nonce; if (session && active && !local) { plain('header-metrics', '另一个 Crafting 页面正在使用模型调用；本页等待核对。' + (lastSaved ? '已保存' : '未保存')); return; }
     const u = session && session.usage; const tokens = !u || !u.knownReplies ? '未知' : (u.prompt + u.completion) + (u.unknownReplies || u.unmeasuredCalls ? '（部分未知）' : '');
     const cost = u && u.pricedReplies ? '估算 ¥' + (u.estimatedCny && u.estimatedCny < 0.000001 ? u.estimatedCny.toPrecision(3) : u.estimatedCny.toFixed(6)) + (u.unpricedReplies || u.unmeasuredCalls ? '（部分未知）' : '') : '费用未知';
     plain('header-metrics', '实验 ' + (session ? session.id : '—') + ' · 模拟 ' + (session ? session.world.timeMinutes : '—') + ' 分钟 · 调用 ' + (u ? u.calls : transientCalls) + ' · Token ' + tokens + ' · ' + cost + ' · ' + (lastSaved ? '已保存' : '未保存'));
@@ -744,7 +744,7 @@
     const url = URL.createObjectURL(new Blob([text], { type:mime + ';charset=utf-8' }));
     const a = document.createElement('a'); a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
-  $('old-save-export-btn').addEventListener('click', () => { if (staleRaw === null) { plain('run-status', '当前没有需要导出的旧档。'); return; } download('OloruaLab_旧版原始存档_未解析.txt', staleRaw, 'text/plain'); plain('run-status', '已导出旧档原始内容；处理前请先保留副本。'); });
+  $('old-save-export-btn').addEventListener('click', () => { if (staleRaw === null) { plain('run-status', '当前没有需要导出的旧档。'); return; } download('OloruaCrafting_旧版原始存档_未解析.txt', staleRaw, 'text/plain'); plain('run-status', '已导出旧档原始内容；处理前请先保留副本。'); });
   for (const role of modes) {
     $(role + '-api-key').addEventListener('change', () => { if (storageBlocked && session) save(); });
     $(role + '-test-btn').addEventListener('click', async () => {
@@ -783,7 +783,7 @@
   $('run-btn').addEventListener('click', run);
   $('pause-btn').addEventListener('click', () => pause());
   $('step-btn').addEventListener('click', async () => { try { await step(); } catch (e) { pause('单步未完成：' + e.message); } });
-  $('save-btn').addEventListener('click', () => { if (!session) plain('run-status', '请先创建实验'); else if (save()) { if (inFlight()) plain('run-status', '档案已保存；另一研究室页面正在调用模型，本步不会自动推进，请暂停并核对。'); else plain('run-status', '已保存到本机浏览器。'); } });
+  $('save-btn').addEventListener('click', () => { if (!session) plain('run-status', '请先创建实验'); else if (save()) { if (inFlight()) plain('run-status', '档案已保存；另一个 Crafting 页面正在调用模型，本步不会自动推进，请暂停并核对。'); else plain('run-status', '已保存到本机浏览器。'); } });
   $('restore-btn').addEventListener('click', restore);
   $('review-btn').addEventListener('click', async () => { if (busy || running) { plain('run-status', '请先暂停并等待当前请求结束。'); return; } busy = true; try { const items = await review('研究者手动要求'); if (!items.some(x => /红色|严重/.test(String(x.severity || '')))) plain('run-status', '审查完成，意见等待研究者复核。'); } catch(e) { plain('run-status', '审查未完成：' + e.message); } finally { busy = false; renderControls(); } });
   $('intervention-btn').addEventListener('click', () => { if (!session || !checked('allow-intervention')) { plain('intervention-status', '请先创建实验并勾选允许研究者干预。'); return; } const text = $('intervention').value.trim(); if (!text) return; session.notes.push({ text:secretClean(text), forSurvivor:true, step:session.world.steps }); if (!save()) { session.notes.pop(); plain('intervention-status', '干预未保存，输入内容已保留。'); return; } $('intervention').value = ''; plain('intervention-status', '已记录；勾选允许干预时才提供给求生者。'); });
@@ -1135,7 +1135,7 @@
     try {
       const draft = craftDraft();
       const src = LabCrafting.toSourceBlock([draft]);
-      download('OloruaLab_crafting_' + draft.id + '.txt', src, 'text/plain');
+      download('OloruaCrafting_crafting_' + draft.id + '.txt', src, 'text/plain');
       plain('craft-export-status', '已导出源码片段，可加入 core.js 的 BUILTIN_PRODUCTS；系统不拦截导出，是否采用由双方决定。');
     } catch (e) { plain('craft-export-status', '导出失败：' + e.message); }
   });
@@ -1160,20 +1160,20 @@
         experiment:matched ? {id:session.id,question:session.settings.question,testPlan:session.testPlan} : null,
         evidence, note:evidence.length ? '仅列本局对应规则下的制作与触发记录，请核实是否达标。' : '没有匹配的本局制作或效果证据。'
       });
-      download('OloruaLab_candidate_'+draft.id+'.json',JSON.stringify(bundle,null,2),'application/json');
-      plain('craft-export-status','评估包已导出。'+bundle.note);
-    } catch (e) { plain('craft-export-status','评估包未导出：'+e.message); }
+      download('OloruaCrafting_candidate_'+draft.id+'.json',JSON.stringify(bundle,null,2),'application/json');
+      plain('candidate-status','评估包已导出。'+bundle.note);
+    } catch (e) { plain('candidate-status','评估包未导出：'+e.message); }
   };
   $('craft-export-json-btn').addEventListener('click', () => {
     try {
       const draft = craftDraft();
-      download('OloruaLab_crafting_' + draft.id + '.json', JSON.stringify(draft, null, 2), 'application/json');
+      download('OloruaCrafting_crafting_' + draft.id + '.json', JSON.stringify(draft, null, 2), 'application/json');
       plain('craft-export-status', '已导出配方 JSON；系统不拦截导出，是否采用由研究员与审查员决定。');
     } catch (e) { plain('craft-export-status', '导出失败：' + e.message); }
   });
   $('report-generate-btn').addEventListener('click', () => { try { show('report-output', LabReport.generate(researchData())); plain('report-status', '报告根据当前记录生成；审查意见尚需人工确认。'); flag('report', 'ok', '已生成'); } catch(e) { plain('report-status', e.message); } });
-  $('report-export-btn').addEventListener('click', () => { try { download('OloruaLab_' + session.id + '_科学审查报告.md', LabReport.generate(researchData()), 'text/markdown'); plain('report-status', '已发起 Markdown 下载。'); } catch(e) { plain('report-status', e.message); } });
-  $('json-export-btn').addEventListener('click', () => { try { download('OloruaLab_' + session.id + '_实验记录.json', LabReport.json(researchData()), 'application/json'); plain('report-status', '已发起 JSON 下载。'); } catch(e) { plain('report-status', e.message); } });
+  $('report-export-btn').addEventListener('click', () => { try { download('OloruaCrafting_' + session.id + '_科学审查报告.md', LabReport.generate(researchData()), 'text/markdown'); plain('report-status', '已发起 Markdown 下载。'); } catch(e) { plain('report-status', e.message); } });
+  $('json-export-btn').addEventListener('click', () => { try { download('OloruaCrafting_' + session.id + '_实验记录.json', LabReport.json(researchData()), 'application/json'); plain('report-status', '已发起 JSON 下载。'); } catch(e) { plain('report-status', e.message); } });
   document.querySelectorAll('input,textarea,select').forEach(el => { if (!/api-key$/.test(el.id)) el.addEventListener('change', () => { if (session) save(); }); });
   const BETA = '自动统计与报告为研发测试：路线状态需研究者核对，不代表科学验收。';
   function autoSummary() {

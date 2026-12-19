@@ -17,7 +17,7 @@ const PAGES = [
   { path: '/story.html', name: '生存日记', ids: ['trainConn', 'modelName', 'apiKey'], ready: 'document.readyState === "complete"' },
   { path: '/rules.html', name: '规则说明', ids: ['tldr', 'ver', 'actTable'], ready: 'document.readyState === "complete"' },
   { path: '/source.html', name: '推理框架源码', ids: ['rulesVer', 'flow', 'demo'], ready: 'document.readyState === "complete"' },
-  { path: '/lab/', name: '材料研究室', ids: ['hero-title', 'craft-candidate', 'plan-use-recipe', 'craft-bonus', 'plan-edit', 'craft-picker', 'start-btn', 'step-btn', 'report-generate-btn', 'daily-output', 'material-properties', 'facility-status-detail', 'old-save-export-btn', 'survivor-api-key'], ready: 'window.LabCore && window.LabAI && window.LabReport' }
+  { path: '/crafting/', name: 'Crafting', ids: ['hero-title', 'craft-candidate', 'plan-use-recipe', 'craft-bonus', 'plan-edit', 'craft-picker', 'start-btn', 'step-btn', 'report-generate-btn', 'daily-output', 'material-properties', 'facility-status-detail', 'old-save-export-btn', 'survivor-api-key'], ready: 'window.LabCore && window.LabAI && window.LabReport' }
 ];
 const profile = mkdtempSync(path.join(tmpdir(), 'olorua-online-'));
 const child = spawn(chrome, ['--headless=new', '--disable-gpu', '--no-sandbox', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
@@ -46,6 +46,11 @@ const waitFor = async (fn, label, timeout = 15000) => { const end = Date.now() +
 await send('Page.enable'); await send('Runtime.enable'); await send('Network.enable');
 await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
 
+await send('Page.navigate',{url:BASE+'/lab/?old=1#crafting'});
+try {
+  await waitFor(()=>evaluate("location.pathname.endsWith('/crafting/') && location.search==='?old=1' && location.hash==='#crafting' && !!window.LabCrafting").catch(()=>false),'旧链接跳转');
+  ok(true,'旧链接保留查询参数和锚点');
+} catch(e) { ok(false,e.message); }
 console.log('线上观察测试 · ' + BASE + '\n');
 for (const page of PAGES) {
   exceptions.length = 0; externals.length = 0; statuses.length = 0;
@@ -58,6 +63,11 @@ for (const page of PAGES) {
   } catch (e) { ok(false, e.message); }
   const title = await evaluate('document.title').catch(() => '');
   ok(!!title, '标题存在：' + title);
+  if (page.path === '/crafting/') {
+    ok(await evaluate("document.title.includes('Olorua Crafting') && document.querySelector('.brand').textContent.includes('Crafting')"),'Crafting 品牌与标题');
+  } else {
+    ok(await evaluate("!!document.querySelector('a[href=\"crafting/\"]')"),'导航指向 Crafting');
+  }
   const missing = [];
   for (const el of page.ids) if (!(await evaluate(`!!document.getElementById(${JSON.stringify(el)})`).catch(() => false))) missing.push(el);
   ok(missing.length === 0, '关键元素齐全' + (missing.length ? '，缺：' + missing.join(',') : ''));
@@ -68,7 +78,7 @@ for (const page of PAGES) {
     ok(await evaluate("typeof window.ProviderDetect === 'object' && typeof window.ProviderAutofill === 'object'").catch(() => false), '按 Key 识别模块已加载');
     ok(await evaluate("['tongjiAuto','survivor-tongji-auto','judge-tongji-auto'].some(id => !!document.getElementById(id))").catch(() => false), '同济 AGI 复选框已接入');
     ok(await evaluate("['providerCatalog','survivor-provider-catalog','judge-provider-catalog'].some(id => !!document.getElementById(id)) && window.ProviderDetect.CATALOG.length >= 20").catch(() => false), '选服务商下拉已接入且覆盖主流服务商');
-    if (page.path === '/lab/') {
+    if (page.path === '/crafting/') {
       ok(await evaluate("window.LabCrafting && window.LabCrafting.VERSION === 'lab-crafting-1.2.0' && !!document.getElementById('craft-simulate-btn') && !!document.getElementById('craft-preview-btn') && !!document.getElementById('craft-graph')").catch(() => false), 'crafting v1.2 试跑/预览/依赖图已接入');
       ok(await evaluate("!!document.getElementById('judge-onboard-btn') && !!document.getElementById('advanced-settings') && !!document.getElementById('judge-onboarding-status')").catch(() => false), '审查员认识环节与折叠高级设置已接入');
     }

@@ -199,7 +199,7 @@
       }
       simulated[name] = {
         value: grades[item.id][index], unit: '模拟分级（0—5）',
-        source: '模拟设定', conditions: '仅适用于 Olorua Lab 的假设材料及简化状态；不可外推到现实',
+        source: '模拟设定', conditions: '仅适用于 Olorua Crafting 的假设材料及简化状态；不可外推到现实',
         confidence: '未经验证，仅供模拟', reviewStatus: '待审', simulate: true
       };
     });

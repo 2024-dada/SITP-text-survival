@@ -267,7 +267,7 @@
       })()],
       ['20. 产物设计与双方立场（crafting）', '产物指标由研究员与审查员共同决定；系统只给检查意见，不替双方拍板，也不因意见拦截导出。以下记录草案、双方意见与定稿状态，均为虚构模拟设定。\n\n' + '测试约定：' + (d.testPlan || '未指定') + '\n\n设计讨论：\n' + block(d.designDiscussion, '未记录') + '\n\n实际触发：\n' + block(events.filter(e=>e?.productEffect).map(e=>({step:e.step, effect:e.productEffect, duration:e.time?.duration})), '无已记录触发') + '\n\n' + block(d.crafting, '未提供产物设计记录') + '\n\n本局产物目录（配方/产率均为模拟设定）：\n' + block(pick(d, ['products']), '未提供产物目录')]
     ];
-    const output = '# Olorua Lab 实验研究报告\n\n' + sections.map(([title, body]) => `## ${title}\n\n${body}`).join('\n\n') + '\n';
+    const output = '# Olorua Crafting 实验研究报告\n\n' + sections.map(([title, body]) => `## ${title}\n\n${body}`).join('\n\n') + '\n';
     return sanitize({ input: data, output }).output;
   }
   const api = { generate, json, sanitize, summarize };

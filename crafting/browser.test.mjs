@@ -14,7 +14,7 @@ for (const rootName of ['provider-detect.js', 'provider-autofill.js']) files.set
 console.log('测试 app.js SHA-256：' + createHash('sha256').update(files.get('app.js')).digest('hex'));
 const server = createServer((req, res) => {
   const path = new URL(req.url, 'http://localhost').pathname;
-  const name = path === '/lab/' ? 'index.html' : path.startsWith('/lab/') ? path.slice(5) : path;
+  const name = path === '/crafting/' ? 'index.html' : path.startsWith('/crafting/') ? path.slice('/crafting/'.length) : path;
   if (!files.has(name)) { res.writeHead(404).end(); return; }
   res.writeHead(200, {'Content-Type': name.endsWith('.html') ? 'text/html; charset=utf-8' : name.endsWith('.css') ? 'text/css; charset=utf-8' : 'text/javascript; charset=utf-8', 'Cache-Control': 'no-store'}).end(files.get(name));
 });
@@ -146,13 +146,13 @@ try {
   await command('Page.addScriptToEvaluateOnNewDocument', {source:mockScript}, pageSession);
   await command('Browser.setDownloadBehavior', {behavior:'allow',downloadPath:profile,eventsEnabled:true});
   await command('Emulation.setDeviceMetricsOverride', {width:1440,height:900,deviceScaleFactor:1,mobile:false}, pageSession);
-  await command('Page.navigate', {url:origin + '/lab/'}, pageSession);
+  await command('Page.navigate', {url:origin + '/crafting/'}, pageSession);
   await waitPage();
 
   const sentinels = {'olorua.ui.v1':'{"theme":"main-site-sentinel"}','olorua.story.rules':'["existing-rule"]','olorua.multi.setup.v1':'{"mainSite":"unchanged"}','olorua.cost-meter.v1':'{"cumulative":17}'};
   await evaluate(`Object.entries(${js(sentinels)}).forEach(([k,v]) => localStorage.setItem(k,v))`);
   await test('页面加载且无未捕获异常', async () => {
-    assert.equal(await evaluate("document.title.includes('Olorua Lab')"), true);
+    assert.equal(await evaluate("document.title.includes('Olorua Crafting')"), true);
     assert.deepEqual(exceptions, []);
     assert.deepEqual(blocked, []);
   });
@@ -330,7 +330,7 @@ try {
   await test('生成报告并实际下载 Markdown 和 JSON，内容不含 API key', async () => {
     await click('report-generate-btn');
     const report = await evaluate("document.getElementById('report-output').textContent");
-    assert.ok(report.includes('# Olorua Lab'));
+    assert.ok(report.includes('# Olorua Crafting'));
     assert.equal(report.includes(survivorKey), false);
     assert.equal(report.includes(judgeKey), false);
     await click('report-export-btn');
@@ -341,7 +341,7 @@ try {
     assert.ok(md && json, '未找到两个下载文件');
     const mdText = await readFile(join(profile, md.suggestedFilename), 'utf8');
     const jsonText = await readFile(join(profile, json.suggestedFilename), 'utf8');
-    assert.ok(mdText.includes('# Olorua Lab'));
+    assert.ok(mdText.includes('# Olorua Crafting'));
     assert.equal(JSON.parse(jsonText).world.steps, 2);
     for (const text of [mdText, jsonText]) for (const key of [survivorKey, judgeKey]) assert.equal(text.includes(key), false);
   });
@@ -831,7 +831,7 @@ try {
       await command('Page.enable', {}, second); await command('Runtime.enable', {}, second);
       await command('Fetch.enable', {patterns:[{urlPattern:'*',requestStage:'Request'}]}, second);
       await command('Page.addScriptToEvaluateOnNewDocument', {source:mockScript}, second);
-      await command('Page.navigate', {url:origin + '/lab/'}, second);
+      await command('Page.navigate', {url:origin + '/crafting/'}, second);
       await waitFor(() => secondPage("document.readyState === 'complete' && !!document.getElementById('step-btn')"), '第二页加载');
       await command('Page.bringToFront', {}, pageSession);
       const old = await saved();

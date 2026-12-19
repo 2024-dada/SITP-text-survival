@@ -98,7 +98,7 @@ test('形式2：toSource pretty 输出头注释友好字段，toSourceBlock 可�
   const pretty = C.toSource(p, { pretty:true });
   assert.ok(pretty.includes('\n') && pretty.includes('category:"容器"') && pretty.includes('effect:"盛放"'));
   const block = C.toSourceBlock([p]);
-  assert.match(block, /\/\/ Olorua Lab crafting/);
+  assert.match(block, /\/\/ Olorua Crafting/);
   assert.match(block, /非现实工艺/);
   assert.match(block, /pretty_bowl: Object\.freeze\(\{/);
 });

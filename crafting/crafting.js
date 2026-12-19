@@ -1,4 +1,4 @@
-/* Olorua Lab · crafting 通用接口。
+/* Olorua Crafting · crafting 通用接口。
    一个产物（product）就是一条配方：原料 → 产物 + 废料，附耗时、工具/设施门槛与说明。
    本模块只做三件事：登记（register）、检查并给出意见（review）、导出源码/JSON（export）。
    设计原则（与用户约定）：
@@ -380,7 +380,7 @@
     options = options || {};
     var items = recipes && recipes.length ? recipes : list();
     var r = review(items[0] || {});
-    var header = ['// Olorua Lab crafting 产物片段 · ' + VERSION + ' · 规则 ' + (LabCore && LabCore.VERSION ? LabCore.VERSION : '未提供'),
+    var header = ['// Olorua Crafting 产物片段 · ' + VERSION + ' · 规则 ' + (LabCore && LabCore.VERSION ? LabCore.VERSION : '未提供'),
       '// 全部为虚构模拟设定，非现实工艺；指标由研究员与审查员共同决定，系统不替双方拍板。',
       '// 检查意见（不拦截导出）：' + r.headline].concat((r.issues || []).map(function (x) { return '// [' + x.level + '] ' + x.text.replace(/[\r\n\u2028\u2029]/g, ' '); }));
     return header.join('\n') + '\n' + items.map(function (p) { return '  ' + toSource(p, { pretty:true }) + ','; }).join('\n');
