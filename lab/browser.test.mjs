@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 
 const edgePath = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
-const names = ['index.html', 'style.css', 'materials.js', 'core.js', 'ai.js', 'report.js', 'app.js', 'balance.js'];
+const names = ['index.html', 'style.css', 'materials.js', 'core.js', 'crafting.js', 'ai.js', 'report.js', 'app.js', 'balance.js'];
 const files = new Map(await Promise.all(names.map(async name => [name, await readFile(new URL(name, import.meta.url))])));
 // lab 页面通过 ../ 引用全站统一的识别脚本，测试服务器需要把它们映射到根路径。
 for (const rootName of ['provider-detect.js', 'provider-autofill.js']) files.set('/' + rootName, await readFile(new URL('../' + rootName, import.meta.url)));
@@ -477,6 +477,43 @@ try {
     assert.equal(m.inv, 1000);
     assert.equal(m.before, m.after, '自定义产物破坏质量账');
   });
+  await test('crafting 工作台：检查给意见、双方确认定稿、一键导出不被系统拦截', async () => {
+    await freshSession();
+    assert.equal(await evaluate("typeof window.LabCrafting === 'object' && window.LabCrafting.VERSION === 'lab-crafting-1.0.0'"), true, 'crafting 接口未加载');
+    await set('craft-id', 'woven_fish_trap');
+    await set('craft-name', '编织鱼笼');
+    await set('craft-recipe', JSON.stringify({ inputs:{ vine:1600, cord:400, branch:600 }, amount:2200, waste:400, time:55, note:'虚构编织设定' }));
+    await click('craft-check-btn');
+    const check = await evaluate("document.getElementById('craft-check-output').textContent");
+    assert.ok(check.includes('无结算阻断项'), '检查未通过：' + check);
+    await click('craft-register-btn');
+    let st = await saved();
+    assert.equal(st.crafting.find(x => x.id === 'woven_fish_trap').status, '草稿');
+    // 只勾研究员：仍为草稿
+    await evaluate("document.getElementById('craft-researcher-ok').checked = true");
+    await click('craft-finalize-btn');
+    st = await saved();
+    assert.equal(st.crafting.find(x => x.id === 'woven_fish_trap').status, '草稿');
+    // 双方都确认：定稿
+    await evaluate("document.getElementById('craft-reviewer-ok').checked = true");
+    await click('craft-finalize-btn');
+    st = await saved();
+    assert.equal(st.crafting.find(x => x.id === 'woven_fish_trap').status, '已定稿');
+    // 质量账不平的配方：检查给 error 意见，但导出仍可用（系统不硬性拦截）
+    await set('craft-id', 'bad_recipe');
+    await set('craft-name', '坏配方');
+    await set('craft-recipe', JSON.stringify({ inputs:{ fiber:1000 }, amount:100, waste:100, time:30 }));
+    await click('craft-check-btn');
+    const bad = await evaluate("document.getElementById('craft-check-output').textContent");
+    assert.ok(bad.includes('质量账不平'), '未提示质量账风险：' + bad);
+    const n = downloads.length;
+    await click('craft-export-src-btn');
+    await waitFor(() => downloads.length > n && downloads.slice(n).some(d => d.suggestedFilename.includes('crafting') && d.state === 'completed'), '源码片段导出完成');
+    const srcFile = downloads.slice(n).find(d => d.suggestedFilename.includes('crafting') && d.state === 'completed');
+    const src = await readFile(join(profile, srcFile.suggestedFilename), 'utf8');
+    assert.ok(src.includes('bad_recipe: Object.freeze') && src.includes('质量账不平'), '导出源码缺少产物或意见');
+  });
+
   await test('报告第 19 节含自动统计、结束三重点与研发阶段本局记录', async () => {
     await freshSession();
     await click('report-generate-btn');

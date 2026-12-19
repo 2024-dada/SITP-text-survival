@@ -264,7 +264,8 @@
         };
         const noData = !priorities.length && !items(d.autoSummary).length && !summary.needsReview.length;
         return '以下为程序按已有记录自动统计，未经科学验收；每日进度由研究者手记填写，自动统计与手记分开。\n\n' + block(d.autoSummary, '未提供自动统计') + '\n\n每日进度与待解决事项：\n' + block(d.daily, '未提供每日记录') + '\n\n研发六阶段本局记录（不代表阶段已完成）：\n' + block(pick(d.roadmap, ['phases']), '未提供阶段状态') + '\n\n本版边界：\n' + block(d.boundary, '未提供') + '\n\n结束三重点核查：\n' + block(highlights, '实验尚未结束或记录不足，待查') + (noData ? '\n实验尚未结束或记录不足，待查' : '');
-      })()]
+      })()],
+      ['20. 产物设计与双方立场（crafting）', '产物指标由研究员与审查员共同决定；系统只给检查意见，不替双方拍板，也不因意见拦截导出。以下记录草案、双方意见与定稿状态，均为虚构模拟设定。\n\n' + block(d.crafting, '未提供产物设计记录') + '\n\n本局产物目录（配方/产率均为模拟设定）：\n' + block(pick(d, ['products']), '未提供产物目录')]
     ];
     const output = '# Olorua Lab 实验研究报告\n\n' + sections.map(([title, body]) => `## ${title}\n\n${body}`).join('\n\n') + '\n';
     return sanitize({ input: data, output }).output;

@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="style.css">
   <script defer src="../provider-detect.js"></script><script defer src="../provider-autofill.js"></script><script defer src="materials.js"></script>
   <script defer src="core.js"></script>
+  <script defer src="crafting.js"></script>
   <script defer src="ai.js"></script>
   <script defer src="report.js"></script>
   <script defer src="app.js"></script>
@@ -81,6 +82,18 @@
 </details><details class="config-details"><summary>行动详情与干预</summary>
           <section class="panel"><div class="panel-heading"><div><p class="eyebrow">06 / ACTION</p><h3>行动观察</h3></div><span class="panel-symbol">↗</span></div><div id="action-current" class="empty-state">尚无行动。开始实验后在这里查看求生者的决策与结果。</div><h4>研究者干预</h4><label for="intervention">干预内容</label><textarea id="intervention" rows="3" placeholder="输入需要记录的指导或观察"></textarea><button id="intervention-btn" type="button">提交干预</button><p class="hint" id="intervention-status" role="status" aria-live="polite">尚未提交干预。</p></section>
 </details></section><section class="panel" id="discussion"><h2>审查员意见</h2><div class="review-line"><label for="review-mode">自动审查方式</label><select id="review-mode"><option value="end">实验结束后</option><option value="interval">每隔 N 步</option><option value="step">每一步</option><option value="manual">仅手动</option></select><button id="review-btn" type="button">立即审查</button></div><div id="review-output" class="empty-state">运行后点「立即审查」，核对用料和结果。</div><h3>讨论记录</h3><div id="chat-messages" class="record-window" aria-live="polite"><div class="empty-state">暂无聊天记录。</div></div><div class="field-pair"><div><label for="chat-step">讨论第几步</label><input id="chat-step" type="number" min="1" placeholder="例如 32"></div><div><label for="chat-source">资料编号（可选）</label><input id="chat-source" type="number" min="1" step="1" placeholder="例如 1，与资料列表编号对应"></div></div><label for="chat-input">我的看法</label><textarea id="chat-input" rows="3" placeholder="写下你的判断，或问问这一步为什么成功或失败。"></textarea><div class="button-row"><button id="chat-send-btn" type="button">发给审查员</button></div><p class="hint" id="chat-status" role="status" aria-live="polite"></p></section></div>
+<section class="panel" id="crafting"><h2>产物设计 · crafting 通用接口</h2><p class="hint">产物指标由研究员与审查员共同决定：研究员填写配方草案，请审查员给意见，双方都确认后标为定稿。系统只给检查意见，不替双方拍板，也不因意见拦截导出。所有数值均为虚构模拟设定。</p>
+  <p class="hint" id="craft-status" role="status" aria-live="polite">准备就绪：填写配方草案后检查或请审查员给意见。</p>
+  <div class="field-pair"><div><label for="craft-id">产物编号（小写英文）</label><input id="craft-id" type="text" placeholder="如 woven_fish_trap"></div><div><label for="craft-name">产物名称</label><input id="craft-name" type="text" placeholder="如 编织鱼笼"></div></div>
+  <label for="craft-recipe">配方草案（JSON）</label><textarea id="craft-recipe" rows="6" spellcheck="false" placeholder='{"inputs":{"vine":1600,"cord":400,"branch":600},"amount":2200,"waste":400,"time":55,"note":"虚构编织设定"}'></textarea>
+  <div class="button-row"><button id="craft-check-btn" type="button">检查配方</button><button id="craft-review-btn" type="button">请审查员给意见</button><button id="craft-register-btn" type="button">登记为草案</button></div>
+  <p class="hint" id="craft-check-output" role="status" aria-live="polite">尚未检查。</p>
+  <div class="field-pair"><div><label class="check"><input id="craft-researcher-ok" type="checkbox"> 研究员已确认</label></div><div><label class="check"><input id="craft-reviewer-ok" type="checkbox"> 审查员已确认</label></div></div>
+  <p class="hint" id="craft-review-output" role="status" aria-live="polite">审查意见与双方立场记录在这里，导出时会一并附上。</p>
+  <div class="button-row"><button id="craft-finalize-btn" type="button">标为定稿</button><button id="craft-export-src-btn" type="button">一键导出源码片段</button><button id="craft-export-json-btn" type="button">导出配方 JSON</button></div>
+  <p class="hint" id="craft-export-status" role="status" aria-live="polite">导出由研究员与审查员决定；系统不拦截。</p>
+  <details><summary>登记的产物与状态</summary><div id="craft-list" class="record-window"></div></details>
+</section>
 <section class="panel" id="records"><h2>实验报告</h2><div class="button-row"><button id="report-generate-btn" type="button">预览报告</button><button id="report-export-btn" type="button">导出报告（Markdown）</button><button id="json-export-btn" type="button">导出 JSON</button></div><p class="hint" id="report-status" role="status" aria-live="polite"></p><div id="report-output" class="record-window"></div></section><details class="config-details"><summary>实验对照与每日记录</summary>
       <div class="overview-grid">
         <article class="overview-card"><span>LAST SESSION <b>01</b></span><h3>上次进度</h3><p id="last-progress">暂无已恢复的实验记录。</p></article>

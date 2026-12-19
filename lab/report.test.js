@@ -12,7 +12,7 @@ const titles = [
   '6. 关键技术发展时间线', '7. AI 自主发现与创新行为', '8. 工具及设施演化过程', '9. 材料消耗与生产效率分析',
   '10. 科学合理性审查', '11. 发现的程序及规则问题', '12. 科学依据与参考文献', '13. 研究者与审查员讨论结论',
   '14. 优化建议', '15. 建议修改的参数与规则', '16. 优先级与研发路线', '17. 尚未解决的问题', '18. 下一轮实验设计',
-  '19. 单人研究自动总结与结束要点'
+  '19. 单人研究自动总结与结束要点', '20. 产物设计与双方立场（crafting）'
 ];
 
 function assertNoSecrets(text, secrets) {
@@ -27,7 +27,7 @@ test('模块在 Node 和浏览器全局提供相同接口', () => {
   assert.equal(context.LabReport.generate({}), report.generate({}));
 });
 
-test('缺省输入有 19 个报告栏目，不凭空编造实验事实和来源', () => {
+test('缺省输入有 20 个报告栏目，不凭空编造实验事实和来源', () => {
   const md = report.generate();
   assert.deepEqual([...md.matchAll(/^## (.+)$/gm)].map(match => match[1]), titles);
   assert.match(md, /未提供/);
@@ -133,7 +133,7 @@ test('敏感值与隐藏标记或报告固定文案相同时仍不泄露', () =>
 
 test('来源不完整时逐项标示未提供，文本不可插入额外 Markdown 标题', () => {
   const md = report.generate({ sources: [{ title: '仅有标题\n## 伪标题', year: 0 }] });
-  assert.equal([...md.matchAll(/^## /gm)].length, 19);
+  assert.equal([...md.matchAll(/^## /gm)].length, 20);
   assert.match(md, /作者：\n未提供/);
   assert.match(md, /年份：\n    0/);
 });
@@ -252,4 +252,14 @@ test('第 4 节纳入产物目录，配方与产率标为模拟设定', () => {
   assert.match(s4, /编织鱼笼/);
   assert.match(s4, /vine 1600|虚构编织设定/);
   assert.match(section(report.generate(), 4), /未提供产物目录/);
+});
+
+test('第 20 节记录产物设计、双方立场与定稿状态，不替双方拍板', () => {
+  const data = {
+    crafting: [{ id:'woven_fish_trap', name:'编织鱼笼', inputs:{ vine:1600 }, amount:1200, waste:400, time:55, status:'已定稿', researcher:'研究员已确认', reviewer:'审查员已确认', judgeOpinion:'建议核对原料来源', checkSummary:'无结算阻断项' }],
+    products: { woven_fish_trap: { name:'编织鱼笼', inputs:{ vine:1600 }, amount:1200, waste:400, time:55 } }
+  };
+  const s20 = section(report.generate(data), 20);
+  for (const w of ['编织鱼笼', '已定稿', '研究员已确认', '审查员已确认', '建议核对原料来源', '共同决定', '系统只给检查意见', '不替双方拍板']) assert.ok(s20.includes(w), w);
+  assert.match(section(report.generate(), 20), /未提供产物设计记录/);
 });
