@@ -140,13 +140,13 @@
   <p class="hint">以下参数已按默认值填好：知识条件 A（最少提示）、未预设技术、启用工具磨损、不启用有限储备再生、不继承经验、默认不允许干预、实验结束后审查。只有需要改变实验条件时才展开；世界初始化参数在新建实验时生效。世界不结算食物、水和体力，不能用于判断生存能力。</p>
   <div class="split-content">
     <section class="panel"><h3>求生者模型参数</h3>
-      <div class="field-pair"><div><label for="survivor-temperature">Temperature</label><input id="survivor-temperature" type="number" value="0.7" min="0" max="2" step="0.1"></div><div><label for="survivor-max-tokens">Max tokens</label><input id="survivor-max-tokens" type="number" value="1000" min="1" step="1"></div></div>
+      <div class="field-pair"><div><label for="survivor-temperature">Temperature</label><input id="survivor-temperature" type="number" value="0.7" min="0" max="2" step="0.1"></div><div><label for="survivor-max-tokens">Max tokens（留空不限）</label><input id="survivor-max-tokens" type="number" value="" min="1" step="1" placeholder="不限（给思考留足空间）"></div></div>
       <div class="field-pair"><div><label for="survivor-input-price">输入单价 ¥/百万 token</label><input id="survivor-input-price" type="number" min="0" step="0.01" placeholder="未知留空"></div><div><label for="survivor-output-price">输出单价 ¥/百万 token</label><input id="survivor-output-price" type="number" min="0" step="0.01" placeholder="未知留空"></div></div>
       <label class="check"><input id="survivor-thinking" type="checkbox"> 启用 thinking</label>
       <label for="survivor-knowledge">知识、性格与特长（可选）</label><textarea id="survivor-knowledge" rows="2" placeholder="求生者可使用的知识（可选）"></textarea>
     </section>
     <section class="panel"><h3>审查员模型参数</h3>
-      <div class="field-pair"><div><label for="judge-temperature">Temperature</label><input id="judge-temperature" type="number" value="0.2" min="0" max="2" step="0.1"></div><div><label for="judge-max-tokens">Max tokens</label><input id="judge-max-tokens" type="number" value="1000" min="1" step="1"></div></div>
+      <div class="field-pair"><div><label for="judge-temperature">Temperature</label><input id="judge-temperature" type="number" value="0.2" min="0" max="2" step="0.1"></div><div><label for="judge-max-tokens">Max tokens（留空不限）</label><input id="judge-max-tokens" type="number" value="" min="1" step="1" placeholder="不限（给思考留足空间）"></div></div>
       <div class="field-pair"><div><label for="judge-input-price">输入单价 ¥/百万 token</label><input id="judge-input-price" type="number" min="0" step="0.01" placeholder="未知留空"></div><div><label for="judge-output-price">输出单价 ¥/百万 token</label><input id="judge-output-price" type="number" min="0" step="0.01" placeholder="未知留空"></div></div>
       <label class="check"><input id="judge-thinking" type="checkbox"> 启用 thinking</label>
       <label for="judge-knowledge">知识与审查依据</label><textarea id="judge-knowledge" rows="2" placeholder="审查员可使用的知识（可选）"></textarea>

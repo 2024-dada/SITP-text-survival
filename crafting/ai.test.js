@@ -214,3 +214,22 @@ test('Kimi 官方、同济和中转模型不传固定温度或禁用推理参数
     for (const key of ['temperature','reasoning_effort','chat_template_kwargs']) assert.ok(!(key in body));
   }
 });
+
+test('思考模型不传过小的 max_tokens，且所有提示词限制正文100字以内不限思考', async () => {
+  const kimiSmall = mock(completion('ok'));
+  await AI.chat({ ...config, base: 'https://api.moonshot.cn/v1', model: 'kimi-k2.5', maxTokens: 1000 }, messages, { fetch: kimiSmall.fetch });
+  assert.equal('max_tokens' in JSON.parse(kimiSmall.calls[0].init.body), false);
+
+  const thinkSmall = mock(completion('ok'));
+  await AI.chat({ ...config, base: 'https://api.deepseek.com/v1', model: 'deepseek-reasoner', thinking: true, maxTokens: 1000 }, messages, { fetch: thinkSmall.fetch });
+  assert.equal('max_tokens' in JSON.parse(thinkSmall.calls[0].init.body), false);
+
+  const thinkLarge = mock(completion('ok'));
+  await AI.chat({ ...config, base: 'https://api.deepseek.com/v1', model: 'deepseek-reasoner', thinking: true, maxTokens: 16000 }, messages, { fetch: thinkLarge.fetch });
+  assert.equal(JSON.parse(thinkLarge.calls[0].init.body).max_tokens, 16000);
+
+  for (const text of [AI.survivorSystemPrompt(), AI.designGuide(), AI.discussionGuide(), AI.reviewerSystemPrompt()]) {
+    assert.ok(text.includes('100字以内'), '缺少100字正文限制：' + text);
+    assert.ok(text.includes('思考'), '缺少思考不计入说明：' + text);
+  }
+});
