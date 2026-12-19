@@ -32,7 +32,7 @@
   /* v8.0.0：旧存档没有这些字段，补上空的。 */
   function upgrade(s) { if (!s) return s; s.talk = s.talk || []; s.think = s.think || { survivor: [], judge: [], island: [] }; s.curve = s.curve || []; if (s.islandAt == null) s.islandAt = -1; if (s.role == null) { s.role = ''; s.roleFor = ''; } s.read = s.read || { hash: '', done: 0, total: 0, rules: [] }; s.rulesSnap = s.rulesSnap || []; return s; }
 
-  /* ---------- v8.0.0：裁判、岛屿各自的连接（可以与求生者相同） ---------- */
+  /* ---------- v8.0.0：岛屿可配置独立连接，动作翻译默认沿用求生者连接 ---------- */
   const PROV = { remote: ['https://api.deepseek.com/v1', 'deepseek-chat'], tongji: ['https://agi.tongji.edu.cn/v1', 'DeepSeek-V4.1-Flash'], ollama: ['http://127.0.0.1:11434/v1', 'qwen3:8b'] };
   const LSK = 'olorua.story.agents';
   function agentConn(r) {
@@ -43,7 +43,8 @@
   }
   function saveAgents() {
     const o = {};
-    for (const r of ['j', 'i']) o[r] = { same: $(r + 'Same').checked, base: $(r + 'Base').value.trim(), model: $(r + 'Model').value.trim(), think: $(r + 'Think').checked, key: $('keepKeys').checked ? $(r + 'Key').value.trim() : '' };
+    const r = 'i';
+    o.i = { same: $(r + 'Same').checked, base: $(r + 'Base').value.trim(), model: $(r + 'Model').value.trim(), think: $(r + 'Think').checked, key: $('keepKeys').checked ? $(r + 'Key').value.trim() : '' };
     o.iOn = $('iOn').checked; o.iEvery = +$('iEvery').value || 6; o.keep = $('keepKeys').checked; o.free = $('freeform').checked;
     try { localStorage.setItem(LSK, JSON.stringify(o)); } catch { }
   }
@@ -53,7 +54,8 @@
     if (o.iOn === false) $('iOn').checked = false;
     if (o.iEvery) $('iEvery').value = o.iEvery;
     if (o.free === false) $('freeform').checked = false;
-    for (const r of ['j', 'i']) {
+    {
+      const r = 'i';
       const a = o[r] || {}, prov = $(r + 'Provider');
       if (a.same === false) $(r + 'Same').checked = false;
       $(r + 'Base').value = a.base || PROV.tongji[0]; $(r + 'Model').value = a.model || PROV.tongji[1]; $(r + 'Think').checked = !!a.think; if (a.key) $(r + 'Key').value = a.key;
@@ -459,14 +461,11 @@
     if (!c) { setStatus(G.MultiUI && G.MultiUI.isLocal() ? '请先填模型名（如 qwen3-olorua）。' : '请先填好模型和 API Key。'); return; }
     if (c.local) c.maxTokens = 800;
     // v8.0.0：裁判、岛屿各自的连接；自由行动；沟通框与思考框
-    const jc = agentConn('j'), ic = agentConn('i'), islandOn = $('iOn').checked;
-    if (jc === undefined) { setStatus('裁判的连接没填好（或勾选“和求生者用同一个连接”）。'); return; }
+    const ic = agentConn('i'), islandOn = $('iOn').checked;
     if (islandOn && ic === undefined) { setStatus('岛屿的连接没填好（或勾选“和求生者用同一个连接”，或关掉岛屿 AI）。'); return; }
     c.scenario = st.cfg.scenario;
     c.freeform = $('freeform').checked; c.improvise = c.freeform;
-    if (jc) c.judgeConn = { ...jc, onCall: c.onCall };
-    const judgeThinks = !!(jc && jc.thinking);
-    c.onTalk = t => { addTalk(t); if (t.from === 'judge' && !judgeThinks) addThink('judge', t.text); };   // 裁判不开思考时，框里放它的理由
+    c.onTalk = t => { addTalk(t); if (t.from === 'judge') addThink('judge', t.text); };   // 裁判不开思考时，框里放它的理由
     c.onThink = (role, text) => addThink(role, text);
     const islandCall = islandOn ? P.makeCaller(ic ? ic : { ...c, thinking: c.thinking }) : null;
     const islandEvery = Math.max(1, +$('iEvery').value || 6);
