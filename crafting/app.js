@@ -18,7 +18,7 @@
     { title: 'An ancient wind-powered iron smelting technology in Sri Lanka', author: 'Gill Juleff', publisher: 'Nature 379, 60–63', year: '1996', doi: '10.1038/379060a0', url: 'https://www.nature.com/articles/379060a0', page: '摘要', material: '铁矿石', parameter: '早期还原炼铁', original: '摘要描述矿石还原形成铁块和炉渣，斯里兰卡有风力供风炉。', limits: '仅查看摘要；不支持 Olorua 矿产、当前模拟的温度、产率或工时。', status: '摘要已读，待组内审核' }
   ];
   const modes = ['survivor', 'judge'];
-  let session = null, running = false, busy = false, generation = 0, timer = null, lastSaved = false, requestSeq = 0, reviewerOnboardedTransient = false;
+  let session = null, running = false, busy = false, generation = 0, timer = null, lastSaved = false, requestSeq = 0, reviewerOnboardedTransient = false, island3d = null, lastTrialText = '', topDown3d = false;
   let transientCalls = 0, storageBlocked = false, pendingCallsInvalid = false, staleRaw = null, revision = 0;
   try {
     const pending = localStorage.getItem(PENDING_CALLS);
@@ -833,6 +833,7 @@
     show('science-output', session.sources.map((x,i) => (i+1) + '. ' + x.title + '｜' + (x.url || '链接待补') + '\n' + (x.limits || '适用限制待补')).join('\n\n'));
     show('chat-messages', conversation() || '暂无聊天记录。');
     renderDialog();
+    sync3dTrail();
   }
   function LabPhaseStatus() {
     if (!session) return [];
@@ -1395,8 +1396,46 @@
   try { restore(); } catch (_) { /* 页面仍可新建实验 */ }
   render();
 
-  // ===== Olorua 3D 选点与 0 费用对照试验 =====
-  let island3d = null, lastTrialText = '', topDown3d = false;
+  // ===== Olorua 3D 选点与 0 费用对照试验 + AI 3D 行动轨迹 =====
+  function sync3dTrail() {
+    if (!island3d) return;
+    const events = session?.world?.events || [];
+    if (!events.length) {
+      island3d.clearTrail();
+      plain('ai-trail-log', '运行模拟后，每一步的坐标落点与动作会在此列出并绘制在 3D 地图上。');
+      return;
+    }
+    const base = island3d.getSelected();
+    // 将模拟事件锚定到当前 3D 选点及周边对应资源点，形成可视化行动轨迹
+    const offsets = { camp: [0, 0], grove: [-36, -24], quarry: [42, -18] };
+    const trail = [];
+    let curLoc = 'camp';
+    for (const e of events.slice(-24)) {
+      if (e.location && offsets[e.location]) curLoc = e.location;
+      const act = e.action || {};
+      let tx = base.x + (offsets[curLoc]?.[0] || 0);
+      let tz = base.z + (offsets[curLoc]?.[1] || 0);
+      if (act.type === 'gather' || act.type === 'pickup' || act.type === 'dig') {
+        const hit = island3d.checkRecipeMaterials({ [act.material]: 1 })[0];
+        if (hit?.site) { tx = hit.site.east_m; tz = hit.site.north_m; }
+      } else if (act.type === 'move') {
+        const dir = { north: [0, 26], south: [0, -26], east: [26, 0], west: [-26, 0] }[act.direction];
+        if (dir) { tx += dir[0]; tz += dir[1]; }
+      }
+      // 同点多步稍微散开 4m，避免完全重叠看不出轨迹
+      const angle = (e.step || 0) * 1.15;
+      tx += Math.cos(angle) * 4;
+      tz += Math.sin(angle) * 4;
+      const label = [act.type || '动作', act.material || act.product || act.direction || ''].filter(Boolean).join(' ');
+      trail.push({ x: tx, z: tz, step: e.step, label, status: e.status, reason: e.reason, duration: e.time?.duration });
+    }
+    island3d.setTrail(trail);
+    plain('ai-trail-log', trail.slice(-10).reverse().map(t =>
+      '第 ' + t.step + ' 步（' + (t.status === 'success' ? '成功' : '失败') + '）｜' + t.label +
+      '｜坐标 (' + Math.round(t.x) + ', ' + Math.round(t.z) + ')' +
+      (t.duration != null ? '｜' + t.duration + '分' : '') + '｜' + (t.reason || '')
+    ).join('\n'));
+  }
   function refresh3dMaterials() {
     if (!island3d) return;
     let inputs = {};
@@ -1471,6 +1510,8 @@
     $('island-3d-fish').onclick = () => { island3d.focusFish(); };
     $('island-3d-reset').onclick = () => { topDown3d = false; island3d.resetView(); };
     $('island-3d-top').onclick = () => { topDown3d = !topDown3d; island3d.setPitch(topDown3d ? 1.46 : 0.62); };
+    if ($('island-3d-clear-trail')) $('island-3d-clear-trail').onclick = () => { island3d.clearTrail(); plain('ai-trail-log', '已清空画布轨迹（实验日志仍保留）。'); };
+    sync3dTrail();
     $('trial-run-btn').onclick = run3dTrial;
     $('trial-load-harpoon').onclick = () => {
       picker.value = '';

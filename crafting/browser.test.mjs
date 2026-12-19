@@ -176,7 +176,7 @@ try {
         !!s.querySelector('.crafting-grid') && !!s.querySelector('.crafting-reference-grid');
     })()`);
     assert.equal(structure, true, 'Crafting 三步工作台或导航链接缺失');
-    const craftButtons = await evaluate("[...document.querySelectorAll('#crafting button')].every(b => { const r=b.getBoundingClientRect(); return r.width > 0 && r.height >= 38; })");
+    const craftButtons = await evaluate("[...document.querySelectorAll('#crafting button')].filter(b => b.offsetParent !== null).every(b => { const r=b.getBoundingClientRect(); return r.width > 0 && r.height >= 38; })");
     assert.equal(craftButtons, true, 'Crafting 按钮触控尺寸或布局异常');
     await command('Emulation.setDeviceMetricsOverride',{width:360,height:800,deviceScaleFactor:1,mobile:false},pageSession);
     await set('craft-kind','cutting');

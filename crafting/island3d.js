@@ -317,7 +317,8 @@
     let selected = sampler.inspect(defaultFish.x, defaultFish.z);
     let hovered = null;
     let highlightSites = [];
-    let W = 640, H = 380, DPR = 1, dirty = true;
+    let trailPoints = []; // [{x, z, step, label, status}]
+    let W = 640, H = 500, DPR = 1, dirty = true;
 
     function resize() {
       const rect = canvas.getBoundingClientRect();
@@ -537,12 +538,62 @@
         }
       }
 
+      // AI 行动轨迹（3D 折线 + 步数节点 + 当前 AI 光柱与标签）
+      if (trailPoints.length) {
+        ctx.beginPath();
+        let startedTrail = false;
+        for (let i = 0; i < trailPoints.length; i++) {
+          const tp = trailPoints[i];
+          const p = project(tp.x, sampler.elevation(tp.x, tp.z) + 2.4, tp.z);
+          if (!p) continue;
+          if (!startedTrail) { ctx.moveTo(p.sx, p.sy); startedTrail = true; } else ctx.lineTo(p.sx, p.sy);
+        }
+        ctx.strokeStyle = '#ff9f43';
+        ctx.lineWidth = 2.6;
+        ctx.stroke();
+
+        for (let i = 0; i < trailPoints.length; i++) {
+          const tp = trailPoints[i];
+          const p = project(tp.x, sampler.elevation(tp.x, tp.z) + 2.4, tp.z);
+          if (!p) continue;
+          const isLast = i === trailPoints.length - 1;
+          ctx.beginPath();
+          ctx.arc(p.sx, p.sy, isLast ? 5.5 : 3.2, 0, Math.PI * 2);
+          ctx.fillStyle = isLast ? '#ff5252' : (tp.status === 'failed' ? '#ff7675' : '#ffd166');
+          ctx.fill();
+          ctx.strokeStyle = '#071419';
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+          if (isLast) {
+            const topAi = project(tp.x, sampler.elevation(tp.x, tp.z) + 26, tp.z);
+            if (topAi) {
+              ctx.beginPath();
+              ctx.moveTo(p.sx, p.sy);
+              ctx.lineTo(topAi.sx, topAi.sy);
+              ctx.strokeStyle = '#ff6b6b';
+              ctx.lineWidth = 2;
+              ctx.stroke();
+              const tag = 'AI 第' + tp.step + '步：' + String(tp.label || '').slice(0, 14);
+              ctx.font = 'bold 12px system-ui, sans-serif';
+              const tw = ctx.measureText(tag).width + 12;
+              ctx.fillStyle = 'rgba(20, 14, 18, 0.86)';
+              ctx.fillRect(topAi.sx - tw / 2, topAi.sy - 20, tw, 20);
+              ctx.strokeStyle = '#ff6b6b';
+              ctx.lineWidth = 1;
+              ctx.strokeRect(topAi.sx - tw / 2, topAi.sy - 20, tw, 20);
+              ctx.fillStyle = '#fff2e8';
+              ctx.fillText(tag, topAi.sx - tw / 2 + 6, topAi.sy - 6);
+            }
+          }
+        }
+      }
+
       // 简易指北与图例
-      ctx.fillStyle = 'rgba(8, 20, 24, 0.74)';
-      ctx.fillRect(10, 10, 232, 24);
+      ctx.fillStyle = 'rgba(8, 20, 24, 0.78)';
+      ctx.fillRect(10, 10, 290, 24);
       ctx.fillStyle = '#d7ebe6';
       ctx.font = '12px system-ui, sans-serif';
-      ctx.fillText('● 青=鱼点  ● 绿=纤维藤蔓  ● 棕=木材  ● 灰=石块', 16, 26);
+      ctx.fillText('● 青=鱼点  ● 绿=纤维  ● 棕=木  ● 橙线=AI轨迹', 16, 26);
 
       ctx.restore();
     }
@@ -624,6 +675,8 @@
       setPitch(p) { view.pitch = clamp(p, 0.22, 1.48); requestDraw(); },
       resetView() { view.yaw = 0.48; view.pitch = 0.62; view.zoom = 1.05; view.tx = 0; view.tz = 0; requestDraw(); },
       setHighlights(list) { highlightSites = list || []; requestDraw(); },
+      setTrail(points) { trailPoints = Array.isArray(points) ? points : []; requestDraw(); },
+      clearTrail() { trailPoints = []; requestDraw(); },
       checkRecipeMaterials: inputs => sampler.checkRecipeMaterials(selected, inputs),
       runComparison: config => runComparison(sampler, selected, config)
     };
