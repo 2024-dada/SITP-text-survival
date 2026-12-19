@@ -145,14 +145,130 @@
       return { experimentId:previous.id, version:previous.world.version, step:e.step, action, result:e.reason, status:e.status };
     }));
   }
-  function create() {
+  // 建局前调用只占下一局的预算，不写入正在观察的实验。
+  function pendingCount() {
+    const n = localStorage.getItem(PENDING_CALLS) ?? '0';
+    if (!/^\d+$/.test(n) || !Number.isSafeInteger(Number(n))) throw Error('预备调用次数异常，请核对本机存档。');
+    return Number(n);
+  }
+  function prepareFetch(url, init) {
+    return serial(async () => {
+      if (storageBlocked || pendingCallsInvalid || staleRaw !== null || inFlight()) throw Error('请先检查存档，或等待已有请求结束。');
+      const used = pendingCount(), limit = Number(value('call-budget'));
+      if (!Number.isSafeInteger(limit) || used >= limit) throw Error('已达调用上限。可在手动设置中调整。');
+      const token = { owner: WORKER_ID, sessionId:'prepare', revision:0, nonce:used + 1 };
+      setRequestLease(token);
+      heldRequest = token;
+      try {
+        localStorage.setItem(PENDING_CALLS, String(used + 1));
+        transientCalls = used + 1;
+        renderMetrics();
+        return await window.fetch(url, init);
+      } finally { releaseRequest(token); }
+    });
+  }
+
+  const levels = {none:'无预设技术',basic:'基础技术',intermediate:'中等技术',advanced:'较高技术'};
+  const reviews = {end:'结束后审查',step:'每步审查',interval:'定期审查',manual:'手动审查'};
+  const resources = Object.keys(LabCore.create({seed:1}).locations.camp.resources);
+  const proposalExample = {reply:'方案理由及尚需确认的问题', question:'可观察的研究问题', direction:'给求生者的任务，不透露答案', seed:1, maxSteps:20, resourceScale:1, wear:true, regeneration:false, techLevel:'none', carry:false, reviewMode:'end', frequency:5, quantities:{}};
+  function parseProposal(text) {
+    const parsed = LabAI.parseAction(text.trim().replace(/^\x60{3}(?:json)?\s*/i,'').replace(/\s*\x60{3}$/,''));
+    const p = parsed.value;
+    const whole = (x, max) => Number.isSafeInteger(x) && x >= 1 && x <= max;
+    if (!p || Object.keys(p).some(k => !Object.hasOwn(proposalExample,k)) ||
+      !['reply','question','direction'].every(k => typeof p[k] === 'string' && p[k].trim() && p[k].length <= 1500) ||
+      !Number.isSafeInteger(p.seed) || !whole(p.maxSteps,1000000) || !whole(p.frequency,1000000) ||
+      typeof p.resourceScale !== 'number' || !Number.isInteger(p.resourceScale * 10) ||
+      !['wear','regeneration','carry'].every(k => typeof p[k] === 'boolean') ||
+      !Object.hasOwn(levels,p.techLevel) || !Object.hasOwn(reviews,p.reviewMode) ||
+      !p.quantities || typeof p.quantities !== 'object' || Array.isArray(p.quantities) ||
+      Object.keys(p.quantities).some(key => !resources.includes(key))) {
+      throw Error('审查员返回的参数不完整或包含不支持的设置，请重新发送。');
+    }
+    LabCore.create(worldConfig(p));
+    return p;
+  }
+  function worldConfig(p) {
+    return {seed:p.seed,maxSteps:p.maxSteps,resourceScale:p.resourceScale,wear:p.wear,regeneration:p.regeneration,materialQuantities:p.quantities};
+  }
+  function planFields(p) {
+    return {'research-question':p.question,'research-direction':p.direction,'seed':p.seed,'action-budget':p.maxSteps,
+      'initial-resources':p.resourceScale,'enable-wear':p.wear,'enable-regeneration':p.regeneration,
+      'initial-tech-level':p.techLevel,'carry-experience':p.carry,'review-mode':p.reviewMode,'review-frequency':p.frequency,
+      'material-types-json':'','material-quantities-json':Object.keys(p.quantities).length ? JSON.stringify(p.quantities) : '',
+      'material-distribution-json':''};
+  }
+  function fillFields(values) {
+    for (const [id,v] of Object.entries(values)) {
+      if (typeof v === 'boolean') $(id).checked = v;
+      else $(id).value = v;
+    }
+  }
+  function describePlan(p) {
+    const amounts = Object.entries(p.quantities).map(([k,v]) => (LabCore.materials[k]?.name || k) + ' ' + v + ' 克');
+    return [p.question, '求生者任务：' + p.direction,
+      '种子 ' + p.seed + ' · 最多 ' + p.maxSteps + ' 步 · ' + levels[p.techLevel] + ' · ' + (p.carry ? '继承经验' : '不继承经验'),
+      '资源 ×' + p.resourceScale + ' · ' + (p.wear ? '有磨损' : '无磨损') + ' · ' + (p.regeneration ? '有限再生' : '不再生'),
+      '默认分布' + (amounts.length ? '，单独指定总量：' + amounts.join('、') : '') + ' · ' + (p.reviewMode === 'interval' ? '每 ' + p.frequency + ' 步审查' : reviews[p.reviewMode])].join('\n');
+  }
+  let proposal = null, planning = [];
+  function resetPlan() {
+    proposal = null; planning = [];
+    $('plan-dialog').textContent = $('plan-input').value = $('plan-summary').textContent = '';
+    $('plan-preview').hidden = $('plan-reset').hidden = true;
+    plain('plan-status','可以继续讨论下一局。');
+  }
+  $('plan-reset').onclick = resetPlan;
+  $('plan-input').oninput = () => { $('plan-start').disabled = !!value('plan-input').trim() || running || busy; };
+  $('plan-send').onclick = async () => {
+    if (running || busy) return;
+    const question = value('plan-input').trim();
+    if (!question) { plain('plan-status','先说说你想观察什么。'); return; }
+    busy = true; renderControls();
+    plain('plan-status','审查员正在整理实验参数…');
+    try {
+      const system = '你是实验设计审查员。依据研究者的问题和前轮意见，返回一个完整的 JSON 对象。只用下列字段，不能修改模型、预算或凭证。' +
+        JSON.stringify(proposalExample) + '。techLevel 选 none/basic/intermediate/advanced，reviewMode 选 end/step/interval/manual。' +
+        'seed 为整数，maxSteps 和 frequency 为正整数，resourceScale 在0至100之间，最多一位小数。quantities 只填写需要独立设置的材料总克数，非负整数；其他用默认值。可用材料：' +
+        JSON.stringify(Object.fromEntries(resources.map(k=>[k,LabCore.materials[k]?.name || k]))) +
+        '。默认不继承经验。reply 用简短中文说明假设和原因，有不确定处可追问并给出暂定方案。技术水平仅作为模型提示。未提供科学依据的量均属模拟。';
+      const turn = {role:'user',content:question};
+      const out = await request('judge', [{role:'system',content:system}, ...planning.slice(-12),turn], true);
+      const p = parseProposal(secretClean(out.text));
+      planning.push(turn,{role:'assistant',content:JSON.stringify(p)});
+      proposal = p;
+      plain('plan-dialog',planning.map((m,i)=>i%2 ? '审查员：'+JSON.parse(m.content).reply : '我：'+m.content).join('\n\n'));
+      $('plan-dialog').scrollTop = $('plan-dialog').scrollHeight;
+      plain('plan-summary',describePlan(p));
+      $('plan-input').value = '';
+      $('plan-input').placeholder = '继续修改，例如“少跑几步，其他不变”。';
+      $('plan-preview').hidden = $('plan-reset').hidden = false;
+      plain('plan-status','已填好新实验方案，可继续修改。准备已用 ' + transientCalls + ' 次调用，上限 ' + value('call-budget') + ' 次。开始后替换手动世界设置。');
+    } catch (e) { plain('plan-status','方案未更新：' + e.message); }
+    finally { busy = false; renderControls(); renderMetrics(); }
+  };
+  $('plan-start').onclick = () => {
+    if (!proposal || running || busy || value('plan-input').trim()) return;
+    try {
+      configReady('survivor');
+      if (proposal.reviewMode !== 'manual') configReady('judge');
+      if (pendingCount() >= Number(value('call-budget'))) throw Error('预算已用完，请先调整调用上限。');
+      if (session && !confirm('当前实验会保留在本机历史中。按方案新建并开始运行？')) return;
+      if (!create(proposal)) { plain('plan-status',$('run-status').textContent); return; }
+      resetPlan();
+      $('controls').scrollIntoView({block:'start'});
+      run();
+    } catch (e) { plain('plan-status',e.message); }
+  };
+  function create(plan = null) {
     if (busy || running) { plain('run-status', '请先暂停并等待请求结束。'); return false; }
     const maxSteps = Number($('action-budget').value), seed = Number($('seed').value), resourceScale = Number($('initial-resources').value);
     const budget = Number($('call-budget').value), freq = Number($('review-frequency').value);
     // 先记住研究者对新实验的选择：保存旧实验会把输入框回填成旧值。
-    const newDirection = value('research-direction');
-    const newTechLevel = value('initial-tech-level', value('tech-level', 'none'));
-    const newCarry = checked('carry-experience');
+    const newDirection = plan ? plan.direction : value('research-direction');
+    const newTechLevel = plan ? plan.techLevel : value('initial-tech-level', value('tech-level', 'none'));
+    const newCarry = plan ? plan.carry : checked('carry-experience');
     if (pendingCallsInvalid) { plain('run-status', '无法创建实验：存储异常尚未排除，请检查浏览器存储并刷新后重试'); return false; }
     const previous = session;
     try {
@@ -165,9 +281,11 @@
       if (diskText && (!disk || !disk.world || disk.world.version !== LabCore.VERSION)) preserveStale(diskText);
       if (!previous && disk) throw Error('本机已有未恢复的实验，先刷新或恢复后再新建或导出');
       if (disk && previous && disk.world && (score(disk.world) > score(previous.world) || (disk.revision || 0) > (previous.revision || 0) || (disk.nonce || 0) > (previous.diskNonce || 0))) throw Error('另一研究室页面已修改实验；已阻止覆盖，请先刷新核对');
-      if (!Number.isInteger(budget) || budget < 1 || !Number.isInteger(freq) || freq < 1) throw Error('调用上限和审查间隔必须是正整数');
-      const config = { seed, maxSteps, resourceScale, wear: checked('enable-wear'), regeneration: checked('enable-regeneration') };
-      for (const [id, key] of [['material-types-json','materialTypes'], ['material-quantities-json','materialQuantities'], ['material-distribution-json','materialDistribution'], ['materials-config','materialsConfig']]) {
+      transientCalls = pendingCount();
+      if (inFlight()) throw Error('请等待当前请求完成。');
+      if (!Number.isInteger(budget) || budget < 1 || (!plan && (!Number.isInteger(freq) || freq < 1))) throw Error('调用上限和审查间隔必须是正整数');
+      const config = plan ? worldConfig(plan) : { seed, maxSteps, resourceScale, wear: checked('enable-wear'), regeneration: checked('enable-regeneration') };
+      if (!plan) for (const [id, key] of [['material-types-json','materialTypes'], ['material-quantities-json','materialQuantities'], ['material-distribution-json','materialDistribution'], ['materials-config','materialsConfig']]) {
         const raw = value(id).trim();
         if (raw) { try { config[key] = JSON.parse(raw); } catch (_) { throw Error(id + ' 不是有效 JSON'); } }
       }
@@ -184,10 +302,13 @@
         localStorage.setItem(ARCHIVE, JSON.stringify(archives));
         archiveCache = archives;
       }
+      const fields = plan ? planFields(plan) : {};
+      const prior = Object.fromEntries(Object.entries(fields).map(([k,v])=>[k, typeof v === 'boolean' ? checked(k) : value(k)]));
+      fillFields(fields);
       const inheritedExperience = newCarry ? experienceFrom(previous) : [];
       const now = new Date();
-      session = { id:'LAB-' + now.toISOString().replace(/[-:.TZ]/g, '') + '-' + String(seed), created:now.toISOString(), world, initialWorld:clone(world), settings:{ direction:newDirection, techLevel:newTechLevel, carryExperience:newCarry }, inheritedExperience, reviews:[], chats:[], sources:clone(initialSources), notes:[], usage:{ calls:transientCalls, unmeasuredCalls:transientCalls, prompt:0, completion:0, knownReplies:0, unknownReplies:0 }, endReviewed:false, revision:0 };
-      if (!save()) { session = previous; throw Error('新实验未能保存，保留原实验'); }
+      session = { id:'LAB-' + now.toISOString().replace(/[-:.TZ]/g, '') + '-' + String(config.seed), created:now.toISOString(), world, initialWorld:clone(world), settings:{ direction:newDirection, techLevel:newTechLevel, carryExperience:newCarry }, inheritedExperience, reviews:[], chats:[], sources:clone(initialSources), notes:[], usage:{ calls:transientCalls, unmeasuredCalls:transientCalls, prompt:0, completion:0, knownReplies:0, unknownReplies:0 }, endReviewed:false, revision:0 };
+      if (!save()) { fillFields(prior); session = previous; throw Error('新实验未能保存，保留原实验'); }
       try { localStorage.setItem(PENDING_CALLS, '0'); } catch (_) { storageBlocked = true; throw Error('实验已保存，但预备调用计数未能清零；已暂停，请检查存储'); }
       transientCalls = 0; generation++; running = false;
       flag('world', 'ok', '已创建'); flag('resources', 'ok', '已初始化');
@@ -286,21 +407,25 @@
       } catch (error) { releaseRequest(heldRequest); throw error; }
     });
   }
-  async function request(role, messages) {
-    if (!session) throw Error('请先恢复或创建实验。');
+  async function request(role, messages, preparing = !session) {
     const conf = configReady(role);
-    if (!Number.isInteger(Number($('call-budget').value)) || callLeft() <= 0) throw Error('模型调用次数预算已用完，实验已暂停；可调整预算后继续。');
+    if (!Number.isInteger(Number($('call-budget').value)) || (preparing ? pendingCount() >= Number(value('call-budget')) : callLeft() <= 0)) throw Error('模型调用次数预算已用完，实验已暂停；可调整预算后继续。');
     const caller = requestSeq;
     try { if (heldRequest || inFlight()?.owner === WORKER_ID) { const error = new Error('本页已有调用正在进行；请等待其结束。'); error.code = 'LAB_CONTROL'; throw error; } } catch (e) { throw errorSafeControl(e); }
     flag(role === 'survivor' ? 'survivor' : 'review', 'pending', '等待响应');
     try {
       const result = await LabAI.chat(conf, secretClean(messages), { fetch:async (url, init, owner = 'chat') => {
+        if (preparing) return prepareFetch(url, init);
         const sent = await budgetedFetch(url, init, caller);
         return sent.response;
       }, credentials: Object.fromEntries(modes.map(key => [key, readModel(key).key])), onStatus: s => {
         if (s === 'start') flag(role === 'survivor' ? 'survivor' : 'review', 'pending', '等待响应');
       } });
       releaseRequest(heldRequest);
+      if (preparing) {
+        flag(role === 'survivor' ? 'survivor' : 'review', 'idle', '待机');
+        return result;
+      }
       addUsage(result, conf);
       if (session && inFlight()) throw Error('另一研究室页面正在调用模型；此结果未保存或推进世界，请等该调用结束并核对记录。');
       if (session && !save()) throw Error('模型用量未能保存，已暂停，未进行后续结算');
@@ -416,6 +541,8 @@
     plain('header-metrics', '实验 ' + (session ? session.id : '—') + ' · 模拟 ' + (session ? session.world.timeMinutes : '—') + ' 分钟 · 调用 ' + (u ? u.calls : transientCalls) + ' · Token ' + tokens + ' · ' + cost + ' · ' + (lastSaved ? '已保存' : '未保存'));
   }
   function renderControls() {
+    for (const id of ['plan-send','plan-input','plan-reset']) $(id).disabled = busy || running;
+    $('plan-start').disabled = busy || running || !!value('plan-input').trim();
     plain('header-status', running ? '运行中' : busy ? '处理中' : session ? '已暂停' : '等待开始');
     $('pause-btn').disabled = !running; $('run-btn').disabled = running || busy; $('step-btn').disabled = running || busy; $('start-btn').disabled = busy || running; $('new-btn').disabled = busy || running; $('restore-btn').disabled = busy || running; }
   let logSession, lastEvent, drawnSteps = 0;
@@ -555,7 +682,7 @@
     $(role + '-models-btn').addEventListener('click', async () => {
       if (busy || running) { plain(role + '-connection-status', '请先暂停并等待当前请求完成。'); return; }
       busy = true; renderControls();
-      try { const conf = readModel(role); if (!conf.base) throw Error('请填写 API 地址'); if (!Number.isInteger(Number($('call-budget').value)) || callLeft() <= 0) throw Error('模型调用预算已用完'); if (conf.key && conf.key.length < 8) throw Error('密钥少于 8 个字符，请检查或清空'); const list = await LabAI.models(conf, { fetch:async (url, init) => { const sent = await budgetedFetch(url, init, requestSeq); releaseRequest(sent.token); return sent.response; }, credentials: Object.fromEntries(modes.map(key => [key, readModel(key).key])) }); const dl = $(role + '-model-list'); dl.replaceChildren(...list.map(x => { const option = document.createElement('option'); option.value = x; return option; })); plain(role + '-connection-status', '获取到 ' + list.length + ' 个模型。'); }
+      try { const conf = readModel(role); if (!conf.base) throw Error('请填写 API 地址'); if (!Number.isInteger(Number($('call-budget').value)) || callLeft() <= 0) throw Error('模型调用预算已用完'); if (conf.key && conf.key.length < 8) throw Error('密钥少于 8 个字符，请检查或清空'); const list = await LabAI.models(conf, { fetch:async (url, init) => { if (!session) return prepareFetch(url, init); const sent = await budgetedFetch(url, init, requestSeq); releaseRequest(sent.token); return sent.response; }, credentials: Object.fromEntries(modes.map(key => [key, readModel(key).key])) }); const dl = $(role + '-model-list'); dl.replaceChildren(...list.map(x => { const option = document.createElement('option'); option.value = x; return option; })); plain(role + '-connection-status', '获取到 ' + list.length + ' 个模型。'); }
       catch (e) { plain(role + '-connection-status', '获取失败：' + e.message); }
       finally { if (session) save(); busy = false; renderControls(); }
     });

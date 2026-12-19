@@ -97,7 +97,8 @@ const mockScript = `(() => {
     }
     if (!body) return new Response(JSON.stringify({data:[{id:'survivor-test'}]}), {status:200,headers:{'Content-Type':'application/json'}});
     let content;
-    if (body.model === 'survivor-test') content = JSON.stringify({action:window.__mockActions.shift() || {type:'observe'},thought:'模拟决定'});
+    if (body.model === 'reviewer-test' && body.messages[0].content.includes('实验设计审查员')) content = JSON.stringify(window.__proposal);
+    else if (body.model === 'survivor-test') content = JSON.stringify({action:window.__mockActions.shift() || {type:'observe'},thought:'模拟决定'});
     else if (body.model === 'reviewer-test' && body.messages.some(m => m.content.includes('本次是与研究者讨论'))) content = '模拟审查员聊天回复：这是待核查的模拟记录。';
     else if (body.model === 'reviewer-test') content = JSON.stringify({items:[{severity:'黄色',step:1,description:'模拟审查意见',evidence:'行动记录',suggestion:'核对账目',priority:'P1'}]});
     else return new Response(JSON.stringify({error:{message:'未配置的模拟模型'}}), {status:400,headers:{'Content-Type':'application/json'}});
@@ -149,6 +150,39 @@ try {
     assert.deepEqual(exceptions, []);
     assert.deepEqual(blocked, []);
   });
+  await test('建局前测试连接、讨论修改方案、拒绝越权并按方案开局', async () => {
+    await set('judge-base-url',origin+'/mock-reviewer');
+    await set('judge-model','reviewer-test');
+    await set('judge-api-key',judgeKey);
+    await click('judge-test-btn');
+    await waitFor(()=>evaluate("document.getElementById('judge-connection-status').textContent.includes('连接成功')"),'建局前测试');
+    const draft = {reply:'可以对比采集次数',question:'材料有限时可以做绳吗',direction:'制作一根绳',seed:71,maxSteps:1,resourceScale:1,wear:true,regeneration:false,techLevel:'none',carry:false,reviewMode:'manual',frequency:3,quantities:{wood:500}};
+    const sendPlan = async (input,data) => {
+      await evaluate('window.__proposal='+js(data));
+      await set('plan-input',input);
+      await click('plan-send');
+      await waitFor(()=>evaluate("!document.getElementById('plan-send').disabled"),'审查员回复');
+    };
+    await sendPlan('试一下做绳',draft);
+    assert.equal(await saved(),null);
+    assert.equal(await evaluate("document.getElementById('plan-preview').hidden"),false);
+    await sendPlan('更改调用上限',{...draft,callBudget:5000});
+    assert.equal(await evaluate("document.getElementById('call-budget').value"),'50');
+    assert.equal(await evaluate("document.getElementById('plan-start').disabled"),true);
+    await sendPlan('木头减半',{...draft,quantities:{wood:250}});
+    assert.ok((await requests()).at(-1).body.messages.some(m=>m.content.includes('试一下做绳')));
+    assert.equal(await saved(),null);
+    await set('survivor-base-url',origin+'/mock-survivor');
+    await set('survivor-model','survivor-test');
+    await click('plan-start');
+    const s = await waitFor(async()=>{const x=await saved();return x?.world.steps===1 && x;},'按方案开始');
+    assert.equal(s.world.config.materialQuantities.wood,250);
+    assert.equal(s.settings.direction,draft.direction);
+    assert.equal(s.usage.calls,5);
+  });
+  await evaluate("localStorage.removeItem('olorua.lab.session.v1');window.__wasPlanner=true");
+  await command('Page.reload',{},pageSession);
+  await waitFor(()=>evaluate("!window.__wasPlanner && !!window.LabCore && document.readyState==='complete'"),'重载');
   await test('创建实验并自动保存', async () => {
     await set('research-question', '模拟采集及加工测试');
     await set('review-mode', 'manual');

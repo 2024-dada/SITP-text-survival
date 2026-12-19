@@ -256,3 +256,12 @@ html { scroll-padding-top: 90px; }
 #report-output:empty { display: none; }
 @media(max-width: 900px) { .pair { grid-template-columns: 1fr; } }
 @media(max-width: 540px) { .connections { grid-template-columns: 1fr; } .bench .panel { padding: 12px; } }
+
+#planner { margin-top: 10px; }
+.plan-row { display:flex; align-items:stretch; gap:10px; }
+.plan-row textarea { margin:0; flex:1; min-width:0; }
+#plan-dialog:not(:empty), #plan-summary { white-space:pre-wrap; overflow-wrap:anywhere; font-size:14px; padding:12px; margin-bottom:10px; background:#0c1718; border-radius:6px; }
+#plan-dialog { max-height:185px; overflow:auto; }
+#plan-reset { margin-top:8px; }
+#planner [hidden] { display:none; }
+@media(max-width:640px){.plan-row{flex-direction:column}}

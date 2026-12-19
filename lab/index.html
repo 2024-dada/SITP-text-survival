@@ -33,8 +33,22 @@
               <div class="field-pair"><div><label for="judge-input-price">输入单价 ¥/百万 token</label><input id="judge-input-price" type="number" min="0" step="0.01" placeholder="未知留空"></div><div><label for="judge-output-price">输出单价 ¥/百万 token</label><input id="judge-output-price" type="number" min="0" step="0.01" placeholder="未知留空"></div></div></details>
               <label class="check"><input id="judge-thinking" type="checkbox"> 启用 thinking</label><label for="judge-knowledge">知识与审查依据</label><textarea id="judge-knowledge" rows="3" placeholder="审查员可使用的知识（可选）"></textarea>
 </details></section></div>
-<p class="hint">先测试两个模型，再新建实验并点「单步」。密钥仅本页使用，请核实地址。模型调用可能收费。</p>
-<details class="config-details"><summary>实验任务、调用上限与其他设置</summary>
+<p class="hint">填好两个模型后，直接告诉审查员想研究什么。密钥仅本页使用，请核实地址。讨论和测试也计入调用次数，可能收费。</p>
+<section id="planner" class="panel">
+  <h3>和审查员定实验</h3>
+  <div id="plan-dialog" aria-live="polite"></div>
+  <div class="plan-row">
+    <textarea id="plan-input" rows="2" maxlength="1800" aria-label="研究问题或修改意见" placeholder="比如：我想看看木头少的时候，AI 还能不能做出工具。"></textarea>
+    <button id="plan-send" type="button">让审查员填参数</button>
+  </div>
+  <p class="hint" role="status" id="plan-status">可以反复讨论。这里只准备新实验，不会改动当前实验。</p>
+  <div id="plan-preview" hidden>
+    <p id="plan-summary"></p>
+    <button type="button" class="primary" id="plan-start">按方案开始新实验</button>
+  </div>
+  <button type="button" id="plan-reset" hidden>重新讨论</button>
+</section>
+<details class="config-details"><summary>手动设置实验与调用上限</summary>
             <label for="research-question">研究问题</label><textarea id="research-question" rows="3" placeholder="例如：不同资源条件下，求生者会如何选择行动？"></textarea>          <section class="panel" id="setup">            <label for="research-direction">研究方向</label><input id="research-direction" type="text" placeholder="例如：石材加工与工具磨损">
             <label for="initial-tech-level">初始技术水平</label><select id="initial-tech-level"><option value="none">未预设技术</option><option value="basic">基础技术</option><option value="intermediate">中等技术</option><option value="advanced">较高技术</option></select><p class="hint">技术水平是实验条件，不代表消除了模型原有知识。</p>
             <div class="field-pair"><div><label for="seed">世界种子</label><input id="seed" type="number" value="1" step="1"></div><div><label for="action-budget">行动数预算</label><input id="action-budget" type="number" value="50" min="1" step="1"></div></div>
