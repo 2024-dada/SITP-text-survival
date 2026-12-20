@@ -81,7 +81,7 @@ for (const page of PAGES) {
     ok(await evaluate("Array.from(document.querySelectorAll('input[type=password]')).every(k=>k.dataset.pd==='1')"),'全部 Key 输入框已接线');
     ok(await evaluate("document.querySelectorAll('#pd-provider option').length>=20 && !!document.querySelector('[data-provider=moonshot]')"),'Kimi 和其他服务商可选');
     if (page.path === '/crafting/') {
-      ok(await evaluate("window.LabCrafting && /^lab-crafting-/.test(window.LabCrafting.VERSION) && !!document.getElementById('craft-simulate-btn') && !!document.getElementById('craft-preview-btn') && !!document.getElementById('craft-graph')").catch(() => false), 'crafting 试跑/预览/依赖图已接入（版本号不写死，避免升级就误报）');
+      ok(await evaluate("window.LabCrafting && /^lab-crafting-/.test(window.LabCrafting.VERSION) && !!document.getElementById('learn') && !!document.getElementById('studio') && !document.querySelector('#craft-simulate-btn,#trial-load-harpoon,#trial-run-btn') && !!document.getElementById('craft-preview-btn') && !!document.getElementById('craft-graph')").catch(() => false), 'crafting 教程/自由对话/预览/依赖图已接入（版本号不写死，避免升级就误报）');
       ok(await evaluate("!!document.getElementById('judge-onboard-btn') && !!document.getElementById('advanced-settings') && !!document.getElementById('judge-onboarding-status')").catch(() => false), '审查员认识环节与折叠高级设置已接入');
     }
   }

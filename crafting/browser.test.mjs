@@ -172,6 +172,42 @@ try {
     assert.deepEqual(blocked, []);
   });
 
+  await test('只读教程、空白创作、材料累加和初始总量预设', async () => {
+    assert.equal(await evaluate("document.getElementById('craft-id').value"),'');
+    assert.equal(await evaluate("document.querySelector('#practice-now,#craft-simulate-btn,#trial-load-harpoon,#trial-run-btn')===null"),true);
+    await click('learn');
+    for(let i=1;i<8;i++) await click('next');
+    assert.equal(await evaluate("document.getElementById('progress').value"),8);
+    assert.equal(await evaluate("document.getElementById('craft-id').value"),'');
+    await click('visit');
+    await click('resume-lesson');
+    await click('lesson-close');
+    assert.equal(await evaluate("document.getElementById('craft-picker').options.length"),1);
+    await set('craft-id','mat');
+    await set('craft-name','编织垫');
+    await evaluate("for (const [key,n] of [['fiber',5],['bark',4]]) for(let i=0;i<n;i++) document.querySelector('[data-material='+key+']').click()");
+    await evaluate("for (const [id,v] of [['amount',1500],['time',35]]) {const el=document.getElementById('craft-'+id);el.value=v;el.dispatchEvent(new Event('input',{bubbles:true}))}");
+    await click('craft-balance');
+    await click('craft-check-btn');
+    assert.equal(await evaluate("document.getElementById('craft-waste').value"),'300');
+    assert.match(await evaluate("document.getElementById('craft-check-output').textContent"),/无结算阻断项/);
+    await set('craft-picker','');
+    await set('craft-recipe',JSON.stringify({inputs:{vine:1600,cord:400,branch:600},amount:2200,waste:400,time:55}));
+    await evaluate("document.querySelector('[data-material=vine]').click()");
+    assert.equal(await evaluate("JSON.parse(document.getElementById('craft-recipe').value).inputs.vine"),1800);
+    await set('craft-recipe',JSON.stringify({inputs:{vine:1600,cord:400,branch:600},amount:2200,waste:400,time:55}));
+    await evaluate("document.querySelector('#stock-fields').parentElement.open=true");
+    await evaluate('new Promise(resolve => setTimeout(resolve, 50))');
+    await click('weave-kit');
+    await evaluate("document.querySelector('#stock-fields input').value='0'");
+    await click('apply-stock');
+    assert.equal(await evaluate("JSON.parse(document.getElementById('material-quantities-json').value).fiber"),8000);
+    assert.equal(await evaluate("JSON.parse(document.getElementById('material-quantities-json').value).wood"),0);
+    assert.equal(await evaluate("JSON.parse(document.getElementById('material-quantities-json').value).stone === undefined"),true);
+    await evaluate("document.querySelector('#stock-fields').parentElement.open=false");
+    await set('material-quantities-json','');
+  });
+
   await test('Crafting 工作台有清晰三步结构、移动导航和响应式排版', async () => {
     const structure = await evaluate(`(() => {
       const s=document.getElementById('crafting');
@@ -195,16 +231,13 @@ try {
     assert.ok(await evaluate("Array.from(document.querySelectorAll('#crafting .craft-card')).every(c => c.scrollWidth <= c.clientWidth + 1)"),'手机配方卡片溢出');
     await command('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false},pageSession);
   });
-  await test('Olorua 3D 选点与藤蔓鱼叉 0 费用对照正常渲染且无异常', async () => {
+  await test('3D 选点核对当前配方材料', async () => {
     assert.equal(await evaluate("typeof window.OloruaIsland3D === 'object' && !!document.getElementById('island-3d-canvas')"), true);
-    await click('trial-load-harpoon');
+    await click('island-3d-fish');
     const info = await evaluate("document.getElementById('island-3d-info').textContent");
     const mats = await evaluate("document.getElementById('island-3d-materials').textContent");
-    const out = await evaluate("document.getElementById('trial-3d-output').textContent");
     assert.ok(info.includes('插值海拔') && info.includes('最近鱼点'), '3D 选点环境信息缺失：' + info);
     assert.ok(mats.includes('branch') && mats.includes('vine'), '周边原料核对缺失：' + mats);
-    assert.ok(out.includes('对照组 · 徒手') && out.includes('无回收绳') && out.includes('藤蔓回收鱼叉'), '三方对照结果缺失：' + out);
-    assert.equal(await evaluate("document.getElementById('craft-id').value"), 'vine_harpoon');
   });
   await test('粘贴密钥先选择平台，选择前不查旧平台余额，取消清空新密钥', async () => {
     const count = (await requests()).length;
@@ -271,6 +304,17 @@ try {
     await set('judge-api-key',judgeKey);
     await click('judge-test-btn');
     await waitFor(()=>evaluate("document.getElementById('judge-connection-status').textContent.includes('连接成功')"),'建局前测试');
+    await click('floating-judge-btn');
+    assert.equal(await evaluate("document.getElementById('studio').open"),true);
+    await set('thought','我想创造一张会漂浮的垫子');
+    await click('speak');
+    await waitFor(()=>evaluate("!document.getElementById('speak').disabled"),'自由回复');
+    assert.match((await requests()).at(-1).body.messages[0].content,/自由对话/);
+    assert.equal(await evaluate("document.querySelectorAll('#messages article').length"),3);
+    await click('studio-close');
+    await click('open-chat-from-bench');
+    assert.equal(await evaluate("document.querySelectorAll('#messages article').length"),3);
+    await click('studio-close');
     const draft = {reply:'可以对比采集次数',question:'材料有限时可以做绳吗',direction:'制作一根绳',seed:71,maxSteps:1,resourceScale:1,wear:true,regeneration:false,techLevel:'none',carry:false,reviewMode:'manual',frequency:3,quantities:{wood:500}};
     const sendPlan = async (input,data) => {
       await evaluate('window.__proposal='+js(data));
@@ -312,7 +356,7 @@ try {
     const s = await waitFor(async()=>{const x=await saved();return x?.world.steps===1 && x;},'按方案开始');
     assert.equal(s.world.config.materialQuantities.wood,250);
     assert.equal(s.settings.direction,draft.direction);
-    assert.equal(s.usage.calls,10);
+    assert.equal(s.usage.calls,11,'含建局前的一次自由对话');
     assert.equal(s.world.locations.camp.resources.wood,250);
     assert.equal(s.world.products.trial_pack.gatherMinutesSaved,3);
     assert.equal(s.crafting[0].status,'草稿');
@@ -535,7 +579,7 @@ try {
 
   await test('端到端完整创造新物品（藤蔓鱼叉）：3D选点→建局→采集→制造→轨迹→定稿→导出评估包', async () => {
     await freshSession({ maxSteps: 5, reviewMode: 'manual' });
-    await click('trial-load-harpoon');
+    await click('island-3d-fish');
     const harpoon = { id:'vine_harpoon', name:'藤蔓回收鱼叉', inputs:{ branch:600, vine:200 }, amount:700, waste:100, time:30, effect:'近岸插鱼可回收' };
     await evaluate('document.getElementById("products-json").value=' + js(JSON.stringify({ vine_harpoon: harpoon })));
     await click('new-btn');
@@ -649,7 +693,7 @@ try {
   await test('crafting 工作台：检查给意见、双方确认定稿、一键导出不被系统拦截', async () => {
     await freshSession();
     assert.equal(await evaluate("typeof window.LabCrafting === 'object' && window.LabCrafting.VERSION === 'lab-crafting-1.2.0'"), true, 'crafting 接口未加载');
-    await set('craft-picker','base:fish_trap');
+    await set('craft-recipe',JSON.stringify({inputs:{vine:1600,cord:400,branch:600},amount:2200,waste:400,time:55}));
     assert.equal(await evaluate("document.querySelectorAll('.craft-row').length"),3);
     await set('craft-amount','2100');
     await click('craft-balance');
@@ -707,28 +751,8 @@ try {
     await set('craft-recipe', JSON.stringify({ inputs:{ fiber:1000 }, amount:800, waste:200, time:30, category:'容器', tags:['试验'], effect:'盛放' }));
     await click('craft-preview-btn');
     const preview = await evaluate("document.getElementById('craft-source-preview').value");
-    assert.ok(preview.includes('lab-crafting') && preview.includes('category:"容器"') && preview.includes('effect:"盛放"'), '源码预览缺元数据：' + preview.slice(0,120));
-    // 功能优化：试跑验证不改动本局
-    await freshSession();
-    const before = await evaluate("JSON.stringify(window.LabCore.perceive(JSON.parse(localStorage.getItem('olorua.lab.session.v1')).world))");
-    await set('craft-id', 'sim_item');
-    await set('craft-name', '试跑物');
-    await set('craft-recipe', JSON.stringify({ inputs:{ fiber:1000 }, amount:800, waste:200, time:25 }));
-    await click('craft-simulate-btn');
-    const simText = await evaluate("document.getElementById('craft-check-output').textContent");
-    assert.ok(simText.includes('克隆世界') && simText.includes('账本'), '试跑结果未显示：' + simText);
-    const after = await evaluate("JSON.stringify(window.LabCore.perceive(JSON.parse(localStorage.getItem('olorua.lab.session.v1')).world))");
-    assert.equal(before, after, '试跑改动了本局世界');
     // 内容优化：依赖图与效果链可见
     assert.ok((await evaluate("document.getElementById('craft-graph').textContent")).includes('依赖边'), '依赖图未渲染');
-    // 工具门槛：缺工具时明确报告缺什么，不再把“缺工具”显示成配方不可行
-    await set('craft-id', 'needs_tool');
-    await set('craft-name', '需工具物');
-    await set('craft-recipe', JSON.stringify({ inputs:{ fiber:1000 }, amount:800, waste:200, time:30, tool:{ kind:'cutting', min:5 } }));
-    await click('craft-simulate-btn');
-    const needTool = await evaluate("document.getElementById('craft-check-output').textContent");
-    assert.ok(needTool.includes('账本未结算'));
-    assert.ok(needTool.includes('缺少合格工具') && needTool.includes('需要工具') && needTool.includes('cutting'), '缺工具未明确提示：' + needTool);
     // 有合格工具时自动带上并试跑成功（浏览器内 API 验证）
     const toolSim = await evaluate(`(() => {
       const w = LabCore.create({ seed: 31, wear: 0 });
@@ -979,8 +1003,10 @@ try {
       const secondState = await secondPage(`JSON.stringify({status:document.getElementById('run-status').textContent, requests:window.__mockRequests.length, lease:localStorage.getItem('olorua.lab.in-flight-call'), saved:JSON.parse(localStorage.getItem(${js(sessionKey)})).usage})`);
       assert.equal((await saved()).usage.calls, oldCalls, '第二页在调用中又扣预算:' + secondState);
       assert.equal(await secondPage("window.__mockRequests.length"), 0, '第二页未受调用中保护');
+      await secondPage("document.getElementById('action-budget').value='60'; document.getElementById('save-btn').click()");
+      assert.equal(await secondPage("document.getElementById('status-storage').dataset.state"), 'error', '第二页必须阻止覆盖保存');
       await set('action-budget', '60'); await click('save-btn');
-      assert.equal(await evaluate("document.getElementById('status-storage').dataset.state"), 'error', '调用中的保存未阻止');
+      assert.equal(await evaluate("document.getElementById('status-storage').dataset.state"), 'ok', '持有调用锁的本页应能保存');
       assert.equal((await saved()).world.config.maxSteps, old.world.config.maxSteps, '另一实验运行时改写了配置');
       await releaseRequest();
       const current = await waitFor(async () => { const s = await saved(); return s?.world.steps === 1 && s?.usage.unmeasuredCalls === 0 && s?.usage.calls === oldCalls && s; }, '第一页调用完成' 
