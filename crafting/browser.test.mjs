@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 // 与其他浏览器检查同一个找法：CHROME 环境变量优先，其次 Linux Chrome、Windows Chrome、Edge；可用 CHROME 指定路径
 const edgePath = [process.env.CHROME, '/usr/bin/google-chrome', 'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].filter(Boolean).find(p => existsSync(p));
 if (!edgePath) { console.error('未找到 Chrome/Edge（可用环境变量 CHROME 指定浏览器路径）'); process.exit(2); }
-const names = ['index.html', 'style.css', 'materials.js', 'core.js', 'crafting.js', 'ai.js', 'report.js', 'island3d.js', 'verification.js', 'verification-ui.js', 'tour.js', 'app.js', 'balance.js'];
+const names = ['index.html', 'style.css', 'materials.js', 'core.js', 'crafting.js', 'ai.js', 'report.js', 'island3d.js', 'verification.js', 'verification-ui.js', 'tour.js', 'app.js', 'balance.js', 'dedup-ui.js', 'shared/validator.js', 'shared/dedupe.js', 'shared/catalog.json', 'shared/aliases.json', 'shared/ranges.json', 'shared/gaps.json', 'shared/unit-mass.json', 'shared/candidates/batch-01.json'];
 const files = new Map(await Promise.all(names.map(async name => [name, await readFile(new URL(name, import.meta.url))])));
 // lab 页面通过 ../ 引用全站统一的识别脚本和岛屿底图，测试服务器需要把它们映射到根路径。
 for (const rootName of ['provider-detect.js', 'provider-autofill.js', 'data.js']) files.set('/' + rootName, await readFile(new URL('../' + rootName, import.meta.url)));
