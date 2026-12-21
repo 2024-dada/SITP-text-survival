@@ -6,18 +6,36 @@
   <meta name="color-scheme" content="dark light">
   <title>Olorua Crafting · 物品设计与测试</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='29' fill='%23172c22' stroke='%23b9de9f' stroke-width='3'/%3E%3Ctext x='32' y='44' text-anchor='middle' font-family='serif' font-size='36' fill='%23b9de9f'%3EO%3C/text%3E%3C/svg%3E">
-  <link rel="stylesheet" href="style.css?v=20261220c">
+  <link rel="stylesheet" href="style.css?v=20261220d">
   <script defer src="../provider-detect.js?v=20261220"></script><script defer src="../provider-autofill.js?v=20261220"></script><script defer src="materials.js?v=20261220"></script>
   <script defer src="core.js?v=20261220"></script>
   <script defer src="crafting.js?v=20261220"></script>
-  <script defer src="ai.js?v=20261220c"></script>
+  <script defer src="ai.js?v=20261220d"></script>
   <script defer src="report.js?v=20261220"></script>
   <script defer src="../data.js?v=20261220"></script>
   <script defer src="island3d.js?v=20261220"></script>
-  <script defer src="app.js?v=20261220c"></script>
+  <script defer src="tour.js?v=20261220d"></script>
+  <script defer src="app.js?v=20261220d"></script>
 <script defer src="balance.js?v=20261220"></script>
 </head>
 <body>
+<dialog id="tour" aria-labelledby="welcome-title">
+  <section id="welcome">
+    <small>OLORUA　 /　 CRAFTING</small>
+    <h1 id="welcome-title">需要先看教程吗？</h1>
+    <p>看看一份填好的编织垫设计，或直接进入自己的工作台。</p>
+    <div class="tour-actions"><button class="primary" id="begin-tour">查看完整范例</button><button id="skip-tour">直接进入创作</button></div>
+  </section>
+  <section id="lesson" hidden>
+    <header class="tour-top"><strong>Olorua　/　只读范例</strong><span>浅红色为示范填写内容</span><button id="tour-back">返回入口</button></header>
+    <div class="shell bench">
+      <h1 id="lesson-title" tabindex="-1">编织垫 · 完整创作范例</h1>
+      <p>以下是同一件作品从连接模型到导出的完整页面。材料与参数为模拟设定，模型配置和双方意见仅作示意。不会调用模型或写入你的存档。</p>
+      <div id="tour-screen"></div>
+      <footer class="tour-actions"><button id="finish-tour" class="primary">进入创作 →</button></footer>
+    </div>
+  </section>
+</dialog>
   <header class="topbar">
     <a class="brand" href="#top" aria-label="Olorua Crafting 首页"><span class="brand-mark" aria-hidden="true">O<span>✳</span></span><span>OLORUA <strong>Crafting</strong></span></a>
     <nav class="top-nav" aria-label="页面导航"><a href="../index.html">← 生存主站</a><a href="#island-3d-lab">3D 主视图</a><a href="#crafting">工作台</a><a href="#controls">日志</a><a href="#records">导出</a></nav>
@@ -28,13 +46,7 @@
 <section id="guide">
 <h1 id="hero-title">Olorua 物品创作工作台</h1>
 <p>从一个想法开始。自己设计物品，或和审查员一起想想还能做什么。</p>
-<div class="start-actions"><button class="primary" type="button" data-ask>和审查员自由聊</button><button type="button" id="learn">看完整教程 · 编织垫</button><a href="#craft-recipe-title">直接创作 →</a></div>
-<section hidden id="lesson" aria-label="编织垫创作教程">
-  <div class="lesson-head"><span id="chapter"></span><button type="button" id="lesson-close">收起教程</button></div>
-  <progress id="progress" max="8"></progress>
-  <div aria-live="polite"><h2 id="lesson-title"></h2><p id="lesson-body"></p><strong id="lesson-result"></strong></div>
-  <div class="start-actions"><button type="button" id="prev">上一步</button><button type="button" class="primary" id="next">下一步</button><button type="button" data-ask>问问这一步</button><a id="visit">去对应位置 →</a></div>
-</section>
+<div class="start-actions"><button class="primary" type="button" data-ask>和审查员自由聊</button><button type="button" id="learn">查看完整范例 · 编织垫</button><a href="#craft-recipe-title">直接创作 →</a></div>
 <dialog id="studio" aria-labelledby="studio-title">
   <header><strong id="studio-title">审查员 · 自由对话</strong><button type="button" id="forget">清空对话</button><button type="button" id="studio-close">返回工作台 ×</button></header>
   <div id="messages" role="log" aria-live="polite"></div>
@@ -272,7 +284,7 @@
     </div>
   </div>
 </section>
-<button type="button" id="resume-lesson" hidden>返回教程 ↑</button><button type="button" class="primary floating-judge-btn" id="floating-judge-btn" data-ask aria-label="打开全屏审查员聊天室">💬 问审查员</button><details class="config-details" id="advanced-settings"><summary>高级设置（默认即可，一般不用改）</summary>
+<button type="button" class="primary floating-judge-btn" id="floating-judge-btn" data-ask aria-label="打开全屏审查员聊天室">💬 问审查员</button><details class="config-details" id="advanced-settings"><summary>高级设置（默认即可，一般不用改）</summary>
   <p class="hint">以下参数已按默认值填好：知识条件 A（最少提示）、未预设技术、启用工具磨损、不启用有限储备再生、不继承经验、默认不允许干预、实验结束后审查。只有需要改变实验条件时才展开；世界初始化参数在新建实验时生效。世界不结算食物、水和体力，不能用于判断生存能力。</p>
   <div class="split-content">
     <section class="panel"><h3>求生者模型参数</h3>

@@ -1915,37 +1915,6 @@
       $('plan-input').focus();
     };
   }
-  const chapters = [
-    ['从需求出发','假设露营时需要把随身物品与地面隔开。我们想编一张能卷起来的垫子，先确定可检查的目标：能否做出一张垫子并放进背包？','目标 · 编织垫。防潮和舒适度尚无规则验证。','step-1'],
-    ['观察哪里有材料','在第 2 步点选岛上一个位置，读周围的植物纤维信息。选纤维做垫面，选树皮做边条。地图上的线索不保证背包里有这些材料。','材料 · 植物纤维和树皮。以下用量与时间均为模拟值。','step-2'],
-    ['把材料变成配方','在空白工作台填写名称“编织垫”和内置编号 mat。点植物纤维 5 次、树皮 4 次，或直接修改克数。本例沿用内置规则，教程不会代填。','植物纤维 1000 克 ＋ 树皮 800 克 ＝ 原料 1800 克。','craft-recipe-title'],
-    ['算清每一克的去向','填成品 1500 克、耗时 35 分钟，点“计算废料”。用途填“铺放随身物品”。点“检查配方”，如有差额先核对数字。','1800 克原料 → 1500 克编织垫 ＋ 300 克废料。检查通过只说明配方数据符合要求。','craft-amount'],
-    ['让求生者知道目标','需要实际运行时，在第 1 步配置求生者和审查员。展开“高级设置”，在“实验条件 → 研究方向”填入“收集植物纤维和树皮，制作编织垫 mat”。再到第 4 步新建实验，回工作台保存草案。若已有实验，请先导出当前设计，换局后按第 3、4 步重新填写。','本例使用内置 mat。自创配方保存为草案后，不会自动变成世界规则。模型调用可能收费。','research-direction'],
-    ['跟着行动记录看制造过程','点“单步”，逐次看求生者去了哪里、采集了多少。背包凑齐纤维 1000 克和树皮 800 克后，查看是否出现制作 mat 的成功记录。缺料时先看采集和移动记录。','本地规则核对（种子 1） · 采集纤维 → 采集树皮 → 制造 mat，背包新增 1500 克编织垫。求生者可能选择不同的行动。','ai-log-title'],
-    ['确认做到了什么','请审查员核对制造记录和质量账。即使背包里有垫子，也不能据此宣称已经验证防潮。若没有成功制造，保留草稿并讨论原因。','只有研究者和审查员都明确同意，才勾选双方确认并保存状态。','step-5'],
-    ['把设计交给组员','在第 5 步导出评估包。把名称、配方、制造记录和仍待验证的用途交给组员。未定稿也可导出，接入主世界还需另审。','你已经走完编织垫的创作过程。下一件想做什么？可以直接和审查员聊。','craft-export-title']
-  ];
-  let chapter = 0;
-  function teach(index) {
-    $('resume-lesson').hidden = true;
-    chapter = index;
-    const [title,body,result,anchor] = chapters[index];
-    $('lesson').hidden = false;
-    plain('chapter','编织垫  /  ' + (index+1) + ' 共 ' + chapters.length + ' 步');
-    $('progress').value = index+1;
-    plain('lesson-title',title);
-    plain('lesson-body',body);
-    plain('lesson-result',result);
-    $('visit').href = '#' + anchor;
-    $('prev').disabled = !index;
-    plain('next',index === chapters.length-1 ? '从头看' : '下一步 →');
-    $('lesson').scrollIntoView({block:'nearest'});
-  }
-  $('learn').onclick = () => teach(chapter);
-  $('prev').onclick = () => teach(chapter-1);
-  $('next').onclick = () => teach((chapter+1)%chapters.length);
-  $('lesson-close').onclick = () => { document.getElementById('resume-lesson').hidden = true; document.getElementById('lesson').hidden = true; $('learn').focus(); };
-
   const studio = $('studio'), thought = $('thought'), historyFree = [];
   let conversationEndpoint;
   function bubble(role,content) {
@@ -1960,14 +1929,6 @@
     bubble('assistant','今天想创造什么？可以从一个麻烦、一种材料，甚至一个大胆的幻想开始。我可以和你一起发散想法，也可以按工作台上的实际情况带你走下一步。');
   }
   welcome();
-  $('visit').onclick = () => {
-    if (chapter === 4) $('advanced-settings').open = true;
-    $('resume-lesson').hidden = false;
-  };
-  $('resume-lesson').onclick = () => {
-    $('resume-lesson').hidden = true;
-    teach(chapter);
-  };
   $('open-chat-from-bench').onclick = openStudio;
   function openStudio() {
     studio.showModal();
@@ -2016,7 +1977,7 @@
     try {
       const point = island3d?.getSelected();
       const context = {
-        教程:$('lesson').hidden ? null : chapters[chapter].slice(0,3),
+        教程: "进站可选择查看编织垫的完整只读范例，浅红色为示范填写内容，页底进入创作。",
         选点:point && [point.zoneName,point.biome,point.x,point.z],
         材料: Object.fromEntries(Object.entries(LabCore.materials).map(([k,v])=>[k,v.name])),
         当前配方:value('craft-recipe'),名称:value('craft-name'),编号:value('craft-id'),

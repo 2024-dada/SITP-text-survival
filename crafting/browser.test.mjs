@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 // 与其他浏览器检查同一个找法：CHROME 环境变量优先，其次 Linux Chrome、Windows Chrome、Edge；可用 CHROME 指定路径
 const edgePath = [process.env.CHROME, '/usr/bin/google-chrome', 'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].filter(Boolean).find(p => existsSync(p));
 if (!edgePath) { console.error('未找到 Chrome/Edge（可用环境变量 CHROME 指定浏览器路径）'); process.exit(2); }
-const names = ['index.html', 'style.css', 'materials.js', 'core.js', 'crafting.js', 'ai.js', 'report.js', 'island3d.js', 'app.js', 'balance.js'];
+const names = ['index.html', 'style.css', 'materials.js', 'core.js', 'crafting.js', 'ai.js', 'report.js', 'island3d.js', 'tour.js', 'app.js', 'balance.js'];
 const files = new Map(await Promise.all(names.map(async name => [name, await readFile(new URL(name, import.meta.url))])));
 // lab 页面通过 ../ 引用全站统一的识别脚本和岛屿底图，测试服务器需要把它们映射到根路径。
 for (const rootName of ['provider-detect.js', 'provider-autofill.js', 'data.js']) files.set('/' + rootName, await readFile(new URL('../' + rootName, import.meta.url)));
@@ -175,13 +175,37 @@ try {
   await test('只读教程、空白创作、材料累加和初始总量预设', async () => {
     assert.equal(await evaluate("document.getElementById('craft-id').value"),'');
     assert.equal(await evaluate("document.querySelector('#practice-now,#craft-simulate-btn,#trial-load-harpoon,#trial-run-btn')===null"),true);
-    await click('learn');
-    for(let i=1;i<8;i++) await click('next');
-    assert.equal(await evaluate("document.getElementById('progress').value"),8);
+    assert.equal(await evaluate("document.getElementById('tour').open"),true);
+    await click('skip-tour');
+    assert.equal(await evaluate("document.getElementById('tour').open"),false);
+    await evaluate("window.__tourBeforeReload=true");
+    await command('Page.reload',{},pageSession);
+    await waitFor(()=>evaluate("!window.__tourBeforeReload && document.readyState==='complete' && document.getElementById('tour').open"),'再次进站仍可选择');
+    await click('begin-tour');
+    assert.equal(await evaluate("document.querySelectorAll('[data-field=stock-fields] .tour-line').length"),18);
+    assert.equal(await evaluate("document.querySelectorAll('#tour-screen .tour-value:empty').length"),0);
+    assert.equal(await evaluate("document.querySelectorAll('#tour-screen button:enabled').length"),0);
+    assert.equal(await evaluate("document.querySelectorAll('#tour-screen .step-banner').length"),5);
+    assert.equal(await evaluate("document.querySelectorAll('#tour-screen input,#tour-screen textarea,#tour-screen select,#tour-screen [id]').length"),0);
+    assert.equal(await evaluate("document.querySelector('[data-field=craft-id]').textContent"),'mat');
+    assert.equal(await evaluate("getComputedStyle(document.querySelector('[data-field=craft-amount]')).color"),'rgb(255, 180, 180)');
+    assert.equal(await evaluate("document.querySelector('[data-field=craft-waste]').textContent"),'300');
+    assert.equal(await evaluate("document.querySelector('[data-field=craft-amount]').textContent"),'1500');
+    assert.equal(await evaluate("document.getElementById('finish-tour').getBoundingClientRect().top > document.querySelector('[data-field=records]').getBoundingClientRect().bottom"),true);
+    for (const width of [360,1440]) {
+      await command('Emulation.setDeviceMetricsOverride',{width,height:800,deviceScaleFactor:1,mobile:false},pageSession);
+      assert.equal(await evaluate("document.getElementById('tour').scrollWidth<=innerWidth+2"),true,'范例超宽 '+width);
+    }
+    await click('finish-tour');
+    assert.equal(await evaluate("document.getElementById('tour').open"),false);
     assert.equal(await evaluate("document.getElementById('craft-id').value"),'');
-    await click('visit');
-    await click('resume-lesson');
-    await click('lesson-close');
+    await set('craft-name','保留我的设计');
+    await click('learn');
+    assert.equal(await evaluate("document.getElementById('tour-screen').textContent.includes('保留我的设计')"),false);
+    await click('tour-back');
+    await click('skip-tour');
+    assert.equal(await evaluate("document.getElementById('craft-name').value"),'保留我的设计');
+    await set('craft-name','');
     assert.equal(await evaluate("document.getElementById('craft-picker').options.length"),1);
     await set('craft-id','mat');
     await set('craft-name','编织垫');

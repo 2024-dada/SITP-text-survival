@@ -740,13 +740,8 @@ html { scroll-padding-top: 100px; }
 #stock-note {color:var(--warm);font-size:13px}
 #craft-recipe-title {scroll-margin-top:90px}
 
-#lesson {margin-top:22px;border-top:1px solid var(--line);padding-top:18px;scroll-margin-top:80px}
-.lesson-head,#studio header,.ideas {display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-.lesson-head,#studio header {justify-content:space-between}
-#chapter,#lesson-result {color:var(--accent);font-size:14px}
-#progress {width:100%;height:6px;accent-color:var(--accent);margin:14px 0}
-#lesson h2 {font-size:22px}
-.bench #lesson p {font-size:16px;line-height:1.8;margin:12px 0;color:var(--text);max-width:52em}
+#studio header,.ideas {display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+#studio header {justify-content:space-between}
 #studio[open] {
   position:fixed;inset:0;margin:0;width:100%;max-width:none;height:100dvh;max-height:none;
   background:var(--bg);color:var(--text);border:0;border-radius:0;
@@ -765,4 +760,32 @@ body:has(#studio[open]) {overflow:hidden}
 #composer .ideas:first-child {flex-wrap:nowrap;overflow:auto}
 .ideas button {white-space:nowrap;flex-shrink:0}
 @media(max-width:550px){#studio header button,.ideas button{padding:7px;font-size:12px}#studio-title{font-size:14px}#studio header{gap:4px}#thought{height:84px}}
-#resume-lesson {position:fixed;right:16px;bottom:80px;z-index:45;background:var(--surface);color:var(--accent)}
+
+/* 范例和创作站共用工作台布局，示范值保持浅红，浅色主题也使用深色底。 */
+body:has(#tour[open]) {overflow:hidden}
+#tour {color:var(--text);background:var(--surface);width:min(470px,92vw);max-width:none;max-height:94dvh;padding:0;border:1px solid var(--line);border-radius:18px;box-shadow:0 18px 70px #0006}
+#tour::backdrop {background:#061114df;backdrop-filter:blur(7px)}
+#tour [hidden] {display:none!important}
+#welcome {padding:clamp(20px,4vw,34px)}
+#welcome small {color:var(--accent);letter-spacing:.12em;font-weight:700}
+#welcome h1,#lesson-title {font-size:clamp(21px,3vw,29px);margin:14px 0 10px}
+#welcome p,#lesson-title + p {font-size:15px;color:var(--muted);line-height:1.75}
+.tour-actions,.tour-top {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.tour-actions {margin-top:24px;justify-content:center}
+#welcome button {flex:1 1 150px;min-height:46px}
+#tour.reading {position:fixed;inset:0;width:100%;height:100dvh;max-height:none;margin:0;border:0;border-radius:0;background:var(--bg);overflow:auto;overscroll-behavior:contain}
+.tour-top {position:sticky;top:0;z-index:4;padding:10px 4vw;background:#122224;color:#f3faf7;border-bottom:1px solid #395052}
+.tour-top span {color:#ffb4b4;font-size:14px}
+#tour-back {margin-left:auto}
+#tour-screen {overflow-wrap:anywhere}
+#tour-screen [data-field^="step-"] {scroll-margin-top:105px}
+#tour-screen button:disabled {opacity:1;cursor:default}
+#tour-screen .illustrated {color:#ffb4b4!important;background:#30252a;border:1px solid #6f444b;padding:7px 10px;border-radius:7px;white-space:pre-line;line-height:1.65;overflow-wrap:anywhere}
+.tour-value {display:block;min-width:0;margin:4px 0;font-size:14px}
+.tour-line {display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:9px 0}
+#tour-screen canvas {width:100%;height:clamp(260px,38vw,470px);display:block;border-radius:12px;pointer-events:none}
+#tour-screen .panel,#tour-screen .craft-card,#tour-screen .connections>* {min-width:0}
+#tour-screen .craft-confirm .tour-value {margin:0;padding:2px 6px;font-size:18px}
+#lesson footer {border-top:1px solid var(--line);padding:26px 0 0}
+#finish-tour {width:min(380px,100%);font-size:17px;min-height:52px}
+@media(max-width:620px){.tour-top {gap:4px 10px;font-size:14px}.tour-top span {order:3;width:100%;font-size:12px}#tour-screen .connections,#tour-screen .craft-weights,#tour-screen .stage-split {grid-template-columns:minmax(0,1fr)}}

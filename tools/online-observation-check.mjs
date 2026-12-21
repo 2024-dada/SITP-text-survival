@@ -1,6 +1,6 @@
 /* 线上观察测试：真实加载 GitHub Pages 上每一个已上线页面，确认加载、关键元素、无未捕获异常、无外部请求。
    运行：node tools/online-observation-check.mjs（需要本机 Edge；可用 CHROME 指定浏览器）
-   只观察加载与静态结构，不点模型、不调用真实付费模型、不写入任何数据。 */
+   观察加载、静态结构与只读范例入口，不点模型、不调用真实付费模型、不写入任何数据。 */
 import { spawn } from 'node:child_process';
 import { mkdtempSync, existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -18,7 +18,7 @@ const PAGES = [
   { path: '/story.html', name: '生存日记', ids: ['trainConn', 'modelName', 'apiKey'], ready: 'document.readyState === "complete"' },
   { path: '/rules.html', name: '规则说明', ids: ['tldr', 'ver', 'actTable'], ready: 'document.readyState === "complete"' },
   { path: '/source.html', name: '推理框架源码', ids: ['rulesVer', 'flow', 'demo'], ready: 'document.readyState === "complete"' },
-  { path: '/crafting/', name: 'Crafting', ids: ['hero-title', 'craft-candidate', 'plan-next', 'plan-repair', 'plan-use-recipe', 'craft-bonus', 'plan-edit', 'craft-picker', 'start-btn', 'step-btn', 'report-generate-btn', 'daily-output', 'material-properties', 'facility-status-detail', 'old-save-export-btn', 'survivor-api-key'], ready: 'window.LabCore && window.LabAI && window.LabReport' }
+  { path: '/crafting/', name: 'Crafting', ids: ['hero-title', 'tour', 'begin-tour', 'skip-tour', 'finish-tour', 'craft-candidate', 'plan-next', 'plan-repair', 'plan-use-recipe', 'craft-bonus', 'plan-edit', 'craft-picker', 'start-btn', 'step-btn', 'report-generate-btn', 'daily-output', 'material-properties', 'facility-status-detail', 'old-save-export-btn', 'survivor-api-key'], ready: 'window.LabCore && window.LabAI && window.LabReport' }
 ];
 const profile = mkdtempSync(path.join(tmpdir(), 'olorua-online-'));
 const child = spawn(chrome, ['--headless=new', '--disable-gpu', '--no-sandbox', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
@@ -81,6 +81,16 @@ for (const page of PAGES) {
     ok(await evaluate("Array.from(document.querySelectorAll('input[type=password]')).every(k=>k.dataset.pd==='1')"),'全部 Key 输入框已接线');
     ok(await evaluate("document.querySelectorAll('#pd-provider option').length>=20 && !!document.querySelector('[data-provider=moonshot]')"),'Kimi 和其他服务商可选');
     if (page.path === '/crafting/') {
+      ok(await evaluate(`(() => {
+        const el = id => document.getElementById(id);
+        if (!el('tour')?.open) return false;
+        el('begin-tour').click();
+        const example = document.querySelector('#tour-screen [data-field="craft-id"]');
+        const ready = example?.textContent === 'mat' && el('finish-tour').offsetWidth > 0 &&
+          document.querySelectorAll('#tour-screen .step-banner').length === 5;
+        el('finish-tour').click();
+        return ready && !el('tour').open && el('craft-id').value === '';
+      })()`).catch(() => false), '进站选择、五步范例和从页底进入空白创作');
       ok(await evaluate("window.LabCrafting && /^lab-crafting-/.test(window.LabCrafting.VERSION) && !!document.getElementById('learn') && !!document.getElementById('studio') && !document.querySelector('#craft-simulate-btn,#trial-load-harpoon,#trial-run-btn') && !!document.getElementById('craft-preview-btn') && !!document.getElementById('craft-graph')").catch(() => false), 'crafting 教程/自由对话/预览/依赖图已接入（版本号不写死，避免升级就误报）');
       ok(await evaluate("!!document.getElementById('judge-onboard-btn') && !!document.getElementById('advanced-settings') && !!document.getElementById('judge-onboarding-status')").catch(() => false), '审查员认识环节与折叠高级设置已接入');
     }
