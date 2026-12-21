@@ -585,11 +585,19 @@
     $('stPause').disabled = !running || pauseReq; $('stPause').textContent = pauseReq && running ? '正在停下…' : '暂停';
     $('stResume').disabled = running || !has || done || st.phase === 'review';
     $('stExport').disabled = !has || !st.entries.length;
+    if ($('stExportPdf')) $('stExportPdf').disabled = !has || !st.entries.length;
     $('stClear').disabled = running || !has;
     for (const id of ['stLives', 'stDays', 'stSeed', 'stVary', 'stPersona', 'stReview']) $(id).disabled = running;
     paintRead();
     if (!running && has && st.phase === 'review') { setStatus(`第 ${st.life} 条命的反思写好了：在生存日志里改好后点“加入下一轮记忆”或“不加入”，下一条命就会开始。`); return; }
     if (!running) setStatus(!has ? '准备好了。' : done ? `全部 ${st.cfg.lives} 条命已结束。可以导出全文。` : `已暂停：第 ${st.life}/${st.cfg.lives} 条命${world ? ' · ' + timeLabel(world.island.hour) : ''}。点“继续”接着看。`);
+  }
+  function exportPdf() {
+    if (!G.StoryPDF || !st || !st.entries.length) return;
+    const R = SR(), rules = st.rulesSnap || [];
+    const rulesText = rules.length ? R.promptText(rules) : '';
+    const mode = G.StoryPDF.exportPdf(st, NAME, rulesText);
+    if (mode === 'downloaded') setStatus('浏览器拦截了新窗口，已下载排版好的 HTML 文件；双击打开后按 Ctrl+P 另存为 PDF 即可。');
   }
   function exportTxt() {
     const R = SR(), rules = st.rulesSnap || [];
@@ -630,6 +638,7 @@
     $('stPause').onclick = () => { if (running) { pauseReq = true; ui(); setStatus('正在停下……（等这一步想完）'); } };
     $('stResume').onclick = () => loop();
     $('stExport').onclick = exportTxt;
+    if ($('stExportPdf')) $('stExportPdf').onclick = exportPdf;
     $('stClear').onclick = async () => {
       if (!confirm('清空这段故事？先导出需要的文字。')) return;
       st = null; world = null; percepts.clear();
