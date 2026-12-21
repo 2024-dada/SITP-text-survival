@@ -1016,7 +1016,14 @@
       if (!s.body.alive) continue;
       const w = weatherAt(world, s.pos, h + STEP / 2);
       const act = s.current || { met: R.MET.rest.value, mode: 'rest' };
-      Body.step(s.body, STEP, { temperature: w.temperature + (G.SimReferee ? G.SimReferee.warmth(world, s.pos, s, w.temperature) : 0), rain: w.rain, daylight: w.daylight, sheltered: sheltered(s.pos) || !!(world.structures && G.SimReferee && G.SimReferee.shelterNear(world, s.pos)), sun_alt: w.sun ? w.sun.alt : 0, cloud: w.cloud || 0, humidity: w.humidity, wind: w.wind, wind2_ms: w.wind2_ms, ghi_Wm2: w.ghi_Wm2, params: world.params || null }, act, h + STEP);
+      const wEff = G.SimReferee && G.SimReferee.wearEffects ? G.SimReferee.wearEffects(s) : { sun_shade: 0, rainproof: 0, guard: 0 };
+    const rainEff = w.rain * (1 - (wEff.rainproof || 0));
+    const ghiEff = Number.isFinite(w.ghi_Wm2) ? w.ghi_Wm2 * (1 - (wEff.sun_shade || 0)) : w.ghi_Wm2;
+    Body.step(s.body, STEP, { temperature: w.temperature + (G.SimReferee ? G.SimReferee.warmth(world, s.pos, s, w.temperature) : 0), rain: rainEff, daylight: w.daylight, sheltered: sheltered(s.pos) || !!(world.structures && G.SimReferee && G.SimReferee.shelterNear(world, s.pos)), sun_alt: w.sun ? w.sun.alt : 0, cloud: w.cloud || 0, humidity: w.humidity, wind: w.wind, wind2_ms: w.wind2_ms, ghi_Wm2: ghiEff, params: world.params || null }, act, h + STEP);
+    if (act.mode === 'sleep' && G.SimReferee && G.SimReferee.sleepBonusNear) {
+      const sb = G.SimReferee.sleepBonusNear(world, s.pos);
+      if (sb > 0 && s.body && Number.isFinite(s.body.sleep_pressure)) s.body.sleep_pressure = Math.max(0, s.body.sleep_pressure - sb * STEP * 0.08);
+    }
       if (!s.body.alive) {
         const ret = releaseOnDeath(world, s), rec = s.current && s.current.res && s.current.res.record;
         if (rec) { SR.interrupt(rec, { key: 'death', text: '人死了', detail: s.body.death_cause, returned: ret, hour: h + STEP }); pushResult(world, s, rec); }

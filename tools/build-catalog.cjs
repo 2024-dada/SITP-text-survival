@@ -49,7 +49,7 @@ const catalog = {
     make_count_max: val(H.make_count_max), make_kg_max: val(H.make_kg_max),
     harvest_mult_tool: val(H.harvest_mult_tool), harvest_mult_no_tool: val(H.harvest_mult_no_tool)
   },
-  // 浏览器端校验器 ctx：Crafting 页面不加载整套 sim，用这份数据让浏览器和 Node 跑同一个 validator.js。
+  // 浏览器端校验器 ctx：Crafting 页面不加载整套 sim，用这份数据让浏览器和 Node 跑同一个 validate.js。
   // 字段对齐 tools/validate-candidates.mjs 构造的 ctxBase。
   ctx: {
     effects: { ITEMS: EF.ITEMS, STRUCTS: EF.STRUCTS, BASES: EF.BASES, BY_ID: EF.BY_ID, ANIMALS: EF.ANIMALS },

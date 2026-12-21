@@ -56,7 +56,7 @@
     const uk = $('dedup-use-kind');
     if (uk) uk.innerHTML = '<option value="">不需要</option>' + (catalog.useKinds || USE_KINDS).map(k => '<option value="' + esc(k) + '">' + esc(k) + '</option>').join('');
     const st = $('dedup-struct');
-    if (st) st.innerHTML = '<option value="">新设施（下方填字段）</option>' + Object.keys(catalog.structs || {}).map(s => '<option value="' + esc(s) + '">' + esc(s) + '</option>').join('');
+    if (st) st.innerHTML = '<option value="">新设施（暂不支持表单新建，请在 JSON 手填或先问审查员）</option>' + Object.keys(catalog.structs || {}).map(s => '<option value="' + esc(s) + '">' + esc(s) + '</option>').join('');
     setPrefix('make');
   }
 
@@ -188,7 +188,10 @@
         if (v.kcal != null) parts.push('kcal: ' + v.kcal);
         if (v.kg != null) parts.push('kg: ' + v.kg);
         if (v.warm != null) parts.push('warm: ' + v.warm);
-        return '    ' + k + ': { ' + parts.join(', ') + ' }';
+        if (v.sun_shade != null) parts.push('sun_shade: ' + v.sun_shade);
+        if (v.rainproof != null) parts.push('rainproof: ' + v.rainproof);
+        if (v.guard != null) parts.push('guard: ' + v.guard);
+        return '    ' + JSON.stringify(k) + ': { ' + parts.join(', ') + ' }';
       });
       lines.push('// ITEMS（加进 sim/effects.js 的 ITEMS）：', items.join(',\n'));
     }

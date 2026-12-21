@@ -92,7 +92,7 @@ test('effectsCode 生成 ITEMS 与 add(...) 代码行，含模拟设定提示', 
   const { ctx } = makeCtx({ 'dedup-name': '竹筒水壶', 'dedup-kind': 'container', 'dedup-unit': '个', 'dedup-L': '0.5', 'dedup-op': 'make', 'dedup-id-num': '33', 'dedup-in': 'wood:1', 'dedup-out': '竹筒水壶:1', 'dedup-note': '模拟设定' });
   const code = ctx.OloruaDedup.effectsCode(ctx.OloruaDedup.buildBatch());
   assert.match(code, /ITEMS/);
-  assert.match(code, /竹筒水壶: \{ kind: 'container', unit: '个', L: 0.5/);
+  assert.match(code, /"竹筒水壶": \{ kind: 'container', unit: '个', L: 0.5/);
   assert.match(code, /add\('M33', 'make', '竹筒水壶'/);
   assert.match(code, /模拟设定/);
 });

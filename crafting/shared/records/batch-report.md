@@ -104,6 +104,6 @@
 ## 9. 并入主站时的注意事项（另一个步骤，现在没做）
 
 - 需要由组长指定的 AI 把一批或几批改进 `sim/effects.js`：`item` 定义并入 `ITEMS`，`struct` 对象并入 `STRUCTS` 并让 build 基 `struct` 用名字，基去掉 `status`/`vs` 后并入 `B`。
-- 主站 `sim/referee.js` 里从理由文字抽编号的正则 `\b[A-Z]\d{2}\b` 目前只认两位编号，并入 M100+ 时要改成 `\d{2,3}`（本分支 `validate.js` 已支持）。
+- 主站 `sim/referee.js` 抽编号正则已于 `52a10a7` 扩为 `\b[A-Z]\d{2,3}\b`，支持 M100+ 三位编号。
 - 规则版本号要升级并记改动记录；升版本前后的局不能混训。
 - 本分支基于 `origin/main` a879d9d，并快照了另一会话（提示词 A）未提交的 `crafting/shared/` 共享文件；合并时如与 A 的分支冲突，以共享文件合并为准（B 对 `validate.js` / `ranges.json` / `aliases.json` / `gaps.json` / `tools/validate-candidates.mjs` / `tools/check-all.mjs` 有扩充）。

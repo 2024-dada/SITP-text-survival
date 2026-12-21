@@ -14,6 +14,7 @@
   const OP_ALLOWED = ['make', 'build', 'use', 'gather', 'water', 'scout', 'hunt', 'eat'];
   const NEEDS_ALLOWED = ['fire', 'sun', 'dry', 'daylight', 'shore', 'woods', 'camp', 'rack:dry', 'rack:smoke', 'hearth', 'rain', 'dawn', 'night_ok'];
   const STRUCT_FIELDS = { effect: ['fire', 'hearth', 'trap', 'rack', 'catch'], rack: ['dry', 'smoke'] };
+  const WEAR_LIMITS = { sun_shade: [0, 0.8], rainproof: [0, 0.8], guard: [0, 0.5] };
   const USE_KINDS = ['fuel', 'collect', 'fill', 'drink_carried', 'drink_catch', 'dry_clothes', 'soak', 'rain_fill', 'dry_wood'];
   const STATUSES = ['候选', 'AI已复核', '组内已确认', '已并入主站'];
 
@@ -80,6 +81,11 @@
           if (!d.unit) rep.error('物品 ' + k + ' 缺 unit', at);
           if (d.kind === 'food' && !num(d.kcal)) rep.error('食物 ' + k + ' 缺 kcal', at);
           if (d.kind === 'container' && !num(d.L)) rep.error('容器 ' + k + ' 缺 L（容量）', at);
+          if (d.kind === 'wear') {
+            for (const [wf, [lo, hi]] of Object.entries(WEAR_LIMITS)) {
+              if (d[wf] != null && (!num(d[wf]) || d[wf] < lo || d[wf] > hi)) rep.error('穿戴物 ' + k + ' 的 ' + wf + ' 应在 ' + lo + '–' + hi + ' 之间', at);
+            }
+          }
         }
       }
       for (const k of keys(c.struct)) declaredStruct.add(k);
@@ -118,6 +124,7 @@
           const sd = c.struct[sn];
           for (const [f, v] of Object.entries(sd)) {
             if (STRUCT_FIELDS[f] && !STRUCT_FIELDS[f].includes(v)) rep.error('设施字段 ' + f + ' 的值无效：' + v, at);
+            if (f === 'sleep_bonus' && (!num(v) || v < 0 || v > 0.3)) rep.error('设施字段 sleep_bonus 应在 0–0.3 之间', at);
           }
         }
       }
@@ -207,6 +214,20 @@
         let inM = 0, known = true;
         for (const [k, v] of Object.entries(c.in || {})) { const m = massOf(k); if (!num(m)) { known = false; break; } inM += m * v; }
         if (known && c.fuel_kg > inM + 1e-9) rep.error('当柴烧的 fuel_kg=' + c.fuel_kg + ' 比用掉的东西（' + inM.toFixed(3) + ' kg）还重', at);
+      }
+      // 热量守恒（加工不凭空多出热量）：仅在全部原料和全部产出都标了 kcal 时核对
+      if (c.op === 'make') {
+        const kcalOf = k => {
+          const d = declaredDefs[k] || items[k] || rawItems[k];
+          return d && num(d.kcal) ? d.kcal : undefined;
+        };
+        const inKeys = Object.keys(c.in || {}), outKeys = Object.keys(c.out || {});
+        if (inKeys.length && outKeys.length) {
+          let inK = 0, outK = 0, allIn = true, allOut = true;
+          for (const k of inKeys) { const kc = kcalOf(k); if (!num(kc)) { allIn = false; break; } inK += kc * c.in[k]; }
+          for (const k of outKeys) { const kc = kcalOf(k); if (!num(kc)) { allOut = false; break; } outK += kc * c.out[k]; }
+          if (allIn && allOut && outK > inK + 1) rep.error('热量不守恒：成品 ' + Math.round(outK) + ' kcal 比原料 ' + Math.round(inK) + ' kcal 还高（加工不凭空增热）', at);
+        }
       }
     }
 

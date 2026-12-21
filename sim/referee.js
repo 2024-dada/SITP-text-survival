@@ -461,7 +461,7 @@
     }
     let harvest = null;
     if (ru.harvest) { const spot = env.harvestSpot(ru.harvest.rid, ru.harvest.qty); if (spot.err) return failR(env, verb, spot.err, { code: spot.code || 'resource', key: spot.key || 'not_here' }); harvest = { site: spot.site, rid: ru.harvest.rid, qty: ru.harvest.qty }; }
-    const hours = q4(ru.hours + pickHours), rollKey = `improv:${s.id}:${s.decisions}`, roll = env.rng(rollKey), hurt = env.rng(`improv-hurt:${s.id}:${s.decisions}`) < ru.injury_risk;
+    const hours = q4(ru.hours + pickHours), rollKey = `improv:${s.id}:${s.decisions}`, roll = env.rng(rollKey), guard = wearEffects(s).guard, hurt = env.rng(`improv-hurt:${s.id}:${s.decisions}`) < ru.injury_risk * (1 - guard);
     const improv = { key: keyOf(intent), consumes: ru.consumes, injury: hurt ? H('injury_points') : 0 };
     const p = ru.success * env.capacity;
     const rate = SR.rate({ base: ru.success, base_label: '裁判给出的基础成功率（已过硬上限）', factors: [
@@ -926,7 +926,7 @@
         }
         stopAt = i; why = `${b.name}：${c.err}`; failCode = c.code; failKey = c.key; failDetail = c.err; break;
       }
-      if (env.rng(`improv-hurt:${s.id}:${s.decisions}:${i}`) < (b.injury || 0)) hurt += H('injury_points');
+      if (env.rng(`improv-hurt:${s.id}:${s.decisions}:${i}`) < (b.injury || 0) * (1 - wearEffects(s).guard)) hurt += H('injury_points');
       const rollKey = `improv:${s.id}:${s.decisions}:${i}`, roll = env.rng(rollKey), p = b.success * env.capacity;
       const rate = SR.rate({ base: b.success, base_label: `基础成功率（效果基 ${b.id} ${b.name}）`, factors: [
         { key: 'tool', label: '工具', value: 1, note: (b.tools || []).length ? '带了' + (b.tools || []).map(itemLabel).join('、') : '不需要工具' },
@@ -1006,7 +1006,8 @@
         if (S.warm) x.warm = S.warm;
         if (S.effect === 'fire') Object.assign(x, { effect: 'fire', fuel_max: S.fuel_max, fuel: Math.min(S.fuel_max, st.fuel || 0) });
         if (S.effect === 'hearth') x.effect = 'hearth';
-        if (S.effect === 'trap') Object.assign(x, { effect: 'trap', rid: S.rid, site: st.site, hold: 0, p_h: S.p_h, hold_max: S.hold_max });
+        if (S.effect === 'trap') Object.assign(x, { effect: 'trap', rid: S.rid, site: st.site, hold: 0, p_h: Math.min(S.p_h || 0, 0.15), hold_max: Math.min(S.hold_max || H('trap_hold_max'), 6) });
+        if (S.sleep_bonus) x.sleep_bonus = Math.min(S.sleep_bonus, 0.3);
         if (S.effect === 'catch') Object.assign(x, { effect: 'catch', area_m2: S.area_m2, cap_L: S.cap_L, leak_h: S.leak_h || 0, water: 0 });
         if (S.rack) x.rack = S.rack;
         world.structures.push(x);
@@ -1042,12 +1043,32 @@
 
   /* referee-v2：正在烧的火堆（3 米内）。 */
   function fireNear(world, p) { return (world.structures || []).find(x => x.effect === 'fire' && x.fuel > 1e-9 && Math.hypot(x.pos[0] - p[0], x.pos[1] - p[1]) <= H('fire_radius_m')) || null; }
+  /* 穿戴物综合效果（取单件最大值，不叠加）：warm 保暖(<27℃)、sun_shade 遮阳(0–0.8)、rainproof 挡雨(0–0.8)、guard 防护降伤(0–0.5)。 */
+  function wearEffects(s) {
+    const out = { warm: 0, sun_shade: 0, rainproof: 0, guard: 0 };
+    const EF = G.SimEffects;
+    if (!s || !EF) return out;
+    for (const k of Object.keys(s.crafted || {})) {
+      if (!(s.crafted[k] > 0)) continue;
+      const d = EF.ITEMS[k];
+      if (!d || d.kind !== 'wear') continue;
+      if (d.warm > out.warm) out.warm = d.warm;
+      if (d.sun_shade > out.sun_shade) out.sun_shade = Math.min(d.sun_shade, 0.8);
+      if (d.rainproof > out.rainproof) out.rainproof = Math.min(d.rainproof, 0.8);
+      if (d.guard > out.guard) out.guard = Math.min(d.guard, 0.5);
+    }
+    return out;
+  }
+  /* 附近睡眠设施加成（取最大值，0–0.3）：睡在床铺/吊床/地铺上多恢复一点困意。 */
+  function sleepBonusNear(world, p) {
+    return Math.min(0.3, Math.max(0, ...(world.structures || []).filter(x => x.sleep_bonus && Math.hypot(x.pos[0] - p[0], x.pos[1] - p[1]) <= H('shelter_radius_m')).map(x => x.sleep_bonus)));
+  }
   /* 在火边：身体感受到的气温加几度。 */
   function warmth(world, p, s, T) {
     let t = fireNear(world, p) ? H('fire_warm_c') : 0;
     t += Math.max(0, ...(world.structures || []).filter(x => x.warm && Math.hypot(x.pos[0] - p[0], x.pos[1] - p[1]) <= H('shelter_radius_m')).map(x => x.warm));
     const EF = G.SimEffects;
-    if (s && EF && (T == null || T < 27)) t += Math.max(0, ...Object.keys(s.crafted || {}).filter(k => EF.ITEMS[k] && EF.ITEMS[k].kind === 'wear').map(k => EF.ITEMS[k].warm));
+    if (s && EF && (T == null || T < 27)) t += wearEffects(s).warm;
     return t;
   }
   /* 每个 15 分钟子步由引擎调用：火按柴烧、下雨烧得更快；鱼笼/陷阱按概率从所在资源点的真实存量里进东西。
@@ -1104,5 +1125,5 @@
     if (G.document.readyState === 'loading') G.document.addEventListener('DOMContentLoaded', init); else init();
   }
 
-  G.SimReferee = { VERSION, HARD, MASS, WHERE, EFFECTS, library, fireNear, warmth, tick, describe, foodOf, foodDef, capacityL, keyOf, refereePrompt, normalize, makeReferee, attach, prepare, lookup, settle, apply, shelterNear, looseParse, uiOn };
+  G.SimReferee = { VERSION, HARD, MASS, WHERE, EFFECTS, library, fireNear, warmth, wearEffects, sleepBonusNear, tick, describe, foodOf, foodDef, capacityL, keyOf, refereePrompt, normalize, makeReferee, attach, prepare, lookup, settle, apply, shelterNear, looseParse, uiOn };
 })(globalThis);
