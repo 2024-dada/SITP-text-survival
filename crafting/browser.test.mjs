@@ -1110,7 +1110,9 @@ try {
       await secondPage("document.getElementById('step-btn').click()"); await settle();
       const secondState = await secondPage(`JSON.stringify({status:document.getElementById('run-status').textContent, requests:window.__mockRequests.length, lease:localStorage.getItem('olorua.lab.in-flight-call'), saved:JSON.parse(localStorage.getItem(${js(sessionKey)})).usage})`);
       assert.equal((await saved()).usage.calls, oldCalls, '第二页在调用中又扣预算:' + secondState);
-      assert.equal(await secondPage("window.__mockRequests.length"), 0, '第二页未受调用中保护');
+      // 查重补缺界面加载时会 fetch shared/*.json 本地只读数据（无 body、不调模型、不扣预算）；
+      // 这里只约束“第二页没有发模型请求”，与“不重复扣预算”的测试原意一致。
+      assert.equal(await secondPage("window.__mockRequests.filter(r => !!r.body && !!r.body.model).length"), 0, '第二页未受调用中保护：不应发模型请求');
       await secondPage("document.getElementById('action-budget').value='60'; document.getElementById('save-btn').click()");
       assert.equal(await secondPage("document.getElementById('status-storage').dataset.state"), 'error', '第二页必须阻止覆盖保存');
       await set('action-budget', '60'); await click('save-btn');
