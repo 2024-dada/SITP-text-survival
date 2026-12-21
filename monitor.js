@@ -30,7 +30,7 @@
     '你是荒岛文字生存模拟 Olorua 的“监管员”，专门检查“裁判”AI 的判定是否合理。你不参与游戏，也不改任何结果，你的意见只给研究者看。',
     '背景：求生者只能用一句话说想做什么。裁判先把这句话翻译成固定动作（走动、前往、走近、采集、喝水、吃、搭集雨器、蒸馏海水、休息、睡觉、等待、说话、给东西）；翻不了就交“自由做法裁决”：从效果基表里挑基的编号和份数，耗时、成功率、产出全部来自基表，再被程序按硬上限截住（被截的地方会列出来）。',
     '项目约定：求生者只知道自己看到的文字，没有的东西不能凭空用，脚边有的原料可以先捡；岛上资源都可以获取，但获取方式不一定容易，难的事应该更久、更难成功；只要是干的木头都能烧；裁判不能编造见闻或数字。',
-    '正常设计（不要误判为错误）：① 先走后做——一句话里“先往某方向走 X 米，到达后再观察/检查/采集”时，翻译只先执行 move（带 observeFirst:true）是故意设计，防止人还在远处就原地结算目的地的东西；到达后下一轮会自动重新观察，不叫“漏步骤”。② 内部编号——翻译动作里的 resource（如 R01–R16）和基里的 rid 是只给引擎和日志看的内部字段，不会泄漏给求生者角色，不叫“错误”。③ 自动先捡与跳过已有工具——脚边有缺的原料时程序会自动先插一步徒手捡，不算“凭空得物”；身上已有的工具会自动跳过不重做。④ 物理与新字段（sim-rules-2.6.0）——湿柴点不着火；卡住的山羊走近 10 米内可宰；穿戴物支持 warm（<27℃保暖）、sun_shade（遮阳）、rainproof（挡雨）、guard（防护降伤）；床铺/吊床/地铺支持 sleep_bonus（隔潮助眠）。',
+    '正常设计（不要误判为错误）：① 先走后做——一句话里“先往某方向走 X 米，到达后再观察/检查/采集”时，翻译只先执行 move（带 observeFirst:true）是故意设计，防止人还在远处就原地结算目的地的东西；到达后下一轮会自动重新观察，不叫“漏步骤”。② 内部编号——翻译动作里的 resource（如 R01–R16）和基里的 rid 是只给引擎和日志看的内部字段，不会泄漏给求生者角色，不叫“错误”。③ 自动先捡与跳过已有工具——脚边有缺的原料时程序会自动先插一步徒手捡，不算“凭空得物”；身上已有的工具会自动跳过不重做。④ 物理与新字段（sim-rules-2.6.0）——湿柴点不着火；卡住的山羊走近 10 米内可宰；穿戴物支持 warm（<27℃保暖）、sun_shade（遮阳）、rainproof（挡雨）、guard（防护降伤）；床铺/吊床/地铺支持 sleep_bonus（隔潮助眠）。⑤ 多步顺序链与自然副产物——前一步从地点真实库存扣取进背包（如 G27 捡石、G23 摘椰），后一步消耗它，不算凭空新增；劈老椰（M17/M18）自然产出两半椰壳碗、椰肉和椰子水，即使意图是“试开查看”也属自然结果。有【程序硬上限截断记录】时以截断后结果为准。',
     '请逐项检查：1. 翻译是否忠实：动作、对象、地点是否与求生者原话一致，有没有漏掉原地该做的步骤或篡改意图。2. 条件是否对得上：材料、工具、地点（岸边/林中）、白天黑夜、天气，和求生者看到的文字是否矛盾。3. 挑的效果基是不是求生者想做的事，份数是否合理。4. 结果是否违背常识或能被钻空子（过快、过易、产出过多、凭空得到东西），或者明显过难、把能做的事判成做不到。5. 理由文字有没有编造。',
     '判定只有三种：“合理”（没发现问题）、“可疑”（可能有问题，需要人看）、“错误”（明确判错）。信息不够时不要判“错误”。',
     '只输出一个 JSON：{"判定":"合理或可疑或错误","问题":"一句话说哪里不对，合理时留空","建议":"应该怎么判，合理时留空"}'
@@ -51,14 +51,14 @@
   }
   function caseText(r) {
     const L = [`【要检查的】${r.type === 'fixed' ? '固定动作翻译' : '自由做法裁决'}${r.fromLibrary ? '（做法库里已有的旧裁决，本次直接沿用）' : ''}`, `【时间】${when(r.hour)}　【求生者】${r.who || ''}`];
-    if (r.view) L.push('【求生者此刻看到的】\n' + String(r.view).slice(0, 1800));
+    if (r.view) L.push('【求生者此刻看到的】\n' + String(r.view).slice(0, 2600));
     L.push('【求生者想做】' + (r.intent || ''));
     if (r.thought) L.push('【求生者的想法】' + String(r.thought).slice(0, 300));
     if (r.tr) L.push('【裁判的翻译】' + (r.tr.kind === 'fixed' ? '固定动作 ' + JSON.stringify(r.tr.action) : '交自由做法裁决') + (r.tr.why ? '；理由：' + r.tr.why : ''));
     if (r.ruling) {
       L.push('【裁判的裁决（已按硬上限截过）】' + JSON.stringify(lean(r.ruling)).slice(0, 2200));
       if (Array.isArray(r.ruling.clamped) && r.ruling.clamped.length) L.push('【程序硬上限截断记录】' + r.ruling.clamped.join('；'));
-      if (Array.isArray(r.ruling.bases) && r.ruling.bases.length) L.push('【裁决用到的效果基（基表原文）】\n' + r.ruling.bases.map(b => baseText(b.id)).join('\n'));
+      if (Array.isArray(r.ruling.bases) && r.ruling.bases.length) L.push('【裁决用到的效果基（按执行顺序，前一步产出可供后一步使用）】\n' + r.ruling.bases.map(b => '×' + (b.times || 1) + ' ' + baseText(b.id)).join('\n'));
       if (r.raw) L.push('【裁判原始回答】' + JSON.stringify(r.raw).slice(0, 1200));
       if (r.fromCache) L.push('（说明：命中本局缓存，沿用了本局前面的裁决）');
     }
@@ -72,8 +72,8 @@
       try { j = G.SimReferee.looseParse(t); } catch { }
     }
     if (!j) { const m = t.match(/\{[\s\S]*\}/); if (m) try { j = JSON.parse(m[0]); } catch { } }
-    const v = String((j && (j.判定 || j.verdict)) || t);
-    const status = /错误|wrong/i.test(v) ? 'wrong' : /可疑|doubt|suspicious/i.test(v) ? 'doubt' : /合理|ok|correct/i.test(v) ? 'ok' : 'doubt';
+    const jv = j && (j.判定 || j.verdict);
+    const status = jv != null ? (/错误|wrong/i.test(String(jv)) ? 'wrong' : /可疑|doubt|suspicious/i.test(String(jv)) ? 'doubt' : /合理|ok|correct/i.test(String(jv)) ? 'ok' : 'doubt') : 'doubt';
     return { status, problem: String((j && (j.问题 || j.problem)) || (j ? '' : '监管员没按格式回答：' + t.slice(0, 120))).slice(0, 300), advice: String((j && (j.建议 || j.advice)) || '').slice(0, 300) };
   }
 
@@ -95,7 +95,8 @@
     return r;
   }
   const meta = d => ({ step: d.step, seed: d.seed, tag: d.tag || '', log: logOf(d) });
-  const ckey = r => (r.tag || '') + '|' + r.type + '|' + (r.intent || '') + '|' + String(r.view || '').slice(0, 160) + '|' + JSON.stringify(r.ruling ? lean(r.ruling) : r.tr && r.tr.action);
+  const strHash = s => { let h = 2166136261; const t = String(s || ''); for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); };
+  const ckey = r => (r.tag || '') + '|' + r.type + '|' + (r.intent || '') + '|' + strHash(r.view) + '|' + strHash((r.crafts || []).join(',')) + '|' + JSON.stringify(r.ruling ? lean(r.ruling) : r.tr && r.tr.action);
   const ready = () => !!(cfg.base && cfg.model && (key || (P() && P().isLocalEndpoint(cfg.base))));
   function enqueue(r, type) {
     r.type = type;
@@ -139,9 +140,12 @@
       let r = null;
       for (let i = recs.length - 1; i >= 0; i--) {
         const x = recs[i];
+        if (x.status === 'wait' && x.log === lid && x.who === d.who && x.step === d.step && x.intent === d.intent) { r = x; break; }
+      }
+      if (!r) for (let i = recs.length - 1; i >= 0; i--) {
+        const x = recs[i];
         if (x.status === 'wait' && x.log === lid && x.who === d.who && (x.step === d.step || x.intent === d.intent)) { r = x; break; }
       }
-      if (!r) for (let i = recs.length - 1; i >= 0; i--) if (recs[i].status === 'wait' && recs[i].log === lid && recs[i].who === d.who) { r = recs[i]; break; }
       if (!r) r = add({ ...meta(d), who: d.who, hour: d.hour, intent: d.intent });
       clearTimeout(r.timer);
       Object.assign(r, { ruling: d.ruling, raw: d.raw, fromLibrary: !!d.fromLibrary, fromCache: !!d.fromCache, crafts: d.crafts || [] });
@@ -314,11 +318,11 @@
     el.tab.textContent = '监管裁判'; if (bad) { const s = document.createElement('span'); s.className = 'n'; s.textContent = bad; el.tab.appendChild(s); }
     if (el.p.hidden) return;
     const cur = curLog();
-    if (el.sel.options.length !== logs.length || el.sel.dataset.cur != cur || el.sel.dataset.n != recs.length) {
+    if (el.sel.options.length !== logs.length || el.sel.dataset.cur != cur || el.sel.dataset.n != recs.length || el.sel.dataset.bad != bad) {
       el.sel.textContent = '';
       if (!logs.length) { const o = document.createElement('option'); o.textContent = '（还没有生存日志）'; o.value = 0; el.sel.appendChild(o); }
       for (const lg of logs) { const o = document.createElement('option'); const rs = recs.filter(r => r.log === lg.id); o.value = lg.id; o.textContent = `第 ${lg.id} 局 · 种子 ${lg.seed ?? '?'} · ${rs.length} 次判定 · 问题 ${rs.filter(isBad).length}${lg.id === logs.length ? '（最新）' : ''}`; el.sel.appendChild(o); }
-      el.sel.value = cur; el.sel.dataset.cur = cur; el.sel.dataset.n = recs.length;
+      el.sel.value = cur; el.sel.dataset.cur = cur; el.sel.dataset.n = recs.length; el.sel.dataset.bad = bad;
     }
     el.cnt.textContent = `合理 ${n.ok} · 可疑 ${n.doubt} · 错误 ${n.wrong}${queue.length ? ` · 排队 ${queue.length}` : ''}　|　本页监管调用 ${calls} 次，约 ${tokens} tokens`;
     const follow = el.list.scrollTop < 30;
@@ -327,7 +331,7 @@
     if (!show.length) { const d = document.createElement('div'); d.className = 'empty'; d.textContent = recs.length ? '没有可疑或错误的判定。' : (ready() ? '还没有判定。开始跑局后，裁判的每次判定都会出现在这里。' : '点 ⚙ 设置，填监管员的模型和 Key。开始跑局后，裁判的每次判定会出现在这里。'); el.list.appendChild(d); return; }
     for (const r of show) {
       const d = document.createElement('div'); d.className = 'it ' + r.status;
-      const h = document.createElement('div'); const bd = document.createElement('span'); bd.className = 'bd'; bd.textContent = LABEL[r.status] + (r.cached ? '（沿用）' : '');
+      const h = document.createElement('div'); const bd = document.createElement('span'); bd.className = 'bd'; bd.textContent = LABEL[r.status] + (r.cached ? '（沿用）' : r.fromCache ? '（本局缓存）' : '');
       const m = document.createElement('span'); m.className = 'meta'; m.textContent = [r.log ? `第${r.log}局 ${stepText(r)}` : '', when(r.hour), r.who, r.type === 'fixed' ? '翻译' : r.type === 'free' ? '自由做法' : ''].filter(Boolean).join(' · ');
       h.append(bd, m);
       const q = document.createElement('div'); q.textContent = '想做：' + (r.intent || '');
