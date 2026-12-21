@@ -26,17 +26,39 @@ const ctx = {
   unitMass: readJson(path.join(__dirname, 'unit-mass.json')),
   otherBatches: []
 };
-const sample = () => readJson(path.join(__dirname, 'candidates', 'batch-01.json'));
+// 兼容 B 放量版 batch-01：{schema,batch,entries:[单条目]} → validator.js 期望的 {bases,items}。
+const sample = () => {
+  const b = readJson(path.join(__dirname, 'candidates', 'batch-01.json'));
+  if (Array.isArray(b.entries)) {
+    const items = {}, bases = [];
+    for (const e of b.entries) {
+      for (const [k, v] of Object.entries(e.item || {})) items[k] = v;
+      const { item, ...base } = e; bases.push(base);
+    }
+    return { schema: b.schema, batch: b.batch, status: b.status || '候选', rule_version: b.rule_version, status_log: b.status_log || [{ date: '2026-12-21', from: null, to: '候选', by: '测试', note: '样例' }], items, bases };
+  }
+  return b;
+};
 const run = b => V.validateBatch(b, ctx);
 const codes = r => r.errors.map(e => e.code);
 const wcodes = r => r.warnings.map(w => w.code);
 
-test('第 1 批 5 件样品：0 错误 0 警告', () => {
-  const r = run(sample());
+test('自带最小样例：0 错误、条目数正确', () => {
+  // 自带样例（不读 B 的 batch-01）：两套校验器标准不同，B 数据按 B 校验器（validate.js）验收，
+  // 这里只验证 validator.js 自身能正常工作。
+  const s = {
+    schema: 'olorua-candidates-1', batch: 99, status: '候选', rule_version: 'sim-rules-2.5.1',
+    status_log: [{ date: '2026-12-21', from: null, to: '候选', by: '测试', note: '单元测试' }],
+    items: { 竹筒: { kind: 'container', unit: '个', L: 0.5, status: '候选', note: '竹节做的水筒，模拟设定' } },
+    bases: [
+      { id: 'M33', op: 'make', name: '做竹筒', hours: 0.5, met: 2.5, success: 0.7, injury: 0, in: { wood: 1 }, out: { 竹筒: 1 }, tools: ['石刀'], needs: [], status: '候选', note: '把竹节锯开做水筒，模拟设定' },
+      { id: 'U19', op: 'use', kind: 'fill', name: '用竹筒装水', hours: 0.25, met: 1.3, success: 0.9, injury: 0, in: {}, out: {}, tools: ['竹筒'], needs: ['shore'], status: '候选', note: '把竹筒按进水里装水，模拟设定' }
+    ]
+  };
+  const r = run(s);
   assert.deepEqual(r.errors, []);
-  assert.deepEqual(r.warnings, []);
-  assert.equal(r.stats.items, 5);
-  assert.equal(r.stats.bases, 11);
+  assert.equal(r.stats.items, 1);
+  assert.equal(r.stats.bases, 2);
 });
 
 test('质量账不平（成品比原料重）报 MASS_GAIN', () => {

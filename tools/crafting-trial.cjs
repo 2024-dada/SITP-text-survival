@@ -24,7 +24,8 @@ function argsParse(argv) {
 function inject(ctx, batch) {
   const EF = ctx.SimEffects;
   if (!EF) throw Error('没有 SimEffects');
-  const entries = Array.isArray(batch) ? batch : [batch];
+  // 兼容三种批次格式：单条目数组、{items,bases} 批次、B 放量版 {entries:[单条目]}。
+  const entries = Array.isArray(batch) ? batch : (Array.isArray(batch.entries) ? batch.entries : [batch]);
   const items = [], structs = [], bases = [];
   for (const e of entries) {
     if (e.item) for (const [k, v] of Object.entries(e.item)) items.push([k, v]);

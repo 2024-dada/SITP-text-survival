@@ -12,20 +12,30 @@
 
   const norm = s => String(s == null ? '' : s).trim().toLowerCase();
 
-  /* 把 B 的 aliases 结构（main/candidates/synonyms）摊成 { 别名: 标准名 } 的查找表。 */
+  /* 把别名表摊成 { 别名: 标准名 } 查找表。兼容两种结构：
+     ① A/原型版嵌套 { main:{}, candidates:{}, synonyms:{} }；
+     ② B 放量版扁平 { 物品名: [别名...], _note: '...' }（当前合并后用的是这种）。 */
   function aliasLookup(aliases) {
     const owner = {};
     const add = (std, list) => {
       if (!std || !Array.isArray(list)) return;
       for (const a of list) if (norm(a)) owner[norm(a)] = std;
     };
-    for (const [name, alts] of Object.entries((aliases && aliases.main) || {})) add(name, alts);
-    for (const [name, alts] of Object.entries((aliases && aliases.candidates) || {})) add(name, alts);
-    // synonyms 可能是 组：{ 组名: [词...] }，词之间互为同义
-    for (const group of Object.values((aliases && aliases.synonyms) || {})) {
-      if (!Array.isArray(group)) continue;
-      const std = group[0];
-      for (const a of group) if (norm(a)) owner[norm(a)] = std;
+    if (aliases && (aliases.main || aliases.candidates || aliases.synonyms)) {
+      for (const [name, alts] of Object.entries(aliases.main || {})) add(name, alts);
+      for (const [name, alts] of Object.entries(aliases.candidates || {})) add(name, alts);
+      for (const group of Object.values(aliases.synonyms || {})) {
+        if (!Array.isArray(group)) continue;
+        const std = group[0];
+        for (const a of group) if (norm(a)) owner[norm(a)] = std;
+      }
+    } else {
+      // 扁平结构：每个非备注键是标准名，值是别名数组；标准名本身也算命中
+      for (const [name, alts] of Object.entries(aliases || {})) {
+        if (name.startsWith('_')) continue;
+        if (norm(name)) owner[norm(name)] = name;
+        add(name, alts);
+      }
     }
     return owner;
   }

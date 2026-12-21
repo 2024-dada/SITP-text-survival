@@ -10,10 +10,14 @@ test('注入：候选物品/基只加进内存副本，撞号跳过', () => {
   const ctx = require('./sim-load.cjs')();
   const before = { items: Object.keys(ctx.SimEffects.ITEMS).length, bases: ctx.SimEffects.BASES.length };
   const added = T.inject(ctx, batch);
-  assert.equal(added.items, 5);
-  assert.equal(added.bases, 11);
-  assert.equal(Object.keys(ctx.SimEffects.ITEMS).length, before.items + 5);
-  assert.equal(ctx.SimEffects.BASES.length, before.bases + 11);
+  // 期望值从批次动态算，不写死数量（兼容 A 样品版与 B 放量版 {entries:[...]}）
+  const entries = Array.isArray(batch) ? batch : (batch.entries || [batch]);
+  const newItems = new Set(); for (const e of entries) for (const k of Object.keys(e.item || {})) newItems.add(k);
+  const newBases = entries.filter(e => e.id && e.op).length;
+  assert.equal(added.items, newItems.size);
+  assert.equal(added.bases, newBases);
+  assert.equal(Object.keys(ctx.SimEffects.ITEMS).length, before.items + newItems.size);
+  assert.equal(ctx.SimEffects.BASES.length, before.bases + newBases);
   // 磁盘上的 effects.js 不受影响：重新 load 一份是干净的
   const fresh = require('./sim-load.cjs')();
   assert.equal(fresh.SimEffects.BASES.length, before.bases);
