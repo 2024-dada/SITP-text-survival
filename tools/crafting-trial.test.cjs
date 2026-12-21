@@ -4,7 +4,16 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const T = require('./crafting-trial.cjs');
-const batch = require('../crafting/shared/candidates/batch-01.json');
+const batch = {
+  schema: 'olorua-candidates-1',
+  entries: [
+    {
+      id: 'M901', op: 'make', name: '做测试竹筒', hours: 0.5, met: 2.5, success: 0.8, injury: 0,
+      in: { wood: 1 }, out: { 测试竹筒: 1 }, tools: ['石刀'], needs: [], note: '模拟设定',
+      item: { 测试竹筒: { kind: 'container', unit: '个', L: 0.5 } }
+    }
+  ]
+};
 
 test('注入：候选物品/基只加进内存副本，撞号跳过', () => {
   const ctx = require('./sim-load.cjs')();

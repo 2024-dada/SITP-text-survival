@@ -12,12 +12,12 @@ const aliases = JSON.parse(fs.readFileSync(path.join(__dirname, 'aliases.json'),
 // 最小合格批次：一条做竹筒的基 + 一条用竹筒装水的基（竹筒有人用才合格）
 const goodBatch = () => [
   {
-    id: 'M33', op: 'make', name: '做竹筒', hours: 0.5, met: 2.5, success: 0.7, injury: 0,
+    id: 'M901', op: 'make', name: '做竹筒', hours: 0.5, met: 2.5, success: 0.7, injury: 0,
     in: { wood: 1 }, out: { 竹筒: 1 }, tools: ['石刀'], needs: [], note: '把竹节锯开做水筒，模拟设定',
     item: { 竹筒: { kind: 'container', unit: '个', L: 0.5 } }
   },
   {
-    id: 'U19', op: 'use', kind: 'fill', name: '用竹筒装水', hours: 0.25, met: 1.3, success: 0.9, injury: 0,
+    id: 'U901', op: 'use', kind: 'fill', name: '用竹筒装水', hours: 0.25, met: 1.3, success: 0.9, injury: 0,
     in: {}, out: {}, tools: ['竹筒'], needs: ['shore'], note: '把竹筒按进水里装水，模拟设定'
   }
 ];
@@ -84,7 +84,7 @@ test('编号撞主站现有号报错误', () => {
 });
 
 test('本批次编号重复报错误', () => {
-  const c1 = good(), c2 = good(); c2.id = 'M33';
+  const c1 = good(), c2 = good(); c2.id = 'M901';
   const rep = V.validate([c1, c2], catalog, ranges);
   assert.ok(rep.errors.some(e => /本批次编号重复/.test(e.message)));
 });
@@ -118,8 +118,8 @@ test('查重：查不到返回“没有”', () => {
   assert.equal(r.level, '没有');
 });
 
-test('catalog.json 与当前主站基表同步（197 个基）', () => {
-  assert.equal(catalog.bases.length, 197);
+test('catalog.json 与当前主站基表同步（387 个基）', () => {
+  assert.equal(catalog.bases.length, 387);
   assert.equal(catalog.ops.length, 8);
   assert.equal(catalog.hard.success_max, 0.95);
 });

@@ -25,6 +25,7 @@ for (const f of files) {
   let batch;
   try { batch = JSON.parse(raw); }
   catch (e) { console.log('  FAIL ' + f + '：JSON 解析失败 ' + e.message); totalErrors++; continue; }
+  if (batch && batch.status === '已并入主站') { console.log('[已并入] ' + f + '（跳过候选撞号校验）'); continue; }
   const entries = Array.isArray(batch) ? batch : (Array.isArray(batch.entries) ? batch.entries : [batch]);
   fileCount[f] = entries.length;
   for (const e of entries) {
