@@ -315,10 +315,26 @@
     const lastFailed = FAIL_RE.test(failText);
     let failRep = 0; if (lastFailed) for (let i = evs.length - 1; i >= 0 && evs[i].text === failText; i--) failRep++;
     const inv = Object.entries(s.inventory).filter(([, v]) => v > 1e-9).map(([k, v]) => `${R.ITEMS[k].name}${round2(v)}${R.ITEMS[k].unit}${k === 'coconut' ? `（嫩椰${youngOf(s)}个、老椰${Math.round(v) - youngOf(s)}个）` : k === 'wood' ? `（${woodWords(s.wood_wet || 0)}）` : ''}`)
-      .concat(Object.entries(s.crafted || {}).filter(([, v]) => v > 1e-9).map(([k, v]) => { const EI = G.SimEffects && G.SimEffects.ITEMS[k], f = G.SimReferee && G.SimReferee.foodDef(world, k); return EI ? `${k}${round2(v)}${EI.unit}（自己做的${EI.kind === 'food' ? '，能吃' : EI.kind === 'container' ? '，能装水' : ''}）` : f ? `${k}${round2(v)}${f.unit}（自己${f.by === 'fire' ? '烤熟' : '晒干'}的，能吃）` : `${k}${round1(v)}个（自己做的）`; }))
+      .concat(Object.entries(s.crafted || {}).filter(([, v]) => v > 1e-9).map(([k, v]) => {
+        const EI = G.SimEffects && G.SimEffects.ITEMS[k], f = G.SimReferee && G.SimReferee.foodDef(world, k);
+        if (EI) {
+          let tip = '';
+          if (EI.kind === 'food') tip = '，能吃';
+          else if (EI.kind === 'container') tip = '，能装水';
+          else if (EI.kind === 'wear') {
+            const ws = [EI.warm ? '低温保暖' : '', EI.sun_shade ? '遮阳' : '', EI.rainproof ? '挡雨' : '', EI.guard ? '防护降伤' : ''].filter(Boolean);
+            tip = ws.length ? '，穿戴：' + ws.join('/') : '，能穿戴';
+          }
+          return `${k}${round2(v)}${EI.unit}（自己做的${tip}）`;
+        }
+        return f ? `${k}${round2(v)}${f.unit}（自己${f.by === 'fire' ? '烤熟' : '晒干'}的，能吃）` : `${k}${round1(v)}个（自己做的）`;
+      }))
       .concat(s.water_L > 0.005 ? [`随身容器里的水约${round2(s.water_L)}升（最多能装${round2(G.SimReferee.capacityL(s.crafted))}升）`] : []);   // referee-v1：自由行动做出的东西
     const todo = s.todo && s.todo.bases && s.todo.bases.length && G.SimEffects ? s.todo.bases.map(x => G.SimEffects.BY_ID[x.id].name + (x.times > 1 ? '×' + x.times : '')).join('、') : '';
-    const structs = (world.structures || []).filter(x => dist(x.pos, s.pos) <= 10).map(x => `${x.name}（${x.by === s.id ? '自己' : '别人'}搭的${x.shelter ? '，能遮雨挡晒' : ''}${x.effect && G.SimReferee ? '，' + G.SimReferee.describe(x) : ''}）`);
+    const structs = (world.structures || []).filter(x => dist(x.pos, s.pos) <= 10).map(x => {
+      const ds = G.SimReferee ? G.SimReferee.describe(x) : '';
+      return `${x.name}（${x.by === s.id ? '自己' : '别人'}搭的${x.shelter ? '，能遮雨挡晒' : ''}${ds ? '，' + ds : ''}）`;
+    });
     const heard = opts && opts.consume === false ? s.memory.heard.slice() : s.memory.heard.splice(0);
     const last = s.memory.events.slice(-6).map(e => e.text);
     const lines = [];

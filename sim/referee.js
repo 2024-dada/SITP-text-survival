@@ -163,7 +163,12 @@
       // 只换旧格式结算不对的两类：做物品（如椰壳碗）、接雨的东西；鱼笼、棚子这类旧格式本来就有效果，不动
       let b = EF.BASES.find(x => x.op === 'make' && x.out && x.out[nm] != null);
       if (!b && /集雨|接雨/.test(nm)) b = EF.BY_ID[/椰壳|碗/.test(all) ? 'S18' : 'S24'];
-      if (b) { r.bases = [{ id: b.id, times: 1 }]; delete r.harvest; }
+      if (b) {
+        const cnt = clamp(Math.round(num(r.makes.count, 1)), 1, 5);
+        const per = (b.out && b.out[nm] > 0) ? b.out[nm] : 1;
+        r.bases = [{ id: b.id, times: clamp(Math.ceil(cnt / per), 1, 5) }];
+        delete r.harvest;
+      }
     }
     // 效果基：裁判只给编号和份数，耗时、强度、成功率、地点全部按基表算
     if (Array.isArray(r.bases) && r.bases.length && G.SimEffects) {
@@ -331,8 +336,8 @@
   };
 
   /* 2026-12-18 临时：把裁决广播成网页事件 'olorua:judge'，给监管面板（monitor.js）看；只发事件，不改结算。回放、缓存命中不发。 */
-  function judgeEvent(world, s, intent, ruling, raw, fromLibrary) {
-    try { if (typeof G.dispatchEvent === 'function' && typeof G.CustomEvent === 'function') G.dispatchEvent(new G.CustomEvent('olorua:judge', { detail: { kind: 'ruling', who: s.name, hour: world.island.hour, step: s.decisions, world, seed: world.seed, tag: world.rules_tag || '', intent, ruling, raw, fromLibrary, crafts: Object.keys((world.referee && world.referee.crafts) || {}) } })); } catch { }
+  function judgeEvent(world, s, intent, ruling, raw, fromLibrary, fromCache) {
+    try { if (typeof G.dispatchEvent === 'function' && typeof G.CustomEvent === 'function') G.dispatchEvent(new G.CustomEvent('olorua:judge', { detail: { kind: 'ruling', who: s.name, hour: world.island.hour, step: s.decisions, world, seed: world.seed, tag: world.rules_tag || '', intent, ruling, raw, fromLibrary: !!fromLibrary, fromCache: !!fromCache, crafts: Object.keys((world.referee && world.referee.crafts) || {}) } })); } catch { }
   }
   /* 结算前：为一个 improvise 动作准备好裁决（缓存 → 记录里的裁决 → 请 AI 裁判）。 */
   async function prepare(world, s, action, meta, dayIndex) {
@@ -347,7 +352,7 @@
       Object.defineProperty(action, '_ruling', { value: ru, enumerable: false, configurable: true });
       return ru;
     }
-    if (st.cache[key]) return st.cache[key];
+    if (st.cache[key]) { judgeEvent(world, s, intent, st.cache[key], null, false, true); return st.cache[key]; }
     let ruling = null;
     if (meta && meta.ruling && typeof meta.ruling === 'object') ruling = meta.ruling;   // 回放：用当时记下的裁决（仍按硬上限复核过）
     else if (world._referee) {
@@ -885,7 +890,7 @@
       for (const [k, need] of Object.entries(lack)) {
         const id = BARE[k]; if (!id) continue;
         const rid = EF.BY_ID[id].rid, y = R.HARVEST[rid].yield;
-        if (env.harvestSpot(rid, y, { night: false }).err) continue;
+        if (env.harvestSpot(rid, y, { night: !!b.night_ok }).err) continue;
         add.push({ id, times: Math.min(6, Math.max(1, Math.ceil(need / (y * (1 - H('basis_vary'))) - 1e-9))), auto: true });
       }
       if (add.length) list.splice(i, 0, ...add);
@@ -1098,6 +1103,7 @@
     if (x.effect === 'catch') return `里面存着约${x.water.toFixed(2)}升雨水（最多${x.cap_L}升）`;
     if (x.effect === 'hearth') return '石块围的火塘，在里面生火烧得慢、好生';
     if (x.rack) return x.rack === 'dry' ? '能挂东西晒干' : '架在火上能熏东西';
+    if (x.sleep_bonus) return '能隔潮助眠，睡觉多恢复困意';
     if (x.warm) return '能挡风';
     return '';
   }

@@ -228,13 +228,14 @@
     const motion = /走|前往|前进|移向|去往|靠近|走近|沿|移动|到达|^(?:先)?(?:到|去|往|向)/;
     const direction = start.match(/左前|左后|右前|右后|正前|正后|前方|后方|左|右|向前|向后|往前|往后/);
     const metres = start.match(/(\d+(?:\.\d+)?)\s*米/);
-    if (motion.test(start) && direction && metres && !/^(?:先)?(?:捡|采|砍|摘|制作|不走|不去)/.test(start)) {
+    if (motion.test(start) && direction && metres && !/^(?:先)?(?:捡|采|砍|摘|制作|不走|不去|不要|别|勿|停下)/.test(start)) {
       const dir = direction[0].replace(/^[正向往]|方$/g, '');
-      const resource = /椰[果子]/.test(intent) ? 'R03' : /枯[枝木]|细枝/.test(intent) ? 'R01' : /宽叶|纤维/.test(intent) ? 'R02' : undefined;
+      const resource = /椰[果子]/.test(start) ? 'R03' : /枯[枝木]|细枝/.test(start) ? 'R01' : /宽叶|纤维/.test(start) ? 'R02' : undefined;
       return { kind: 'fixed', action: { type:'move', direction:dir, distance_m:Number(metres[1]), observeFirst:true, resource }, why:'先走近并观察，再决定后续行动' };
     }
     if (/^(?:先|在附近|在脚边|在原地|就地|徒手|弯腰|仔细|用手|从地上|在地上)*(?:采集|收集|捡|拾|摘|捋|翻找|寻找|搜集|采摘)/.test(start)
-        && !/制作|加工|编织|搭建|劈开|砸开|拆解|生火|开椰|吃|喝/.test(intent)) {
+        && !/制作|加工|编织|搭建|劈开|砸开|拆解|生火|开椰|吃|喝/.test(intent)
+        && !/[和与及并]|顺便/.test(start)) {
       const material = start.match(/宽叶|阔叶|树皮|草叶|纤维|枯枝|细枝|枯木|干柴|椰果|椰子|石块/);
       if (material) {
         const target = /叶|树皮|纤维/.test(material[0]) ? '草叶纤维' : /枝|木|柴/.test(material[0]) ? '枯木' : material[0];
@@ -591,7 +592,14 @@
         talk({ from: 'survivor', to: 'judge', text: out.intent });
         const field = conn.scenario === 'last-human-v1';
         let tr = field && firstFieldAction(out.intent);
-        const view = (p.text.match(/【眼前】[\s\S]*?(?=\n【|$)/) || [''])[0] + '\n' + compactPercept(p.text) + '\n' + (p.text.match(/【脚边可动手】[^\n]*/) || [''])[0] + '\n' + (p.text.match(/【随身物品】[^\n]*/) || [''])[0] + '\n' + (p.text.match(/【记得的地点】[\s\S]*?(?=\n【|$)/) || [''])[0];
+        const view = [
+          (p.text.match(/【眼前】[\s\S]*?(?=\n【|$)/) || [''])[0],
+          compactPercept(p.text),
+          (p.text.match(/【没做完的事】[^\n]*/) || [''])[0],
+          (p.text.match(/【附近动静】[^\n]*/) || [''])[0],
+          (p.text.match(/【随身物品】[^\n]*/) || [''])[0],
+          (p.text.match(/【记得的地点】[\s\S]*?(?=\n【|$)/) || [''])[0]
+        ].filter(Boolean).join('\n');
         if (!tr) try {
           const tres = await judgeCall(translatorMessages(view, out.intent, field), { maxTokens: 400 });
           tr = parseTranslation(tres.text, out.intent, field);
