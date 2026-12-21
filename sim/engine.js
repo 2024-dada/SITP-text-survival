@@ -310,8 +310,10 @@
     // v5.6.1：人已经在某个地点的范围里（与【脚边可动手】同一个范围）就说“就在这一带”，免得小模型对着 5 米外的中心点来回挪。
     const places = s.memory.places.map(p => { const st = p.site && siteById.get(p.site); return { name: p.name, dir: relDir(s.pos, p.pos), d: Math.round(dist(p.pos, s.pos) / 5) * 5, inside: p.site === '01' ? atCollector(world,s.pos) : !!st && dist(p.pos, s.pos) <= (st.radius_m || 24) + 5 }; });
     const stuck = stuckInfo(world, s);
+    const FAIL_RE = /失败|没成|已被采光|已经被采光|采光了|做不到|采不了|点不着|没找到/;
     const evs = s.memory.events, failText = evs.length ? evs[evs.length - 1].text : '';
-    let failRep = 0; if (/失败/.test(failText)) for (let i = evs.length - 1; i >= 0 && evs[i].text === failText; i--) failRep++;
+    const lastFailed = FAIL_RE.test(failText);
+    let failRep = 0; if (lastFailed) for (let i = evs.length - 1; i >= 0 && evs[i].text === failText; i--) failRep++;
     const inv = Object.entries(s.inventory).filter(([, v]) => v > 1e-9).map(([k, v]) => `${R.ITEMS[k].name}${round2(v)}${R.ITEMS[k].unit}${k === 'coconut' ? `（嫩椰${youngOf(s)}个、老椰${Math.round(v) - youngOf(s)}个）` : k === 'wood' ? `（${woodWords(s.wood_wet || 0)}）` : ''}`)
       .concat(Object.entries(s.crafted || {}).filter(([, v]) => v > 1e-9).map(([k, v]) => { const EI = G.SimEffects && G.SimEffects.ITEMS[k], f = G.SimReferee && G.SimReferee.foodDef(world, k); return EI ? `${k}${round2(v)}${EI.unit}（自己做的${EI.kind === 'food' ? '，能吃' : EI.kind === 'container' ? '，能装水' : ''}）` : f ? `${k}${round2(v)}${f.unit}（自己${f.by === 'fire' ? '烤熟' : '晒干'}的，能吃）` : `${k}${round1(v)}个（自己做的）`; }))
       .concat(s.water_L > 0.005 ? [`随身容器里的水约${round2(s.water_L)}升（最多能装${round2(G.SimReferee.capacityL(s.crafted))}升）`] : []);   // referee-v1：自由行动做出的东西
@@ -339,7 +341,7 @@
       if (names.length) lines.push('【地表散料】' + names.join('、') + '，数量有限。');
     }
     if (hereKinds.length || nearPool || nearCamp || nearShore || structs.length) lines.push(`【脚边可动手】${[...hereText, nearPool ? (world.island.water.W01 > 0.01 ? '岩池（低处有积水）' : '岩池（干了）') : '', nearCamp ? (world.island.collector ? (world.island.water.W02 > 0.01 ? '集雨器（里面有水）' : '集雨器（空的）') : '此处地势可搭集雨器') : '', nearShore ? '海水（有枯木、纤维、石块就能生火蒸馏）' : '', ...structs].filter(Boolean).join('、')}`);
-    if (todo) lines.push(`【没做完的事】${todo}（想继续就说“接着做”）`);
+    if (todo) lines.push(`【没做完的事】${todo}${lastFailed ? '（上一步刚没成，先补齐缺口或换地方，别原样硬“接着做”）' : '（想继续就说“接着做”）'}`);
     const goat = goatSense(world, s, w);
     if (goat) lines.push(goat.text);
     lines.push(`【看到的人】${people.length ? people.map(p => `${p.name}在${p.dir}约${p.d}米，${p.alive ? p.doing : '一动不动地倒在地上'}`).join('；') : '没有看到别人'}`);
@@ -352,7 +354,9 @@
     if (last.length) lines.push(`【最近经历】\n- ${last.join('\n- ')}`);
     // v5.5.1：同一件事接连失败时，求生者自己会意识到（小模型容易一遍遍重复同一个动作）。
     // v5.7：提醒放到感知最上面（第三局里放在末尾时小模型照样连续失败几十次）。
-    if (failRep >= 2) lines.splice(2, 0, `【注意】刚才同样的做法已经连续${failRep}次都失败了（${failText.replace(/。$/, '')}）。再照做还会一样失败，要换个方向、换个地方或换件事做。`);
+    // 2.6.0 补：识别裁判的“没成：……”反馈，哪怕只失败 1 次也立即提醒先反思再改策略。
+    if (failRep >= 2) lines.splice(2, 0, `【注意】刚才同样的做法已经连续${failRep}次都失败了（${failText.replace(/。$/, '')}）。再照做还会一样失败，立刻反思原因，换个方向、换个地方、换办法或修改计划。`);
+    else if (lastFailed) lines.splice(2, 0, `【刚才没成】上一步没有成功（${failText.replace(/。$/, '')}）。先在“想法”里反思为什么没成、差什么条件，再决定换地方找材料、换办法或改计划；不要原样硬试或盲目“接着做”。`);
     return {
       text: lines.join('\n'),
       facts: {
