@@ -67,7 +67,8 @@ for (const page of PAGES) {
   const title = await evaluate('document.title').catch(() => '');
   ok(!!title, '标题存在：' + title);
   if (page.path === '/crafting/') {
-    ok(await evaluate("document.title.includes('Crafting 暂停') && document.body.textContent.includes('暂停使用')"),'Crafting 品牌与标题');
+    // Crafting 已恢复完整工作台（含查重补缺四步），不再是暂停页。
+    ok(await evaluate("document.title.includes('Crafting') && !document.body.textContent.includes('Crafting 暂停使用')"),'Crafting 品牌与标题');
   } else if (page.path !== '/effects/') {
     ok(await evaluate("!!document.querySelector('a[href=\"crafting/\"]')"),'导航指向 Crafting');
   }
