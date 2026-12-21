@@ -13,6 +13,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const steps = [
   ['模拟引擎检查 sim-check', ['tools/sim-check.js']],
   ['裁判基结算检查 referee-check', ['tools/referee-check.js']],
+  ['统一结果记录检查 result-check', ['tools/result-check.js']],
   ['六向观测检查 observation-check', ['tools/observation-check.js']],
   ['天气技能检查 weather-skills-check', ['tools/weather-skills-check.cjs']],
   ['Crafting 单元测试', ['--test', 'crafting/core.test.js', 'crafting/ai.test.js', 'crafting/materials.test.js', 'crafting/crafting.test.js', 'crafting/report.test.js']],

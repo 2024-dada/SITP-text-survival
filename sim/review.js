@@ -9,23 +9,52 @@
   function hourLabel(h) { const d = E.dayIndex(h) - E.dayIndex(0) + 1, hh = ((h + 9) % 24 + 24) % 24; return `第${d}天 ${String(Math.floor(hh)).padStart(2, '0')}:${String(Math.round(hh % 1 * 60)).padStart(2, '0')}`; }
 
   function logsOf(world, sid) { return world.log.filter(e => e.sid === sid); }
+  /* 统一结果记录（sim/result.js）：按人取全部记录、按“人:第几次决策”建索引。旧存档没有 world.results 时返回空。 */
+  function recordsOf(world, sid) { return (world.results || []).filter(r => r.sid === sid); }
+  function recordMap(world) { const m = new Map(); for (const r of world.results || []) if (r.sid != null && r.n != null) m.set(r.sid + ':' + r.n, r); return m; }
 
-  /* 失败原因统计：“采集椰果失败：找了一阵没有收获。” → 按“动作｜原因”计数。 */
+  /* 失败原因统计：优先用统一结果记录的失败类别；旧存档没有记录时退回按日志文本计数。 */
   function failures(world, sid) {
+    const recs = recordsOf(world, sid).filter(r => r.outcome === 'failure');
     const tally = new Map();
+    if (recs.length) {
+      for (const r of recs) {
+        const reason = r.reason ? r.reason.text : '没有做成';
+        const category = r.reason ? (G.SimResult ? G.SimResult.reasonLabel(r.reason) : r.reason.label) : '其他';
+        const key = `${r.verb}｜${reason}｜${category}`;
+        tally.set(key, (tally.get(key) || 0) + 1);
+      }
+      return [...tally.entries()].map(([k, n]) => { const [verb, reason, category] = k.split('｜'); return { verb, reason, category, n }; }).sort((a, b) => b.n - a.n);
+    }
     for (const e of logsOf(world, sid)) {
       const m = /^(.+?)失败：(.+?)。?$/.exec(e.text);
       if (!m) continue;
       const key = `${m[1]}｜${m[2]}`;
       tally.set(key, (tally.get(key) || 0) + 1);
     }
-    return [...tally.entries()].map(([k, n]) => { const [verb, reason] = k.split('｜'); return { verb, reason, n }; }).sort((a, b) => b.n - a.n);
+    return [...tally.entries()].map(([k, n]) => { const [verb, reason] = k.split('｜'); return { verb, reason, category: '', n }; }).sort((a, b) => b.n - a.n);
+  }
+  /* 失败/中断类别统计：{ code, label, n }，按次数从多到少。 */
+  function categoryTally(world, sid) {
+    const tally = new Map();
+    for (const r of recordsOf(world, sid)) {
+      if (!r.reason || (r.outcome !== 'failure' && r.outcome !== 'partial' && r.outcome !== 'interrupted')) continue;
+      const key = r.reason.code + '｜' + (G.SimResult ? G.SimResult.reasonLabel(r.reason) : r.reason.label);
+      tally.set(key, (tally.get(key) || 0) + 1);
+    }
+    return [...tally.entries()].map(([k, n]) => { const [code, label] = k.split('｜'); return { code, label, n }; }).sort((a, b) => b.n - a.n);
+  }
+  /* 结果构成统计：成功/部分成功/失败/中断各多少次。 */
+  function outcomeTally(world, sid) {
+    const t = { success: 0, partial: 0, failure: 0, interrupted: 0 };
+    for (const r of recordsOf(world, sid)) if (t[r.outcome] != null) t[r.outcome]++;
+    return t;
   }
 
   /* 决策时间线：每次决策 + 这次动作的结果（世界日志里该求生者在这次与下次决策之间的记录）。
      12-20：日志按时间有序，用二分找区间，避免原先每个决策都 logs.filter 一遍（长局 O(n²)）。 */
   function decisionRows(world, sid) {
-    const ds = world.decisions.filter(d => d.sid === sid), logs = logsOf(world, sid);
+    const ds = world.decisions.filter(d => d.sid === sid), logs = logsOf(world, sid), recs = recordMap(world);
     const upper = h => { let lo = 0, hi = logs.length; while (lo < hi) { const m = (lo + hi) >> 1; if (logs[m].hour <= h) lo = m + 1; else hi = m; } return lo; };
     return ds.map((d, i) => {
       const next = i + 1 < ds.length ? ds[i + 1].hour : Infinity;
@@ -33,8 +62,8 @@
       const texts = [];
       for (let k = begin - 1; k >= 0 && logs[k].hour === d.hour; k--) if (/^说：/.test(logs[k].text)) texts.unshift(logs[k].text);
       for (let k = begin; k < end; k++) texts.push(logs[k].text);
-      const res = texts;
-      return { hour: d.hour, time: hourLabel(d.hour), source: d.source, action: d.action, thought: d.thought || '', note: d.note || '', error: d.error || '', result: res.join(' '), failed: res.some(t => /失败/.test(t)) };
+      const res = texts, rec = recs.get(sid + ':' + d.n) || null;
+      return { hour: d.hour, time: hourLabel(d.hour), source: d.source, action: d.action, thought: d.thought || '', note: d.note || '', error: d.error || '', result: res.join(' '), failed: res.some(t => /失败/.test(t)) || !!(rec && rec.outcome === 'failure'), outcome: rec ? rec.outcome : null, record: rec };
     });
   }
 
@@ -65,11 +94,13 @@
     return world.survivors.map(s => {
       const b = s.body, fails = failures(world, s.id), u = usageOf(world, s.id);
       const actions = {}; for (const d of world.decisions) if (d.sid === s.id) actions[d.action.type] = (actions[d.action.type] || 0) + 1;
+      const outs = outcomeTally(world, s.id), cats = categoryTally(world, s.id);
       return {
         id: s.id, name: s.name, kind: s.ai ? 'AI' : ((G.SimPolicies.RULES[s.strategy] || {}).label || s.strategy), ai: s.ai, lessons: !!s.lessons,
         alive: b.alive, death: b.alive ? '' : `${b.death_cause}（第${b.death_hour}小时）`, survived_h: b.alive ? world.island.hour : b.death_hour,
         water_in_L: round1(b.totals.water_in_L), kcal_in: Math.round(b.totals.kcal_in), thirst: Body.thirst(b), hunger: Body.hunger(b),
         distance_m: Math.round(s.stats.distance_m), decisions: s.decisions, failed: s.stats.failed, top_failure: fails[0] ? `${fails[0].verb}：${fails[0].reason}（${fails[0].n}次）` : '',
+        outcomes: outs, top_category: cats[0] ? `${cats[0].label}（${cats[0].n}次）` : '',
         actions, calls: u.calls, prompt_tokens: u.prompt, completion_tokens: u.completion
       };
     });
@@ -136,12 +167,15 @@
     const rows = summaryRows(world);
     const tbl = `<table><tr><th>求生者</th><th>类型</th><th>结局</th><th>喝到水</th><th>吃进</th><th>走了</th><th>动作/失败</th><th>最常见失败</th><th>模型调用</th></tr>${rows.map(r => `<tr><td>${esc(r.name)}</td><td>${esc(r.kind)}${r.lessons ? '（带经验）' : ''}</td><td>${r.alive ? '存活' : '✝ ' + esc(r.death)}</td><td>${r.water_in_L} L</td><td>${r.kcal_in} kcal</td><td>${r.distance_m} m</td><td>${r.decisions}/${r.failed}</td><td>${esc(r.top_failure)}</td><td>${r.calls}</td></tr>`).join('')}</table>`;
     const per = world.survivors.map(s => {
-      const fails = failures(world, s.id), dr = decisionRows(world, s.id);
+      const fails = failures(world, s.id), cats = categoryTally(world, s.id), outs = outcomeTally(world, s.id), dr = decisionRows(world, s.id);
+      const digest = r => (G.SimResult && r.record) ? G.SimResult.digest(r.record) : '';
       return `<section><h2>${esc(s.name)} <small>${s.ai ? 'AI' : esc((G.SimPolicies.RULES[s.strategy] || {}).label || s.strategy)}</small></h2>${chartSVG(world, s.id)}
         ${reflections[s.name] ? `<h3>这一局后的反思</h3><pre>${esc(reflections[s.name])}</pre>` : ''}
         ${s.lessons ? `<h3>开局时带着的经验</h3><pre>${esc(s.lessons)}</pre>` : ''}
-        <h3>失败原因</h3><ul>${fails.map(f => `<li>${esc(f.verb)}：${esc(f.reason)} ×${f.n}</li>`).join('') || '<li>无</li>'}</ul>
-        <h3>决策时间线</h3><table><tr><th>时间</th><th>动作</th><th>想法</th><th>结果</th></tr>${dr.map(r => `<tr class="${r.failed ? 'f' : ''}"><td>${r.time}</td><td>${esc(actionText(r.action))}<br><small>${esc(r.source)}</small></td><td>${esc(r.thought)}</td><td>${esc(r.result)}</td></tr>`).join('')}</table></section>`;
+        <h3>结果构成</h3><p>成功 ${outs.success} · 部分成功 ${outs.partial} · 失败 ${outs.failure} · 中断 ${outs.interrupted}</p>
+        <h3>失败类别</h3><ul>${cats.map(c => `<li>${esc(c.label)} ×${c.n}</li>`).join('') || '<li>无</li>'}</ul>
+        <h3>失败原因</h3><ul>${fails.map(f => `<li>${esc(f.verb)}：${esc(f.reason)}${f.category ? `［${esc(f.category)}］` : ''} ×${f.n}</li>`).join('') || '<li>无</li>'}</ul>
+        <h3>决策时间线</h3><table><tr><th>时间</th><th>动作</th><th>想法</th><th>结果与记录</th></tr>${dr.map(r => `<tr class="${r.failed ? 'f' : ''}"><td>${r.time}</td><td>${esc(actionText(r.action))}<br><small>${esc(r.source)}</small></td><td>${esc(r.thought)}</td><td>${esc(r.result)}${r.record ? `<details><summary>结果记录（${esc((G.SimResult && G.SimResult.outcomeLabel(r.record.outcome)) || r.record.outcome)}）</summary><pre>${esc(digest(r))}</pre></details>` : ''}</td></tr>`).join('')}</table></section>`;
     }).join('');
     const instr = (world.instructions || []).map(i => `<li>${hourLabel(i.hour)} 对${esc(i.to)}：“${esc(i.text)}”</li>`).join('');
     return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>多人岛屿实验复盘 · 种子 ${world.seed}</title><style>body{font:14px/1.6 system-ui,sans-serif;max-width:1000px;margin:24px auto;padding:0 16px;color:#222}table{border-collapse:collapse;width:100%;margin:8px 0}td,th{border:1px solid #ccc;padding:4px 6px;vertical-align:top;text-align:left}tr.f td{background:#fff3f0}pre{white-space:pre-wrap;background:#f6f6f6;padding:8px}svg{background:#1b2a35;border-radius:6px}section{page-break-inside:avoid;margin-top:28px}small{color:#777}</style></head><body>
@@ -151,5 +185,5 @@
       <p><small>说明：结果由规则按种子计算；AI 只决定动作。标为“模拟设定”的参数见网页“规则参数与来源”。</small></p></body></html>`;
   }
 
-  G.SimReview = { failures, decisionRows, actionText, summaryRows, chartSVG, reflectionMessages, cleanLessons, runRecord, compareRows, reportHTML, hourLabel, esc };
+  G.SimReview = { failures, categoryTally, outcomeTally, recordsOf, recordMap, decisionRows, actionText, summaryRows, chartSVG, reflectionMessages, cleanLessons, runRecord, compareRows, reportHTML, hourLabel, esc };
 })(globalThis);
