@@ -18,7 +18,8 @@ const PAGES = [
   { path: '/story.html', name: '生存日记', ids: ['trainConn', 'modelName', 'apiKey'], ready: 'document.readyState === "complete"' },
   { path: '/rules.html', name: '规则说明', ids: ['tldr', 'ver', 'actTable'], ready: 'document.readyState === "complete"' },
   { path: '/source.html', name: '推理框架源码', ids: ['rulesVer', 'flow', 'demo'], ready: 'document.readyState === "complete"' },
-  { path: '/crafting/', name: 'Crafting', ids: ['hero-title', 'tour', 'begin-tour', 'skip-tour', 'finish-tour', 'craft-candidate', 'plan-next', 'plan-repair', 'plan-use-recipe', 'craft-bonus', 'plan-edit', 'craft-picker', 'start-btn', 'step-btn', 'report-generate-btn', 'daily-output', 'material-properties', 'facility-status-detail', 'old-save-export-btn', 'survivor-api-key'], ready: 'window.LabCore && window.LabAI && window.LabReport' }
+  { path: '/crafting/', name: 'Crafting 暂停', ids: [], ready: "document.body.textContent.includes('Crafting 暂停使用')" },
+  { path: '/effects/', name: '效果情景资料站', ids: ['search','kind','structure','count','list','download'], ready: "document.getElementById('count').textContent.includes('7200')" }
 ];
 const profile = mkdtempSync(path.join(tmpdir(), 'olorua-online-'));
 const child = spawn(chrome, ['--headless=new', '--disable-gpu', '--no-sandbox', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
@@ -50,7 +51,7 @@ await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, dev
 
 await send('Page.navigate',{url:BASE+'/lab/?old=1#crafting'});
 try {
-  await waitFor(()=>evaluate("location.pathname.endsWith('/crafting/') && location.search==='?old=1' && location.hash==='#crafting' && !!window.LabCrafting").catch(()=>false),'旧链接跳转');
+  await waitFor(()=>evaluate("location.pathname.endsWith('/crafting/') && location.search==='?old=1' && location.hash==='#crafting'").catch(()=>false),'旧链接跳转');
   ok(true,'旧链接保留查询参数和锚点');
 } catch(e) { ok(false,e.message); }
 console.log('线上观察测试 · ' + BASE + '\n');
@@ -66,8 +67,8 @@ for (const page of PAGES) {
   const title = await evaluate('document.title').catch(() => '');
   ok(!!title, '标题存在：' + title);
   if (page.path === '/crafting/') {
-    ok(await evaluate("document.title.includes('Olorua Crafting') && document.querySelector('.brand').textContent.includes('Crafting')"),'Crafting 品牌与标题');
-  } else {
+    ok(await evaluate("document.title.includes('Crafting 暂停') && document.body.textContent.includes('暂停使用')"),'Crafting 品牌与标题');
+  } else if (page.path !== '/effects/') {
     ok(await evaluate("!!document.querySelector('a[href=\"crafting/\"]')"),'导航指向 Crafting');
   }
   const missing = [];
