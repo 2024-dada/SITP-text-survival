@@ -770,7 +770,7 @@
             SR.produce(step, 'water', '随身水', st.L, 'L', '雨中接水');
             SR.state(step, 'inventory', '随身容器', 'water_L', '随身水量', carried, carried + st.L, 'L');
           } else {
-            const availOf = sKey => Math.max(0, (sKey.struct ? (world.structures.find(x => x.id === sKey.struct)?.water || 0) : (I.water[sKey.key] || 0)) - (waterUsed[sKey.struct || sKey.key] || 0));
+            const availOf = sKey => Math.max(0, (sKey.struct ? (world.structures.find(x => x.id === sKey.struct)?.water || 0) : ((world.island && world.island.water && Number.isFinite(world.island.water[sKey.key])) ? world.island.water[sKey.key] : 0)) - (waterUsed[sKey.struct || sKey.key] || 0));
             const cc = near(x => x.effect === 'catch' && availOf({ struct: x.id }) > 0.01, 10);
             const wn = env.waterNear ? env.waterNear() : null;
             const src = cc ? { struct: cc.id, L: availOf({ struct: cc.id }) } : (wn && availOf(wn) > 0.01 ? { ...wn, L: availOf(wn) } : null);
