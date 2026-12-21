@@ -150,7 +150,7 @@
   use('U05', '喝集雨设施里的水', 'drink_catch', { hours: 0.25, met: 1.2, success: 0.95 });
   use('U06', '在火边烘干衣服', 'dry_clothes', { needs: ['fire'], hours: 0.5, met: 1.2, success: 0.95, dry_per_h: 0.6, note: '湿润度每小时多降 0.6（0–1）' });
   use('U07', '下海泡一泡降温', 'soak', { needs: ['shore', 'daylight'], hours: 0.25, met: 2, success: 0.95, injury: 0.02, note: '全身湿透（湿润度 1），靠蒸发降温；海水不解渴' });
-  use('U08', '下雨时把随身容器摆出来接雨', 'rain_fill', { hours: 1, met: 1.2, success: 0.95, area_per_L: 0.1, note: '每 1 L 容量约 0.1 m² 接雨面' });
+  use('U08', '下雨时把随身容器摆出来接雨', 'rain_fill', { needs: ['rain'], hours: 1, met: 1.2, success: 0.95, area_per_L: 0.1, note: '每 1 L 容量约 0.1 m² 接雨面' });
   // 2.4.0（组长 12-18：“所有的木头只要是干的都能烧”）：木制的东西也能折了当柴；湿柴先晒干或烤干
   const burn = (id, name, item, kg) => use(id, name, 'fuel', { in: { [item]: 1 }, fuel_kg: kg, needs: ['fire'], hours: 0.25, met: 1.5, success: 0.95, note: `按约 ${kg} kg 干柴算` });
   burn('U09', '把尖矛折了丢进火里当柴', '尖矛', 1); burn('U10', '把硬尖矛折了当柴', '硬尖矛', 1); burn('U11', '把长竿折了当柴', '长竿', 1); burn('U12', '把撬棍丢进火里当柴', '撬棍', 1);
@@ -457,7 +457,7 @@
       "unit": "个",
       "L": 1.5,
       "kg": 1.2,
-      "note": "木板箍的木桶，约装 2 L。模拟设定。"
+      "note": "用木板箍的小桶，约装 1.5 L，木钉固定、纤维绳提手；模拟设定。"
     },
     "木盆": {
       "kind": "container",
@@ -575,7 +575,7 @@
       "kcal": 1080,
       "kg": 1,
       "minutes": 10,
-      "note": "椰奶煮鱼，约 1500 kcal/kg（模拟设定）。"
+      "note": "椰奶煮鱼，约 1080 kcal/kg（模拟设定）。"
     },
     "骨髓": {
       "kind": "food",
@@ -625,7 +625,7 @@
       "kcal": 625,
       "kg": 1,
       "minutes": 5,
-      "note": "捶散的鱼肉松，约 1000 kcal/kg（模拟设定）。"
+      "note": "捶散的鱼肉松，约 625 kcal/kg（模拟设定）。"
     },
     "熏羊内脏": {
       "kind": "food",
@@ -1094,7 +1094,7 @@
   add("M66", "make", "削椰壳勺", {"hours":0.5,"met":2,"success":0.75,"injury":0.02,"in":{"椰壳碗":1},"out":{"椰壳勺":1},"tools":["石刀"],"needs":[],"note":"把半个椰壳削小削出勺柄，舀水舀汤方便；模拟设定。"});
   add("M67", "make", "缝大叶水囊", {"hours":1,"met":2.5,"success":0.7,"injury":0,"in":{"fiber":0.4,"纤维绳":1},"out":{"大叶水囊":1},"tools":["骨针"],"needs":[],"note":"多层大叶子缝成囊再留口扎紧，约装 0.8 L，比皮水袋省皮；模拟设定。"});
   add("M68", "make", "折叶杯", {"hours":0.25,"met":1.5,"success":0.8,"injury":0,"in":{"fiber":0.1},"out":{"叶杯":1},"tools":[],"needs":[],"note":"折几片大叶子用细纤维别住当杯子，约 0.2 L；模拟设定。"});
-  add("M69", "make", "箍木桶", {"hours":2,"met":4,"success":0.6,"injury":0.03,"in":{"木板":3,"木钉":2,"纤维绳":1},"out":{"木桶":1},"tools":["石凿"],"needs":[],"note":"木板拼成桶身、木钉固定、纤维绳箍紧，约装 2 L，比椰壳容器大得多；模拟设定。（复核将容量调为 1.5L，与皮水袋齐平，笨重不便远带）"});
+  add("M69", "make", "箍木桶", {"hours":2,"met":4,"success":0.6,"injury":0.03,"in":{"木板":3,"木钉":2,"纤维绳":1},"out":{"木桶":1},"tools":["石凿"],"needs":[],"note":"木板拼成桶身、木钉固定、纤维绳箍紧，约装 1.5 L，比椰壳容器大得多；模拟设定。（复核将容量调为 1.5L，与皮水袋齐平，笨重不便远带）"});
   add("M70", "make", "拼木盆", {"hours":1.5,"met":3.5,"success":0.65,"injury":0.02,"in":{"木板":2,"木钉":2},"out":{"木盆":1},"tools":["石凿"],"needs":[],"note":"两块木板拼成浅盆，约装 1.2 L，放地上接雨或洗东西；模拟设定。"});
   add("M71", "make", "凿石水槽", {"hours":2,"met":4.5,"success":0.6,"injury":0.03,"in":{"stone":3},"out":{"石水槽":1},"tools":["石凿"],"needs":[],"note":"把大石块用石凿凿出凹槽存水，重但不怕火，约装 1 L；模拟设定。"});
   add("M72", "make", "做椰壳提桶", {"hours":0.75,"met":2,"success":0.8,"injury":0.02,"in":{"椰壳碗":1,"纤维绳":1},"out":{"椰壳提桶":1},"tools":["石刀"],"needs":[],"note":"给椰壳碗穿一根提绳，装 0.5 L 水提着走；模拟设定。"});
@@ -1130,7 +1130,7 @@
   add("S32", "build", "用干柴堆生大篝火", {"hours":1,"met":3,"success":0.7,"injury":0.03,"in":{"干柴堆":8,"fiber":0.5},"out":{},"tools":[],"needs":["dry"],"note":"把晒好的干柴堆成大火堆，一点就着、少烟；模拟设定。","struct":"大篝火"});
   add("S33", "build", "用火绒团生火", {"hours":0.25,"met":2,"success":0.9,"injury":0.01,"in":{"wood":1,"火绒团":1},"out":{},"tools":[],"needs":["dry"],"note":"火绒团里裹了木炭粉，火星一碰就着，生火成功率高；模拟设定。","struct":"火堆"});
   add("U29", "use", "把木炭添进火里", {"hours":0.25,"met":1.5,"success":0.95,"injury":0,"in":{"木炭":0.5},"out":{},"tools":[],"needs":["fire"],"kind":"fuel","fuel_kg":0.5,"note":"把 0.5 kg 木炭添进火里，约等于 0.5 kg 干柴但烧得稳、烟少；模拟设定。"});
-  add("G50", "gather", "举椰壳火把夜里摸贝", {"hours":0.5,"met":3.5,"success":0.65,"injury":0.04,"in":{},"out":{},"tools":["椰壳火把"],"needs":[],"rid":"R06","mult":1.2,"note":"椰壳火把烧得久，夜里退潮能多摸一点贝；模拟设定。"});
+  add("G50", "gather", "举椰壳火把夜里摸贝", {"hours":0.5,"met":3.5,"success":0.65,"injury":0.04,"in":{},"out":{},"tools":["椰壳火把"],"night_ok":true,"needs":[],"rid":"R06","mult":1.2,"note":"椰壳火把烧得久，夜里退潮能多摸一点贝；模拟设定。"});
   add("F31", "make", "榨椰奶", {"hours":0.5,"met":2.5,"success":0.8,"injury":0.02,"in":{"椰肉":0.5},"out":{"椰奶":0.4},"tools":["石锤"],"needs":[],"note":"把椰肉捶碎挤汁，0.5 kg 椰肉出 0.4 kg 椰奶；模拟设定。"});
   add("F32", "make", "椰奶煮鱼", {"hours":0.5,"met":2,"success":0.85,"injury":0.02,"in":{"raw_fish":0.5,"椰奶":0.2},"out":{"椰奶鱼":0.6},"tools":["椰壳碗"],"needs":["fire"],"note":"用椰壳碗把鱼和椰奶在火上煮，0.5 kg 鱼加 0.2 kg 椰奶出一份；模拟设定。（按主站热量守恒口径折算：650 kcal / 0.6 kg ≈ 1080）"});
   add("F33", "make", "敲骨取髓", {"hours":0.5,"met":2.5,"success":0.7,"injury":0.03,"in":{"骨头":0.5},"out":{"骨髓":0.1},"tools":["石锤"],"needs":["fire"],"note":"把骨头在火上烤热再用石锤敲开取髓，0.5 kg 骨头出 0.1 kg 骨髓；模拟设定。骨头在主站不计热量，骨髓是从中取出的新增可食部分。"});
@@ -1164,7 +1164,7 @@
   add("S35", "build", "下蟹饵笼", {"hours":1,"met":2.5,"success":0.8,"injury":0.02,"in":{"饵料团":2,"纤维绳":1,"wood":0.5},"out":{},"tools":[],"needs":["shore"],"note":"在礁岸放带饵的蟹笼，饵味招蟹进笼，比空蟹笼进得多、存得也多；模拟设定。（复核调回 0.08/3 与主站蟹笼齐平）","struct":"蟹饵笼"});
   add("S36", "build", "搭鱼闸", {"hours":2,"met":3,"success":0.7,"injury":0.04,"in":{"木板":2,"木桩":2},"out":{},"tools":[],"needs":["shore","daylight"],"note":"用木板和木桩在礁岸浅水围一道小闸，退潮困鱼，比编鱼笼存得多；模拟设定。（复核下调为 0.07/4）","struct":"鱼闸"});
   add("G51", "gather", "用鱼篓兜鱼", {"hours":1,"met":3.5,"success":0.45,"injury":0,"in":{},"out":{},"tools":["鱼篓"],"needs":[],"rid":"R05","mult":1.5,"note":"把鱼篓放在浅水鱼道里，鱼游进去再提起来，比徒手稳；模拟设定。"});
-  add("G52", "gather", "用夜钓灯钓鱼", {"hours":1,"met":2,"success":0.5,"injury":0,"in":{},"out":{},"tools":["钓竿","夜钓灯"],"needs":["fire"],"rid":"R05","mult":1.5,"note":"夜里点夜钓灯照着水面钓鱼，天黑也能钓，成功率 0.5；模拟设定。需身边有火源引亮。"});
+  add("G52", "gather", "用夜钓灯钓鱼", {"hours":1,"met":2,"success":0.5,"injury":0,"in":{},"out":{},"tools":["钓竿","夜钓灯"],"night_ok":true,"needs":["fire"],"rid":"R05","mult":1.5,"note":"夜里点夜钓灯照着水面钓鱼，天黑也能钓，成功率 0.5；模拟设定。需身边有火源引亮。"});
   add("G53", "gather", "用钓竿和鱼竿架钓鱼", {"hours":1,"met":1.5,"success":0.55,"injury":0,"in":{},"out":{},"tools":["钓竿","鱼竿架"],"needs":[],"rid":"R05","mult":2,"note":"钓竿架在竿架上不用一直举着，人省力、提竿更及时；模拟设定。"});
   add("G54", "gather", "用鱼镖扎鱼", {"hours":1,"met":3.5,"success":0.4,"injury":0.04,"in":{},"out":{},"tools":["鱼镖"],"needs":[],"rid":"R05","mult":1.5,"note":"短鱼镖比长矛灵活，浅水里扎鱼成功率高一点；模拟设定。"});
   add("G55", "gather", "用贝耙耙贝", {"hours":0.5,"met":3,"success":0.85,"injury":0,"in":{},"out":{},"tools":["贝耙"],"needs":[],"rid":"R06","mult":2,"note":"用贝耙在礁滩浅沙里耙贝，比手摸和篮子快、成功率高；模拟设定。（复核下调成功率至 0.85）"});
@@ -1211,11 +1211,11 @@
   add("S43", "build", "搭草棚", {"hours":1.5,"met":2.5,"success":0.85,"injury":0.02,"in":{"wood":3,"草帘":2,"草棚门帘":1,"地钉":2},"out":{},"tools":["石刀"],"needs":[],"note":"木架挂草帘围成小棚，加门帘挡风，能遮雨挡晒；模拟设定。","struct":"草棚"});
   add("S44", "build", "给茅草棚加铺层", {"hours":2,"met":3,"success":0.8,"injury":0.03,"in":{"wood":4,"屋顶铺层":2,"纤维绳":2,"地钉":2},"out":{},"tools":["石刀"],"needs":[],"note":"木架加两层屋顶铺层和地钉，比草棚更挡风雨；模拟设定。","struct":"铺层茅草棚"});
   add("M122", "make", "编草裙", {"hours":1,"met":2,"success":0.8,"injury":0,"in":{"fiber":0.6,"细线":1},"out":{"草裙":1},"tools":["骨针"],"needs":[],"note":"草叶纤维编成围裙，遮体挡风，气温低时体感 +1℃；模拟设定。（已接入 wearEffects：遮体防刮、略遮腿部日晒）"});
-  add("M123", "make", "编遮阳帽", {"hours":1,"met":2,"success":0.75,"injury":0,"in":{"fiber":0.5,"茅草片":0.5},"out":{"遮阳帽":1},"tools":["骨针"],"needs":[],"note":"草叶和茅草片编的宽檐帽，遮太阳；主站没有单独防晒字段，按 wear 体感 +1℃；模拟设定。（已接入 wearEffects：遮头顶暴晒、略挡小雨）"});
+  add("M123", "make", "编遮阳帽", {"hours":1,"met":2,"success":0.75,"injury":0,"in":{"fiber":0.5,"茅草片":0.5},"out":{"遮阳帽":1},"tools":["骨针"],"needs":[],"note":"草叶和茅草片编的宽檐帽，遮太阳；模拟设定。（已接入 wearEffects：遮头顶暴晒、略挡小雨）"});
   add("M124", "make", "编树皮凉鞋", {"hours":1,"met":2,"success":0.7,"injury":0,"in":{"fiber":0.4,"纤维绳":0.5},"out":{"树皮凉鞋":1},"tools":["骨针"],"needs":[],"note":"树皮纤维编的凉鞋，礁石上走路不扎脚；体感 +1℃；模拟设定。（已接入 wearEffects：防礁石枯枝扎脚，降低受伤率）"});
   add("M125", "make", "编护手", {"hours":0.75,"met":2,"success":0.75,"injury":0,"in":{"fiber":0.3,"纤维绳":0.5},"out":{"护手":1},"tools":["骨针"],"needs":[],"note":"编两只厚草护手，割草砍柴时缠在手上护手掌；体感 +1℃；模拟设定。（已接入 wearEffects：做工防割伤磨泡，降低受伤率）"});
   add("M126", "make", "缝绑腿", {"hours":0.75,"met":2,"success":0.8,"injury":0,"in":{"fiber":0.4,"细线":1},"out":{"绑腿":1},"tools":["骨针"],"needs":[],"note":"草纤维缝的绑腿，林子里走路防草叶刮腿；体感 +1℃；模拟设定。（已接入 wearEffects：防草丛划伤，降低受伤率）"});
-  add("M127", "make", "缝大叶雨披", {"hours":1,"met":2,"success":0.75,"injury":0,"in":{"fiber":0.8,"纤维绳":0.5},"out":{"大叶雨披":1},"tools":["骨针"],"needs":[],"note":"大叶子叠缝成披肩，下雨披着挡雨；主站没有单独防水字段，按 wear 体感 +1℃；模拟设定。（已接入 wearEffects：主要挡雨减速淋湿，兼略遮阳）"});
+  add("M127", "make", "缝大叶雨披", {"hours":1,"met":2,"success":0.75,"injury":0,"in":{"fiber":0.8,"纤维绳":0.5},"out":{"大叶雨披":1},"tools":["骨针"],"needs":[],"note":"大叶子叠缝成披肩，下雨披着挡雨；模拟设定。（已接入 wearEffects：主要挡雨减速淋湿，兼略遮阳）"});
   add("M128", "make", "编斗笠", {"hours":1,"met":2,"success":0.8,"injury":0,"in":{"茅草片":1,"纤维绳":0.3},"out":{"斗笠":1},"tools":["骨针"],"needs":[],"note":"茅草片编的圆锥斗笠，戴头上遮阳挡小雨；体感 +1℃；模拟设定。（已接入 wearEffects：遮阳挡雨两用）"});
   add("M129", "make", "缝护膝", {"hours":1,"met":2,"success":0.75,"injury":0,"in":{"fiber":0.4,"纤维绳":0.5},"out":{"护膝":1},"tools":["骨针"],"needs":[],"note":"草纤维缝的厚护膝，跪地挖土、爬礁石时护住膝盖；体感 +1℃；模拟设定。（已接入 wearEffects：跪地攀爬防擦伤，降低受伤率）"});
   add("M130", "make", "编腰带", {"hours":0.5,"met":2,"success":0.85,"injury":0,"in":{"纤维绳":1,"fiber":0.2},"out":{"腰带":1},"tools":["骨针"],"needs":[],"note":"纤维绳编的腰带，束住草裙、挂小工具；体感 +1℃；模拟设定。（已接入 wearEffects：固定随身物护腰，轻量防护）"});
@@ -1223,7 +1223,7 @@
   add("M132", "make", "磨磨刀石", {"hours":1,"met":3,"success":0.75,"injury":0.02,"in":{"stone":1},"out":{"磨刀石":1},"tools":["石凿"],"needs":[],"note":"把石块凿平磨光做磨刀石，用来磨骨刀等骨器；模拟设定。"});
   add("M133", "make", "用磨刀石磨骨刀", {"hours":1,"met":2.5,"success":0.8,"injury":0,"in":{"骨头":0.3},"out":{"骨刀":1},"tools":["磨刀石"],"needs":[],"note":"用磨刀石把骨刀磨出细刃，比拿石块干磨成功率高；模拟设定。本基是改用磨刀石做新刀，不是修复旧刀；磨损维护仍见缺口第 1 条。"});
   add("M134", "make", "做火把架", {"hours":0.5,"met":2,"success":0.8,"injury":0.01,"in":{"wood":0.5,"木钉":1},"out":{"火把架":1},"tools":["石刀"],"needs":[],"note":"木棍加木钉做个小架子夹住火把，夜里抓蟹不用一直举着；模拟设定。"});
-  add("G57", "gather", "用火把架举火把夜里抓蟹", {"hours":0.5,"met":3.5,"success":0.45,"injury":0.03,"in":{},"out":{},"tools":["火把","火把架"],"needs":[],"rid":"R07","mult":1.2,"note":"火把架夹着火把照得更稳，夜里抓蟹比手举火把多一点产量、受伤更低；模拟设定。"});
+  add("G57", "gather", "用火把架举火把夜里抓蟹", {"hours":0.5,"met":3.5,"success":0.45,"injury":0.03,"in":{},"out":{},"tools":["火把","火把架"],"night_ok":true,"needs":[],"rid":"R07","mult":1.2,"note":"火把架夹着火把照得更稳，夜里抓蟹比手举火把多一点产量、受伤更低；模拟设定。"});
   add("M135", "make", "搓晾衣绳", {"hours":0.5,"met":2,"success":0.8,"injury":0,"in":{"纤维绳":1,"wood":0.3},"out":{"晾衣绳":1},"tools":[],"needs":[],"note":"纤维绳加一根短木棍做晾衣绳，雨天淋湿后晒干衣物；模拟设定。"});
   add("U30", "use", "用晾衣绳在太阳下晾衣服", {"hours":1,"met":1.2,"success":0.95,"injury":0,"in":{},"out":{},"tools":["晾衣绳"],"needs":["sun"],"kind":"dry_clothes","dry_per_h":0.5,"note":"晴天把湿衣服挂在晾衣绳上晒，每小时湿润度降 0.5；模拟设定。"});
   add("M136", "make", "做挂肉钩", {"hours":0.5,"met":2,"success":0.8,"injury":0.01,"in":{"wood":0.3,"纤维绳":0.2},"out":{"挂肉钩":1},"tools":["石刀"],"needs":[],"note":"削一个带钩木钩，挂羊肉条在熏架上分开熏；模拟设定。"});

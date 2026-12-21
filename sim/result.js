@@ -223,7 +223,7 @@
   }
 
   function finalize(rec) {
-    if (rec.kind === 'bases') {
+    if (rec.kind === 'bases' && rec.outcome !== 'interrupted') {
       const L = { consume: [], produce: [], waste: [] }, S = [];
       for (const st of rec.steps || []) {
         if (!st.ledger) continue;
@@ -288,6 +288,7 @@
     if (rec.state && rec.state.length) bits.push('状态：' + rec.state.map(s => `${s.label}${s.before != null && s.after != null ? ` ${s.before}→${s.after}` : s.delta != null ? ` ${s.delta >= 0 ? '+' : ''}${s.delta}` : ''}${s.unit}`).join('、'));
     if (rec.returned && rec.returned.length) bits.push('退回：' + rec.returned.map(x => `${x.label || x.key}${x.qty != null ? x.qty + (x.unit || '') : ''}`).join('、'));
     if (rec.steps && rec.steps.length > 1) bits.push('步骤：' + rec.steps.map(s => `${s.name}=${outcomeLabel(s.outcome)}${s.reason ? '(' + reasonLabel(s.reason) + ')' : ''}`).join('、'));
+    if (rec.failedStep) bits.push(`失败步：${rec.failedStep.name || rec.failedStep.id}${rec.failedStep.rate ? '（' + formatRate(rec.failedStep.rate) + '）' : ''}`);
     if (rec.policy_text) bits.push('口径：' + rec.policy_text);
     return bits.join('\n');
   }

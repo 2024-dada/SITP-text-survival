@@ -228,17 +228,17 @@
     const motion = /走|前往|前进|移向|去往|靠近|走近|沿|移动|到达|^(?:先)?(?:到|去|往|向)/;
     const direction = start.match(/左前|左后|右前|右后|正前|正后|前方|后方|左|右|向前|向后|往前|往后/);
     const metres = start.match(/(\d+(?:\.\d+)?)\s*米/);
-    if (motion.test(start) && direction && metres && !/^(?:先)?(?:捡|采|砍|摘|制作|不走|不去|不要|别|勿|停下)/.test(start)) {
+    if (motion.test(start) && direction && metres && !/(?:不走|不去|不想|不要|不往|别|勿|停下|捡|采|砍|摘|制作)/.test(start)) {
       const dir = direction[0].replace(/^[正向往]|方$/g, '');
       const resource = /椰[果子]/.test(start) ? 'R03' : /枯[枝木]|细枝/.test(start) ? 'R01' : /宽叶|纤维/.test(start) ? 'R02' : undefined;
       return { kind: 'fixed', action: { type:'move', direction:dir, distance_m:Number(metres[1]), observeFirst:true, resource }, why:'先走近并观察，再决定后续行动' };
     }
     if (/^(?:先|在附近|在脚边|在原地|就地|徒手|弯腰|仔细|用手|从地上|在地上)*(?:采集|收集|捡|拾|摘|捋|翻找|寻找|搜集|采摘)/.test(start)
-        && !/制作|加工|编织|搭建|劈开|砸开|拆解|生火|开椰|吃|喝|看看|检查|有没有/.test(intent)
-        && !/[和与及并]|顺便/.test(start)) {
+        && !/制作|加工|编织|搭建|劈开|砸开|拆解|生火|开椰|吃|喝|看看|检查|有没有|搓|绑|捆|烤|晒|铺|磨|扔|递|走|去|往|然后|再/.test(intent)
+        && !/[和与及并]|顺便/.test(intent)) {
       const material = start.match(/宽叶|阔叶|树皮|草叶|纤维|枯枝|细枝|枯木|干柴|椰果|椰子|石块/);
       if (material) {
-        const target = /叶|树皮|纤维/.test(material[0]) ? '草叶纤维' : /枝|木|柴/.test(material[0]) ? '枯木' : material[0];
+        const target = /叶|树皮|纤维/.test(material[0]) ? '草叶纤维' : /枝|木|柴/.test(material[0]) ? '枯木' : /椰/.test(material[0]) ? '椰果' : material[0];
         return { kind:'fixed', action:{type:'forage',target}, why:'先从环境采集第一种原料，未加工制作' };
       }
     }
@@ -273,8 +273,9 @@
   }
   function parseTranslation(text, intent, field = false) {
     const raw = firstObject(stripThinking(text));
-    const j = raw ? looseJSON(raw) : {};
-    const why = String(j.理由 || j.reason || '').slice(0, 160);
+    let j = {};
+    if (raw) { try { j = looseJSON(raw) || {}; } catch { j = {}; } }
+    let why = String(j.理由 || j.reason || '').slice(0, 160);
     // 同地复合动作交给裁判，跨地点先移动。
     const multi = /先.{1,40}(再|然后|接着|之后)|然后|接着|随后|；|;/.test(intent) || (String(intent).match(/[，,、]/g) || []).length >= 3;
     if ((!multi || field) && /固定|fixed/i.test(String(j.类别 || j.kind || '')) && j.action) {
@@ -285,7 +286,8 @@
           return { action:a, kind:'fixed', why:'先移动，到达后重新观察' };
         }
         if (!multi && KNOWN_TYPES.has(a.type) && a.type !== 'improvise') return { action: a, kind: 'fixed', why };
-      } catch { }
+        if (multi) why = (why ? why + '；' : '') + '含多步意图，交自由裁判';
+      } catch (e) { why = (why ? why + '；' : '') + '固定动作格式无效，交自由裁判'; }
     }
     return { action: { type: 'improvise', intent }, kind: 'free', why };
   }
@@ -386,7 +388,7 @@
   }
   /* 压缩“上一轮”记入自己的对话记忆：感知只留时间、身体和最近经历，避免越来越长。 */
   function compactPercept(text) {
-    return text.split('\n【').filter(x => /^(【)?(时间|身体|脚边可动手|看到的人|听到|最近经历)/.test(x)).map((x, i) => (i ? '【' : '') + x).join('\n').slice(0, 600);
+    return text.split('\n【').filter(x => /^(【)?(时间|身体|刚才没成|注意|地表散料|脚边可动手|看到的人|听到|最近经历)/.test(x)).map((x, i) => (i ? '【' : '') + x).join('\n').slice(0, 750);
   }
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const sumUsage = (a, b) => ({ prompt_tokens: ((a && a.prompt_tokens) || 0) + ((b && b.prompt_tokens) || 0), completion_tokens: ((a && a.completion_tokens) || 0) + ((b && b.completion_tokens) || 0) });

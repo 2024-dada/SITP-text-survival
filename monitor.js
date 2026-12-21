@@ -73,7 +73,8 @@
     }
     if (!j) { const m = t.match(/\{[\s\S]*\}/); if (m) try { j = JSON.parse(m[0]); } catch { } }
     const jv = j && (j.判定 || j.verdict);
-    const status = jv != null ? (/错误|wrong/i.test(String(jv)) ? 'wrong' : /可疑|doubt|suspicious/i.test(String(jv)) ? 'doubt' : /合理|ok|correct/i.test(String(jv)) ? 'ok' : 'doubt') : 'doubt';
+    const jvs = jv != null ? String(jv).trim() : '';
+    const status = /^(错误|wrong)$/i.test(jvs) ? 'wrong' : /^(可疑|doubt|suspicious)$/i.test(jvs) ? 'doubt' : /^(合理|ok|correct)$/i.test(jvs) ? 'ok' : 'doubt';
     return { status, problem: String((j && (j.问题 || j.problem)) || (j ? '' : '监管员没按格式回答：' + t.slice(0, 120))).slice(0, 300), advice: String((j && (j.建议 || j.advice)) || '').slice(0, 300) };
   }
 
@@ -91,12 +92,12 @@
   const isBad = r => r.status === 'doubt' || r.status === 'wrong';
   function add(o) {
     const r = { id: ++seq, at: new Date().toLocaleTimeString(), status: 'wait', ...o }; recs.push(r);
-    if (recs.length > 3000) { const i = recs.findIndex(x => !isBad(x)); recs.splice(i < 0 ? 0 : i, 1); }   // 有问题的判定留着，给 bug 清单用
+    if (recs.length > 3000) { const i = recs.findIndex(x => !isBad(x)); const [old] = recs.splice(i < 0 ? 0 : i, 1); if (old && old.timer) clearTimeout(old.timer); }   // 有问题的判定留着，给 bug 清单用
     return r;
   }
   const meta = d => ({ step: d.step, seed: d.seed, tag: d.tag || '', log: logOf(d) });
   const strHash = s => { let h = 2166136261; const t = String(s || ''); for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); };
-  const ckey = r => (r.tag || '') + '|' + r.type + '|' + (r.intent || '') + '|' + strHash(r.view) + '|' + strHash((r.crafts || []).join(',')) + '|' + JSON.stringify(r.ruling ? lean(r.ruling) : r.tr && r.tr.action);
+  const ckey = r => (cfg.model || '') + '|' + (r.tag || '') + '|' + r.type + '|' + (r.fromLibrary ? 'L' : '') + '|' + (r.intent || '') + '|' + strHash(r.view) + '|' + strHash((r.crafts || []).join(',')) + '|' + JSON.stringify(r.ruling ? lean(r.ruling) : r.tr && r.tr.action);
   const ready = () => !!(cfg.base && cfg.model && (key || (P() && P().isLocalEndpoint(cfg.base))));
   function enqueue(r, type) {
     r.type = type;
@@ -117,6 +118,7 @@
     if (busy || !P()) return; busy = true;
     try {
       while (queue.length) {
+        if (!cfg.on || !ready()) break;
         const r = queue.shift(); r.status = 'checking'; paint();
         try {
           const res = await caller()([{ role: 'system', content: SYS }, { role: 'user', content: caseText(r) }], { maxTokens: 700 });
@@ -141,10 +143,6 @@
       for (let i = recs.length - 1; i >= 0; i--) {
         const x = recs[i];
         if (x.status === 'wait' && x.log === lid && x.who === d.who && x.step === d.step && x.intent === d.intent) { r = x; break; }
-      }
-      if (!r) for (let i = recs.length - 1; i >= 0; i--) {
-        const x = recs[i];
-        if (x.status === 'wait' && x.log === lid && x.who === d.who && (x.step === d.step || x.intent === d.intent)) { r = x; break; }
       }
       if (!r) r = add({ ...meta(d), who: d.who, hour: d.hour, intent: d.intent });
       clearTimeout(r.timer);
