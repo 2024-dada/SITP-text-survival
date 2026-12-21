@@ -1,14 +1,15 @@
-/* 资源记录与监管 AI（右侧栏隐式抽屉，独立于监管裁判 monitor.js）。
-   每一步结算完成后监听 olorua:step：
-   1) 纯本地维护一份“随身/背包/原地设施/营地”资源位置台账（不花钱、实时可见）；
-   2) 打开监管并配置独立 Key 后，由 AI 检查每步资源变化：防止瞬间转移、无中生有、凭空消失及其他不现实情况；
-   3) 支持复制 bug 清单、导出 .md / JSON。独立配置与独立 Key（仅在用户主动勾选“记住 Key”时写入本机 localStorage）。
+/* 资源记录与监管 AI（左侧栏隐式抽屉，与右侧监管裁判 monitor.js 左右对称，独立 Key）。
+   包含两张可切换的小卡片：
+   1) 异常监管：每步前后变化核对（防瞬间转移、无中生有、凭空消失、账实不符等）、复制/导出 .md bug 清单；
+   2) 实时分类：由 AI 动态创建大类编号与名称（如 C1 基础资源、C2 食物与水源、C3 合成工具…），
+      大类下列出当前所有实时细则与位置/状态，难以描述的物品允许较长文字说明，无限向下延伸滚动查看。
    只读观察，不改任何世界结算、存档和训练数据。 */
 (function (G) {
   'use strict';
   const LS_CFG = 'olorua.resmon.cfg.v1';
   const LS_KEY = 'olorua.resmon.key.v1';
   const LS_CACHE = 'olorua.resmon.cache.v1';
+  const LS_DATA = 'olorua.resmon.data.v1';
   const PROV = { tongji: ['https://agi.tongji.edu.cn/v1', 'DeepSeek-V4.1-Flash'], remote: ['https://api.deepseek.com/v1', 'deepseek-chat'], ollama: ['http://127.0.0.1:11434/v1', 'qwen3:8b'] };
   const LABEL = { wait: '待查', queue: '排队中', checking: '核对中', ok: '合理', doubt: '可疑', wrong: '错误', skip: '未检查', error: '出错' };
 
@@ -16,12 +17,14 @@
   const save = (k, v) => { try { if (G.localStorage) G.localStorage.setItem(k, JSON.stringify(v)); } catch { } };
   const del = k => { try { if (G.localStorage) G.localStorage.removeItem(k); } catch { } };
 
-  const LS_DATA = 'olorua.resmon.data.v1';
-  const cfg = { on: true, base: PROV.tongji[0], model: PROV.tongji[1], keep: false, onlyBad: false, open: false, ...load(LS_CFG, {}) };
+  const cfg = { on: true, base: PROV.tongji[0], model: PROV.tongji[1], keep: false, onlyBad: false, open: false, tab: 'audit', ...load(LS_CFG, {}) };
+  if (cfg.tab !== 'catalog') cfg.tab = 'audit';
   let key = cfg.keep ? String(load(LS_KEY, '') || '') : '';
   const cache = load(LS_CACHE, {});
   const logs = [], logMap = new WeakMap(), recs = [], queue = [], prevSnap = new Map();
-  let latestSnap = null, seq = 0, pick = 0, busy = false, calls = 0, tokens = 0, el = null, saveTimer = 0, gen = 0;
+  let categories = [];   // AI 维护的大类列表：[{ id: 'C1', name: '基础资源', items: { [key]: { name, desc } } }]
+  let latestSnap = null, seq = 0, pick = 0, busy = false, catBusy = false, calls = 0, tokens = 0, el = null, saveTimer = 0, gen = 0, isOpen = false;
+
   function saveDataNow() {
     clearTimeout(saveTimer); saveTimer = 0;
     try {
@@ -30,7 +33,7 @@
       const prevArr = [...prevSnap.entries()].slice(-10);
       while (slice.length >= 0) {
         try {
-          if (G.localStorage) G.localStorage.setItem(LS_DATA, JSON.stringify({ logs: keepLogs, recs: slice, seq, pick, calls, tokens, latestSnap, prevSnaps: prevArr }));
+          if (G.localStorage) G.localStorage.setItem(LS_DATA, JSON.stringify({ logs: keepLogs, recs: slice, seq, pick, calls, tokens, latestSnap, prevSnaps: prevArr, categories }));
           break;
         } catch { if (!slice.length) break; slice = slice.slice(Math.ceil(slice.length / 2)); }
       }
@@ -42,6 +45,7 @@
     if (Array.isArray(d.logs)) logs.push(...d.logs.map(lg => ({ ...lg, obj: false })));
     if (Array.isArray(d.recs)) recs.push(...d.recs.map(r => r.status === 'checking' || r.status === 'queue' ? { ...r, status: 'skip', problem: r.problem || '页面刷新前尚未完成核对' } : r));
     if (Array.isArray(d.prevSnaps)) for (const [k, v] of d.prevSnaps) prevSnap.set(k, v);
+    if (Array.isArray(d.categories)) categories = d.categories;
     if (d.latestSnap) latestSnap = d.latestSnap;
     if (isFinite(d.seq)) seq = d.seq;
     if (isFinite(d.pick) && (d.pick === 0 || logs.some(x => x.id === d.pick))) pick = d.pick;
@@ -51,10 +55,10 @@
   function clearAll() {
     gen++;
     recs.splice(0); queue.splice(0); logs.splice(0); prevSnap.clear();
-    latestSnap = null; pick = 0; seq = 0; calls = 0; tokens = 0;
+    categories = []; latestSnap = null; pick = 0; seq = 0; calls = 0; tokens = 0;
     clearTimeout(saveTimer); saveTimer = 0;
     del(LS_DATA);
-    if (el) { el.lm.textContent = ''; el.msg.textContent = ''; }
+    if (el) { el.lm.textContent = ''; el.msg.textContent = ''; if (el.catMsg) el.catMsg.textContent = ''; }
     paint();
     if (typeof G.dispatchEvent === 'function') G.dispatchEvent(new Event('olorua:resmon-change'));
   }
@@ -63,12 +67,10 @@
 
   const P = () => G.SimPolicies;
   const R = () => G.SimRules;
-  const itemName = k => (R() && R().ITEMS && R().ITEMS[k]) ? R().ITEMS[k].name : k;
-  const itemUnit = k => {
-    if (R() && R().ITEMS && R().ITEMS[k]) return R().ITEMS[k].unit;
-    if (G.SimEffects && G.SimEffects.ITEMS && G.SimEffects.ITEMS[k]) return G.SimEffects.ITEMS[k].unit;
-    return '';
-  };
+  const E = () => G.SimEffects;
+  const itemMeta = k => (R() && R().ITEMS && R().ITEMS[k]) || (E() && E().ITEMS && E().ITEMS[k]) || null;
+  const itemName = k => { const m = itemMeta(k); return (m && m.name) || k; };
+  const itemUnit = k => { const m = itemMeta(k); return (m && m.unit) || ''; };
   const invText = o => {
     const es = Object.entries(o || {}).filter(([, v]) => v > 1e-9);
     return es.length ? es.map(([k, v]) => `${itemName(k)}${+Number(v).toFixed(2)}${itemUnit(k)}`).join('、') : '空';
@@ -92,14 +94,117 @@
     return `第${d}天 ${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
   };
 
+  /* 把当前快照展开成统一细则清单，供“实时分类”卡片和 AI 分类共同使用 */
+  function liveEntries(snap) {
+    if (!snap) return [];
+    const out = [], lp = snap.pos || [0, 0], posStr = `(${Math.round(lp[0])},${Math.round(lp[1])})`;
+    for (const [k, v] of Object.entries(snap.inventory || {})) {
+      if (!(v > 1e-9)) continue;
+      const meta = itemMeta(k);
+      const extra = (k === 'wood' && snap.wood_wet > 0.01) ? `湿润度 ${+Number(snap.wood_wet).toFixed(2)}（${snap.wood_wet >= 0.4 ? '湿，难直接点着' : '微潮/接近干燥'}）` : '';
+      out.push({
+        key: 'inv:' + k,
+        rawKey: k,
+        name: itemName(k),
+        qty: `${+Number(v).toFixed(2)}${itemUnit(k)}`,
+        loc: `随身/背包 · ${posStr}`,
+        extra,
+        hint: (meta && meta.desc) || ''
+      });
+    }
+    for (const [k, v] of Object.entries(snap.crafted || {})) {
+      if (!(v > 1e-9)) continue;
+      const meta = itemMeta(k);
+      out.push({
+        key: 'craft:' + k,
+        rawKey: k,
+        name: itemName(k),
+        qty: `${+Number(v).toFixed(2)}${itemUnit(k)}`,
+        loc: `随身自制/工具 · ${posStr}`,
+        extra: '',
+        hint: (meta && meta.use) || (meta && meta.desc) || ''
+      });
+    }
+    if ((snap.water_L || 0) > 1e-9) {
+      out.push({
+        key: 'water:carry',
+        rawKey: 'water_L',
+        name: '随身容器水',
+        qty: `${+Number(snap.water_L).toFixed(2)}L`,
+        loc: `随身容器 · ${posStr}`,
+        extra: '装在随身容器中，可直接饮用',
+        hint: ''
+      });
+    }
+    for (let i = 0; i < (snap.structures || []).length; i++) {
+      const x = snap.structures[i];
+      const sp = x.pos ? `(${Math.round(x.pos[0])},${Math.round(x.pos[1])})` : posStr;
+      const extra = [
+        x.effect === 'fire' ? `剩余燃料 ${+(x.fuel || 0).toFixed(2)}kg` : '',
+        x.effect === 'catch' ? `当前存水 ${+(x.water || 0).toFixed(2)}L` : '',
+        x.effect === 'trap' ? `暂存猎物 ${x.hold || 0} 份` : ''
+      ].filter(Boolean).join('，');
+      out.push({
+        key: 'struct:' + (x.id || x.name) + ':' + i,
+        rawKey: x.id || x.name,
+        name: x.name + (x.id ? ` [${x.id}]` : ''),
+        qty: '1 处',
+        loc: `原地/营地 · ${sp}`,
+        extra,
+        hint: x.effect ? `设施效果：${x.effect}` : ''
+      });
+    }
+    return out;
+  }
+
+  /* ---------- AI 分类归并 ---------- */
+  function mergeCategories(raw) {
+    if (!Array.isArray(raw)) return;
+    const byId = new Map();
+    for (const c of categories) byId.set(c.id, { id: c.id, name: c.name, items: { ...(c.items || {}) } });
+    for (const g of raw) {
+      if (!g || typeof g !== 'object') continue;
+      const id = String(g.编号 || g.id || '').trim().slice(0, 16);
+      const name = String(g.名称 || g.name || '').trim().slice(0, 32);
+      if (!id || !name) continue;
+      let cat = byId.get(id);
+      if (!cat) { cat = { id, name, items: {} }; byId.set(id, cat); }
+      else cat.name = name;
+      const list = g.细则 || g.items || [];
+      if (Array.isArray(list)) {
+        for (const it of list) {
+          if (!it || typeof it !== 'object') continue;
+          const k = String(it.键 || it.key || '').trim();
+          if (!k) continue;
+          // 从旧大类移走，确保同一细则只归属一个大类
+          for (const other of byId.values()) if (other.id !== id && other.items[k]) delete other.items[k];
+          cat.items[k] = {
+            name: String(it.名称 || it.name || '').trim().slice(0, 60),
+            desc: String(it.说明 || it.desc || '').trim().slice(0, 420)
+          };
+        }
+      }
+    }
+    categories = [...byId.values()].filter(c => Object.keys(c.items).length > 0);
+    categories.sort((a, b) => a.id.localeCompare(b.id, 'zh-CN', { numeric: true }));
+  }
+
   /* ---------- 系统提示词 ---------- */
   const SYS = [
     '你是荒岛文字生存模拟 Olorua 的“资源记录与监管 AI”。你不参与游戏，也不修改任何数值，你的任务是：',
     '1) 详细核对并记录求生者每一种资源、工具、容器、穿戴物、食物和设施的当前位置（如：随身/背包、手里使用、原地/营地/设施坐标）；',
-    '2) 严格监管每一步前后变化，捕捉：资源瞬间转移（例如人在A处却拿了B处原地设施里的东西）、无中生有（没采集/没制作却凭空多出物品或水）、凭空消失（未消耗未损坏却少东西）、账实不符（消耗/产出账与前后快照对不上），以及其他不现实的物理/逻辑情况（不限于资源）。',
+    '2) 严格监管每一步前后变化，捕捉：资源瞬间转移（例如人在A处却拿了B处原地设施里的东西）、无中生有（没采集/没制作却凭空多出物品或水）、凭空消失（未消耗未损坏却少东西）、账实不符（消耗/产出账与前后快照对不上），以及其他不现实的物理/逻辑情况（不限于资源）；',
+    '3) 对“当前实时资源细则”进行动态分类：由你创建简洁的大类编号和名称（如 C1 基础资源、C2 食物与水源、C3 合成工具、C4 容器与穿戴、C5 营地与设施 等，可按实际出现的东西增设），把每个细则按其“键”归入对应大类，并给出清晰“说明”；难以描述或非常规自制物品请用较充足的字数（80–250 字）讲清它是什么、当前状态与用途。',
     '说明：自动先捡（脚边有缺料时引擎自动插入徒手采集并入账）、跳过已有工具、劈老椰自然得两半碗+椰肉+椰子水，都属正常设计，不要误报。',
     '判定只有三种：“合理”、“可疑”、“错误”。信息不够时不要判“错误”。',
-    '只输出一个 JSON：{"判定":"合理或可疑或错误","位置摘要":"一句话列出关键物品/工具/设施现在各自在哪里","问题":"有问题时一句话说清哪一项异常，合理时留空","建议":"修复或核查建议，合理时留空"}'
+    '只输出一个 JSON：{"判定":"合理或可疑或错误","位置摘要":"一句话列出关键物品/工具/设施现在各自在哪里","问题":"有问题时一句话说清哪一项异常，合理时留空","建议":"修复或核查建议，合理时留空","分类":[{"编号":"C1","名称":"基础资源","细则":[{"键":"inv:wood","名称":"枯木","说明":"..."}]}]}'
+  ].join('\n');
+
+  const SYS_CAT = [
+    '你是荒岛文字生存模拟 Olorua 的“资源分类与说明 AI”。你不参与游戏，也不修改任何数值。',
+    '根据给出的实时资源/工具/容器/食物/设施列表，由你动态创建清晰的大类编号与名称（如 C1 基础资源、C2 食物与水源、C3 合成工具、C4 容器与穿戴、C5 营地与设施，可按需要新增），把每一条细则按给定的“键”原样归类。',
+    '对于难以描述、组合自制、或有特殊状态的物品，请用较充足的字数（80–250 字）写清这是什么东西、有什么用途、当前处于什么状态，方便研究者观察。',
+    '只输出一个 JSON：{"分类":[{"编号":"C1","名称":"基础资源","细则":[{"键":"原样键名","名称":"物品名","说明":"详细说明"}]}]}'
   ].join('\n');
 
   function snapKey(d) { return (d.world ? 'w' + logOf(d) : 's' + d.seed) + ':' + d.sid; }
@@ -138,23 +243,37 @@
     L.push(`【当前随身】原料：${invText(cur.inventory)}；自制：${invText(cur.crafted)}；随身水：${cur.water_L || 0}L；柴湿：${+(cur.wood_wet || 0).toFixed(2)}`);
     L.push(`【上一步原地设施】${structText(prev.structures)}`);
     L.push(`【当前原地设施】${structText(cur.structures)}`);
+    const live = liveEntries(cur);
+    if (live.length) {
+      L.push('【当前实时资源细则（键｜名称｜数量｜位置）】\n' + live.map(x => `- ${x.key} | ${x.name} | ${x.qty} | ${x.loc}${x.extra ? ' | ' + x.extra : ''}${x.hint ? ' | ' + x.hint : ''}`).join('\n'));
+    }
+    if (categories.length) {
+      L.push('【已有大类编号】' + categories.map(c => `${c.id} ${c.name}`).join('、'));
+    }
     return L.join('\n');
   }
 
-  function parse(text) {
+  function parseJson(text) {
     let j = null;
     if (G.SimReferee && typeof G.SimReferee.looseParse === 'function') {
       try { j = G.SimReferee.looseParse(text); } catch { }
     }
     if (!j) { const m = String(text || '').match(/\{[\s\S]*\}/); if (m) try { j = JSON.parse(m[0]); } catch { } }
+    return j;
+  }
+
+  function parse(text) {
+    const j = parseJson(text);
     const jv = j && (j.判定 || j.verdict);
     const jvs = jv != null ? String(jv).trim() : '';
     const status = /^(错误|wrong)$/i.test(jvs) ? 'wrong' : /^(可疑|doubt|suspicious)$/i.test(jvs) ? 'doubt' : /^(合理|ok|correct)$/i.test(jvs) ? 'ok' : 'doubt';
+    const cats = j && (j.分类 || j.categories);
     return {
       status,
       loc: String((j && (j.位置摘要 || j.locations)) || '').slice(0, 300),
       problem: String((j && (j.问题 || j.problem)) || (j ? '' : '资源监管 AI 没按格式回答：' + String(text || '').slice(0, 120))).slice(0, 300),
-      advice: String((j && (j.建议 || j.advice)) || '').slice(0, 300)
+      advice: String((j && (j.建议 || j.advice)) || '').slice(0, 300),
+      categories: Array.isArray(cats) ? cats : null
     };
   }
 
@@ -165,7 +284,11 @@
 
   function enqueue(r) {
     const hit = cache[ckey(r)];
-    if (hit) { Object.assign(r, hit, { cached: true }); saveData(); return paint(); }
+    if (hit) {
+      Object.assign(r, { status: hit.status, loc: hit.loc, problem: hit.problem, advice: hit.advice, cached: true });
+      if (hit.categories) mergeCategories(hit.categories);
+      saveData(); return paint();
+    }
     if (!cfg.on) { r.status = 'skip'; r.problem = '资源监管已暂停'; saveData(); return paint(); }
     if (!ready()) { r.status = 'skip'; r.problem = '还没填独立模型和 Key（点 ⚙ 设置）'; saveData(); return paint(); }
     r.status = 'queue'; queue.push(r);
@@ -173,9 +296,9 @@
     saveData(); paint(); pump();
   }
 
-  function caller() {
+  function caller(maxTokens = 1400) {
     const p = P(), base = cfg.base.trim().replace(/\/+$/, ''), local = p.isLocalEndpoint(base);
-    return p.makeCaller({ endpoint: /\/chat\/completions$/.test(base) ? base : base + '/chat/completions', model: cfg.model.trim(), apiKey: local ? '' : key, local, maxTokens: 600, thinking: false, temperature: 0 });
+    return p.makeCaller({ endpoint: /\/chat\/completions$/.test(base) ? base : base + '/chat/completions', model: cfg.model.trim(), apiKey: local ? '' : key, local, maxTokens, thinking: false, temperature: 0 });
   }
 
   async function pump() {
@@ -187,17 +310,52 @@
         const myGen = gen;
         const r = queue.shift(); r.status = 'checking'; paint();
         try {
-          const res = await caller()([{ role: 'system', content: SYS }, { role: 'user', content: caseText(r) }], { maxTokens: 600 });
+          const res = await caller(1400)([{ role: 'system', content: SYS }, { role: 'user', content: caseText(r) }], { maxTokens: 1400 });
           if (myGen !== gen) continue;
           calls++; if (res.usage) tokens += (res.usage.prompt_tokens || 0) + (res.usage.completion_tokens || 0);
-          Object.assign(r, parse(P().stripThinking(res.text)));
+          const parsed = parse(P().stripThinking(res.text));
+          Object.assign(r, { status: parsed.status, loc: parsed.loc, problem: parsed.problem, advice: parsed.advice });
+          if (parsed.categories) mergeCategories(parsed.categories);
           const ks = Object.keys(cache); if (ks.length > 400) delete cache[ks[0]];
-          cache[ckey(r)] = { status: r.status, loc: r.loc, problem: r.problem, advice: r.advice }; save(LS_CACHE, cache);
+          cache[ckey(r)] = { status: parsed.status, loc: parsed.loc, problem: parsed.problem, advice: parsed.advice, categories: parsed.categories };
+          save(LS_CACHE, cache);
         } catch (e) { if (myGen !== gen) continue; r.status = 'error'; r.problem = '核对失败：' + String(e.message || e).slice(0, 120); }
         saveData();
         paint();
       }
     } finally { busy = false; }
+  }
+
+  async function classifyNow() {
+    if (catBusy || !P()) return;
+    if (!ready()) { if (el && el.catMsg) el.catMsg.textContent = '先点 ⚙ 设置填好独立模型和 Key。'; return; }
+    const live = liveEntries(latestSnap);
+    if (!live.length) { if (el && el.catMsg) el.catMsg.textContent = '当前还没有可分类的资源。'; return; }
+    catBusy = true;
+    const myGen = gen;
+    if (el && el.catMsg) el.catMsg.textContent = `正在请 AI 归类 ${live.length} 项资源……`;
+    try {
+      const prompt = [
+        categories.length ? '【已有大类（可沿用或新增）】' + categories.map(c => `${c.id} ${c.name}`).join('、') : '【已有大类】暂无，请从 C1 开始创建。',
+        '【当前实时资源细则（键｜名称｜数量｜位置｜补充）】',
+        ...live.map(x => `- ${x.key} | ${x.name} | ${x.qty} | ${x.loc}${x.extra ? ' | ' + x.extra : ''}${x.hint ? ' | ' + x.hint : ''}`)
+      ].join('\n');
+      const res = await caller(1800)([{ role: 'system', content: SYS_CAT }, { role: 'user', content: prompt }], { maxTokens: 1800 });
+      if (myGen !== gen) return;
+      calls++; if (res.usage) tokens += (res.usage.prompt_tokens || 0) + (res.usage.completion_tokens || 0);
+      const j = parseJson(P().stripThinking(res.text));
+      const cats = j && (j.分类 || j.categories);
+      if (Array.isArray(cats)) {
+        mergeCategories(cats);
+        saveData();
+        if (el && el.catMsg) el.catMsg.textContent = `已归类为 ${categories.length} 个大类。`;
+      } else if (el && el.catMsg) el.catMsg.textContent = 'AI 返回格式不对，请重试。';
+    } catch (err) {
+      if (el && el.catMsg) el.catMsg.textContent = '归类失败：' + String(err.message || err).slice(0, 100);
+    } finally {
+      catBusy = false;
+      paint();
+    }
   }
 
   if (typeof G.addEventListener === 'function') G.addEventListener('olorua:step', e => {
@@ -258,40 +416,60 @@
     document.body.appendChild(ta); ta.select(); let ok = false; try { ok = document.execCommand('copy'); } catch { } ta.remove(); return ok;
   }
 
-  /* ---------- 界面（右侧栏隐式抽屉，与监管裁判样式统一） ---------- */
+  /* ---------- 界面（左侧栏，与右侧监管裁判对称；2 张可切换小卡片；分类栏无限向下延伸） ---------- */
   const CSS = `
-#resPanel{position:fixed;top:64px;right:12px;bottom:12px;width:min(360px,calc(100vw - 24px));z-index:901;display:flex;flex-direction:column;background:var(--card,#fff);color:var(--ink,#123);border:1px solid var(--line,#ccd);border-radius:12px;box-shadow:var(--shadow,0 8px 24px #0003);font-size:.86rem;line-height:1.5}
+#resPanel{position:fixed;top:64px;left:12px;bottom:12px;width:min(360px,calc(100vw - 24px));z-index:900;display:flex;flex-direction:column;background:var(--card,#fff);color:var(--ink,#123);border:1px solid var(--line,#ccd);border-radius:12px;box-shadow:var(--shadow,0 8px 24px #0003);font-size:.86rem;line-height:1.5}
 #resPanel[hidden],#resTab[hidden]{display:none}
 #resPanel .rh{display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid var(--line,#ccd)}
 #resPanel .rh b{font-size:.95rem}#resPanel .tag{font-size:.72rem;color:var(--mute,#678);border:1px solid var(--line,#ccd);border-radius:6px;padding:0 5px}
 #resPanel .rh .sp{flex:1}#resPanel button{font-size:.8rem;padding:2px 8px;cursor:pointer}
+#resPanel .tabs{display:flex;gap:6px;padding:6px 10px;border-bottom:1px solid var(--line,#ccd);background:var(--sunk,#f4f7fa)}
+#resPanel .tabs button{flex:1;padding:5px 8px;border:1px solid var(--line,#ccd);border-radius:8px;background:var(--card,#fff);color:var(--ink,#123);font-weight:500}
+#resPanel .tabs button.on{background:var(--acc,#12685b);color:#fff;border-color:var(--acc,#12685b)}
+#resPanel .pane{flex:1;display:flex;flex-direction:column;min-height:0}
+#resPanel .pane[hidden]{display:none}
 #resPanel .cnt{padding:4px 10px;color:var(--mute,#678);font-size:.8rem;border-bottom:1px solid var(--line,#ccd)}
-#resPanel .ledger{padding:6px 10px;border-bottom:1px solid var(--line,#ccd);background:var(--sunk,#f4f7fa);font-size:.8rem;max-height:140px;overflow:auto}
+#resPanel .ledger{padding:6px 10px;border-bottom:1px solid var(--line,#ccd);background:var(--sunk,#f4f7fa);font-size:.8rem;max-height:130px;overflow:auto}
 #resPanel .set{padding:6px 10px;border-bottom:1px solid var(--line,#ccd);display:flex;flex-direction:column;gap:5px;max-height:46vh;overflow:auto}
 #resPanel .set[hidden]{display:none}#resPanel .set label{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 #resPanel .set input[type=text],#resPanel .set input[type=password],#resPanel .set select{flex:1;min-width:120px}
 #resPanel .lg{display:flex;flex-wrap:wrap;gap:4px;align-items:center;padding:5px 10px;border-bottom:1px solid var(--line,#ccd)}#resPanel .lg select{flex:1;min-width:140px;font-size:.8rem}
 #resPanel .lg .lm{width:100%;color:var(--mute,#678);font-size:.76rem}
-#resPanel .list{flex:1;overflow:auto;padding:6px 8px}
+#resPanel .list,#resPanel .catList{flex:1;overflow:auto;padding:8px 8px 20px}
+#resPanel .catBar{display:flex;align-items:center;gap:6px;padding:6px 10px;border-bottom:1px solid var(--line,#ccd);flex-wrap:wrap}
+#resPanel .catBar .meta{flex:1;min-width:120px}
+#resPanel .catGroup{border:1px solid var(--line,#ccd);border-radius:9px;margin:0 0 10px;background:var(--sunk,#f4f7fa);overflow:hidden}
+#resPanel .catHead{display:flex;align-items:center;gap:6px;padding:6px 9px;background:var(--card,#fff);border-bottom:1px solid var(--line,#ccd);font-weight:600}
+#resPanel .catId{display:inline-block;font-size:.74rem;padding:1px 6px;border-radius:5px;background:var(--acc,#12685b);color:#fff;font-variant-numeric:tabular-nums}
+#resPanel .catCnt{margin-left:auto;font-size:.74rem;color:var(--mute,#678);font-weight:400}
+#resPanel .catItem{padding:7px 9px;border-top:1px dashed var(--line,#ccd)}
+#resPanel .catItem:first-of-type{border-top:0}
+#resPanel .catTop{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
+#resPanel .catName{font-weight:600;font-size:.88rem}
+#resPanel .catQty{margin-left:auto;font-variant-numeric:tabular-nums;font-size:.82rem;color:var(--acc,#12685b);font-weight:600}
+#resPanel .catLoc{font-size:.76rem;color:var(--mute,#678);margin-top:2px}
+#resPanel .catDesc{font-size:.81rem;line-height:1.6;margin-top:4px;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink,#123)}
 #resPanel .it{border-left:3px solid var(--line,#ccd);background:var(--sunk,#f4f7fa);border-radius:6px;padding:6px 8px;margin:0 0 6px}
 #resPanel .it.ok{border-left-color:var(--green,#2b7a4b)}#resPanel .it.doubt{border-left-color:var(--gold,#9a6400)}#resPanel .it.wrong{border-left-color:var(--warn,#c4552f)}
 #resPanel .bd{display:inline-block;font-size:.72rem;border-radius:5px;padding:0 5px;margin-right:4px;background:var(--line,#ccd)}
 #resPanel .ok .bd{background:var(--green-soft,#e3f1e7);color:var(--green,#2b7a4b)}#resPanel .doubt .bd{background:var(--gold-soft,#f8eed8);color:var(--gold,#9a6400)}#resPanel .wrong .bd{background:var(--warn-soft,#fbe9e1);color:var(--warn,#c4552f)}
 #resPanel .meta{color:var(--mute,#678);font-size:.76rem}#resPanel .pb{margin-top:3px}#resPanel .empty{color:var(--mute,#678);text-align:center;margin-top:24px}
-#resTab{position:fixed;right:0;top:67%;z-index:901;writing-mode:vertical-rl;padding:10px 5px;border:1px solid var(--line,#ccd);border-right:0;border-radius:8px 0 0 8px;background:var(--card,#fff);color:var(--ink,#123);cursor:pointer;font-size:.85rem;box-shadow:var(--shadow,0 4px 12px #0002)}
+#resTab{position:fixed;left:0;top:45%;z-index:900;writing-mode:vertical-rl;padding:10px 5px;border:1px solid var(--line,#ccd);border-left:0;border-radius:0 8px 8px 0;background:var(--card,#fff);color:var(--ink,#123);cursor:pointer;font-size:.85rem;box-shadow:var(--shadow,0 4px 12px #0002)}
 #resTab .n{writing-mode:horizontal-tb;display:inline-block;margin-top:6px;background:var(--warn,#c4552f);color:#fff;border-radius:9px;padding:0 5px;font-size:.72rem}
+@media (min-width:1300px){body.res-open{padding-left:380px}}
 @media(max-width:1299px){
   header #resTab{position:static;writing-mode:horizontal-tb;white-space:nowrap;padding:5px 8px;border:1px solid var(--line);border-radius:9px;box-shadow:none}
   #resTab .n{margin:0 0 0 4px}
-  #resPanel{top:10px;bottom:10px;right:10px;width:min(390px,calc(100% - 20px))}
+  #resPanel{top:10px;bottom:10px;left:10px;width:min(390px,calc(100% - 20px))}
+  #resPanel button{min-height:34px}
 }`;
 
   function build() {
     const stEl = document.createElement('style'); stEl.textContent = CSS; document.head.appendChild(stEl);
-    const p = document.createElement('aside'); p.id = 'resPanel'; p.hidden = !cfg.open; p.setAttribute('aria-label', '资源记录 AI');
-    p.innerHTML = `<div class="rh"><b>资源记录 AI</b><span class="tag">独立监管</span><span class="sp"></span><button type="button" data-a="set">⚙ 设置</button><button type="button" data-a="hide">收起 ›</button></div>
+    const p = document.createElement('aside'); p.id = 'resPanel'; p.hidden = true; p.setAttribute('aria-label', '资源记录 AI');
+    p.innerHTML = `<div class="rh"><button type="button" data-a="hide" title="收起到左边，随时可以再展开">‹ 收起</button><b>资源记录 AI</b><span class="tag">独立</span><span class="sp"></span><button type="button" data-a="set">⚙ 设置</button></div>
 <div class="set" hidden>
-<label><input type="checkbox" data-k="on"> 开启资源 AI 核对（关掉后仍保留本地台账）</label>
+<label><input type="checkbox" data-k="on"> 开启资源 AI 核对与分类（关掉后仍保留本地台账）</label>
 <label>来源 <select data-k="prov"><option value="tongji">同济大学 AGI</option><option value="remote">在线 API（DeepSeek 等）</option><option value="ollama">本地 Ollama（免费）</option></select></label>
 <label>接口地址 <input type="text" id="resBase" data-k="base"></label>
 <label>模型 <input type="text" id="resModel" data-k="model" placeholder="点这里选模型"></label>
@@ -300,13 +478,32 @@
 <label><input type="checkbox" data-k="onlyBad"> 只显示可疑和错误</label>
 <div><button type="button" data-a="export">导出 JSON</button> <button type="button" data-a="clear">清空列表</button> <button type="button" data-a="forget">忘掉旧结论</button></div>
 <div class="msg meta"></div></div>
-<div class="cnt"></div>
-<div class="ledger"><b>当前资源位置台账</b><div class="ldBody meta">等待第一步结算…</div></div>
-<div class="lg"><select data-k="log"></select><button type="button" data-a="copyBugs">复制 bug 清单</button><button type="button" data-a="saveBugs">导出 .md</button><div class="lm"></div></div>
-<div class="list"></div>`;
+<div class="tabs" role="tablist">
+  <button type="button" role="tab" data-tab="audit">异常监管</button>
+  <button type="button" role="tab" data-tab="catalog">实时分类</button>
+</div>
+<div class="pane" data-pane="audit">
+  <div class="cnt"></div>
+  <div class="ledger"><b>当前资源位置台账</b><div class="ldBody meta">等待第一步结算…</div></div>
+  <div class="lg"><select data-k="log"></select><button type="button" data-a="copyBugs">复制 bug 清单</button><button type="button" data-a="saveBugs">导出 .md</button><div class="lm"></div></div>
+  <div class="list"></div>
+</div>
+<div class="pane" data-pane="catalog" hidden>
+  <div class="catBar"><span class="catMsg meta">AI 按大类动态编号归类，往下拉可看全部。</span><button type="button" data-a="classify">AI 归类</button></div>
+  <div class="catList"></div>
+</div>`;
     const tab = document.createElement('button'); tab.type = 'button'; tab.id = 'resTab'; tab.title = '展开资源记录 AI 面板'; tab.setAttribute('role', 'button');
+    tab.setAttribute('aria-controls', 'resPanel');
     document.body.append(p, tab);
-    el = { p, tab, set: p.querySelector('.set'), cnt: p.querySelector('.cnt'), ld: p.querySelector('.ldBody'), sel: p.querySelector('[data-k="log"]'), lm: p.querySelector('.lg .lm'), list: p.querySelector('.list'), msg: p.querySelector('.msg') };
+    el = {
+      p, tab, set: p.querySelector('.set'),
+      tabs: [...p.querySelectorAll('[data-tab]')],
+      panes: { audit: p.querySelector('[data-pane="audit"]'), catalog: p.querySelector('[data-pane="catalog"]') },
+      cnt: p.querySelector('.cnt'), ld: p.querySelector('.ldBody'),
+      sel: p.querySelector('[data-k="log"]'), lm: p.querySelector('.lg .lm'),
+      list: p.querySelector('.list'), catList: p.querySelector('.catList'),
+      catMsg: p.querySelector('.catMsg'), msg: p.querySelector('.msg')
+    };
 
     const f = k => p.querySelector(`[data-k="${k}"]`);
     for (const k of ['on', 'keep', 'onlyBad']) f(k).checked = !!cfg[k];
@@ -326,9 +523,12 @@
     f('log').addEventListener('change', () => { pick = +f('log').value || 0; saveData(); paint(); });
 
     p.addEventListener('click', async e => {
+      const tb = e.target && e.target.closest && e.target.closest('[data-tab]');
+      if (tb) { cfg.tab = tb.dataset.tab === 'catalog' ? 'catalog' : 'audit'; save(LS_CFG, cfg); return paint(); }
       const a = e.target && e.target.dataset && e.target.dataset.a; if (!a) return;
       if (a === 'set') el.set.hidden = !el.set.hidden;
-      else if (a === 'hide') setOpen(false);
+      else if (a === 'hide') { setOpen(false); tab.focus(); }
+      else if (a === 'classify') classifyNow();
       else if (a === 'copyBugs') { const ok = await copyText(bugReport(curLog())); el.lm.textContent = ok ? '已复制资源 bug 清单（可直接贴给 AI 修复）。' : '复制失败，请点“导出 .md”。'; }
       else if (a === 'saveBugs') {
         const md = bugReport(curLog()), lg = logs.find(x => x.id === curLog());
@@ -336,7 +536,7 @@
         const link = document.createElement('a'); link.href = url; link.download = `资源监管bug清单_种子${lg ? lg.seed : 'x'}_${new Date().toISOString().slice(0, 10)}.md`; link.click();
         setTimeout(() => URL.revokeObjectURL(url), 2000);
       } else if (a === 'export') {
-        const url = URL.createObjectURL(new Blob([JSON.stringify({ 导出时间: new Date().toLocaleString(), 独立模型: cfg.model, 当前台账: latestSnap, 记录: recs }, null, 2)], { type: 'application/json' }));
+        const url = URL.createObjectURL(new Blob([JSON.stringify({ 导出时间: new Date().toLocaleString(), 独立模型: cfg.model, 当前台账: latestSnap, 分类目录: categories, 记录: recs }, null, 2)], { type: 'application/json' }));
         const link = document.createElement('a'); link.href = url; link.download = `资源监管记录_${new Date().toISOString().slice(0, 10)}.json`; link.click();
         setTimeout(() => URL.revokeObjectURL(url), 2000);
       } else if (a === 'clear') { clearAll(); }
@@ -344,12 +544,12 @@
       else if (a === 'test') {
         store(); if (!ready()) { el.msg.textContent = '请先填好独立地址、模型和 Key。'; return; }
         el.msg.textContent = '正在测试……';
-        try { const res = await caller()([{ role: 'user', content: '只回答：好' }], { maxTokens: 20, json: false }); el.msg.textContent = '连接正常：' + String(P().stripThinking(res.text)).slice(0, 30); }
+        try { const res = await caller(40)([{ role: 'user', content: '只回答：好' }], { maxTokens: 20, json: false }); el.msg.textContent = '连接正常：' + String(P().stripThinking(res.text)).slice(0, 30); }
         catch (err) { el.msg.textContent = '连接失败：' + String(err.message || err).slice(0, 100); }
       }
     });
-    tab.addEventListener('click', () => setOpen(true));
-    document.addEventListener('keydown', e => { if (e.key === 'Escape' && !el.p.hidden) setOpen(false); });
+    tab.addEventListener('click', () => { setOpen(true); p.querySelector('[data-a="hide"]').focus(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && !el.p.hidden) { setOpen(false); tab.focus(); } });
     syncProv();
     if (G.ModelPicker) try { G.ModelPicker.attach('resModel', 'resBase'); } catch { }
     const narrow = window.matchMedia('(max-width:1299px)');
@@ -363,13 +563,66 @@
   }
 
   function setOpen(v, remember = true) {
-    const open = !!v;
-    if (open && G.Monitor && typeof G.Monitor.open === 'function') G.Monitor.open(false, false);
-    if (remember && !window.matchMedia('(max-width:1299px)').matches) { cfg.open = open; save(LS_CFG, cfg); }
+    isOpen = !!v;
+    if (remember && !window.matchMedia('(max-width:1299px)').matches) { cfg.open = isOpen; save(LS_CFG, cfg); }
     if (!el) return;
-    el.p.hidden = !open; el.tab.hidden = open;
-    document.body.classList.toggle('mon-open', open || (document.getElementById('monPanel') && !document.getElementById('monPanel').hidden));
+    el.p.hidden = !isOpen;
+    el.tab.hidden = isOpen;
+    document.body.classList.toggle('res-open', isOpen);
     paint();
+  }
+
+  function paintCatalog() {
+    el.catList.textContent = '';
+    const live = liveEntries(latestSnap);
+    if (!live.length) {
+      const d = document.createElement('div'); d.className = 'empty';
+      d.textContent = '等待第一步结算后，这里会按大类实时列出每一项资源、工具、容器、食物和设施，向下无限延伸。';
+      el.catList.appendChild(d);
+      return;
+    }
+    const byKey = new Map(live.map(x => [x.key, x]));
+    const placed = new Set();
+    const groups = [];
+    for (const c of categories) {
+      const items = [];
+      for (const [k, meta] of Object.entries(c.items || {})) {
+        const cur = byKey.get(k);
+        if (!cur) continue;
+        placed.add(k);
+        items.push({ ...cur, aiName: meta.name, aiDesc: meta.desc });
+      }
+      if (items.length) groups.push({ id: c.id, name: c.name, items });
+    }
+    const rest = live.filter(x => !placed.has(x.key));
+    if (rest.length) {
+      groups.push({ id: categories.length ? '待归' : 'C0', name: categories.length ? '待 AI 归类（新获得）' : '实时捕捉（待 AI 分类）', items: rest });
+    }
+    for (const g of groups) {
+      const box = document.createElement('div'); box.className = 'catGroup';
+      const head = document.createElement('div'); head.className = 'catHead';
+      const idEl = document.createElement('span'); idEl.className = 'catId'; idEl.textContent = g.id;
+      const nmEl = document.createElement('span'); nmEl.textContent = g.name;
+      const ctEl = document.createElement('span'); ctEl.className = 'catCnt'; ctEl.textContent = `${g.items.length} 项`;
+      head.append(idEl, nmEl, ctEl);
+      box.appendChild(head);
+      for (const it of g.items) {
+        const row = document.createElement('div'); row.className = 'catItem';
+        const top = document.createElement('div'); top.className = 'catTop';
+        const nm = document.createElement('span'); nm.className = 'catName'; nm.textContent = it.aiName || it.name;
+        const qt = document.createElement('span'); qt.className = 'catQty'; qt.textContent = it.qty;
+        top.append(nm, qt);
+        const loc = document.createElement('div'); loc.className = 'catLoc'; loc.textContent = it.loc + (it.extra ? ' · ' + it.extra : '');
+        row.append(top, loc);
+        const descText = it.aiDesc || it.hint || '';
+        if (descText) {
+          const ds = document.createElement('div'); ds.className = 'catDesc'; ds.textContent = descText;
+          row.appendChild(ds);
+        }
+        box.appendChild(row);
+      }
+      el.catList.appendChild(box);
+    }
   }
 
   function paint() {
@@ -378,8 +631,16 @@
     const bad = n.doubt + n.wrong;
     el.tab.textContent = '资源记录';
     if (bad) { const sp = document.createElement('span'); sp.className = 'n'; sp.textContent = bad; el.tab.appendChild(sp); }
-    el.tab.hidden = cfg.open; el.p.hidden = !cfg.open;
-    if (el.p.hidden) return;
+    if (!isOpen || el.p.hidden) return;
+    for (const b of el.tabs) {
+      const on = b.dataset.tab === cfg.tab;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-selected', String(on));
+    }
+    el.panes.audit.hidden = cfg.tab !== 'audit';
+    el.panes.catalog.hidden = cfg.tab !== 'catalog';
+    if (cfg.tab === 'catalog') return paintCatalog();
+
     el.cnt.textContent = `合理 ${n.ok} · 可疑 ${n.doubt} · 错误 ${n.wrong}${queue.length ? ` · 排队 ${queue.length}` : ''}　|　调用 ${calls} 次，约 ${tokens} tokens`;
     if (latestSnap) {
       const lp = latestSnap.pos || [0, 0];
@@ -413,5 +674,5 @@
     if (G.document.readyState === 'loading') G.document.addEventListener('DOMContentLoaded', build);
     else build();
   }
-  G.ResourceMonitor = { records: () => recs.slice(), logs: () => logs.slice(), bugReport, parse, caseText, open: setOpen, clearAll };
+  G.ResourceMonitor = { records: () => recs.slice(), logs: () => logs.slice(), categories: () => categories.slice(), liveEntries, bugReport, parse, caseText, open: setOpen, clearAll };
 })(globalThis);

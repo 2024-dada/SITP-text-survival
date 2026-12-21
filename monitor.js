@@ -351,14 +351,13 @@
   }
   function setOpen(value, remember = true) {
     const open = !!value;
-    if (open && G.ResourceMonitor && typeof G.ResourceMonitor.open === 'function') G.ResourceMonitor.open(false, false);
     if (remember && !window.matchMedia('(max-width:1299px)').matches) {
       cfg.open = open;
       save(LS, cfg);
     }
     el.p.hidden = !open;
     el.tab.hidden = open;
-    document.body.classList.toggle('mon-open', open || (document.getElementById('resPanel') && !document.getElementById('resPanel').hidden));
+    document.body.classList.toggle('mon-open', open);
     paint();
   }
   function paint() {
