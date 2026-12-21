@@ -115,7 +115,7 @@
       // 12-20：记下情景设置，训练数据重放与回放才能还原（普通多人局 scenario 为空）
       config: { scenario: world.config?.scenario || undefined, label: world.config?.label || '' },
       survivors: world.survivors.map(s => ({ id: s.id, name: s.name, strategy: s.strategy, ai: s.ai, persona: s.persona, lessons: s.lessons || '', ...(s.role ? { role: s.role } : {}), ...(s.rules ? { rules: s.rules } : {}), ...(s.recall ? { recall: s.recall } : {}) })),
-      instructions: [], reflections: extra.reflection ? { [NAME]: extra.reflection } : {}, llm_settings: extra.llm_settings || null, decisions: world.decisions };
+      instructions: [], reflections: extra.reflection ? { [NAME]: extra.reflection } : {}, llm_settings: extra.llm_settings || null, decisions: world.decisions, results: world.results || [] };
   }
 
   /* 实验状态（可整个存进 localStorage）：cfg、jobs、next（下一个要跑的）、rows（已完成的命）、lib（经验库）、history（每条命后的经验库）。 */

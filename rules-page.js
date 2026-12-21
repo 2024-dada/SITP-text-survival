@@ -116,6 +116,14 @@
       '<h3>其它</h3>' + table(['英文', '中文'], [
         ['种子 seed', '一个整数，决定开局日期、天气、资源。同一个种子每次都一样'], ['MET', '活动强度，1 = 静坐时的消耗，走路约 3'], ['kcal', '千卡（热量）'],
         ['JSONL', '训练数据文件格式：每行一条“感知 → 决策”'], ['CSV', '表格文件，可用 Excel 打开'], ['API / Key', '在线模型的接口和密钥'], ['Ollama', '在自己电脑上跑模型的软件'], ['token', '模型按它计费的“字数”单位，约 1–2 个汉字']]);
+    const SR = window.SimResult;
+    if (SR) $('wordBox').innerHTML += '<h3>结果记录与失败口径</h3>' + table(['项目', '说明'], [
+      ['结果 outcome', '成功 success / 部分成功 partial / 失败 failure / 中断 interrupted'],
+      ['失败类别', Object.entries(SR.CATS).map(([k, v]) => `${v}（${k}）`).join('、')],
+      ['成功率怎么记', '逐项记录：基础值、各项乘数（工具、天气、身体行动能力等）、最终值、掷骰值和是否通过；按种子上下浮动的项单独记'],
+      ['材料怎么算', Object.values(SR.POLICIES).join('；')],
+      ['角色看到的文字', '由结果记录生成，不另外手写；研究者可在复盘时间线展开每条结果记录']
+    ]);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();

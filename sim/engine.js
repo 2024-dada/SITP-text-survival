@@ -6,6 +6,7 @@
   'use strict';
   const M = G.IslandModel, D = M.D, R = G.SimRules, Body = G.SimBody;
   const A = k => R.ACTION[k].value;
+  const SR = G.SimResult;   // 统一结果记录（sim/result.js，先于本文件载入）
   const STEP = 0.25; // 世界子步：15 分钟（与岛屿模型一致）
   const VERSION = 'multi-sim-1';
   const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -95,7 +96,7 @@
       version: VERSION, rules_version: R.version, seed, island, survivors,
       weather_start: G.WeatherBoundary.startIndex(seed), weather_source: G.WeatherBoundary.source,
       config: { maxHours: config.maxHours || 24 * 14, label: config.label || '', ...(config.scenario ? { scenario: config.scenario } : {}) },
-      decisions: [], timeline: [], log: [], finished: false
+      decisions: [], timeline: [], log: [], results: [], finished: false
     };
     if (config.params) world.params = JSON.parse(JSON.stringify(config.params));
     for (const s of survivors) learnPlaces(world, s);
@@ -220,17 +221,18 @@
   const HARD_TOOLS = ['石刀', '石锤', '手斧', '骨刀', '挖掘棒', '撬棍'];
   function hasHardTool(s) { return (s.inventory.stone || 0) > 1e-9 || HARD_TOOLS.some(k => ((s.crafted || {})[k] || 0) > 0); }
   function siteWet(world, id) { const x = world.island.sites.find(y => y.id === id); return x && Number.isFinite(x.wet) ? x.wet : 0; }
-  /* 返回不能采的原因（null=可以）。site 为选中的地点 id；opts.tooled=自由行动的基里已经带了工具。 */
+  /* 返回不能采的原因（null=可以）。site 为选中的地点 id；opts.tooled=自由行动的基里已经带了工具。
+     返回 { code, key, text }：code/key 是统一结果记录里的失败类别，text 是给角色看的说明。 */
   function harvestGate(world, s, rid, w, site, opts) {
     const rule = R.HARVEST[rid];
-    if (rule.when === 'wet_or_night' && w.daylight && !(w.rain > 0) && siteWet(world, site) < 0.5) return `白天太干，${rule.label}都缩在落叶和石缝底下找不到；下过雨或天黑以后再来`;
-    if (rule.when === 'night' && w.daylight) return `${rule.label}白天躲在洞里，天黑以后才出来`;
-    if (rule.when === 'sun' && (!w.daylight || w.rain > 0)) return `${rule.label}只在白天出太阳时出来晒，现在看不到`;
-    if (rule.when === 'day' && !w.daylight) return '天黑了，看不清高处的鸟窝';
-    if (rule.tool && !(opts && opts.tooled) && !hasHardTool(s)) return `徒手弄不开，要有石块或硬工具（石刀、挖掘棒等）才能${rid === 'R12' ? '砸开朽木掏虫' : '挖开蚁巢'}`;
+    if (rule.when === 'wet_or_night' && w.daylight && !(w.rain > 0) && siteWet(world, site) < 0.5) return { code: 'condition', key: 'weather', text: `白天太干，${rule.label}都缩在落叶和石缝底下找不到；下过雨或天黑以后再来` };
+    if (rule.when === 'night' && w.daylight) return { code: 'condition', key: 'night', text: `${rule.label}白天躲在洞里，天黑以后才出来` };
+    if (rule.when === 'sun' && (!w.daylight || w.rain > 0)) return { code: 'condition', key: 'sun', text: `${rule.label}只在白天出太阳时出来晒，现在看不到` };
+    if (rule.when === 'day' && !w.daylight) return { code: 'condition', key: 'night', text: '天黑了，看不清高处的鸟窝' };
+    if (rule.tool && !(opts && opts.tooled) && !hasHardTool(s)) return { code: 'tool', key: 'hard_tool', text: `徒手弄不开，要有石块或硬工具（石刀、挖掘棒等）才能${rid === 'R12' ? '砸开朽木掏虫' : '挖开蚁巢'}` };
     if (rule.cost) for (const [cr, kg] of Object.entries(rule.cost)) {
       const x = siteAt(world.island, site), pool = x && x.pools.find(a => a.resource === cr);
-      if (!pool || pool.amount < kg - 1e-9) return '这一片的朽木已经被砸光了';
+      if (!pool || pool.amount < kg - 1e-9) return { code: 'resource', key: 'depleted', text: '这一片的朽木已经被砸光了' };
     }
     return null;
   }
@@ -366,7 +368,11 @@
   }
 
   /* ---------- 动作结算（确定性） ---------- */
-  function fail(verb, reason, hours = STEP, met = R.MET.rest.value) { return { ok: false, verb, reason, hours: q4(hours), met, mode: 'active' }; }
+  /* 失败结果：一律带统一结果记录（原因大类 + 给角色看的文字）。cat 为 { code, key }，见 sim/result.js。 */
+  function fail(verb, reason, hours = STEP, met = R.MET.rest.value, cat) {
+    const rec = SR ? SR.failure(verb, cat || { code: 'other' }, reason, { hours: q4(hours), met, mode: 'active' }) : null;
+    return { ok: false, verb, reason, hours: q4(hours), met, mode: 'active', ...(rec ? { record: rec, text: rec.text } : {}) };
+  }
 
   /* 纯函数步行计算：按地形坡度、地表、昼夜、降雨和身体能力算步速（同一套规则供多人页和单人页共用）。
      返回终点、距离、耗时、强度，以及每 15 分钟所在位置 track（第 i 项是出发后 (i+1)×15 分钟的位置）。 */
@@ -397,9 +403,11 @@
     }
     const hours = q4(t);
     while (track.length < Math.round(hours / STEP)) track.push([Math.round(p[0] * 10) / 10, Math.round(p[1] * 10) / 10]);
-    const fell = fallKey ? M.rnd(seed, fallKey) < A('fall_prob_per_100m') * fallRisk * (1 + Math.min(2, asc / 20)) : false;
+    const fallRoll = fallKey ? M.rnd(seed, fallKey) : null;
+    const fallProb = A('fall_prob_per_100m') * fallRisk * (1 + Math.min(2, asc / 20));
+    const fell = fallKey ? fallRoll < fallProb : false;
     const met = R.MET.walk_base.value + R.MET.walk_slope.value * (d > 0 ? asc / d : 0);
-    return { to: p, d, hours, rawHours: t, met, ascent: asc, descent: desc, stopped, fell, track };
+    return { to: p, d, hours, rawHours: t, met, ascent: asc, descent: desc, stopped, fell, fallRoll, fallProb, fallRisk, track };
   }
 
   function planPath(world, s, target, maxHours) {
@@ -410,11 +418,22 @@
 
   function moveTo(world, s, target, verb, maxHours = A('move_max_hours')) {
     const plan = planPath(world, s, target, maxHours);
-    if (plan.d < 1) return fail(verb, plan.stopped || '没能往那个方向前进');
-    const res = { ok: true, verb, hours: plan.hours, met: plan.met, mode: 'active', moveTo: plan.to, distance: plan.d, track: plan.track,
+    if (plan.d < 1) return fail(verb, plan.stopped || '没能往那个方向前进', STEP, R.MET.rest.value, { code: 'blocked', key: plan.stopped && /海/.test(plan.stopped) ? 'blocked_sea' : 'blocked_time' });
+    const rec = SR.mk(verb, { kind: 'engine', hours: plan.hours, met: plan.met, mode: 'active', outcome: plan.stopped ? 'partial' : 'success' });
+    if (plan.stopped) {
+      rec.reason = SR.reason('blocked', /海/.test(plan.stopped) ? 'blocked_sea' : 'blocked_time', plan.stopped);
+      rec.policy = 'partial_other';
+    }
+    rec.rate = SR.rate({ kind: 'hazard', base: A('fall_prob_per_100m'), base_label: '每 100 米摔倒概率', factors: [
+      { key: 'exposure', label: '路程与天气风险', value: plan.fallRisk, note: '每 5 米一段累加，雨天×3、夜间×3' },
+      { key: 'slope', label: '爬升', value: 1 + Math.min(2, plan.ascent / 20), note: '每爬升 20 米 +1 倍，最多 3 倍' }
+    ], exact: plan.fallProb, roll: plan.fallRoll, seed_key: `fall:${s.id}:${s.decisions}` });
+    if (plan.fell) SR.state(rec, 'body', '身体', 'fall_injury', '摔倒受伤', null, null, '点', '行走途中滑倒', A('fall_injury'));
+    SR.ev(rec, 'move', { d: plan.d, minutes: plan.hours * 60, stopped: plan.stopped || '', fell: !!plan.fell });
+    SR.finalize(rec);
+    const res = { ok: true, verb, hours: plan.hours, met: plan.met, mode: 'active', moveTo: plan.to, distance: plan.d, track: plan.track, record: rec, text: rec.text,
       handoff: { action_type: 'move', distance_m: Math.round(plan.d), ascent_m: round1(plan.ascent), descent_m: round1(plan.descent), duration_min: plan.hours * 60, actual_speed_m_s: +(plan.d / (plan.hours * 3600)).toFixed(2) } };
-    res.text = `走了约${Math.round(plan.d / 5) * 5}米，用时${plan.hours * 60}分钟${plan.stopped ? '；' + plan.stopped : ''}`;
-    if (plan.fell) { res.injury = A('fall_injury'); res.text += '；途中滑倒摔伤'; }
+    if (plan.fell) res.injury = A('fall_injury');
     return res;
   }
 
@@ -445,13 +464,18 @@
     switch (type) {
       case 'move': {
         const v = dirVec(String(action.direction || '').trim());
-        if (!v) return fail('移动', '方向无法理解（可用：前、右前、右、右后、后、左后、左、左前）');
+        if (!v) return fail('移动', '方向无法理解（可用：前、右前、右、右后、后、左后、左、左前）', STEP, R.MET.rest.value, { code: 'invalid', key: 'direction' });
         const m = clamp(Number(action.distance_m) || 50, 5, 2000);
         if (action.observeFirst) {
           const landmark = visibleDestination(world, s, action.direction, m, action.resource);
           const dest = landmark || [s.pos[0] + v[0] * m, s.pos[1] + v[1] * m];
           const result = moveTo(world, s, dest, '走近查看');
-          if (result.ok) result.text += '；' + (dist(result.moveTo, dest) < 2 ? (landmark ? '已走近刚才看见的位置' : '已走到指定位置') : '尚未到达') + '，先确认脚边情况，尚未采集或制作';
+          if (result.ok) {
+            const tail = (dist(result.moveTo, dest) < 2 ? (landmark ? '已走近刚才看见的位置' : '已走到指定位置') : '尚未到达') + '，先确认脚边情况，尚未采集或制作';
+            const rec = result.record;
+            if (rec) { const mv = rec.events.find(e => e.type === 'move'); if (mv) mv.tail = tail; SR.finalize(rec); result.text = rec.text; }
+            else result.text += '；' + tail;
+          }
           return result;
         }
         return moveTo(world, s, [s.pos[0] + v[0] * m, s.pos[1] + v[1] * m], `向${DIR_ALIASES[action.direction] || action.direction}走`);
@@ -461,15 +485,15 @@
         const num = (key.match(/^(地点\d+)/) || [])[1];
         const p = s.memory.places.find(x => x.name === key) || s.memory.places.find(x => key && (x.name.startsWith(key + '：') || x.name.includes(key)))
           || (num && s.memory.places.find(x => x.name.startsWith(num + '：'))); // 地点标签会随亲眼所见更新，按编号也能认出
-        if (!p) return fail('前往', `不记得“${key}”这个地方`);
-        if (dist(p.pos, s.pos) < 1) return fail('前往', `已经在${p.name.replace(/：.*/, '')}了，就在这里`);
+        if (!p) return fail('前往', `不记得“${key}”这个地方`, STEP, R.MET.rest.value, { code: 'invalid', key: 'unknown_place' });
+        if (dist(p.pos, s.pos) < 1) return fail('前往', `已经在${p.name.replace(/：.*/, '')}了，就在这里`, STEP, R.MET.rest.value, { code: 'invalid', key: 'already_there' });
         return moveTo(world, s, p.pos, `前往${p.name.replace(/^地点\d+：/, '')}`);
       }
       case 'approach': {
         const o = world.survivors.find(x => x.name === String(action.person || '').trim());
-        if (!o || o === s || !visiblePeople(world, s).some(p => p.name === o.name)) return fail('走近', '看不到这个人');
+        if (!o || o === s || !visiblePeople(world, s).some(p => p.name === o.name)) return fail('走近', '看不到这个人', STEP, R.MET.rest.value, { code: 'invalid', key: 'not_visible' });
         const d = dist(o.pos, s.pos);
-        if (d <= 2) return fail('走近', '已经在身边了');
+        if (d <= 2) return fail('走近', '已经在身边了', STEP, R.MET.rest.value, { code: 'invalid', key: 'already_there' });
         // 两人在同一时刻互相走近：按物理结果在中间会合（这是结算，不是谁事先知道了对方的打算）。
         // 对方正朝自己走来（看得见他在“走向我”）：也在中间会合。
         // v5.6：对方正在往别处走时，只能看见他此刻的位置，不能知道他要去哪：朝他现在的位置跟上去，最多走 15 分钟再重新看。
@@ -485,38 +509,61 @@
         }
         const goal = mutual ? [(o.pos[0] + s.pos[0]) / 2, (o.pos[1] + s.pos[1]) / 2] : ahead;
         const gd = dist(goal, s.pos);
-        if (gd <= 2) return fail('走近', '已经在身边了');
+        if (gd <= 2) return fail('走近', '已经在身边了', STEP, R.MET.rest.value, { code: 'invalid', key: 'already_there' });
         const t = mutual ? goal : [goal[0] + (s.pos[0] - goal[0]) * 2 / gd, goal[1] + (s.pos[1] - goal[1]) * 2 / gd];
         if (walking && !mutual) return moveTo(world, s, t, '跟上' + o.name, STEP);
         return moveTo(world, s, t, '走向' + o.name);
       }
       case 'forage': {
         const rid = RES_NAMES[String(action.target || '').trim()] || (R.HARVEST[action.target] ? action.target : null);
-        if (!rid || !R.HARVEST[rid]) return fail('采集', `“${action.target}”不是能采集的东西（能采的是椰果、枯木、纤维、石块、空壳碎屑、礁岸的鱼贝蟹，还有蜗牛、甲虫幼虫、陆蟹、白蚁、石龙子、鸟蛋，一次说一样）`);
+        if (!rid || !R.HARVEST[rid]) return fail('采集', `“${action.target}”不是能采集的东西（能采的是椰果、枯木、纤维、石块、空壳碎屑、礁岸的鱼贝蟹，还有蜗牛、甲虫幼虫、陆蟹、白蚁、石龙子、鸟蛋，一次说一样）`, STEP, R.MET.rest.value, { code: 'invalid', key: 'target' });
         const rule = R.HARVEST[rid];
         const sites = sources(world, s, rid);
-        if (!sites.length) return fail('采集' + rule.label, '脚边没找到可采的' + rule.label + '，远处需要先走近查看');
-        if (rule.shore && (!w.daylight || w.tide > 0)) return fail('采集' + rule.label, w.daylight ? '潮水太高，礁岸被水盖住' : '天黑看不清礁岸');
+        if (!sites.length) return fail('采集' + rule.label, '脚边没找到可采的' + rule.label + '，远处需要先走近查看', STEP, R.MET.rest.value, { code: 'resource', key: 'not_here' });
+        if (rule.shore && (!w.daylight || w.tide > 0)) return fail('采集' + rule.label, w.daylight ? '潮水太高，礁岸被水盖住' : '天黑看不清礁岸', STEP, R.MET.rest.value, { code: 'condition', key: w.daylight ? 'tide' : 'night' });
         const st = sites.find(x => available(world, x.pools.find(a => a.resource === rid)) > 1e-9);
         const met = R.MET[rule.met].value, hours = rule.minutes / 60;
-        if (!st) return fail('采集' + rule.label, '这里的' + rule.label + '已经被采光了', hours, met);
+        if (!st) return fail('采集' + rule.label, '这里的' + rule.label + '已经被采光了', hours, met, { code: 'resource', key: 'depleted' });
         const pool = st.pools.find(a => a.resource === rid), qty = Math.min(available(world, pool), rule.yield);
-        if (!qty) return fail('采集', '这里暂时没有完整的' + rule.label);
+        if (!qty) return fail('采集', '这里暂时没有完整的' + rule.label, STEP, R.MET.rest.value, { code: 'resource', key: 'depleted' });
         // 12-20 修：按这次实际能采到的 qty 判日上限（池里只剩一点时以前按满额 yield 判，剩余额度永远凑不满）
-        if (rule.dayCap != null && dailyCount(s, rid, h) + qty > rule.dayCap + 1e-9) return fail('采集' + rule.label, `今天${rule.label}已采到上限`);
+        if (rule.dayCap != null && dailyCount(s, rid, h) + qty > rule.dayCap + 1e-9) return fail('采集' + rule.label, `今天${rule.label}已采到上限`, STEP, R.MET.rest.value, { code: 'limit', key: 'day_cap' });
         const gate = harvestGate(world, s, rid, w, st.id);
-        if (gate) return fail('采集' + rule.label, gate);
-        const roll = rng(world, `forage:${s.id}:${s.decisions}:${rid}`);
-        if (roll >= Math.min(1, rule.success * PX(world, 'harvest_success_mult', 1)) * Body.capacity(s.body)) return { ok: false, verb: '采集' + rule.label, reason: Body.capacity(s.body) < 0.6 ? '身体太虚，手脚不听使唤，找了一阵没有收获' : '找了一阵没有收获', hours: q4(hours), met, mode: 'active' };
+        if (gate) return fail('采集' + rule.label, gate.text, STEP, R.MET.rest.value, { code: gate.code, key: gate.key });
+        const rollKey = `forage:${s.id}:${s.decisions}:${rid}`, roll = rng(world, rollKey);
+        const mult = PX(world, 'harvest_success_mult', 1), cap = Body.capacity(s.body), p = Math.min(1, rule.success * mult) * cap;
+        const rate = SR.rate({ base: rule.success, base_label: '基础成功率（规则表 ' + rid + '）', factors: [
+          { key: 'param', label: '本局采集成功率缩放', value: mult, note: mult === 1 ? '默认 ×1' : '按局参数' },
+          { key: 'body', label: '身体行动能力', value: cap, note: '失水、步速、体温、血糖由身体模型给出' }
+        ], caps: [{ key: 'cap1', label: '成功率上限', value: 1, after: 1 }], exact: p, roll, seed_key: rollKey });
+        if (roll >= p) {
+          const weak = cap < 0.6, h4 = q4(hours);
+          const rec = SR.mk('采集' + rule.label, { kind: 'engine', hours: h4, met, mode: 'active', outcome: 'failure' });
+          rec.rate = rate;
+          rec.reason = SR.reason(weak ? 'stamina' : 'luck', weak ? 'weak' : 'roll', weak ? '身体太虚，手脚不听使唤，找了一阵没有收获' : '找了一阵没有收获', `掷骰 ${SR.r4(roll)} ≥ 成功率 ${SR.r4(p)}`);
+          rec.policy = 'luck'; SR.finalize(rec);
+          return { ok: false, verb: '采集' + rule.label, reason: rec.reason.text, hours: h4, met, mode: 'active', record: rec, text: rec.text };
+        }
         const harvest = { site: st.id, rid, qty };
-        let what = `${R.HARVEST[rid].label}${round2(qty)}${pool.unit}${qty < rule.yield - 1e-9 ? '（这里只剩这么多）' : ''}`;
+        let note = qty < rule.yield - 1e-9 ? '（这里只剩这么多）' : '';
         if (rid === 'R03') {   // 采到的每个椰果按该地点的嫩椰比例决定是嫩是老（结算时确定，可复现）
           const f = youngFrac(world, st.id);
           harvest.young = Array.from({ length: Math.round(qty) }, (_, i) => rng(world, `young:${s.id}:${s.decisions}:${i}`) < f).filter(Boolean).length;
-          const old = Math.round(qty) - harvest.young;
-          what = `椰果${Math.round(qty)}个（${[harvest.young ? `嫩椰${harvest.young}个` : '', old ? `老椰${old}个` : ''].filter(Boolean).join('、')}）`;
         }
-        return { ok: true, verb: '采集' + rule.label, hours: q4(hours), met, mode: 'active', harvest, text: `采到${what}` };
+        const item = R.RESOURCE_ITEM[rid], it = R.ITEMS[item], h4 = q4(hours);
+        const rec = SR.mk('采集' + rule.label, { kind: 'engine', hours: h4, met, mode: 'active' });
+        rec.rate = rate;
+        SR.produce(rec, item, it.name, qty, it.unit, note ? '资源点余量不足，已按实际存量截断' : '');
+        SR.state(rec, 'pool', '资源点存量', rid, rule.label + '存量', pool.amount, pool.amount - qty, it.unit, '采集开始时预占，动作结束入库');
+        if (rule.cost) for (const [cr, kg] of Object.entries(rule.cost)) {
+          const cp = st.pools.find(a => a.resource === cr); if (!cp) continue;
+          const gone = Math.min(cp.amount, kg * qty / rule.yield);
+          if (gone > 0) { SR.consume(rec, cr, R.HARVEST[cr] ? R.HARVEST[cr].label : cr, gone, cp.unit, '原地砸碎的朽木（不能再当柴）'); SR.waste(rec, cr, R.HARVEST[cr] ? R.HARVEST[cr].label : cr, gone, cp.unit, '采集消耗：砸毁朽木'); SR.state(rec, 'pool', '资源点存量', cr, (R.HARVEST[cr] ? R.HARVEST[cr].label : cr) + '存量', cp.amount, cp.amount - gone, cp.unit, '采集消耗'); }
+        }
+        if (rid === 'R03') SR.state(rec, 'inventory', '背包', 'coconut_young', '其中嫩椰', null, null, '个', null, harvest.young);
+        SR.ev(rec, 'forage', rid === 'R03' ? { label: rule.label, qty, unit: it.unit, young: harvest.young, old: Math.round(qty) - harvest.young } : { label: rule.label, qty, unit: it.unit, note });
+        SR.finalize(rec);
+        return { ok: true, verb: '采集' + rule.label, hours: h4, met, mode: 'active', harvest, record: rec, text: rec.text };
       }
       case 'drink': {
         const src = String(action.source || '').trim();
@@ -525,14 +572,23 @@
         if (/岩池|水池|积水|W01/.test(src)) key = 'W01';
         else if (/集雨|雨水|W02/.test(src)) key = 'W02';
         else key = near('08') ? 'W01' : (world.island.collector && atCollector(world,s.pos)) ? 'W02' : null;
-        if (!key) return fail('喝水', '附近没有能喝的水');
-        if (key === 'W01' && !near('08')) return fail('喝水', '岩池不在身边');
-        if (key === 'W02' && (!world.island.collector || !atCollector(world,s.pos))) return fail('喝水', world.island.collector ? '集雨器不在身边' : '还没有集雨器');
+        if (!key) return fail('喝水', '附近没有能喝的水', STEP, R.MET.rest.value, { code: 'condition', key: 'water_source' });
+        if (key === 'W01' && !near('08')) return fail('喝水', '岩池不在身边', STEP, R.MET.rest.value, { code: 'condition', key: 'water_place' });
+        if (key === 'W02' && (!world.island.collector || !atCollector(world,s.pos))) return fail('喝水', world.island.collector ? '集雨器不在身边' : '还没有集雨器', STEP, R.MET.rest.value, { code: 'condition', key: world.island.collector ? 'water_place' : 'no_collector' });
         // 2.1：一次能喝下多少按种子波动（R.VARY.drink_sip）。
-        const want = Math.min(A('drink_L_per_15min') * vary(world, `sip:${s.id}:${s.decisions}`, R.VARY.drink_sip.value), s.body.water_deficit_L + 0.2);
+        const sipF = vary(world, `sip:${s.id}:${s.decisions}`, R.VARY.drink_sip.value);
+        const want = Math.min(A('drink_L_per_15min') * sipF, s.body.water_deficit_L + 0.2);
         const got = Math.min(world.island.water[key], want);
-        if (got < 0.01) return fail('喝水', key === 'W01' ? '岩池里几乎没水了' : '集雨器里没有水');
-        return { ok: true, verb: '喝水', hours: STEP, met: R.MET.rest.value, mode: 'active', drink: { key, L: got }, text: `从${key === 'W01' ? '岩池' : '集雨器'}喝了约${got.toFixed(2)}升水（未处理的原水）` };
+        if (got < 0.01) return fail('喝水', key === 'W01' ? '岩池里几乎没水了' : '集雨器里没有水', STEP, R.MET.rest.value, { code: 'resource', key: 'empty' });
+        const rec = SR.mk('喝水', { kind: 'engine', hours: STEP, met: R.MET.rest.value, mode: 'active' });
+        rec.variance.push(SR.vary('sip', '一次喝下的量', R.VARY.drink_sip.value, sipF));
+        const before = world.island.water[key];
+        SR.produce(rec, 'water', '饮用水', got, 'L', '未处理的原水');
+        SR.state(rec, key === 'W01' ? 'water_pool' : 'water_collector', key === 'W01' ? '岩池' : '集雨器', 'water', '存水', before, before - got, 'L');
+        SR.state(rec, 'body', '身体', 'drink_L', '喝到水', null, null, 'L', null, got);
+        SR.ev(rec, 'drink', { source: key === 'W01' ? '岩池' : '集雨器', L: got, note: '（未处理的原水）' });
+        SR.finalize(rec);
+        return { ok: true, verb: '喝水', hours: STEP, met: R.MET.rest.value, mode: 'active', drink: { key, L: got }, record: rec, text: rec.text };
       }
       case 'eat': {
         const item = ITEM_NAMES[String(action.item || '').trim()];
@@ -543,95 +599,195 @@
           const hv = s.crafted[cname];
           const n = Math.max(1, Math.min(Math.ceil(hv / cf.per - 1e-9) || 1, Math.ceil((Number(action.amount) || cf.per) / cf.per - 0.05) || 1, 4));
           const used = Math.min(hv, n * cf.per);
-          let kc = 0; for (let i = 0; i < n; i++) kc += cf.kcal * (used / n) * vary(world, `am:${s.id}:${s.decisions}:${i}`, R.VARY.animal_meat.value);
-          return { ok: true, verb: '吃' + cname, hours: q4(n * cf.minutes / 60), met: R.MET.eat.value, mode: 'active', eat: { item: null, craft: cname, used, kcal: kc, water: 0 },
-            text: `吃了${round2(used)}${cf.unit}${cname}` };
+          let kc = 0; const vf = [];
+          for (let i = 0; i < n; i++) { const f = vary(world, `am:${s.id}:${s.decisions}:${i}`, R.VARY.animal_meat.value); vf.push(SR.vary('am:' + i, `第${i + 1}份可食肉`, R.VARY.animal_meat.value, f)); kc += cf.kcal * (used / n) * f; }
+          const hours = q4(n * cf.minutes / 60);
+          const rec = SR.mk('吃' + cname, { kind: 'engine', hours, met: R.MET.eat.value, mode: 'active' });
+          rec.variance.push(...vf);
+          SR.consume(rec, cname, cname, used, cf.unit, '自己做的食物');
+          SR.produce(rec, 'kcal', '热量', kc, 'kcal', '按原料热量折算');
+          SR.state(rec, 'body', '身体', 'eat_kcal', '摄入热量', null, null, 'kcal', null, kc);
+          SR.ev(rec, 'eat_craft', { used, unit: cf.unit, name: cname });
+          SR.finalize(rec);
+          return { ok: true, verb: '吃' + cname, hours, met: R.MET.eat.value, mode: 'active', eat: { item: null, craft: cname, used, kcal: kc, water: 0 }, record: rec, text: rec.text };
         }
-        if (!rule) return fail('进食', `“${action.item}”不能直接吃`);
+        if (!rule) return fail('进食', `“${action.item}”不能直接吃`, STEP, R.MET.rest.value, { code: 'invalid', key: 'target' });
         let have = s.inventory[item] || 0, pick = null;
         // v8.0.3：身上没有、脚边就有（岛上描述过的东西），先捡起来再吃，不用另说一句
         if (have < rule.per - 1e-9 && R.ITEMS[item].from && R.HARVEST[R.ITEMS[item].from]) {
           const rid = R.ITEMS[item].from, fr = R.HARVEST[rid], spot = harvestSpot(world, s, rid, fr.yield, w, h);
-          if (spot.err) return fail('进食', spot.err.startsWith('脚边没找到') ? '身上没有' + R.ITEMS[item].name + '，脚边也没有' : spot.err);
-          if (rng(world, `pick:${s.id}:${s.decisions}`) >= Math.min(1, fr.success * PX(world, 'harvest_success_mult', 1)) * Body.capacity(s.body))
-            return { ok: false, verb: '捡' + R.ITEMS[item].name, reason: `在脚边找了一阵，没捡到能吃的${R.ITEMS[item].name}`, hours: q4(fr.minutes / 60), met: R.MET[fr.met].value, mode: 'active' };
+          if (spot.err) return fail('进食', spot.err.startsWith('脚边没找到') ? '身上没有' + R.ITEMS[item].name + '，脚边也没有' : spot.err, STEP, R.MET.rest.value, { code: spot.code || 'resource', key: spot.key || 'not_here' });
+          const rollKey = `pick:${s.id}:${s.decisions}`, roll = rng(world, rollKey);
+          const mult = PX(world, 'harvest_success_mult', 1), cap = Body.capacity(s.body), p = Math.min(1, fr.success * mult) * cap;
+          const pickRate = SR.rate({ base: fr.success, base_label: '基础成功率（规则表 ' + rid + '）', factors: [
+            { key: 'param', label: '本局采集成功率缩放', value: mult, note: mult === 1 ? '默认 ×1' : '按局参数' },
+            { key: 'body', label: '身体行动能力', value: cap, note: '失水、步速、体温、血糖由身体模型给出' }
+          ], caps: [{ key: 'cap1', label: '成功率上限', value: 1, after: 1 }], exact: p, roll, seed_key: rollKey });
+          if (roll >= p) {
+            const weak = cap < 0.6, hours = q4(fr.minutes / 60), met = R.MET[fr.met].value;
+            const rec = SR.mk('捡' + R.ITEMS[item].name, { kind: 'engine', hours, met, mode: 'active', outcome: 'failure' });
+            rec.rate = pickRate;
+            rec.reason = SR.reason(weak ? 'stamina' : 'luck', weak ? 'weak' : 'roll', `在脚边找了一阵，没捡到能吃的${R.ITEMS[item].name}`, `掷骰 ${SR.r4(roll)} ≥ 成功率 ${SR.r4(p)}`);
+            rec.policy = 'luck'; SR.finalize(rec);
+            return { ok: false, verb: '捡' + R.ITEMS[item].name, reason: rec.reason.text, hours, met, mode: 'active', record: rec, text: rec.text };
+          }
           const pool = world.island.sites.find(x => x.id === spot.site).pools.find(a => a.resource === rid);
           pick = { site: spot.site, rid, qty: Math.min(available(world, pool), fr.yield), minutes: fr.minutes };
           // 12-20 修：脚边捡起的椰果一律按该地点的嫩/老比例抽样，不再因为说了“老椰”就把 0 个嫩椰当成全是老椰（全是嫩椰的地点也照发老椰）
           if (rid === 'R03') { const f = youngFrac(world, spot.site); pick.young = Array.from({ length: Math.round(pick.qty) }, (_, i) => rng(world, `young:${s.id}:${s.decisions}:${i}`) < f).filter(Boolean).length; }
           have += pick.qty;
         }
-        if (have < rule.per - 1e-9) return fail('进食', '身上没有' + R.ITEMS[item].name + '，脚边也没有');
+        if (have < rule.per - 1e-9) return fail('进食', '身上没有' + R.ITEMS[item].name + '，脚边也没有', STEP, R.MET.rest.value, { code: 'material', key: 'item' });
         const units = Math.max(1, Math.min(Math.floor(have / rule.per + 1e-9), Math.floor((Number(action.amount) || rule.per) / rule.per + 1e-9) || 1, 4));
-        if (item === 'coconut' && !(s.inventory.stone > 0) && !['石刀', '石锤', '手斧', '骨刀'].some(k => (s.crafted || {})[k] > 0) && rng(world, `open:${s.id}:${s.decisions}`) >= A('open_coconut_no_stone_success'))
-          return { ok: false, verb: '开椰果', reason: '没有石块，砸了半天没打开', hours: STEP, met: R.MET.craft.value, mode: 'active' };
         if (item === 'coconut') {
+          const hard = (s.inventory.stone > 0) || ['石刀', '石锤', '手斧', '骨刀'].some(k => (s.crafted || {})[k] > 0);
+          let openRate;
+          if (!hard) {
+            const rollKey = `open:${s.id}:${s.decisions}`, roll = rng(world, rollKey), p = A('open_coconut_no_stone_success');
+            openRate = SR.rate({ base: p, base_label: '徒手开椰成功率（没有石块或硬工具）', factors: [{ key: 'tool', label: '硬工具', value: 1, note: '没有石块、石刀、石锤、手斧、骨刀（有则必定打开）' }], exact: p, roll, seed_key: rollKey });
+            if (roll >= p) {
+              const rec = SR.mk('开椰果', { kind: 'engine', hours: STEP, met: R.MET.craft.value, mode: 'active', outcome: 'failure' });
+              rec.rate = openRate;
+              rec.reason = SR.reason('luck', 'open_coconut', '没有石块，砸了半天没打开', '没有硬工具，徒手成功率 ' + Math.round(p * 100) + '%');
+              rec.policy = 'luck'; SR.finalize(rec);
+              return { ok: false, verb: '开椰果', reason: rec.reason.text, hours: STEP, met: R.MET.craft.value, mode: 'active', record: rec, text: rec.text };
+            }
+          } else {
+            openRate = SR.rate({ base: 1, base_label: '有石块或硬工具，必定打开', factors: [{ key: 'tool', label: '硬工具', value: 1, note: '有石块、石刀、石锤、手斧或骨刀' }], roll: null });
+          }
           // 说了“老椰”就先开老椰，否则先开嫩椰（水多）。
           const wantOld = /老|成熟/.test(String(action.item || '')), y = youngOf(s) + (pick ? pick.young || 0 : 0), o = Math.round(have) - y;
           const nOld = wantOld ? Math.min(units, o) : Math.max(0, units - y), nYoung = units - nOld;
           const RY = R.EAT.coconut_young, RO = R.EAT.coconut, kw = R.FOOD.coconut_water_kcal_L.value;
           const wm = PX(world, 'coconut_water_mult', 1);
           // 2.1：每个椰果的椰子水和椰肉各按种子波动（R.VARY），先开的是嫩椰。
-          let water = 0, kcal = 0;
+          let water = 0, kcal = 0; const vf = [];
           for (let i = 0; i < units; i++) {
             const RR = i < nYoung ? RY : RO;
-            const w1 = RR.water_L * wm * vary(world, `cw:${s.id}:${s.decisions}:${i}`, R.VARY.coconut_water.value);
-            const m1 = RR.meat_kg * vary(world, `cm:${s.id}:${s.decisions}:${i}`, R.VARY.coconut_meat.value);
+            const fw = vary(world, `cw:${s.id}:${s.decisions}:${i}`, R.VARY.coconut_water.value);
+            const fm = vary(world, `cm:${s.id}:${s.decisions}:${i}`, R.VARY.coconut_meat.value);
+            vf.push(SR.vary('cw:' + i, `第${i + 1}个椰果的椰子水`, R.VARY.coconut_water.value, fw), SR.vary('cm:' + i, `第${i + 1}个椰果的椰肉`, R.VARY.coconut_meat.value, fm));
+            const w1 = RR.water_L * wm * fw;
+            const m1 = RR.meat_kg * fm;
             water += w1; kcal += m1 * R.FOOD[RR.kcal_key].value + w1 * kw;
           }
-          return { ok: true, verb: '开椰果吃喝', hours: q4(units * rule.minutes / 60 + (pick ? pick.minutes / 60 : 0)), met: R.MET.eat.value, mode: 'active', ...(pick ? { harvest: pick } : {}),
-            eat: { item, used: units, young: nYoung, kcal, water }, text: `${pick ? '从脚边捡起椰果，' : ''}开了${[nYoung ? `嫩椰${nYoung}个` : '', nOld ? `老椰${nOld}个` : ''].filter(Boolean).join('、')}，喝到约${water.toFixed(2)}升椰子水，吃了椰肉` };
+          const hours = q4(units * rule.minutes / 60 + (pick ? pick.minutes / 60 : 0));
+          const rec = SR.mk('开椰果吃喝', { kind: 'engine', hours, met: R.MET.eat.value, mode: 'active' });
+          rec.rate = openRate;
+          rec.variance.push(...vf);
+          if (pick) {
+            const it = R.ITEMS[item], pool = world.island.sites.find(x => x.id === pick.site).pools.find(a => a.resource === pick.rid);
+            SR.produce(rec, item, it.name, pick.qty, it.unit, '脚边先捡起');
+            SR.state(rec, 'pool', '资源点存量', pick.rid, R.HARVEST[pick.rid].label + '存量', pool.amount, pool.amount - pick.qty, it.unit, '先捡起再开');
+          }
+          SR.consume(rec, item, R.ITEMS[item].name, units, R.ITEMS[item].unit, `嫩椰${nYoung}个、老椰${nOld}个`);
+          SR.produce(rec, 'water', '椰子水', water, 'L');
+          SR.produce(rec, 'kcal', '热量', kcal, 'kcal');
+          SR.state(rec, 'body', '身体', 'drink_L', '喝到水', null, null, 'L', null, water);
+          SR.state(rec, 'body', '身体', 'eat_kcal', '摄入热量', null, null, 'kcal', null, kcal);
+          SR.ev(rec, 'eat_coconut', { pick: !!pick, young: nYoung, old: nOld, water });
+          SR.finalize(rec);
+          return { ok: true, verb: '开椰果吃喝', hours, met: R.MET.eat.value, mode: 'active', ...(pick ? { harvest: pick } : {}), eat: { item, used: units, young: nYoung, kcal, water }, record: rec, text: rec.text };
         }
         // 2.1：每份食物的可食肉按种子波动（R.VARY.animal_meat）。
-        let kcal = 0;
-        for (let i = 0; i < units; i++) kcal += rule.meat_kg * vary(world, `am:${s.id}:${s.decisions}:${i}`, R.VARY.animal_meat.value) * R.FOOD[rule.kcal_key].value;
+        let kcal = 0; const vf = [];
+        for (let i = 0; i < units; i++) { const f = vary(world, `am:${s.id}:${s.decisions}:${i}`, R.VARY.animal_meat.value); vf.push(SR.vary('am:' + i, `第${i + 1}份可食肉`, R.VARY.animal_meat.value, f)); kcal += rule.meat_kg * f * R.FOOD[rule.kcal_key].value; }
         const eatHours = q4(units * rule.minutes / 60), pickHours = pick ? pick.minutes / 60 : 0;
         const met = pick ? (pickHours * R.MET[R.HARVEST[pick.rid].met].value + eatHours * R.MET.eat.value) / (pickHours + eatHours) : R.MET.eat.value;
-        return { ok: true, verb: '吃' + R.ITEMS[item].name, hours: pickHours + eatHours, met, mode: 'active', ...(pick ? { harvest: pick } : {}),
-          eat: { item, used: units * rule.per, kcal, water: 0 }, text: `${pick ? '先在附近采集，' : ''}吃了${units * rule.per}${R.ITEMS[item].unit}${R.ITEMS[item].name}（生食）` };
+        const rec = SR.mk('吃' + R.ITEMS[item].name, { kind: 'engine', hours: pickHours + eatHours, met, mode: 'active' });
+        rec.variance.push(...vf);
+        if (pick) {
+          const it = R.ITEMS[item], pool = world.island.sites.find(x => x.id === pick.site).pools.find(a => a.resource === pick.rid);
+          SR.produce(rec, item, it.name, pick.qty, it.unit, '脚边先捡起');
+          SR.state(rec, 'pool', '资源点存量', pick.rid, R.HARVEST[pick.rid].label + '存量', pool.amount, pool.amount - pick.qty, it.unit, '先捡起再吃');
+        }
+        SR.consume(rec, item, R.ITEMS[item].name, units * rule.per, R.ITEMS[item].unit);
+        SR.produce(rec, 'kcal', '热量', kcal, 'kcal');
+        SR.state(rec, 'body', '身体', 'eat_kcal', '摄入热量', null, null, 'kcal', null, kcal);
+        SR.ev(rec, 'eat_item', { pick: !!pick, qty: units * rule.per, unit: R.ITEMS[item].unit, name: R.ITEMS[item].name });
+        SR.finalize(rec);
+        return { ok: true, verb: '吃' + R.ITEMS[item].name, hours: pickHours + eatHours, met, mode: 'active', ...(pick ? { harvest: pick } : {}), eat: { item, used: units * rule.per, kcal, water: 0 }, record: rec, text: rec.text };
       }
       case 'build_collector': {
-        if (!suitable(world,s.pos)) return fail('搭集雨器', '这里太靠近岸线或坡度过大，换块平缓地面');
-        if (world.island.collector) return fail('搭集雨器', '已经有集雨器了');
-        if (world.collectorBy && world.collectorBy !== s.id) return fail('搭集雨器', `${(world.survivors.find(x => x.id === world.collectorBy) || {}).name || '别人'}正在这里搭集雨器`);
+        if (!suitable(world,s.pos)) return fail('搭集雨器', '这里太靠近岸线或坡度过大，换块平缓地面', STEP, R.MET.rest.value, { code: 'condition', key: 'terrain' });
+        if (world.island.collector) return fail('搭集雨器', '已经有集雨器了', STEP, R.MET.rest.value, { code: 'condition', key: 'already_built' });
+        if (world.collectorBy && world.collectorBy !== s.id) return fail('搭集雨器', `${(world.survivors.find(x => x.id === world.collectorBy) || {}).name || '别人'}正在这里搭集雨器`, STEP, R.MET.rest.value, { code: 'condition', key: 'busy' });
         if ((s.inventory.wood || 0) < A('collector_wood_kg') - 1e-9 || (s.inventory.fiber || 0) < A('collector_fiber_kg') - 1e-9)
-          return fail('搭集雨器', `材料不够（需要枯木${A('collector_wood_kg')}kg、纤维${A('collector_fiber_kg')}kg，身上有枯木${round2(s.inventory.wood || 0)}kg、纤维${round2(s.inventory.fiber || 0)}kg）`);
-        return { ok: true, verb: '搭集雨器', hours: q4(A('collector_hours')), met: R.MET.craft.value, mode: 'active', build: true, text: '用枯木和纤维搭好了一个简易集雨器，完工后才开始接雨' };
+          return fail('搭集雨器', `材料不够（需要枯木${A('collector_wood_kg')}kg、纤维${A('collector_fiber_kg')}kg，身上有枯木${round2(s.inventory.wood || 0)}kg、纤维${round2(s.inventory.fiber || 0)}kg）`, STEP, R.MET.rest.value, { code: 'material', key: 'missing_material' });
+        const hours = q4(A('collector_hours'));
+        const rec = SR.mk('搭集雨器', { kind: 'engine', hours, met: R.MET.craft.value, mode: 'active' });
+        SR.consume(rec, 'wood', '枯木', A('collector_wood_kg'), 'kg');
+        SR.consume(rec, 'fiber', '草叶纤维', A('collector_fiber_kg'), 'kg');
+        SR.state(rec, 'structure', '设施', 'collector', '简易集雨器', 0, 1, '座', '完工后开始接雨（W02 启用）');
+        SR.ev(rec, 'collector', {});
+        SR.finalize(rec);
+        return { ok: true, verb: '搭集雨器', hours, met: R.MET.craft.value, mode: 'active', build: true, record: rec, text: rec.text };
       }
       case 'distill': {
         // 2.2：热石法蒸馏海水，得到的淡水当场喝掉（没有盛水容器）。
-        if (M.edgeDist(s.pos) > A('distill_shore_m')) return fail('蒸馏海水', '这里离海太远，要走到岸边');
+        if (M.edgeDist(s.pos) > A('distill_shore_m')) return fail('蒸馏海水', '这里离海太远，要走到岸边', STEP, R.MET.rest.value, { code: 'condition', key: 'shore' });
         const need = [];
         if ((s.inventory.wood || 0) < A('distill_wood_kg') - 1e-9) need.push(`枯木${A('distill_wood_kg')}kg（身上只有${round2(s.inventory.wood || 0)}kg）`);
         if ((s.inventory.fiber || 0) < A('distill_fiber_kg') - 1e-9) need.push(`纤维${A('distill_fiber_kg')}kg（引火，身上只有${round2(s.inventory.fiber || 0)}kg）`);
         if (!((s.inventory.stone || 0) > 0)) need.push('石块（烧热了丢进海水里煮）');
-        if (need.length) return fail('蒸馏海水', '材料不够，需要' + need.join('、'));
-        if ((s.wood_wet || 0) > A('wood_wet_burn_max')) return fail('蒸馏海水', '身上的柴是湿的（淋过雨或从潮湿处捡的），点不着火；先晒干或在火边烤干');
-        const pFire = w.rain > 0 ? A('distill_fire_success_rain') : A('distill_fire_success');
-        if (rng(world, `fire:${s.id}:${s.decisions}`) >= pFire)
-          return { ok: false, verb: '生火', reason: w.rain > 0 ? '下着雨，柴和引火的纤维都潮了，没生起火' : '钻了半天木头没生起火', hours: 0.5, met: R.MET.craft.value, mode: 'active', distill: { L: 0, wood: 0, fiber: A('distill_fiber_kg') } };
-        const L = A('distill_yield_L') * vary(world, `distill:${s.id}:${s.decisions}`, R.VARY.distill.value);
-        return { ok: true, verb: '蒸馏海水', hours: q4(A('distill_hours')), met: R.MET.craft.value, mode: 'active', distill: { L, wood: A('distill_wood_kg'), fiber: A('distill_fiber_kg') },
-          text: `在海边生火烧石块煮海水，用纤维团收水汽拧出约${L.toFixed(2)}升淡水，当场喝了` };
+        if (need.length) return fail('蒸馏海水', '材料不够，需要' + need.join('、'), STEP, R.MET.rest.value, { code: 'material', key: 'missing_material' });
+        if ((s.wood_wet || 0) > A('wood_wet_burn_max')) return fail('蒸馏海水', '身上的柴是湿的（淋过雨或从潮湿处捡的），点不着火；先晒干或在火边烤干', STEP, R.MET.rest.value, { code: 'condition', key: 'wet_wood' });
+        const base = A('distill_fire_success'), rain = w.rain > 0, pFire = rain ? A('distill_fire_success_rain') : base;
+        const rollKey = `fire:${s.id}:${s.decisions}`, roll = rng(world, rollKey);
+        const rate = SR.rate({ base, base_label: '干燥时钻木生火成功率', factors: [{ key: 'weather', label: '天气', value: pFire / base, note: rain ? `下雨，柴和引火物受潮（${pFire}/${base}）` : '没下雨，不修正' }], exact: pFire, roll, seed_key: rollKey });
+        if (roll >= pFire) {
+          const rec = SR.mk('生火', { kind: 'engine', hours: 0.5, met: R.MET.craft.value, mode: 'active', outcome: 'failure' });
+          rec.rate = rate;
+          rec.reason = SR.reason('luck', 'fire_start', rain ? '下着雨，柴和引火的纤维都潮了，没生起火' : '钻了半天木头没生起火', `掷骰 ${SR.r4(roll)} ≥ 成功率 ${SR.r4(pFire)}`);
+          rec.policy = 'luck_starter';
+          SR.consume(rec, 'fiber', '草叶纤维', A('distill_fiber_kg'), 'kg', '引火纤维已用掉');
+          SR.waste(rec, 'fiber', '草叶纤维', A('distill_fiber_kg'), 'kg', '生火失败，引火物耗掉');
+          SR.finalize(rec);
+          return { ok: false, verb: '生火', reason: rec.reason.text, hours: 0.5, met: R.MET.craft.value, mode: 'active', distill: { L: 0, wood: 0, fiber: A('distill_fiber_kg') }, record: rec, text: rec.text };
+        }
+        const vf = vary(world, `distill:${s.id}:${s.decisions}`, R.VARY.distill.value);
+        const L = A('distill_yield_L') * vf;
+        const hours = q4(A('distill_hours'));
+        const rec = SR.mk('蒸馏海水', { kind: 'engine', hours, met: R.MET.craft.value, mode: 'active' });
+        rec.rate = rate;
+        rec.variance.push(SR.vary('distill', '出水量', R.VARY.distill.value, vf));
+        SR.consume(rec, 'wood', '枯木', A('distill_wood_kg'), 'kg', '烧掉的柴');
+        SR.consume(rec, 'fiber', '草叶纤维', A('distill_fiber_kg'), 'kg', '引火');
+        SR.produce(rec, 'water', '淡水', L, 'L', '热石法蒸馏，当场喝掉');
+        SR.state(rec, 'body', '身体', 'drink_L', '喝到水', null, null, 'L', null, L);
+        SR.ev(rec, 'distill', { L });
+        SR.finalize(rec);
+        return { ok: true, verb: '蒸馏海水', hours, met: R.MET.craft.value, mode: 'active', distill: { L, wood: A('distill_wood_kg'), fiber: A('distill_fiber_kg') }, record: rec, text: rec.text };
       }
       case 'rest': case 'sleep': case 'wait': {
         const hrs = type === 'wait' ? STEP : clamp(Number(action.hours) || 1, STEP, A('max_rest_hours'));
-        const sleep = type === 'sleep';
-        return { ok: true, verb: sleep ? '睡觉' : '休息', hours: q4(hrs), met: sleep ? R.MET.sleep.value : R.MET.rest.value, mode: sleep ? 'sleep' : 'rest', text: `${sleep ? '睡' : '休息'}了${q4(hrs)}小时` };
+        const sleep = type === 'sleep', h4 = q4(hrs), met = sleep ? R.MET.sleep.value : R.MET.rest.value, mode = sleep ? 'sleep' : 'rest';
+        const rec = SR.mk(sleep ? '睡觉' : '休息', { kind: 'engine', hours: h4, met, mode });
+        SR.ev(rec, 'rest', { sleep, hours: h4 });
+        SR.finalize(rec);
+        return { ok: true, verb: sleep ? '睡觉' : '休息', hours: h4, met, mode, record: rec, text: rec.text };
       }
       case 'say': {
         const text = String(action.text || '').trim().slice(0, 200);
-        if (!text) return fail('说话', '没有说出内容');
-        return { ok: true, verb: '说话', hours: STEP, met: R.MET.rest.value, mode: 'active', say: text, text: `说：“${text}”` };
+        if (!text) return fail('说话', '没有说出内容', STEP, R.MET.rest.value, { code: 'invalid', key: 'say_empty' });
+        const rec = SR.mk('说话', { kind: 'engine', hours: STEP, met: R.MET.rest.value, mode: 'active' });
+        SR.ev(rec, 'say', { text });
+        SR.finalize(rec);
+        return { ok: true, verb: '说话', hours: STEP, met: R.MET.rest.value, mode: 'active', say: text, record: rec, text: rec.text };
       }
       case 'give': {
         const o = world.survivors.find(x => x.name === String(action.person || '').trim());
         const item = ITEM_NAMES[String(action.item || '').trim()];
-        if (!o || o === s || !o.body.alive) return fail('递东西', '对方不在');
-        if (dist(o.pos, s.pos) > A('give_m')) return fail('递东西', '离得太远，要先走近');
+        if (!o || o === s || !o.body.alive) return fail('递东西', '对方不在', STEP, R.MET.rest.value, { code: 'invalid', key: 'not_visible' });
+        if (dist(o.pos, s.pos) > A('give_m')) return fail('递东西', '离得太远，要先走近', STEP, R.MET.rest.value, { code: 'condition', key: 'too_far' });
         const amt = Math.min(Number(action.amount) || 1, s.inventory[item] || 0);
-        if (!item || amt <= 1e-9) return fail('递东西', '身上没有这个东西');
-        return { ok: true, verb: '递东西', hours: STEP, met: R.MET.rest.value, mode: 'active', give: { to: o.id, item, amt }, text: `把${round1(amt)}${R.ITEMS[item].unit}${R.ITEMS[item].name}递给了${o.name}` };
+        if (!item || amt <= 1e-9) return fail('递东西', '身上没有这个东西', STEP, R.MET.rest.value, { code: 'material', key: 'item' });
+        const rec = SR.mk('递东西', { kind: 'engine', hours: STEP, met: R.MET.rest.value, mode: 'active' });
+        SR.consume(rec, item, R.ITEMS[item].name, amt, R.ITEMS[item].unit);
+        SR.state(rec, 'inventory', '他人背包', o.id, o.name + '的' + R.ITEMS[item].name, null, null, R.ITEMS[item].unit, '递给对方', amt);
+        SR.ev(rec, 'give', { amt: round1(amt), unit: R.ITEMS[item].unit, name: R.ITEMS[item].name, to: o.name });
+        SR.finalize(rec);
+        return { ok: true, verb: '递东西', hours: STEP, met: R.MET.rest.value, mode: 'active', give: { to: o.id, item, amt }, record: rec, text: rec.text };
       }
       case 'improvise': {
         // referee-v1：动作清单以外的做法。裁决（要什么、花多久、多难）在 step() 里事先由 AI 裁判给出并缓存；这里按规则检查条件并掷骰。
@@ -651,7 +807,7 @@
           waterNear: () => { const nr = id => { const x = siteById.get(id); return dist([x.east_m, x.north_m], s.pos) <= (x.radius_m || 24) + 5; }; if (nr('08') && world.island.water.W01 > 0.01) return { key: 'W01', L: world.island.water.W01 }; if (world.island.collector && atCollector(world,s.pos) && world.island.water.W02 > 0.01) return { key: 'W02', L: world.island.water.W02 }; return null; },
           siteFor: rid => { const x = D.sites.filter(site => dist([site.east_m, site.north_m], s.pos) <= (site.radius_m || 24) + 5).map(site => world.island.sites.find(y => y.id === site.id)).find(st => st.pools.some(a => a.resource === rid)); return x ? x.id : null; } });
       }
-      default: return fail('发呆', `无法理解的动作“${type}”`);
+      default: return fail('发呆', `无法理解的动作“${type}”`, STEP, R.MET.rest.value, { code: 'invalid', key: 'action' });
     }
   }
 
@@ -674,14 +830,14 @@
   function harvestSpot(world, s, rid, qty, w, h, opts) {
     const rule = R.HARVEST[rid];
     const sites = sources(world, s, rid);
-    if (!sites.length) return { err: '脚边没找到可采的' + rule.label + '，远处需要先走近查看' };
-    if (rule.shore && !w.daylight && !(opts && opts.night)) return { err: '天黑看不清礁岸' };
-    if (rule.shore && w.tide > 0) return { err: '潮水太高，礁岸被水盖住' };
-    if (rule.dayCap != null && dailyCount(s, rid, h) + (qty || 0) > rule.dayCap + 1e-9) return { err: `今天${rule.label}已采到上限` };
+    if (!sites.length) return { err: '脚边没找到可采的' + rule.label + '，远处需要先走近查看', code: 'resource', key: 'not_here' };
+    if (rule.shore && !w.daylight && !(opts && opts.night)) return { err: '天黑看不清礁岸', code: 'condition', key: 'night' };
+    if (rule.shore && w.tide > 0) return { err: '潮水太高，礁岸被水盖住', code: 'condition', key: 'tide' };
+    if (rule.dayCap != null && dailyCount(s, rid, h) + (qty || 0) > rule.dayCap + 1e-9) return { err: `今天${rule.label}已采到上限`, code: 'limit', key: 'day_cap' };
     const st = sites.find(x => available(world, x.pools.find(a => a.resource === rid)) > 1e-9);
-    if (!st) return { err: '这里的' + rule.label + '已经被采光了' };
+    if (!st) return { err: '这里的' + rule.label + '已经被采光了', code: 'resource', key: 'depleted' };
     const gate = harvestGate(world, s, rid, w, st.id, opts);
-    return gate ? { err: gate } : { site: st.id };
+    return gate ? { err: gate.text, code: gate.code, key: gate.key } : { site: st.id };
   }
 
   /* referee-v3：自由行动一句话里可以采好几样（res.harvests）；固定采集仍是 res.harvest 一样。 */
@@ -706,19 +862,28 @@
     if (res.drink) { I.water[res.drink.key] = Math.max(0, I.water[res.drink.key] - res.drink.L); }
     if (res.build) world.collectorBy = s.id;   // v5.6：占住建造资格，别人不能同时再搭一个
   }
-  /* v5.6：动作做到一半人死了，开始时占用的共享资源要有去向：没到手的采集物放回原处、没喝到的水留在水源里、建造资格释放。 */
+  /* v5.6：动作做到一半人死了/倒下了，开始时占用的共享资源要有去向：没到手的采集物放回原处、没喝到的水留在水源里、建造资格释放。
+     返回退回清单（统一结果记录用）。 */
   function releaseOnDeath(world, s) {
-    const res = s.current && s.current.res, I = world.island;
-    if (!res || !res.ok) return;
+    const res = s.current && s.current.res, I = world.island, out = [];
+    if (!res || !res.ok) return out;
     for (const hv of harvestsOf(res)) if (hv.qty > 0) {
       const st = siteAt(I, hv.site), pool = st.pools.find(a => a.resource === hv.rid);
       pool.amount += hv.qty;
       I.ledger.harvest[hv.rid] = (I.ledger.harvest[hv.rid] || 0) - hv.qty;
       M.event(I, `${s.name}死时没采完的${D.pools[hv.rid].name} ${round1(hv.qty)} ${pool.unit}留在${st.id}`);
+      out.push({ kind: 'harvest', key: hv.rid, label: D.pools[hv.rid].name, qty: hv.qty, unit: pool.unit });
       hv.qty = 0;
     }
-    if (res.drink) { I.water[res.drink.key] += res.drink.L; M.event(I, `${s.name}死时没喝到的 ${res.drink.L.toFixed(2)} L 水留在原处`); res.drink.L = 0; }
-    if (res.build && world.collectorBy === s.id) world.collectorBy = null;
+    if (res.drink) { I.water[res.drink.key] += res.drink.L; M.event(I, `${s.name}死时没喝到的 ${res.drink.L.toFixed(2)} L 水留在原处`); out.push({ kind: 'water', key: res.drink.key, label: res.drink.key === 'W01' ? '岩池水' : '集雨器水', qty: res.drink.L, unit: 'L' }); res.drink.L = 0; }
+    if (res.build && world.collectorBy === s.id) { world.collectorBy = null; out.push({ kind: 'build', key: 'collector', label: '建造资格' }); }
+    return out;
+  }
+  function pushResult(world, s, rec) {
+    if (!rec || rec.recorded) return;
+    rec.recorded = true;
+    if (!Array.isArray(world.results)) world.results = [];
+    world.results.push(rec);
   }
   /* 动作结束时生效的部分。 */
   function applyEnd(world, s, res) {
@@ -796,6 +961,14 @@
     }
   }
 
+  /* 身体撑不住时被迫休息/睡着：也写一条统一结果记录（中断类：原打算做的事没做成，不扣料不产出）。 */
+  function forcedResult(col) {
+    const rec = SR.mk(col.verb, { kind: 'engine', hours: col.hours, met: col.met, mode: col.mode, outcome: 'interrupted' });
+    rec.reason = SR.reason('interrupted', 'forced', col.reason || '身体撑不住，被迫停下', col.reason || '');
+    rec.policy = 'interrupted';
+    SR.finalize(rec);
+    return { ...col, record: rec, text: rec.text };
+  }
   /* 推进一个 15 分钟子步。decide(s, percept, ctx) 返回动作或 Promise<动作>。 */
   async function step(world, decide) {
     if (world.finished) return world;
@@ -824,15 +997,17 @@
       const [, action, meta] = chosen.get(s.id);
       // 2.0：身体模型报告“倒下”（中暑、力竭、困到撑不住等）时，这一步只能被迫休息或睡着。
       const col = Body.collapseAction(s.body);
-      const res = col && !(col.mode === 'rest' ? ['rest', 'sleep'] : ['sleep']).includes(action.type) ? col : resolve(world, s, action);
+      const res = col && !(col.mode === 'rest' ? ['rest', 'sleep'] : ['sleep']).includes(action.type) ? forcedResult(col) : resolve(world, s, action);
       const note = typeof meta.note === 'string' ? meta.note.trim().slice(0, 120) : '';
       world.decisions.push({ hour: h, sid: s.id, n: s.decisions, action, source: meta.source || s.strategy, thought: meta.thought || '', note, error: meta.error || '', usage: meta.usage || null, percept_chars: percepts.get(s.id).text.length, ...(meta.ruling ? { ruling: meta.ruling } : {}), ...(meta.reasoning ? { reasoning: meta.reasoning, forced: !!meta.forced } : {}), ...(meta.intent ? { intent: meta.intent, translated: meta.translated || '', ...(meta.plan ? { plan: meta.plan } : {}) } : {}) });
       if (note) { if (!s.memory.notes) s.memory.notes = []; s.memory.notes.push({ day: dayIndex(h) - dayIndex(0) + 1, text: note }); if (s.memory.notes.length > 12) s.memory.notes.shift(); }
+      const dn = s.decisions;
       s.decisions++; s.stats.actions++;
       if (!res.ok) s.stats.failed++;
+      if (res.record) { res.record.sid = s.id; res.record.n = dn; res.record.hour = h; res.record.action = action.type; res.record.end_hour = h + res.hours; }
       applyStart(world, s, res);
       if (res.say) broadcastSay(world, s, res.say);
-      s.current = { verb: res.verb, start: h, end: h + res.hours, met: res.met, mode: res.mode, res };
+      s.current = { verb: res.verb, start: h, end: h + res.hours, met: res.met, mode: res.mode, res, n: dn };
       s.busy_until = h + res.hours;
       if (res.handoff) s.current.handoff = res.handoff;
     }
@@ -842,12 +1017,17 @@
       const w = weatherAt(world, s.pos, h + STEP / 2);
       const act = s.current || { met: R.MET.rest.value, mode: 'rest' };
       Body.step(s.body, STEP, { temperature: w.temperature + (G.SimReferee ? G.SimReferee.warmth(world, s.pos, s, w.temperature) : 0), rain: w.rain, daylight: w.daylight, sheltered: sheltered(s.pos) || !!(world.structures && G.SimReferee && G.SimReferee.shelterNear(world, s.pos)), sun_alt: w.sun ? w.sun.alt : 0, cloud: w.cloud || 0, humidity: w.humidity, wind: w.wind, wind2_ms: w.wind2_ms, ghi_Wm2: w.ghi_Wm2, params: world.params || null }, act, h + STEP);
-      if (!s.body.alive) { releaseOnDeath(world, s); addLog(world, s, `${s.name}死亡（${s.body.death_cause}）`); M.event(I, `${s.name}死亡：${s.body.death_cause}`); s.current = null; }
+      if (!s.body.alive) {
+        const ret = releaseOnDeath(world, s), rec = s.current && s.current.res && s.current.res.record;
+        if (rec) { SR.interrupt(rec, { key: 'death', text: '人死了', detail: s.body.death_cause, returned: ret, hour: h + STEP }); pushResult(world, s, rec); }
+        addLog(world, s, `${s.name}死亡（${s.body.death_cause}）`); M.event(I, `${s.name}死亡：${s.body.death_cause}`); s.current = null;
+      }
       // 2.0：干活干到一半倒下——打断动作，开始时占用的采集物、水、建造资格照“人死时”的办法退回；下一步被迫休息。
       else if (s.body.collapse && s.current && !['rest', 'sleep'].includes(s.current.mode) && s.current.end > h + STEP + 1e-9) {
         const why = Body.collapseAction(s.body).reason;
-        releaseOnDeath(world, s);
-        addLog(world, s, `${s.current.verb}到一半倒下了：${why}。`); M.event(I, `${s.name}${s.current.verb}到一半倒下：${why}`);
+        const ret = releaseOnDeath(world, s), rec = s.current.res && s.current.res.record;
+        if (rec) { SR.interrupt(rec, { key: 'collapse', text: why, detail: why, returned: ret, hour: h + STEP }); pushResult(world, s, rec); }
+        addLog(world, s, (rec ? rec.text : `${s.current.verb}到一半倒下了：${why}`) + '。'); M.event(I, `${s.name}${s.current.verb}到一半倒下：${why}`);
         s.current = null; s.busy_until = h + STEP;
       }
     }
@@ -874,7 +1054,8 @@
       const res = s.current.res;
       if (res.ok) applyEnd(world, s, res);
       else if (res.improv && G.SimReferee) G.SimReferee.apply(world, s, res, Body, s.pos);   // 自由行动失败时也可能受伤
-      addLog(world, s, res.ok ? `${res.text}。` : `${res.verb}失败：${res.reason}。`);
+      if (res.record) { res.record.end_hour = I.hour; pushResult(world, s, res.record); }
+      addLog(world, s, (res.record ? res.record.text : (res.ok ? res.text : `${res.verb}失败：${res.reason}`)) + '。');
       s.current = null;
     }
     if (Math.abs(I.hour - Math.round(I.hour)) < 1e-9) snapshot(world);
@@ -904,6 +1085,7 @@
     }
     if (!Array.isArray(w.survivors) || !w.survivors.length) throw Error('存档缺少求生者');
     for (const s of w.survivors) if (!s.body || !Array.isArray(s.pos) || !M.inside(s.pos)) throw Error('求生者数据不合法：' + s.name);
+    if (!Array.isArray(w.results)) w.results = [];   // 旧存档（结果记录上线前）没有这个数组，续跑时补空
     return w;
   }
 
