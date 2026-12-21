@@ -6,16 +6,18 @@
   <meta name="color-scheme" content="dark light">
   <title>Olorua Crafting · 物品设计与测试</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='29' fill='%23172c22' stroke='%23b9de9f' stroke-width='3'/%3E%3Ctext x='32' y='44' text-anchor='middle' font-family='serif' font-size='36' fill='%23b9de9f'%3EO%3C/text%3E%3C/svg%3E">
-  <link rel="stylesheet" href="style.css?v=20261220d">
+  <link rel="stylesheet" href="style.css?v=20261220e">
   <script defer src="../provider-detect.js?v=20261220"></script><script defer src="../provider-autofill.js?v=20261220"></script><script defer src="materials.js?v=20261220"></script>
   <script defer src="core.js?v=20261220"></script>
   <script defer src="crafting.js?v=20261220"></script>
-  <script defer src="ai.js?v=20261220d"></script>
+  <script defer src="ai.js?v=20261220e"></script>
   <script defer src="report.js?v=20261220"></script>
   <script defer src="../data.js?v=20261220"></script>
   <script defer src="island3d.js?v=20261220"></script>
-  <script defer src="tour.js?v=20261220d"></script>
-  <script defer src="app.js?v=20261220d"></script>
+  <script defer src="verification.js?v=1"></script>
+  <script defer src="verification-ui.js?v=1"></script>
+  <script defer src="tour.js?v=20261220e"></script>
+  <script defer src="app.js?v=20261220e"></script>
 <script defer src="balance.js?v=20261220"></script>
 </head>
 <body>
@@ -46,7 +48,7 @@
 <section id="guide">
 <h1 id="hero-title">Olorua 物品创作工作台</h1>
 <p>从一个想法开始。自己设计物品，或和审查员一起想想还能做什么。</p>
-<div class="start-actions"><button class="primary" type="button" data-ask>和审查员自由聊</button><button type="button" id="learn">查看完整范例 · 编织垫</button><a href="#craft-recipe-title">直接创作 →</a></div>
+<div class="start-actions"><button class="primary" type="button" data-ask>和审查员自由聊</button><button type="button" id="learn">查看完整范例 · 编织垫</button><a href="#verification">验证一个想法 →</a><a href="#craft-recipe-title">编辑配方</a></div>
 <dialog id="studio" aria-labelledby="studio-title">
   <header><strong id="studio-title">审查员 · 自由对话</strong><button type="button" id="forget">清空对话</button><button type="button" id="studio-close">返回工作台 ×</button></header>
   <div id="messages" role="log" aria-live="polite"></div>
@@ -111,7 +113,7 @@
         </div>
         <div class="button-row" style="margin-top:12px">
           <button type="button" class="primary" id="guide-step-1">💬 找审查员：按此选点定配方与参数</button>
-          <a class="button" href="#step-3">下一步：去 STEP 3 配配方 →</a>
+          <a class="button" href="#step-3">下一步：设计或验证 →</a>
         </div>
       </div>
     </div>
@@ -126,10 +128,60 @@
   <p class="craft-status-bar" id="craft-status" role="status" aria-live="polite">按 STEP 3 确认配方 → STEP 4 跑 AI 实战看轨迹日志 → STEP 5 定稿导出。</p>
 
   <div class="crafting-grid compact-flow">
-    <div id="step-3" class="step-banner"><span class="step-badge">STEP 3</span><div><h3>设计物品</h3><p>选材料，定用量，再核对成品和废料。随时可以和审查员讨论。</p></div></div>
+    <div id="step-3" class="step-banner"><span class="step-badge">STEP 3</span><div><h3>设计物品</h3><p>可以直接描述怎么搭、怎么用。需要登记制造规则时再填写配方。</p></div></div>
+    <section class="craft-card" id="verification" aria-labelledby="verify-title">
+      <div class="craft-step-heading"><span class="craft-step-number">3A</span><div><h3 id="verify-title">功能验证</h3><p>从用途出发。无需配方、材料编号或建局，也可以比较临时搭法。</p></div></div>
+      <label for="verify-idea">手边有什么，准备怎么用？</label>
+      <textarea id="verify-idea" rows="2" placeholder="例如：用几根枝条架起大芭蕉叶，放一袋要保持干燥的东西。"></textarea>
+      <label for="verify-goal">想知道什么？</label>
+      <input id="verify-goal" placeholder="和直接放在湿地上相比，两小时后少吸多少水？">
+      <div class="button-row">
+        <button id="verify-design" type="button" class="primary">请审查员设计验证方法</button>
+        <button id="verify-recipe" type="button">附上当前配方</button><button id="verify-discuss" type="button">自由讨论</button>
+        <button id="verify-moisture" type="button">地面防潮对照</button>
+      </div>
+      <p class="hint">设计方法会向审查员发送上面两项内容，计入模型预算。防潮对照可直接在本地计算。这里的结果不修改本局、配方或主站。</p>
+      <details id="verify-field">
+        <summary>不知道物性？直接比较现场观察</summary>
+        <p>保持时间、环境和被保护物一致。可以只写现象；若有读数，填同一种量的前后值，自动计算变化量。防潮可称同一吸水片放置前后的质量。</p>
+        <div class="pair">
+          <label>观察什么<input id="field-metric" placeholder="例如 吸水片质量"></label>
+          <label>统一单位<input id="field-unit" placeholder="例如 克"></label>
+        </div>
+        <label>地点、时间、操作和依据<textarea id="field-context" rows="2"></textarea></label>
+        <div id="field-groups"></div>
+        <div class="button-row"><button type="button" id="field-add">＋ 再记一组</button><button type="button" id="field-export">导出现场记录</button></div>
+        <p class="hint" id="field-status" role="status">观察独立保存为文件，不自动当作模型参数。刷新前请导出。</p>
+      </details>
+      <p id="verify-notice" role="status"></p>
+      <section id="verify-proposal" hidden>
+        <h4>审查员建议 · 待你确认</h4>
+        <div id="verify-summary"></div>
+        <div class="button-row"><button id="verify-accept" type="button">采用此方案并编辑</button><button id="verify-reject" type="button">放弃建议</button></div>
+      </section>
+      <div id="verify-work" hidden>
+        <h3 id="verify-metric"></h3>
+        <p id="verify-origin" class="hint"></p>
+        <p id="verify-method"></p>
+        <p id="verify-limits"></p>
+        <details><summary>查看计算关系和单位</summary><ol id="verify-equations"></ol></details>
+        <p>数值可以填范围，例如 10~30。不知道就留空。每组都用同一套计算关系。</p>
+        <div id="verify-shared"></div>
+        <div id="verify-cases"></div>
+        <button id="verify-add" type="button">＋ 增加一种搭法</button>
+        <details><summary>参数依据与实地观察（选填）</summary>
+          <div id="verify-sources"></div>
+          <label for="verify-notes">观察记录 · 写明地点、日期、方法、读数和来源，与预测分开保留</label>
+          <textarea id="verify-notes" rows="3"></textarea>
+        </details>
+        <div class="button-row"><button type="button" class="primary" id="verify-run">计算各组结果</button><button type="button" id="verify-export">导出验证记录</button></div>
+        <div id="verify-result" role="status"></div>
+        <p class="hint">仅在本页保留，刷新前请导出。计算只能检验给定假设的推论，不能代替实测。</p>
+      </div>
+    </section>
     <div class="flow-column">
       <section class="craft-card craft-recipe-card" aria-labelledby="craft-recipe-title">
-        <div class="craft-step-heading"><span class="craft-step-number">3A</span><div><h3 id="craft-recipe-title">配方工作台</h3><p>可由审查员生成后一键填入，也可手动调整用量与耗时（均为模拟值）。</p></div></div>
+        <div class="craft-step-heading"><span class="craft-step-number">3B</span><div><h3 id="craft-recipe-title">配方工作台</h3><p>可由审查员生成后一键填入，也可手动调整用量与耗时（均为模拟值）。</p></div></div>
         <label for="craft-picker">新配方与本局草案</label>
         <select id="craft-picker"></select>
         <div class="craft-name-fields">
