@@ -13,7 +13,7 @@ import assert from 'node:assert/strict';
 const browserPath = [process.env.CHROME, '/usr/bin/google-chrome', 'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].filter(Boolean).find(p => existsSync(p));
 if (!browserPath) { console.error('未找到 Chrome/Edge（可用 CHROME 指定）'); process.exit(2); }
 const DIR = new URL('.', import.meta.url).pathname.replace(/^\/(\/)/, '$1');
-const names = ['index.html', 'style.css', 'materials.js', 'core.js', 'crafting.js', 'ai.js', 'report.js', 'island3d.js', 'verification.js', 'verification-ui.js', 'tour.js', 'app.js', 'balance.js', 'dedup-ui.js', 'shared/validator.js', 'shared/dedupe.js', 'shared/catalog.json', 'shared/aliases.json', 'shared/ranges.json', 'shared/gaps.json', 'shared/unit-mass.json', 'shared/candidates/batch-01.json'];
+const names = ['index.html', 'style.css', 'materials.js', 'core.js', 'crafting.js', 'ai.js', 'report.js', 'island3d.js', 'verification.js', 'verification-ui.js', 'tour.js', 'app.js', 'balance.js', 'dedup-ui.js', 'shared/validate.js', 'shared/dedupe.js', 'shared/catalog.json', 'shared/aliases.json', 'shared/ranges.json', 'shared/gaps.json', 'shared/unit-mass.json', 'shared/candidates/batch-01.json'];
 const files = new Map(await Promise.all(names.map(async n => [n, await readFile(new URL(n, import.meta.url))])));
 for (const root of ['provider-detect.js', 'provider-autofill.js', 'data.js']) files.set('/' + root, await readFile(new URL('../' + root, import.meta.url)));
 const server = createServer((req, res) => {

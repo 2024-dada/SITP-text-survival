@@ -142,10 +142,10 @@
     const bad = msg => { out.feasible = false; out.reason = msg; };
     // 裁判有时回“feasible=false，请用 S07”：既然点了基，就照这些基做
     if (G.SimEffects && !out.feasible && !(Array.isArray(r.bases) && r.bases.length)) {
-      const ids = [...new Set(String(r.reason || '').toUpperCase().match(/\b[A-Z]\d{2}\b/g) || [])].filter(id => G.SimEffects.BY_ID[id]);
+      const ids = [...new Set(String(r.reason || '').toUpperCase().match(/\b[A-Z]\d{2,3}\b/g) || [])].filter(id => G.SimEffects.BY_ID[id]);
       if (ids.length) { r.bases = ids.map(id => ({ id, times: 1 })); out.feasible = true; out.reason = ''; }
     }
-    const noId = t => String(t || '').replace(/[（(]?\b[A-Z]\d{2}\b[)）]?/g, '').replace(/请用固定动作[:：]?/g, '').replace(/\s+/g, ' ').trim();
+    const noId = t => String(t || '').replace(/[（(]?\b[A-Z]\d{2,3}\b[)）]?/g, '').replace(/请用固定动作[:：]?/g, '').replace(/\s+/g, ' ').trim();
     // 12-17 修：裁判理由里的“表里没有…”“不是表里的动作”是内部说法，改成平常话；去掉句末标点免得日记里出现“。。”
     out.reason = noId(out.reason).replace(/不是表里的(动作|做法)/g, '做不到').replace(/表里(没有|也没有)/g, '没有').replace(/(按|在)?(基)?表里的?/g, '').replace(/[。.！!]+$/, '');
     // 12-17 修：裁判没给基、却在 harvest 里一口气写了几样（如“枯木、石块、草叶纤维”）时，拆开改成对应的徒手采集基逐样结算，

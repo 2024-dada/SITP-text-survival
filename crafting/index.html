@@ -17,7 +17,7 @@
   <script defer src="verification.js?v=1"></script>
   <script defer src="verification-ui.js?v=1"></script>
   <script defer src="tour.js?v=20261220e"></script>
-  <script defer src="shared/validator.js?v=20261221"></script>
+  <script defer src="shared/validate.js?v=20261221"></script>
   <script defer src="shared/dedupe.js?v=20261221"></script>
   <script defer src="dedup-ui.js?v=20261221"></script>
   <script defer src="app.js?v=20261220e"></script>
@@ -101,6 +101,7 @@
       <label>单位<select id="dedup-unit"><option>个</option><option>把</option><option>根</option><option>kg</option><option>张</option><option>片</option><option>副</option><option>套</option><option>支</option><option>条</option><option>只</option></select></label>
       <label>容器容量 L（仅容器填）<input id="dedup-L" type="number" min="0" step="0.01" placeholder="0.5"></label>
       <label>食物热量 kcal/kg（仅食物填）<input id="dedup-kcal" type="number" min="0" step="1" placeholder="按原料当量"></label>
+      <label>单件估算质量 kg（可选）<input id="dedup-kg" type="number" min="0" step="0.01" placeholder="如 0.35"></label>
       <label>编号<select id="dedup-id-prefix"></select><input id="dedup-id-num" type="number" min="1" value="1" style="width:5em" placeholder="号"></label>
     </div>
     <p class="craft-help">编号接在现有最大号后面，不撞号。前缀由“效果类型”自动带出，也可手动改。</p>

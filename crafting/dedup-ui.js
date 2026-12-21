@@ -1,6 +1,6 @@
 /* A 任务：查重补缺四步（查重→创造→检查→导出）的前端逻辑。
    独立模块，不读取/修改原有实验存档、不写主站文件。数据来自 shared/ 的 catalog/aliases/ranges/gaps，
-   校验与查重复用 shared/validator.js、shared/dedupe.js（同一份逻辑，和命令行一致）。
+   校验与查重复用 shared/validate.js、shared/dedupe.js（同一份逻辑，和命令行一致）。
    审查员语义查/拟参数通过页面现有的“请审查员”聊天室承载（data-ask），不在本模块重复造模型调用。 */
 (function () {
   'use strict';
@@ -81,7 +81,7 @@
     return out;
   }
 
-  /* 从表单构造一个批次（batch-01 格式），供校验和导出共用。 */
+  /* 从表单构造一个标准候选批次（olorua-candidates-1 / entries 格式），供校验、试玩和导出共用。 */
   function buildBatch() {
     const name = val('dedup-name');
     const op = val('dedup-op') || 'make';
@@ -90,34 +90,39 @@
     const id = prefix + String(num).padStart(2, '0');
     const kind = val('dedup-kind') || 'tool';
     const unit = val('dedup-unit') || '个';
-    const itemDef = { kind, unit, status: '候选', note: val('dedup-note') || '模拟设定' };
+    const note = val('dedup-note') || '模拟设定';
+    const itemDef = { kind, unit, status: '候选', note };
     if (kind === 'container' && val('dedup-L')) itemDef.L = Number(val('dedup-L'));
     if (kind === 'food' && val('dedup-kcal')) itemDef.kcal = Number(val('dedup-kcal'));
-    const aliasRaw = val('dedup-vs');
-    const base = {
-      id, op, name: name || '未命名物品',
-      hours: Number(val('dedup-hours')) || 0.5,
-      met: Number(val('dedup-met')) || 2.5,
-      success: Number(val('dedup-success')) || 0.8,
-      injury: Number(val('dedup-injury')) || 0,
+    if (val('dedup-kg')) itemDef.kg = Number(val('dedup-kg'));
+    const parsedOut = parsePairs(val('dedup-out'));
+    const out = Object.keys(parsedOut).length ? parsedOut : (op === 'make' && name ? { [name]: 1 } : {});
+    const vs = val('dedup-vs');
+    const entry = {
+      status: '候选', id, op, name: name || '未命名物品',
+      hours: val('dedup-hours') !== '' ? Number(val('dedup-hours')) : 0.5,
+      met: val('dedup-met') !== '' ? Number(val('dedup-met')) : 2.5,
+      success: val('dedup-success') !== '' ? Number(val('dedup-success')) : 0.8,
+      injury: val('dedup-injury') !== '' ? Number(val('dedup-injury')) : 0,
       in: parsePairs(val('dedup-in')),
-      out: parsePairs(val('dedup-out')) || { [name || '未命名物品']: 1 },
+      out,
       tools: val('dedup-tools').split(/[,，]/).map(s => s.trim()).filter(Boolean),
       needs: val('dedup-needs') ? [val('dedup-needs')] : [],
-      status: '候选', note: val('dedup-note') || '模拟设定'
+      note
     };
-    if (op === 'use' && val('dedup-use-kind')) base.kind = val('dedup-use-kind');
-    if (op === 'build' && val('dedup-struct')) base.struct = val('dedup-struct');
-    if (aliasRaw) base.vs = aliasRaw;
-    const batch = {
+    if (name) entry.item = { [name]: itemDef };
+    if (op === 'use' && val('dedup-use-kind')) entry.kind = val('dedup-use-kind');
+    if (op === 'build' && val('dedup-struct')) entry.struct = val('dedup-struct');
+    if (vs) entry.vs = vs;
+    const today = new Date().toISOString().slice(0, 10);
+    return {
       schema: 'olorua-candidates-1', batch: 99, theme: 'Crafting 补缺',
-      created: new Date().toISOString().slice(0, 10),
+      created: today,
       rule_version: (catalog && catalog.source && catalog.source.rulesVersion) || '',
       status: '候选', note: 'Crafting 补缺生成，全部模拟设定；人审核后才并入主站。',
-      items: name ? { [name]: itemDef } : {}, structs: {}, bases: [base],
-      status_log: [{ date: new Date().toISOString().slice(0, 10), from: null, to: '候选', by: '研究者（Crafting 补缺）', note: '本地草稿，未复核、未试玩、未入主站' }]
+      entries: [entry],
+      status_log: [{ date: today, from: null, to: '候选', by: '研究者（Crafting 补缺）', note: '本地草稿，未复核、未试玩、未入主站' }]
     };
-    return batch;
   }
 
   function dedupeSearch() {
@@ -160,10 +165,10 @@
   function runCheck() {
     if (!validator || !catalog) { text('dedup-check-1-out', '数据未就绪。'); return; }
     const batch = buildBatch();
-    const ctx = { ...catalog.ctx, aliases, ranges, unitMass: ranges.unitMass || {}, otherBatches: [] };
-    const r = validator.validateBatch(batch, ctx);
-    const errHtml = r.errors.length ? '<ul>' + r.errors.map(e => '<li>[' + esc(e.code) + '] ' + esc(e.where) + '：' + esc(e.msg) + '</li>').join('') + '</ul>' : '<b class="ok">没有错误。</b>';
-    const warnHtml = r.warnings.length ? '<ul>' + r.warnings.map(w => '<li>[' + esc(w.code) + '] ' + esc(w.where) + '：' + esc(w.msg) + '</li>').join('') + '</ul>' : '<b class="ok">没有偏离。</b>';
+    const r = validator.validate(batch.entries, catalog, ranges);
+    const fmt = item => (item.at ? '[' + esc(item.at) + '] ' : '') + esc(item.message);
+    const errHtml = r.errors.length ? '<ul>' + r.errors.map(e => '<li>' + fmt(e) + '</li>').join('') + '</ul>' : '<b class="ok">没有错误。</b>';
+    const warnHtml = r.warnings.length ? '<ul>' + r.warnings.map(w => '<li>' + fmt(w) + '</li>').join('') + '</ul>' : '<b class="ok">没有偏离。</b>';
     $('dedup-check-1-out').innerHTML = '错误 ' + r.errors.length + ' 条' + errHtml;
     $('dedup-check-2-out').innerHTML = '警告 ' + r.warnings.length + ' 条（只提醒，不拦导出）' + warnHtml;
     text('dedup-check-3-out', '检查通过后导出候选 JSON，在仓库运行：node tools/crafting-trial.cjs <候选.json> --seed 42 --hours 72。本浏览器不跑引擎试玩；它只查“会不会把游戏玩坏/刷产出”，不证明效果好。');
@@ -172,10 +177,12 @@
   }
 
   function effectsCode(batch) {
-    const b = batch.bases[0], name = b.name;
+    const b = (batch.entries && batch.entries[0]) || (batch.bases && batch.bases[0]) || {};
+    const itemsObj = b.item || batch.items || {};
+    const structsObj = (b.struct && typeof b.struct === 'object' ? b.struct : null) || batch.structs || {};
     const lines = [];
-    if (Object.keys(batch.items).length) {
-      const items = Object.entries(batch.items).map(([k, v]) => {
+    if (Object.keys(itemsObj).length) {
+      const items = Object.entries(itemsObj).map(([k, v]) => {
         const parts = ["kind: '" + v.kind + "'", "unit: '" + v.unit + "'"];
         if (v.L != null) parts.push('L: ' + v.L);
         if (v.kcal != null) parts.push('kcal: ' + v.kcal);
@@ -185,12 +192,12 @@
       });
       lines.push('// ITEMS（加进 sim/effects.js 的 ITEMS）：', items.join(',\n'));
     }
-    if (Object.keys(batch.structs).length) {
-      lines.push('// STRUCTS（加进 STRUCTS）：', Object.entries(batch.structs).map(([k, v]) => '    ' + k + ': ' + JSON.stringify(v)).join(',\n'));
+    if (Object.keys(structsObj).length) {
+      lines.push('// STRUCTS（加进 STRUCTS）：', Object.entries(structsObj).map(([k, v]) => '    ' + k + ': ' + JSON.stringify(v)).join(',\n'));
     }
     const bparts = [
-      "'" + b.id + "'", "'" + b.op + "'", "'" + b.name.replace(/'/g, "\\'") + "'",
-      JSON.stringify({ hours: b.hours, met: b.met, success: b.success, injury: b.injury, in: b.in, out: b.out, tools: b.tools, needs: b.needs, ...(b.kind ? { kind: b.kind } : {}), ...(b.struct ? { struct: b.struct } : {}), note: b.note })
+      "'" + b.id + "'", "'" + b.op + "'", "'" + String(b.name || '').replace(/'/g, "\\'") + "'",
+      JSON.stringify({ hours: b.hours, met: b.met, success: b.success, injury: b.injury, in: b.in, out: b.out, tools: b.tools, needs: b.needs, ...(b.kind ? { kind: b.kind } : {}), ...(typeof b.struct === 'string' ? { struct: b.struct } : {}), note: b.note })
     ];
     lines.push('// 基（加进 B，编号接现有最大号后，不撞号）：', '  add(' + bparts.join(', ') + ');');
     lines.push('// 以上全部为模拟设定；并入主站须由人修改 sim/effects.js、升规则版本号、记改动记录。');
@@ -204,7 +211,7 @@
     const pkg = {
       note: 'A 任务 Crafting 补缺导出包。全部模拟设定；不是本岛实测；并入主站须人审核。',
       candidate: batch,
-      check: r ? { errors: r.errors, warnings: r.warnings, infos: r.infos } : null,
+      check: r ? { errors: r.errors, warnings: r.warnings } : null,
       trial: '未跑（浏览器不跑引擎试玩）。在仓库运行 node tools/crafting-trial.cjs <候选.json> --seed 42 --hours 72',
       gaps: gapsLocal,
       confirm: { researcher: false, reviewer: false, note: '双方确认须由研究者在主站流程完成，本导出包不代替。' },
@@ -227,7 +234,7 @@
 
   function saveDraft() {
     try {
-      const ids = ['dedup-query', 'dedup-name', 'dedup-kind', 'dedup-unit', 'dedup-L', 'dedup-kcal', 'dedup-id-num', 'dedup-op', 'dedup-use-kind', 'dedup-struct', 'dedup-in', 'dedup-out', 'dedup-tools', 'dedup-needs', 'dedup-hours', 'dedup-met', 'dedup-success', 'dedup-injury', 'dedup-note', 'dedup-vs'];
+      const ids = ['dedup-query', 'dedup-name', 'dedup-kind', 'dedup-unit', 'dedup-L', 'dedup-kcal', 'dedup-kg', 'dedup-id-num', 'dedup-op', 'dedup-use-kind', 'dedup-struct', 'dedup-in', 'dedup-out', 'dedup-tools', 'dedup-needs', 'dedup-hours', 'dedup-met', 'dedup-success', 'dedup-injury', 'dedup-note', 'dedup-vs'];
       const d = {}; for (const id of ids) { const e = $(id); if (e) d[id] = e.value; }
       localStorage.setItem(DRAFT_KEY, JSON.stringify(d));
     } catch (_) {}
@@ -251,7 +258,7 @@
     on('dedup-export', doExport);
     on('dedup-download-candidate', () => {
       const pkg = window.__dedupLastExport || { candidate: buildBatch() };
-      download('olorua-dedup-candidate-' + (pkg.candidate.bases[0].id) + '.json', JSON.stringify(pkg, null, 2), 'application/json');
+      download('olorua-dedup-candidate-' + (pkg.candidate.entries[0].id) + '.json', JSON.stringify(pkg, null, 2), 'application/json');
     });
     on('dedup-copy-code', () => {
       const pkg = window.__dedupLastExport || { effects_code: effectsCode(buildBatch()) };

@@ -12,7 +12,7 @@ const aliases = JSON.parse(fs.readFileSync(path.join(DIR, 'shared', 'aliases.jso
 
 function makeCtx(values) {
   const els = {};
-  const ids = ['dedup-flow', 'dedup-op', 'dedup-id-prefix', 'dedup-needs', 'dedup-use-kind', 'dedup-struct', 'dedup-result', 'dedup-search-hint', 'dedup-query', 'dedup-name', 'dedup-kind', 'dedup-unit', 'dedup-L', 'dedup-kcal', 'dedup-id-num', 'dedup-in', 'dedup-out', 'dedup-tools', 'dedup-needs', 'dedup-hours', 'dedup-met', 'dedup-success', 'dedup-injury', 'dedup-note', 'dedup-vs', 'dedup-check-1-out', 'dedup-check-2-out', 'dedup-check-3-out', 'dedup-export-out', 'dedup-export-status', 'thought', 'speak'];
+  const ids = ['dedup-flow', 'dedup-op', 'dedup-id-prefix', 'dedup-needs', 'dedup-use-kind', 'dedup-struct', 'dedup-result', 'dedup-search-hint', 'dedup-query', 'dedup-name', 'dedup-kind', 'dedup-unit', 'dedup-L', 'dedup-kcal', 'dedup-kg', 'dedup-id-num', 'dedup-in', 'dedup-out', 'dedup-tools', 'dedup-hours', 'dedup-met', 'dedup-success', 'dedup-injury', 'dedup-note', 'dedup-vs', 'dedup-check-1-out', 'dedup-check-2-out', 'dedup-check-3-out', 'dedup-export-out', 'dedup-export-status', 'thought', 'speak'];
   for (const id of ids) els[id] = { id, value: (values && values[id]) || '', innerHTML: '', textContent: '', addEventListener() {}, click() {}, select() {}, querySelector(sel) { return els[String(sel).replace(/^#/, '')] || null; } };
   const store = {};
   const ctx = {
@@ -31,7 +31,7 @@ function makeCtx(values) {
     Blob: function () {},
     setTimeout,
     prompt: () => null,
-    CandidateValidator: require(path.join(DIR, 'shared', 'validator.js')),
+    CandidateValidator: require(path.join(DIR, 'shared', 'validate.js')),
     CandidateDedupe: require(path.join(DIR, 'shared', 'dedupe.js'))
   };
   ctx.window = ctx;
@@ -45,9 +45,9 @@ test('dedup-ui.js 在最小 DOM 下加载并暴露 API', () => {
   for (const k of ['buildBatch', 'dedupeSearch', 'runCheck', 'doExport', 'effectsCode']) assert.equal(typeof ctx.OloruaDedup[k], 'function');
 });
 
-test('buildBatch 按主站格式构造候选条目：编号接最大号、单位 kg/个、不撞号', () => {
+test('buildBatch 按主站标准 entries 格式构造候选条目：编号接最大号、单位 kg/个、支持 kg、不撞号', () => {
   const { ctx, els } = makeCtx({
-    'dedup-name': '竹筒水壶', 'dedup-kind': 'container', 'dedup-unit': '个', 'dedup-L': '0.5',
+    'dedup-name': '竹筒水壶', 'dedup-kind': 'container', 'dedup-unit': '个', 'dedup-L': '0.5', 'dedup-kg': '0.35',
     'dedup-op': 'make', 'dedup-in': 'wood:1, fiber:0.5', 'dedup-out': '竹筒水壶:1',
     'dedup-tools': '石刀', 'dedup-hours': '1', 'dedup-met': '2.5', 'dedup-success': '0.8', 'dedup-note': '模拟设定'
   });
@@ -55,17 +55,37 @@ test('buildBatch 按主站格式构造候选条目：编号接最大号、单位
   els['dedup-id-num'].value = '33';
   const b = ctx.OloruaDedup.buildBatch();
   assert.equal(b.schema, 'olorua-candidates-1');
-  assert.equal(b.items['竹筒水壶'].kind, 'container');
-  assert.equal(b.items['竹筒水壶'].L, 0.5);
-  assert.equal(b.bases[0].id, 'M33'); // M 最大号 32，接 33
-  assert.equal(JSON.stringify(b.bases[0].in), JSON.stringify({ wood: 1, fiber: 0.5 }));
-  assert.equal(JSON.stringify(b.bases[0].tools), JSON.stringify(['石刀']));
-  assert.equal(b.bases[0].status, '候选');
+  const e = b.entries[0];
+  assert.equal(e.item['竹筒水壶'].kind, 'container');
+  assert.equal(e.item['竹筒水壶'].L, 0.5);
+  assert.equal(e.item['竹筒水壶'].kg, 0.35);
+  assert.equal(e.id, 'M33'); // M 最大号 32，接 33
+  assert.equal(JSON.stringify(e.in), JSON.stringify({ wood: 1, fiber: 0.5 }));
+  assert.equal(JSON.stringify(e.tools), JSON.stringify(['石刀']));
+  assert.equal(e.status, '候选');
+});
+
+test('buildBatch：make 时 dedup-out 留空自动默认 { [name]: 1 }', () => {
+  const { ctx } = makeCtx({ 'dedup-name': '竹筒水壶', 'dedup-op': 'make', 'dedup-id-num': '33', 'dedup-in': 'wood:1', 'dedup-out': '', 'dedup-note': '模拟设定' });
+  const e = ctx.OloruaDedup.buildBatch().entries[0];
+  assert.deepEqual(JSON.parse(JSON.stringify(e.out)), { 竹筒水壶: 1 });
 });
 
 test('buildBatch 的 num 可由调用方填最大号+1，避免撞号', () => {
   const { ctx } = makeCtx({ 'dedup-name': '新矛', 'dedup-op': 'make', 'dedup-id-num': '33', 'dedup-in': 'wood:1', 'dedup-out': '新矛:1', 'dedup-note': '模拟设定' });
-  assert.equal(ctx.OloruaDedup.buildBatch().bases[0].id, 'M33');
+  assert.equal(ctx.OloruaDedup.buildBatch().entries[0].id, 'M33');
+});
+
+test('统一 validate.js 生效：超常见范围的数字会报警告', () => {
+  const V = require(path.join(DIR, 'shared', 'validate.js'));
+  const ranges = JSON.parse(fs.readFileSync(path.join(DIR, 'shared', 'ranges.json'), 'utf8'));
+  const { ctx } = makeCtx({ 'dedup-name': '测试刀', 'dedup-op': 'make', 'dedup-id-num': '99', 'dedup-in': 'stone:1', 'dedup-out': '', 'dedup-hours': '7.5', 'dedup-met': '7.8', 'dedup-injury': '0.25', 'dedup-note': '模拟设定' });
+  const b = ctx.OloruaDedup.buildBatch();
+  const r = V.validate(b.entries, catalog, ranges);
+  const warns = r.warnings.map(w => w.message).join(' | ');
+  assert.match(warns, /hours/);
+  assert.match(warns, /met/);
+  assert.match(warns, /injury/);
 });
 
 test('effectsCode 生成 ITEMS 与 add(...) 代码行，含模拟设定提示', () => {
