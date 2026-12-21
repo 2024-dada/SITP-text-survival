@@ -2,8 +2,8 @@
 <link rel="stylesheet" href="sim/multi.css?v=20261220">
 <script src="theme.js?v=20261220"></script>
 <!-- 推理部分全部直接引用主页/轮回实验共用的模块（不加版本号，主线推送后这里自动用上最新版）；本页只加一层显示 story.js。 -->
-<script defer src="data.js?v=20261220"></script><script defer src="model.js?v=20261220"></script><script defer src="sim/vendor/tide-predictor.js?v=20261220"></script><script defer src="sim/weather-skills.js?v=20261220"></script><script defer src="sim/weather-lookup.js?v=20261220"></script><script defer src="sim/weather-data.js?v=20261220"></script><script defer src="sim/weather-boundary.js?v=20261220"></script><script defer src="sim/weather-monitor.js?v=20261220"></script><script defer src="sim/weather-local.js?v=20261220"></script><script defer src="observation.js?v=20261220"></script>
-<script defer src="sim/rules.js?v=20261220"></script><script defer src="sim/body_v1_core.js?v=20261220"></script><script defer src="sim/body.js?v=20261220"></script><script defer src="sim/params.js?v=20261220"></script><script defer src="sim/result.js?v=20261220"></script><script defer src="sim/engine.js?v=20261220"></script><script defer src="sim/effects.js?v=20261220"></script><script defer src="sim/referee.js?v=20261220"></script><script defer src="provider-detect.js?v=20261220"></script><script defer src="sim/policies.js?v=20261220"></script><script defer src="model-picker.js?v=20261220"></script><script defer src="keep-alive.js?v=20261220"></script><script defer src="sim/review.js?v=20261220"></script><script defer src="cost-meter.js?v=20261220"></script><script defer src="sim/train-ui.js?v=20261220"></script><script defer src="sim/lives.js?v=20261220"></script><script defer src="key-memory.js?v=20261220"></script><script defer src="monitor.js?v=20261220"></script><script defer src="story-rules.js?v=20261220"></script><script defer src="story-pdf.js?v=20261221"></script><script defer src="story.js?v=20261221"></script>
+<script defer src="data.js?v=20261220"></script><script defer src="model.js?v=20261220"></script><script defer src="sim/vendor/tide-predictor.js?v=20261220"></script><script defer src="sim/weather-skills.js?v=20261220"></script><script defer src="sim/weather-lookup.js?v=20261220"></script><script defer src="sim/weather-data.js?v=20261220"></script><script defer src="sim/weather-boundary.js?v=20261220"></script><script defer src="sim/weather-monitor.js?v=20261222"></script><script defer src="sim/weather-local.js?v=20261220"></script><script defer src="observation.js?v=20261220"></script>
+<script defer src="sim/rules.js?v=20261220"></script><script defer src="sim/body_v1_core.js?v=20261220"></script><script defer src="sim/body.js?v=20261220"></script><script defer src="sim/params.js?v=20261220"></script><script defer src="sim/result.js?v=20261220"></script><script defer src="sim/engine.js?v=20261220"></script><script defer src="sim/effects.js?v=20261220"></script><script defer src="sim/referee.js?v=20261220"></script><script defer src="provider-detect.js?v=20261220"></script><script defer src="sim/policies.js?v=20261220"></script><script defer src="model-picker.js?v=20261220"></script><script defer src="keep-alive.js?v=20261220"></script><script defer src="sim/review.js?v=20261220"></script><script defer src="cost-meter.js?v=20261220"></script><script defer src="sim/train-ui.js?v=20261220"></script><script defer src="sim/lives.js?v=20261220"></script><script defer src="key-memory.js?v=20261220"></script><script defer src="monitor.js?v=20261222"></script><script defer src="resource-monitor.js?v=20261222b"></script><script defer src="story-rules.js?v=20261222"></script><script defer src="story-pdf.js?v=20261221"></script><script defer src="story.js?v=20261222"></script>
 <style>
 main{max-width:1100px}
 #trainConn .row label{flex-wrap:wrap}
@@ -23,6 +23,7 @@ main{max-width:1100px}
 #story{height:calc(100vh - 300px);min-height:360px;overflow:auto;background:var(--sunk);border:1px solid var(--line);border-radius:10px;padding:20px 26px;font-family:"Songti SC","Noto Serif SC","SimSun",serif;font-size:1.03rem;line-height:1.9}
 #story .e{white-space:pre-wrap;margin:0 0 14px}
 #story .step{border-left:2px solid var(--line);padding-left:12px}
+#story .prose{text-indent:2em;line-height:1.95;margin:0 0 16px;padding-bottom:10px;border-bottom:1px dotted var(--line);text-align:justify}
 #story .day{color:var(--mute);text-align:center;margin:22px 0 12px}
 #story .life{color:var(--acc);text-align:center;font-weight:700;margin:30px 0 18px;line-height:2}
 #story .alive{color:var(--acc);font-weight:600;margin:16px 0}
@@ -96,7 +97,7 @@ ol.rules .del{padding:3px 9px}
 
 <section class="card" id="experiment">
   <h2><span class="n">2</span>实验设置</h2>
-  <div class="row"><label title="打开后求生者没有动作清单，像真人一样用一句话说要做什么；裁判把它翻成规则里的动作，清单外的做法（做工具、搭棚子……）由裁判判定、程序按硬上限截住、按种子掷骰。这样跑的局记为 sim-rules-2.5.1+referee-v3+free-v1，不能与别的局混训。"><input id="freeform" type="checkbox" checked> 允许自由行动</label></div>
+  <div class="row"><label title="打开后求生者没有动作清单，像真人一样用一句话说要做什么；裁判把它翻成规则里的动作，清单外的做法（做工具、搭棚子……）由裁判判定、程序按硬上限截住、按种子掷骰。这样跑的局记为 sim-rules-2.6.0+referee-v3+free-v1，不能与别的局混训。"><input id="freeform" type="checkbox" checked> 允许自由行动</label></div>
   <p>新故事 · 最后一个人类。没有救援或外部补给，每次实验独立开始。观察期只供研究者使用，最长 365 天，长局会增加模型调用量。旧故事续跑保留原情景。</p>
   <div class="row"><label>独立实验次数 <input id="stLives" type="number" value="1" min="1" max="50"></label><label>每次观察 <input id="stDays" type="number" value="10" min="1" max="365"> 天</label></div>
   <label class="persona">性格特长（可选）<textarea id="stPersona" rows="3" placeholder="写给求生者的人物设定：性格、特长、你给它的指示。例如：谨慎、动手能力强，会打绳结；先找水源，不要冒险下海。"></textarea></label>
@@ -120,6 +121,7 @@ ol.rules .del{padding:3px 9px}
 
 <section class="card" id="journal">
   <h2><span class="n">4</span>生存日志与生存曲线</h2>
+  <div class="row" style="margin:6px 0 10px"><label>日志模式 <select id="stLogMode"><option value="template">固定模板（结构化）</option><option value="prose">散文模式（小说风）</option></select></label><span id="stLogModeHint" class="hint">运行前选定；当前故事开始后不可切换。</span></div>
   <div id="weatherMonitor"></div>
   <details id="weatherPanel" hidden style="margin:12px 0">
     <summary>区域天气与人物所在地 · 仅研究者可见</summary>

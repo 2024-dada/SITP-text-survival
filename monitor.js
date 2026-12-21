@@ -12,7 +12,7 @@
 (function (G) {
   'use strict';
   if (typeof document === 'undefined') return;
-  const LS = 'olorua.monitor.v1', LSK = 'olorua.monitor.key', LSV = 'olorua.monitor.verdicts';
+  const LS = 'olorua.monitor.v1', LSK = 'olorua.monitor.key', LSV = 'olorua.monitor.verdicts', LSD = 'olorua.monitor.data.v1';
   const PROV = { tongji: ['https://agi.tongji.edu.cn/v1', 'DeepSeek-V4.1-Flash'], remote: ['https://api.deepseek.com/v1', 'deepseek-chat'], ollama: ['http://127.0.0.1:11434/v1', 'qwen3:8b'] };
   const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch { return d; } };
   const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { } };
@@ -21,7 +21,46 @@
   const cache = load(LSV, {});
   const recs = [], queue = [], logs = [], logMap = new WeakMap();
   let pick = 0;   // 选中的生存日志编号；0 = 跟着最新的一局
-  let busy = false, seq = 0, calls = 0, tokens = 0, el = null;
+  let busy = false, seq = 0, calls = 0, tokens = 0, el = null, saveTimer = 0;
+  function slimRec(r) {
+    const o = { id: r.id, at: r.at, status: r.status, step: r.step, seed: r.seed, tag: r.tag, log: r.log, who: r.who, hour: r.hour, type: r.type, intent: r.intent, problem: r.problem, advice: r.advice, cached: r.cached, fromLibrary: r.fromLibrary, fromCache: r.fromCache, crafts: r.crafts, tr: r.tr, ruling: r.ruling };
+    if (r.thought) o.thought = String(r.thought).slice(0, 300);
+    if (r.view) o.view = String(r.view).slice(0, 1200);
+    if (r.raw) o.raw = JSON.stringify(r.raw).slice(0, 600);
+    return o;
+  }
+  function saveDataNow() {
+    clearTimeout(saveTimer); saveTimer = 0;
+    try {
+      const keepLogs = logs.map(lg => ({ id: lg.id, seed: lg.seed, tag: lg.tag, at: lg.at, first: lg.first, obj: false }));
+      let slice = recs.slice(-400).map(slimRec);
+      while (slice.length >= 0) {
+        try { localStorage.setItem(LSD, JSON.stringify({ logs: keepLogs, recs: slice, seq, pick, calls, tokens })); break; }
+        catch { if (!slice.length) break; slice = slice.slice(Math.ceil(slice.length / 2)); }
+      }
+    } catch { }
+  }
+  function saveData() { if (saveTimer) return; saveTimer = setTimeout(saveDataNow, 250); }
+  function loadData() {
+    const d = load(LSD, null); if (!d || typeof d !== 'object') return;
+    if (Array.isArray(d.logs)) logs.push(...d.logs.map(lg => ({ ...lg, obj: false })));
+    if (Array.isArray(d.recs)) recs.push(...d.recs.map(r => r.status === 'checking' || r.status === 'queue' ? { ...r, status: 'skip', problem: r.problem || '页面刷新前尚未完成检查，可点“补查未检查”' } : r));
+    if (isFinite(d.seq)) seq = d.seq;
+    if (isFinite(d.pick)) pick = d.pick;
+    if (isFinite(d.calls)) calls = d.calls;
+    if (isFinite(d.tokens)) tokens = d.tokens;
+  }
+  function clearAll() {
+    for (const r of recs) clearTimeout(r.timer);
+    recs.splice(0); queue.splice(0); logs.splice(0);
+    pick = 0; seq = 0; calls = 0; tokens = 0;
+    clearTimeout(saveTimer); saveTimer = 0;
+    try { localStorage.removeItem(LSD); } catch { }
+    paint();
+    if (typeof G.dispatchEvent === 'function') G.dispatchEvent(new Event('olorua:monitor-change'));
+  }
+  loadData();
+  if (typeof G.addEventListener === 'function') G.addEventListener('pagehide', saveDataNow);
   const LABEL = { wait: '等裁决', queue: '排队中', checking: '检查中', ok: '合理', doubt: '可疑', wrong: '错误', skip: '未检查', error: '出错' };
   const P = () => G.SimPolicies;
 
@@ -93,6 +132,8 @@
   function add(o) {
     const r = { id: ++seq, at: new Date().toLocaleTimeString(), status: 'wait', ...o }; recs.push(r);
     if (recs.length > 3000) { const i = recs.findIndex(x => !isBad(x)); const [old] = recs.splice(i < 0 ? 0 : i, 1); if (old && old.timer) clearTimeout(old.timer); }   // 有问题的判定留着，给 bug 清单用
+    saveData();
+    if (typeof G.dispatchEvent === 'function') G.dispatchEvent(new Event('olorua:monitor-change'));
     return r;
   }
   const meta = d => ({ step: d.step, seed: d.seed, tag: d.tag || '', log: logOf(d) });
@@ -101,14 +142,14 @@
   const ready = () => !!(cfg.base && cfg.model && (key || (P() && P().isLocalEndpoint(cfg.base))));
   function enqueue(r, type) {
     r.type = type;
-    if ((type === 'fixed' && !cfg.fixed) || (type === 'free' && !cfg.free)) { r.status = 'skip'; r.problem = '这类判定设置为不检查'; return paint(); }
+    if ((type === 'fixed' && !cfg.fixed) || (type === 'free' && !cfg.free)) { r.status = 'skip'; r.problem = '这类判定设置为不检查'; saveData(); return paint(); }
     const hit = cache[ckey(r)];
-    if (hit) { Object.assign(r, hit, { cached: true }); return paint(); }
-    if (!cfg.on) { r.status = 'skip'; r.problem = '监管已暂停'; return paint(); }
-    if (!ready()) { r.status = 'skip'; r.problem = '还没填监管员的模型和 Key（点 ⚙ 设置）'; return paint(); }
+    if (hit) { Object.assign(r, hit, { cached: true }); saveData(); return paint(); }
+    if (!cfg.on) { r.status = 'skip'; r.problem = '监管已暂停'; saveData(); return paint(); }
+    if (!ready()) { r.status = 'skip'; r.problem = '还没填监管员的模型和 Key（点 ⚙ 设置）'; saveData(); return paint(); }
     r.status = 'queue'; queue.push(r);
     while (queue.length > 40) { const x = queue.shift(); x.status = 'skip'; x.problem = '排队太多，跳过'; }
-    paint(); pump();
+    saveData(); paint(); pump();
   }
   function caller() {
     const p = P(), base = cfg.base.trim().replace(/\/+$/, ''), local = p.isLocalEndpoint(base);
@@ -127,6 +168,7 @@
           const keys = Object.keys(cache); if (keys.length > 500) delete cache[keys[0]];
           cache[ckey(r)] = { status: r.status, problem: r.problem, advice: r.advice }; save(LSV, cache);
         } catch (e) { r.status = 'error'; r.problem = '这次没能检查：' + String(e.message || e).slice(0, 120); }
+        saveData();
         paint();
       }
     } finally { busy = false; }
@@ -269,7 +311,7 @@
         for (const r of todo) { r.status = 'wait'; r.problem = ''; r.advice = ''; enqueue(r, r.type); }
         el.lm.textContent = todo.length ? `已把 ${todo.length} 条加进检查队列。` : '这一局没有未检查的判定。';
       }
-      else if (a === 'clear') { for (const r of recs) clearTimeout(r.timer); recs.splice(0); queue.splice(0); logs.splice(0); pick = 0; paint(); }
+      else if (a === 'clear') { clearAll(); }
       else if (a === 'forget') { for (const k in cache) delete cache[k]; save(LSV, cache); el.msg.textContent = '已忘掉旧结论。'; }
       else if (a === 'export') {
         const out = recs.map(r => ({ 时间: when(r.hour), 求生者: r.who, 类型: r.type === 'fixed' ? '固定动作翻译' : '自由做法裁决', 想做: r.intent, 裁判: judgeText(r), 裁决: r.ruling ? lean(r.ruling) : undefined, 监管结论: LABEL[r.status], 问题: r.problem || '', 建议: r.advice || '' }));
@@ -341,5 +383,5 @@
     if (follow) el.list.scrollTop = 0;
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', build); else build();
-  G.Monitor = { records: () => recs.slice(), logs: () => logs.slice(), bugReport, open: setOpen };
+  G.Monitor = { records: () => recs.slice(), logs: () => logs.slice(), bugReport, open: setOpen, clearAll };
 })(globalThis);

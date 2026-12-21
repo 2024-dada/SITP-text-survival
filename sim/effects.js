@@ -59,7 +59,7 @@
     贝类石围: { effect: 'trap', rid: 'R06', p_h: 0.06, hold_max: 3, note: '在礁岸垒小石圈，退潮时圈里留下的贝（模拟设定）' },
     石砌鱼梁: { effect: 'trap', rid: 'R05', p_h: 0.10, hold_max: 6, note: '退潮时困住鱼的石墙，太平洋岛屿传统做法；进货率无本岛资料' },
     晾晒架: { rack: 'dry' }, 熏架: { rack: 'smoke' },
-    椰壳集雨阵: { effect: 'catch', area_m2: 0.12, cap_L: 1.2, note: '4 个椰壳碗摆开，接雨面约 0.12 m²；1 mm 雨落在 1 m² 上是 1 L' },
+    椰壳集雨阵: { effect: 'catch', area_m2: 0.06, cap_L: 0.6, note: '2 个椰壳碗摆开，接雨面约 0.06 m²；1 mm 雨落在 1 m² 上是 1 L（劈 1 个老椰即够）' },
     树叶集雨坑: { effect: 'catch', area_m2: 1.5, cap_L: 2, leak_h: 0.03, note: '挖浅坑铺几层大叶子、四周用枯枝撑起斜叶面导雨，约 1.5 m² 接雨、存 2 L，叶缝每小时渗掉约 3%（模拟设定）' },
     叶片集雨槽: { effect: 'catch', area_m2: 1.0, cap_L: 0.6, note: '叶子搭成斜槽把雨导进椰壳水罐，接雨面约 1 m²，装满 0.6 L' },
     大叶集雨坑: { effect: 'catch', area_m2: 2.0, cap_L: 3.0, note: '沙坑里铺多层大叶和纤维，接雨约 2 m²，存 3 L；会渗漏，每小时少 5%' , leak_h: 0.05 },
@@ -136,7 +136,7 @@
   build('S15', '垒石砌鱼梁', '石砌鱼梁', { in: { stone: 20 }, needs: ['shore', 'daylight'], hours: 8, met: 4.5, success: 0.7, injury: 0.08 });
   build('S16', '搭晾晒架', '晾晒架', { in: { wood: 2, 纤维绳: 1 }, hours: 1, success: 0.9 });
   build('S17', '搭熏架', '熏架', { in: { wood: 3, 纤维绳: 1 }, hours: 1.5, success: 0.85 });
-  build('S18', '摆开椰壳接雨', '椰壳集雨阵', { in: { 椰壳碗: 4 }, hours: 0.25, met: 1.5, success: 0.95 });
+  build('S18', '摆开椰壳接雨', '椰壳集雨阵', { in: { 椰壳碗: 2 }, hours: 0.25, met: 1.5, success: 0.95 });
   build('S24', '用枯枝和大叶搭集雨坑', '树叶集雨坑', { in: { wood: 2, fiber: 1 }, hours: 1.5, met: 3.5, success: 0.85 });
   build('S19', '搭叶片集雨槽', '叶片集雨槽', { in: { wood: 1, fiber: 0.3, 椰壳水罐: 1 }, hours: 1, success: 0.85 });
   build('S20', '挖沙坑铺叶子存雨水', '大叶集雨坑', { in: { fiber: 1 }, tools: ['挖掘棒'], hours: 2, met: 4, success: 0.7 });

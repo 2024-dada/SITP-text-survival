@@ -84,7 +84,7 @@
         // 生存日记页：读完性格特长后自己写的角色设定、研究者的规则、研究者审过的反思记忆（都可为空，空时提示词与以前一字不差）
         role: c.ai && c.role ? String(c.role) : '', rules: c.ai && c.rules ? String(c.rules) : '', recall: c.ai && c.recall ? String(c.recall) : '',
         pos, start: pos.slice(), body: Body.create(), inventory: {},
-        memory: { events: [], places: [{ name: '上岸处', pos: pos.slice() }], heard: [], notes: [] },
+        memory: { events: [], places: [{ name: '醒来的地方', pos: pos.slice() }], heard: [], notes: [] },
         current: null, busy_until: 0, decisions: 0,
         stats: { distance_m: 0, actions: 0, failed: 0, harvested: {}, eaten_kcal: 0, drunk_L: 0, falls: 0 },
         daily: { day: 0, counts: {} }
@@ -904,6 +904,20 @@
     rec.recorded = true;
     if (!Array.isArray(world.results)) world.results = [];
     world.results.push(rec);
+    try {
+      if (typeof G.dispatchEvent === 'function' && typeof G.CustomEvent === 'function') {
+        const inv = {}, cr = {};
+        for (const [k, v] of Object.entries(s.inventory || {})) if (v > 1e-9) inv[k] = +Number(v).toFixed(3);
+        for (const [k, v] of Object.entries(s.crafted || {})) if (v > 1e-9) cr[k] = +Number(v).toFixed(3);
+        const sts = (world.structures || []).map(x => ({ id: x.id, name: x.name, pos: x.pos ? x.pos.slice() : null, by: x.by, effect: x.effect || '', fuel: x.fuel, water: x.water, hold: x.hold }));
+        G.dispatchEvent(new G.CustomEvent('olorua:step', { detail: {
+          world, seed: world.seed, tag: world.rules_tag || '', hour: world.island.hour, step: s.decisions, who: s.name, sid: s.id,
+          pos: s.pos ? s.pos.slice() : [0, 0], inventory: inv, crafted: cr, water_L: s.water_L > 1e-9 ? +Number(s.water_L).toFixed(3) : 0,
+          wood_wet: s.wood_wet > 1e-6 ? +Number(s.wood_wet).toFixed(3) : 0, structures: sts,
+          record: { outcome: rec.outcome, verb: rec.verb, text: rec.text, reason: rec.reason, ledger: rec.ledger, state: rec.state }
+        } }));
+      }
+    } catch { }
   }
   /* 动作结束时生效的部分。 */
   function applyEnd(world, s, res) {

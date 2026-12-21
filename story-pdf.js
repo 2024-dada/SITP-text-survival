@@ -54,6 +54,8 @@
         html.push(`<h3 class="ch-day">${esc(t.replace(/^[—\s]+|[—\s]+$/g, ''))}</h3>`);
       } else if (k === 'island') {
         html.push(`<p class="st-island">${esc(t.replace(/^〔岛上〕/, ''))}</p>`);
+      } else if (k === 'prose') {
+        html.push(`<p class="st-prose">${esc(t)}</p>`);
       } else if (k === 'step') {
         html.push(formatStep(t));
       } else if (k === 'death') {
@@ -81,7 +83,7 @@
     const { bodyHtml, envNotes } = renderEntries(st.entries);
     const rules = st.rulesSnap || [];
     const total = (st.entries || []).length;
-    const stepCnt = (st.entries || []).filter(e => e && e.k === 'step').length;
+    const stepCnt = (st.entries || []).filter(e => e && (e.k === 'step' || e.k === 'prose')).length;
     const deathCnt = (st.entries || []).filter(e => e && e.k === 'death').length;
     const aliveCnt = (st.entries || []).filter(e => e && e.k === 'alive').length;
     const dateStr = new Date().toISOString().slice(0, 10);
@@ -123,6 +125,7 @@
   .ch-life h2 { font-size: 15pt; font-weight: 600; margin: 0; letter-spacing: .06em; color: var(--accent); }
   .ch-day { text-align: center; font-size: 12.5pt; font-weight: 600; color: var(--accent); letter-spacing: .16em; margin: 10mm 0 5mm; padding-bottom: 2mm; border-bottom: 1px dashed var(--line); break-after: avoid; }
   .st-island { margin: 3mm 0 4.5mm; text-indent: 2em; color: #463f36; font-size: 10.4pt; }
+  .st-prose { margin: 0 0 4.2mm; text-indent: 2em; line-height: 1.95; color: #2b2620; font-size: 10.8pt; text-align: justify; }
   .st-step { margin: 0 0 5.5mm; padding: 0 0 4mm; border-bottom: 1px dotted #e3dacb; break-inside: avoid; }
   .st-time { font-size: 9.2pt; color: var(--soft); letter-spacing: .06em; margin-bottom: 1.8mm; font-family: system-ui, "Microsoft YaHei", sans-serif; }
   .st-step p, .st-thought { margin: 1.2mm 0; }

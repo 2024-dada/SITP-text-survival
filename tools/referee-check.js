@@ -270,7 +270,7 @@ async function runActs(w, pol, n) { for (let i = 0; i < n && !w.finished; i++) {
     const cat = w.structures.find(x => x.effect === 'catch');
     ok(res.ok && cat && !s.crafted.椰壳碗 && s.water_L <= 1e-9 || (s.water_L || 0) === 0, '椰壳碗摆出去当集雨阵后不在身上了，随身的水也跟着清零（没有容器）');
     F.tick(w, 1, { rainAt: () => 5, tideAt: () => 0, pool: () => null, rng: () => 1, event: () => {}, ledger: () => {} });
-    ok(Math.abs(cat.water - 0.6) < 1e-9, '下 1 小时 5 mm 雨：0.12 m² 的集雨阵接到 0.6 L');
+    ok(Math.abs(cat.water - 0.3) < 1e-9, '下 1 小时 5 mm 雨：0.06 m² 的集雨阵接到 0.3 L');
     // 猎山羊、下鸟套
     const goat = D.sites.find(st => w.island.sites.find(y => y.id === st.id).pools.some(a => a.resource === 'R04'));
     s.pos = [goat.east_m, goat.north_m]; s.crafted.尖矛 = 1;

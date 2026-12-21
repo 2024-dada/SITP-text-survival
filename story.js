@@ -24,13 +24,14 @@
   function readCfg() {
     const autoSeed = $('stSeed').value === '';
     const seed = autoSeed ? 1 + Math.floor(Math.random() * 2147483647) : +$('stSeed').value;
-    return L.config({ scenario: 'last-human-v1', lives: +$('stLives').value, maxDays: +$('stDays').value, seed, autoSeed, seedMode: $('stVary').checked ? 'vary' : 'same', persona: $('stPersona').value.trim(), review: $('stReview').checked, control: false });
+    const logMode = $('stLogMode') && $('stLogMode').value === 'prose' ? 'prose' : 'template';
+    return { ...L.config({ scenario: 'last-human-v1', lives: +$('stLives').value, maxDays: +$('stDays').value, seed, autoSeed, seedMode: $('stVary').checked ? 'vary' : 'same', persona: $('stPersona').value.trim(), review: $('stReview').checked, control: false }), logMode };
   }
   function newState(cfg) {
     return { v: 1, created: new Date().toLocaleString(), cfg, life: 1, phase: 'live', finished: false, lib: { items: [] }, entries: [], open: -1, cur: { d: 0, l: 0 }, last: {}, day: 0, results: [], talk: [], think: { survivor: [], judge: [], island: [] }, curve: [], islandAt: -1, role: '', roleFor: '', read: { hash: '', done: 0, total: 0, rules: [] }, rulesSnap: [] };
   }
   /* v8.0.0：旧存档没有这些字段，补上空的。 */
-  function upgrade(s) { if (!s) return s; s.talk = s.talk || []; s.think = s.think || { survivor: [], judge: [], island: [] }; s.curve = s.curve || []; if (s.islandAt == null) s.islandAt = -1; if (s.role == null) { s.role = ''; s.roleFor = ''; } s.read = s.read || { hash: '', done: 0, total: 0, rules: [] }; s.rulesSnap = s.rulesSnap || []; return s; }
+  function upgrade(s) { if (!s) return s; s.talk = s.talk || []; s.think = s.think || { survivor: [], judge: [], island: [] }; s.curve = s.curve || []; if (s.islandAt == null) s.islandAt = -1; if (s.role == null) { s.role = ''; s.roleFor = ''; } s.read = s.read || { hash: '', done: 0, total: 0, rules: [] }; s.rulesSnap = s.rulesSnap || []; if (s.cfg && !s.cfg.logMode) s.cfg.logMode = 'template'; return s; }
 
   /* ---------- v8.0.0：岛屿可配置独立连接，动作翻译默认沿用求生者连接 ---------- */
   const PROV = { remote: ['https://api.deepseek.com/v1', 'deepseek-chat'], tongji: ['https://agi.tongji.edu.cn/v1', 'DeepSeek-V4.1-Flash'], ollama: ['http://127.0.0.1:11434/v1', 'qwen3:8b'] };
@@ -256,27 +257,63 @@
   function edit(i, t) { st.entries[i].t = t; paint(i); }
 
   /* 把世界里新增的决定和结果转成文字。每一步之后调用：先处理新的决定，再处理新的结果（与引擎写入顺序一致）。 */
+  function proseMode() { return !!(st && st.cfg && st.cfg.logMode === 'prose'); }
+  const cleanEnd = s => String(s || '').replace(/[。.！!；;，,\s]+$/g, '').trim();
+  function proseStep(d, sec, see, foot, inv) {
+    const parts = [];
+    const when = timeLabel(d.hour).replace(/\s+/g, '，');
+    const body = bodyShort(sec['身体']);
+    const headBits = [when];
+    if (body && !/还算正常|没什么异常/.test(body)) headBits.push(cleanEnd(body));
+    let lead = headBits.join('，') + '。';
+    if (see && see !== st.last.see) lead += cleanEnd(see) + '。';
+    parts.push(lead);
+    const envBits = [];
+    if (foot && foot !== st.last.foot) envBits.push(`脚边${cleanEnd(foot)}`);
+    else if (!foot && st.last.foot) envBits.push('脚边眼下没什么能直接上手的东西');
+    if (sec['看到的人'] && !/没有看到别人/.test(sec['看到的人'])) envBits.push(`不远处${cleanEnd(sec['看到的人'])}`);
+    if (sec['听到']) envBits.push(`隐约传来${cleanEnd(sec['听到'])}`);
+    if (inv && inv !== st.last.inv) envBits.push(`身上还带着${cleanEnd(inv)}`);
+    if (envBits.length) parts.push(envBits.join('，') + '。');
+    const mindBits = [];
+    if (/^fallback/.test(d.source || '')) mindBits.push('他脑子里有些发沉，理不出头绪，只凭本能挪动');
+    else if (d.thought) mindBits.push(`他暗自盘算：${cleanEnd(d.thought)}`);
+    if (d.note) mindBits.push(`顺手把这件事记在了心里——${cleanEnd(d.note)}`);
+    if (d.plan) mindBits.push(`心里也重新定下了打算：${cleanEnd(d.plan)}`);
+    if (mindBits.length) parts.push(mindBits.join('；') + '。');
+    parts.push(`打定主意后，他${cleanEnd(actionPhrase(d.action))}。`);
+    return parts.join('');
+  }
   function digest() {
     if (!world) return;
     const s = world.survivors[0];
+    const prose = proseMode();
     while (st.cur.d < world.decisions.length) {
       const d = world.decisions[st.cur.d++];
       if (d.sid !== s.id) continue;
       const day = dayOf(d.hour);
-      if (day !== st.day) { st.day = day; push('day', `—— 第 ${day} 天 ——`); }
+      if (day !== st.day) { st.day = day; push('day', prose ? `第 ${day} 天` : `—— 第 ${day} 天 ——`); }
       const sec = sections(percepts.get(d.n) || '');
       percepts.delete(d.n);
-      const lines = [`${timeLabel(d.hour)}　｜　${bodyShort(sec['身体'])}`];
       const see = seeText(sec['眼前']);
+      const foot = [sec['脚边可动手'], sec['地表散料']].filter(Boolean).map(x => x.trim()).join('；');
+      const inv = (sec['随身物品'] || '').trim();
+      if (prose) {
+        const text = proseStep(d, sec, see, foot, inv);
+        st.last.see = see || st.last.see;
+        st.last.foot = foot;
+        st.last.inv = inv;
+        st.open = push('prose', text);
+        continue;
+      }
+      const lines = [`${timeLabel(d.hour)}　｜　${bodyShort(sec['身体'])}`];
       if (see && see !== st.last.see) lines.push('看见：' + see);
       st.last.see = see || st.last.see;
-      const foot = [sec['脚边可动手'], sec['地表散料']].filter(Boolean).map(x => x.trim()).join('；');
       if (foot && foot !== st.last.foot) lines.push('脚边：' + foot);
       if (!foot && st.last.foot) lines.push('脚边：当前没有确认可操作的目标。');
       st.last.foot = foot;
       if (sec['看到的人'] && !/没有看到别人/.test(sec['看到的人'])) lines.push('看到有人：' + sec['看到的人']);
       if (sec['听到']) lines.push('听到：' + sec['听到']);
-      const inv = (sec['随身物品'] || '').trim();
       if (inv && inv !== st.last.inv) lines.push('身上带着：' + inv);
       st.last.inv = inv;
       if (/^fallback/.test(d.source || '')) lines.push('心想：（脑子发懵，理不出头绪，只凭本能行事。）');
@@ -293,11 +330,17 @@
       const m = e.text.match(/死亡（(.+)）/);
       if (m) {
         const lived = s.body.death_hour != null ? s.body.death_hour : e.hour;
-        push('death', `✝ ${timeLabel(e.hour)}，${NAME}死了。死因：${m[1]}。\n这条命活了 ${fmtHours(lived)}。`);
+        push('death', prose ? `${timeLabel(e.hour)}，${NAME}终究没能撑过去，死因是${m[1]}。这一程，他活了 ${fmtHours(lived)}。` : `✝ ${timeLabel(e.hour)}，${NAME}死了。死因：${m[1]}。\n这条命活了 ${fmtHours(lived)}。`);
         st.open = -1;
         continue;
       }
       const f = e.text.match(/^(.+?)失败：(.+)$/);
+      if (prose) {
+        const resText = f ? (/体力不支/.test(f[1]) ? `可身子终究撑不住，竟倒了下去——${cleanEnd(f[2])}。` : `只是这一回没能成事：${cleanEnd(f[2])}。`) : `${cleanEnd(e.text)}。`;
+        if (st.open >= 0) edit(st.open, st.entries[st.open].t + resText);
+        else push('prose', resText);
+        continue;
+      }
       const t = '　→ ' + (f ? (/体力不支/.test(f[1]) ? '体力不支，倒下了：' : '没成：') + f[2] : e.text);
       if (st.open >= 0) { edit(st.open, st.entries[st.open].t + '\n' + t); }
       else push('step', t.trim());
@@ -579,6 +622,13 @@
     $('story').replaceChildren(fragment);
     $('story').scrollTop = $('story').scrollHeight;
   }
+  function hasOutsideRunData() {
+    const mon = G.Monitor && typeof G.Monitor.records === 'function' && G.Monitor.records().length > 0;
+    const res = G.ResourceMonitor && typeof G.ResourceMonitor.records === 'function' && G.ResourceMonitor.records().length > 0;
+    const R = SR();
+    const rules = R && ((R.list && R.list().length > 0) || (R.recall && R.recall().length > 0));
+    return !!(mon || res || rules);
+  }
   function ui() {
     const has = !!st, done = has && st.finished;
     $('stStart').disabled = running;
@@ -586,8 +636,14 @@
     $('stResume').disabled = running || !has || done || st.phase === 'review';
     $('stExport').disabled = !has || !st.entries.length;
     if ($('stExportPdf')) $('stExportPdf').disabled = !has || !st.entries.length;
-    $('stClear').disabled = running || !has;
+    $('stClear').disabled = running || (!has && !hasOutsideRunData());
     for (const id of ['stLives', 'stDays', 'stSeed', 'stVary', 'stPersona', 'stReview']) $(id).disabled = running;
+    const lockMode = running || (has && st.entries.length > 0 && !done);
+    if ($('stLogMode')) {
+      $('stLogMode').disabled = lockMode;
+      if (st && st.cfg && st.cfg.logMode) $('stLogMode').value = st.cfg.logMode;
+    }
+    if ($('stLogModeHint')) $('stLogModeHint').textContent = lockMode ? `已锁定为「${st && st.cfg && st.cfg.logMode === 'prose' ? '散文模式' : '固定模板'}」（运行中不可切换；结束后或清空后可重选）。` : '运行前选定；当前故事开始后不可切换。';
     paintRead();
     if (!running && has && st.phase === 'review') { setStatus(`第 ${st.life} 条命的反思写好了：在生存日志里改好后点“加入下一轮记忆”或“不加入”，下一条命就会开始。`); return; }
     if (!running) setStatus(!has ? '准备好了。' : done ? `全部 ${st.cfg.lives} 条命已结束。可以导出全文。` : `已暂停：第 ${st.life}/${st.cfg.lives} 条命${world ? ' · ' + timeLabel(world.island.hour) : ''}。点“继续”接着看。`);
@@ -623,10 +679,13 @@
     if (st) {
       const c = st.cfg;
       $('stLives').value = c.lives; $('stDays').value = c.maxDays; $('stSeed').value = c.autoSeed ? '' : c.seed; $('stVary').checked = c.seedMode === 'vary'; $('stPersona').value = c.persona || ''; $('stReview').checked = c.review !== false;
+      if ($('stLogMode')) $('stLogMode').value = c.logMode === 'prose' ? 'prose' : 'template';
     }
     paintAll(); paintTalkAll(); drawCurve(); paintLives(); ui();
     showMap(st?.map || null);
-    G.addEventListener('story-rules-change', paintRead);
+    G.addEventListener('story-rules-change', () => { paintRead(); ui(); });
+    G.addEventListener('olorua:monitor-change', ui);
+    G.addEventListener('olorua:resmon-change', ui);
     $('mapOpen').onclick = () => G.dispatchEvent(new Event('story-locate'));
     $('stStart').onclick = async () => {
       if (st && !st.finished && st.entries.length && !confirm('当前故事还没结束。重新开始会清掉它（已导出的文件不受影响）。继续？')) return;
@@ -640,10 +699,14 @@
     $('stExport').onclick = exportTxt;
     if ($('stExportPdf')) $('stExportPdf').onclick = exportPdf;
     $('stClear').onclick = async () => {
-      if (!confirm('清空这段故事？先导出需要的文字。')) return;
-      st = null; world = null; percepts.clear();
+      if (!confirm('清空第 1、2 部分之外的所有内容？\n（将清空对话与思考、生存日志与曲线、规则栏与下一轮记忆、监管裁判与资源记录；保留模型连接与实验设置。请先导出需要的文字。）')) return;
+      st = null; world = null; percepts.clear(); lastPercept = '';
       showMap(null);
       await db.del('state').catch(() => { }); await db.del('world').catch(() => { });
+      if (G.WeatherMonitor && typeof G.WeatherMonitor.reset === 'function') G.WeatherMonitor.reset();
+      if (SR() && typeof SR().clearAll === 'function') SR().clearAll();
+      if (G.Monitor && typeof G.Monitor.clearAll === 'function') G.Monitor.clearAll();
+      if (G.ResourceMonitor && typeof G.ResourceMonitor.clearAll === 'function') G.ResourceMonitor.clearAll();
       paintAll(); paintTalkAll(); drawCurve(); paintLives(); ui();
     };
     /* 本地 Ollama 的模型名提示：可直接选正在训练的微调模型 qwen3-olorua。 */

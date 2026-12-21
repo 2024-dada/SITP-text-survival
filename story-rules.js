@@ -156,7 +156,8 @@
     setProgress(done, total, note) { progress = { done, total, note: note || '' }; if ($('readBar')) paintProgress(); },
     recall: () => recall.map(x => x.text.trim()).filter(Boolean),
     recallText: () => recall.map(x => x.text.trim()).filter(Boolean).map(t => t.split('\n').map(l => l.trim()).filter(Boolean).map(l => /^[-•]/.test(l) ? l : '- ' + l).join('\n')).join('\n'),
-    addRecall(text, from) { recall.push({ text: String(text).trim(), from: from || '' }); saveRecall(); paintRecall(); }
+    addRecall(text, from) { recall.push({ text: String(text).trim(), from: from || '' }); saveRecall(); paintRecall(); },
+    clearAll() { rules.splice(0); recall.splice(0); progress = { done: 0, total: 0, note: '' }; saveRules(); saveRecall(); if ($('rulesList')) paintRules(); if ($('recallList')) paintRecall(); if ($('rulesMsg')) msg(''); }
   });
   document.addEventListener('DOMContentLoaded', init);
 })(globalThis);

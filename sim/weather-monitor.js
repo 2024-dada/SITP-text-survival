@@ -62,5 +62,14 @@
       throw err;
     }
   }
-  G.WeatherMonitor = { hit, request };
+  function reset() {
+    for (const [key, item] of items) {
+      clearTimeout(item.timer);
+      item.count = 0;
+      if (key === 'agent') item.el.children[1].textContent = '岛屿 Agent · 环境描述';
+      show(key, '待机', false);
+    }
+    dirty.clear();
+  }
+  G.WeatherMonitor = { hit, request, reset };
 })(globalThis);
