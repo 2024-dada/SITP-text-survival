@@ -43,7 +43,7 @@
   let rules = load(LS_RULES, []).map(String);
   let recall = load(LS_RECALL, []).filter(x => x && x.text);
   const saveRules = () => { try { localStorage.setItem(LS_RULES, JSON.stringify(rules)); } catch { } paintHead(); G.dispatchEvent(new Event('story-rules-change')); };
-  const saveRecall = () => { try { localStorage.setItem(LS_RECALL, JSON.stringify(recall)); } catch { } paintRecallHead(); };
+  const saveRecall = () => { try { localStorage.setItem(LS_RECALL, JSON.stringify(recall)); } catch { } paintRecallHead(); G.dispatchEvent(new Event('story-rules-change')); };
 
   /* ---------- 规则栏 ---------- */
   let progress = { done: 0, total: 0, note: '' };
@@ -71,7 +71,9 @@
       li.querySelector('.del').onclick = () => { if (ta.value.trim() && !confirm(`删除第 ${i + 1} 条规则？`)) return; rules.splice(i, 1); saveRules(); paintRules(); };
       const grip = li.querySelector('.grip');
       grip.addEventListener('mousedown', () => { li.draggable = true; });
+      grip.addEventListener('mouseup', () => { li.draggable = false; });
       grip.addEventListener('touchstart', () => { li.draggable = true; }, { passive: true });
+      grip.addEventListener('touchend', () => { li.draggable = false; }, { passive: true });
       li.addEventListener('dragstart', e => { li.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(i)); });
       li.addEventListener('dragend', () => { li.draggable = false; li.classList.remove('dragging'); renumber(); });
       ol.appendChild(li); setTimeout(() => autosize(ta), 0);
@@ -110,7 +112,9 @@
   async function importRules(files) {
     let ok = 0, n = 0; const bad = [];
     for (const f of files) {
-      const got = parse(await f.text());
+      let text = '';
+      try { text = await f.text(); } catch { bad.push(f.name); continue; }
+      const got = parse(text);
       if (!got) { bad.push(f.name); continue; }
       ok++; n += got.length; for (const t of got) rules.push(t);
     }

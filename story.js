@@ -118,13 +118,16 @@
     const d = document.createElement('div'); d.className = 'm ' + x.from;
     d.innerHTML = '<span class="h"></span> <span class="who"></span><span class="tx"></span>';
     d.children[0].textContent = x.at; d.children[1].textContent = `${ROLE[x.from] || x.from}${x.to ? ' → ' + (ROLE[x.to] || x.to) : ''}：`; d.children[2].textContent = x.text;
-    (fragment || box).appendChild(d); if (follow) box.scrollTop = box.scrollHeight;
+    (fragment || box).appendChild(d);
+    if (!fragment) while (box.children.length > 300) box.firstElementChild.remove();
+    if (follow) box.scrollTop = box.scrollHeight;
   }
   function paintTalkAll() {
     const box = $('talk'), fragment = document.createDocumentFragment();
     if (!box) return;
-    (st ? st.talk : []).forEach((_, i) => paintTalk(i, fragment));
-    box.replaceChildren(fragment);
+    const list = st ? st.talk : [];
+    if (!list.length) { box.innerHTML = '<span class="h" style="color:var(--mute);font-size:.86rem">（还没有沟通记录）</span>'; }
+    else { list.forEach((_, i) => paintTalk(i, fragment)); box.replaceChildren(fragment); }
     box.scrollTop = box.scrollHeight;
     for (const r in BOX) paintThink(r);
   }
@@ -156,7 +159,9 @@
   function drawCurve() {
     const cv = $('curve'); if (!cv) return;
     const dpr = G.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
-    if (cv.width !== W * dpr) { cv.width = W * dpr; cv.height = H * dpr; }
+    const pw = Math.round(W * dpr), ph = Math.round(H * dpr);
+    if (!pw || !ph) return;
+    if (cv.width !== pw || cv.height !== ph) { cv.width = pw; cv.height = ph; }
     const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
     const life = st ? st.life : 1, pts = st ? st.curve.filter(p => p.life === life) : [];
     curvePts = pts;
@@ -167,19 +172,20 @@
     for (const v of [0, 50, 100]) { g.beginPath(); g.moveTo(L, Y(v)); g.lineTo(W - R, Y(v)); g.stroke(); g.fillText(String(v), 8, Y(v) + 4); }
     const span = x1 - x0, stepH = span > 120 ? 24 : span > 48 ? 12 : 6;
     for (let h = Math.ceil(x0 / stepH) * stepH; h <= x1; h += stepH) g.fillText(`${Math.round(h - x0)}h`, X(h) - 8, H - 8);
-    if (!pts.length) { g.fillText('开始模拟后，这里每过 1 小时画一个点', L + 10, T + 20); return; }
+    if (!pts.length) { cv._map = null; g.fillText('开始模拟后，这里每过 1 小时画一个点', L + 10, T + 20); return; }
     g.lineWidth = 2; g.lineJoin = 'round';
     for (const [k, , col] of SERIES) { g.strokeStyle = col; g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(X(p.h), Y(p[k])) : g.moveTo(X(p.h), Y(p[k]))); g.stroke(); }
     cv._map = { X, x0, x1, L, R, W };
   }
   function curveHover(e) {
-    const cv = $('curve'), tip = $('curveTip'), m = cv._map; if (!m || !curvePts.length) { tip.style.display = 'none'; return; }
+    const cv = $('curve'), tip = $('curveTip'); if (!cv || !tip) return;
+    const m = cv._map; if (!m || !curvePts.length || m.W - m.L - m.R <= 0) { tip.style.display = 'none'; return; }
     const r = cv.getBoundingClientRect(), x = e.clientX - r.left, h = m.x0 + (x - m.L) / (m.W - m.L - m.R) * (m.x1 - m.x0);
     let best = curvePts[0]; for (const p of curvePts) if (Math.abs(p.h - h) < Math.abs(best.h - h)) best = p;
     tip.textContent = ''; tip.style.display = 'block';
     tip.append(`${timeLabel(best.h)}（第 ${Math.round(best.h - m.x0)} 小时）`);
     for (const [k, n] of SERIES) { tip.append(document.createElement('br'), `${n}：${best[k]}`); }
-    tip.style.left = Math.min(Math.max(0, m.X(best.h) + 10), r.width - 170) + 'px'; tip.style.top = '8px';
+    tip.style.left = Math.max(0, Math.min(m.X(best.h) + 10, r.width - 170)) + 'px'; tip.style.top = '8px';
   }
   function paintLives() {
     const el = $('lifeTable'); if (!el) return;
@@ -224,16 +230,16 @@
   function seeText(t) {
     const lines = String(t || '').split('\n').map(x => x.trim()).filter(Boolean);
     if (!lines.length) return '';
-    const sky = lines[0];
-    const tidy = x => x.replace(/([^。])$/, '$1。');
+    const tidy = x => x.replace(/([^。！？])$/, '$1。');
+    const sky = tidy(lines[0]);
     const useful = lines.slice(1).filter(x => /椰|枯枝|倒木|纤维|鱼|贝|蟹|岩池|积水|石块|淡水/.test(x) && !/不能分辨|没有配置|不能凭|暂未看到|只有零散/.test(x)).slice(0, 2).map(tidy);
-    return [sky, ...useful].join(' ');
+    return [sky, ...useful].join('');
   }
   const placeName = p => String(p || '').replace(/^地点\d+：/, '').replace(/（[^）]*）/g, '');
   function actionPhrase(a) {
     if (!a) return '愣了一会儿';
     switch (a.type) {
-      case 'move': return `往${String(a.direction || '前').replace(/方$/, '')}方走${a.distance_m ? '约' + Math.round(a.distance_m) + '米' : ''}`;
+      case 'move': return `往${String(a.direction || '前').replace(/方$/, '')}走${a.distance_m ? '约' + Math.round(a.distance_m) + '米' : ''}`;
       case 'goto': return `去${placeName(a.place) || '记得的地方'}`;
       case 'approach': return `走向${a.person || '那个人'}`;
       case 'forage': return `动手采${a.target || '东西'}`;
@@ -259,29 +265,41 @@
   /* 把世界里新增的决定和结果转成文字。每一步之后调用：先处理新的决定，再处理新的结果（与引擎写入顺序一致）。 */
   function proseMode() { return !!(st && st.cfg && st.cfg.logMode === 'prose'); }
   const cleanEnd = s => String(s || '').replace(/[。.！!；;，,\s]+$/g, '').trim();
+  const PROSE_CONN = ['打定主意后，他', '想到这里，他', '于是他', '片刻后，他', '他随即'];
+  const normProse = s => String(s || '').replace(/\s*\n+\s*/g, '，').trim();
+  const isEmptyHint = s => !s || /^[（(]?(无|空|没有|暂无)[）)]?$/.test(String(s).trim());
   function proseStep(d, sec, see, foot, inv) {
     const parts = [];
     const when = timeLabel(d.hour).replace(/\s+/g, '，');
     const body = bodyShort(sec['身体']);
     const headBits = [when];
-    if (body && !/还算正常|没什么异常/.test(body)) headBits.push(cleanEnd(body));
+    if (body && !/尚可|还算正常|没什么异常/.test(body)) headBits.push(cleanEnd(body));
     let lead = headBits.join('，') + '。';
     if (see && see !== st.last.see) lead += cleanEnd(see) + '。';
     parts.push(lead);
     const envBits = [];
-    if (foot && foot !== st.last.foot) envBits.push(`脚边${cleanEnd(foot)}`);
-    else if (!foot && st.last.foot) envBits.push('脚边眼下没什么能直接上手的东西');
-    if (sec['看到的人'] && !/没有看到别人/.test(sec['看到的人'])) envBits.push(`不远处${cleanEnd(sec['看到的人'])}`);
-    if (sec['听到']) envBits.push(`隐约传来${cleanEnd(sec['听到'])}`);
-    if (inv && inv !== st.last.inv) envBits.push(`身上还带着${cleanEnd(inv)}`);
+    const fClean = cleanEnd(normProse(foot));
+    if (!isEmptyHint(fClean) && foot !== st.last.foot) envBits.push(`脚边${fClean}`);
+    else if (isEmptyHint(fClean) && st.last.foot) envBits.push('脚边眼下没什么能直接上手的东西');
+    const peer = cleanEnd(normProse(sec['看到的人']));
+    if (!isEmptyHint(peer) && !/没有看到别人/.test(peer)) envBits.push(`不远处${peer}`);
+    const heard = cleanEnd(normProse(sec['听到']));
+    if (!isEmptyHint(heard)) envBits.push(`隐约传来${heard}`);
+    const invClean = cleanEnd(normProse(inv));
+    if (!isEmptyHint(invClean) && inv !== st.last.inv) envBits.push(`身上还带着${invClean}`);
     if (envBits.length) parts.push(envBits.join('，') + '。');
     const mindBits = [];
-    if (/^fallback/.test(d.source || '')) mindBits.push('他脑子里有些发沉，理不出头绪，只凭本能挪动');
+    const isFb = /^fallback/.test(d.source || '');
+    if (isFb) mindBits.push('他脑子里有些发沉，理不出头绪，只凭本能挪动');
     else if (d.thought) mindBits.push(`他暗自盘算：${cleanEnd(d.thought)}`);
     if (d.note) mindBits.push(`顺手把这件事记在了心里——${cleanEnd(d.note)}`);
     if (d.plan) mindBits.push(`心里也重新定下了打算：${cleanEnd(d.plan)}`);
+    if (d.intent && d.action && d.action.type !== 'improvise') mindBits.push(`他想的是：${cleanEnd(d.intent)}`);
     if (mindBits.length) parts.push(mindBits.join('；') + '。');
-    parts.push(`打定主意后，他${cleanEnd(actionPhrase(d.action))}。`);
+    const act = actionPhrase(d.action).replace(/^试着(我想|我要)/, '试着');
+    const actEnd = /[。！？]”$/.test(act) ? act : cleanEnd(act) + '。';
+    const conn = isFb ? '只能先' : PROSE_CONN[(d.n || 0) % PROSE_CONN.length];
+    parts.push(`${conn}${actEnd}`);
     return parts.join('');
   }
   function digest() {
@@ -355,15 +373,19 @@
   }
   function showMap(data) { L.showMap(data); displayWeather(data && st?.weatherView); }
   function recordMap() {
-    const w = G.IslandModel.weather(world.island.hour, world.seed, world.survivors[0].pos);
-    const a = w.boundaryInput, localDate = w.date.toISOString().slice(0,16).replace('T',' ');
-    st.weatherView = [
-      localDate + ' 起的 15 分钟 · 岛上时间 · ' + w.localWind.cell_id,
-      '区域边界　' + a.air_temp_C + ' ℃　湿度 ' + a.rh_pct + '%　10 米风 ' + a.wind10_ms + ' m/s　周边有雨 ' + a.regional_wet_count + '/25 格',
-      '人物位置　' + w.temperature + ' ℃　湿度 ' + w.humidity + '%　2 米风 ' + w.wind2_ms + ' m/s　雨强 ' + w.rain.toFixed(2) + ' mm/h',
-      '日照与水面　开阔地短波 ' + w.ghi_Wm2.toFixed(1) + ' W/m²　水面蒸发潜力 ' + w.open_water_mm_h.toFixed(3) + ' mm/h',
-      '体感与海岸　UTCI ' + w.thermal.utci_C + ' ℃　潮位 ' + w.tide + ' m（' + w.tideTrend + '）　礁坪浪高 ' + w.reef.reef_wave_m + ' m'
-    ].join('\n');
+    const w = G.IslandModel && G.IslandModel.weather ? G.IslandModel.weather(world.island.hour, world.seed, world.survivors[0].pos) : null;
+    if (w && w.boundaryInput) {
+      const a = w.boundaryInput, localDate = w.date ? w.date.toISOString().slice(0, 16).replace('T', ' ') : '';
+      st.weatherView = [
+        localDate + ' 起的 15 分钟 · 岛上时间' + (w.localWind && w.localWind.cell_id ? ' · ' + w.localWind.cell_id : ''),
+        '区域边界　' + a.air_temp_C + ' ℃　湿度 ' + a.rh_pct + '%　10 米风 ' + a.wind10_ms + ' m/s　周边有雨 ' + a.regional_wet_count + '/25 格',
+        '人物位置　' + w.temperature + ' ℃　湿度 ' + w.humidity + '%　2 米风 ' + w.wind2_ms + ' m/s　雨强 ' + (w.rain != null ? w.rain.toFixed(2) : '?') + ' mm/h',
+        '日照与水面　开阔地短波 ' + (w.ghi_Wm2 != null ? w.ghi_Wm2.toFixed(1) : '?') + ' W/m²　水面蒸发潜力 ' + (w.open_water_mm_h != null ? w.open_water_mm_h.toFixed(3) : '?') + ' mm/h',
+        '体感与海岸　UTCI ' + (w.thermal ? w.thermal.utci_C : '?') + ' ℃　潮位 ' + w.tide + ' m（' + (w.tideTrend || '') + '）　礁坪浪高 ' + (w.reef ? w.reef.reef_wave_m : '?') + ' m'
+      ].join('\n');
+    } else if (w) {
+      st.weatherView = '气温 ' + (w.temperature ?? '?') + ' ℃　雨强 ' + (w.rain != null ? w.rain.toFixed(2) : '?') + ' mm/h　潮位 ' + (w.tide ?? '?') + ' m';
+    }
     displayWeather(st.weatherView);
     L.recordMap(st, world, `第 ${st.life} 次 · ${timeLabel(world.island.hour)}`);
   }
@@ -389,6 +411,7 @@
       st.roleFor = persona;
       push('setup', `◆ 角色设定\n研究者写的性格特长：${persona}\n${NAME}读完后写下：${st.role || '（没写出来，只带着研究者的原文）'}`);
       await persist(false);
+      if (pauseReq) return false;
     }
     const R = SR(), list = R ? R.list() : [], h = R ? R.hash(R.promptText(list)) : '';
     if (st.read.hash !== h) st.read = { hash: h, done: 0, total: list.length, rules: list.slice() };
@@ -495,7 +518,7 @@
   }
   function advance() {
     if (st.life >= st.cfg.lives) finish();
-    else { st.life++; st.phase = 'live'; world = null; }
+    else { st.life++; st.phase = 'live'; world = null; drawCurve(); }
   }
   function finish() {
     st.finished = true;
@@ -527,7 +550,7 @@
     if (!c.local && G.CostMeter) G.CostMeter.startRun('本次故事');
     balance();
     const decide = async (s, p, ctx) => {
-      percepts.set(s.decisions, p.text); lastPercept = p.text;
+      percepts.set(s.decisions, p.text); lastPercept = p.text; st.lastPercept = String(p.text || '').slice(0, 1500);
       setStatus(`第 ${st.life} 条命 · ${timeLabel(world.island.hour)} · ${NAME}在想下一步……`);
       return llm(s, p, ctx);
     };
@@ -553,7 +576,7 @@
           await E.runUntil(world, decide, st.cfg.maxHours, async () => {
             recordMap(); digest(); sampleCurve();
             const slot = Math.floor(world.island.hour / islandEvery);
-            if (islandCall && slot !== st.islandAt && world.survivors[0].body.alive) {
+            if (islandCall && slot !== st.islandAt && lastPercept && world.survivors[0].body.alive) {
               st.islandAt = slot;
               try { await islandNarrate(islandCall, ic || c); } catch (e) { addTalk({ from: 'island', text: '（这次没能描述：' + String(e.message || e).slice(0, 60) + '）' }); }
             }
@@ -564,7 +587,7 @@
             await (G.KeepAlive ? G.KeepAlive.tick() : new Promise(r => setTimeout(r, 0)));
             return true;
           });
-          recordMap(); digest();
+          recordMap(); digest(); sampleCurve();
           if (!world.finished) break;
           endLife(); st.phase = 'reflect'; await persist();
         }
@@ -641,7 +664,7 @@
     const lockMode = running || (has && st.entries.length > 0 && !done);
     if ($('stLogMode')) {
       $('stLogMode').disabled = lockMode;
-      if (st && st.cfg && st.cfg.logMode) $('stLogMode').value = st.cfg.logMode;
+      if (lockMode && st && st.cfg && st.cfg.logMode) $('stLogMode').value = st.cfg.logMode;
     }
     if ($('stLogModeHint')) $('stLogModeHint').textContent = lockMode ? `已锁定为「${st && st.cfg && st.cfg.logMode === 'prose' ? '散文模式' : '固定模板'}」（运行中不可切换；结束后或清空后可重选）。` : '运行前选定；当前故事开始后不可切换。';
     paintRead();
@@ -649,18 +672,22 @@
     if (!running) setStatus(!has ? '准备好了。' : done ? `全部 ${st.cfg.lives} 条命已结束。可以导出全文。` : `已暂停：第 ${st.life}/${st.cfg.lives} 条命${world ? ' · ' + timeLabel(world.island.hour) : ''}。点“继续”接着看。`);
   }
   function exportPdf() {
-    if (!G.StoryPDF || !st || !st.entries.length) return;
+    if (!G.StoryPDF || !st || !st.entries || !st.entries.length) return;
     const R = SR(), rules = st.rulesSnap || [];
-    const rulesText = rules.length ? R.promptText(rules) : '';
+    const rulesText = rules.length ? (R && typeof R.promptText === 'function' ? R.promptText(rules) : rules.map((t, i) => `${i + 1}. ${t}`).join('\n')) : '';
     const mode = G.StoryPDF.exportPdf(st, NAME, rulesText);
     if (mode === 'downloaded') setStatus('浏览器拦截了新窗口，已下载排版好的 HTML 文件；双击打开后按 Ctrl+P 另存为 PDF 即可。');
   }
   function exportTxt() {
-    const R = SR(), rules = st.rulesSnap || [];
-    const mind = [st.cfg.persona ? `性格特长：${st.cfg.persona}` : '', rules.length ? `规则（${rules.length} 条）：\n${R.promptText(rules)}` : ''].filter(Boolean).join('\n');
-    const head = `OLORUA 荒岛生存日记 · ${st.cfg.scenario || "旧情景"}\n求生者：${NAME}　·　${st.cfg.lives} 条命　·　每条命最多 ${st.cfg.maxDays} 天　·　开始于 ${st.created}\n${mind ? mind + '\n' : ''}\n`;
-    const body = st.entries.map(e => e.environment ? e.t + '\n【实验记录】' + e.environment : e.t).join('\n\n');
-    G.MultiUI.download(`olorua-生存日记-${new Date().toISOString().slice(0, 10)}.txt`, '﻿' + head + body + '\n', 'text/plain;charset=utf-8');
+    if (!st || !st.entries || !st.entries.length) return;
+    const R = SR(), rules = st.rulesSnap || [], cfg = st.cfg || {};
+    const rulesText = rules.length ? (R && typeof R.promptText === 'function' ? R.promptText(rules) : rules.map((t, i) => `${i + 1}. ${t}`).join('\n')) : '';
+    const mind = [cfg.persona ? `性格特长：${cfg.persona}` : '', rulesText ? `规则（${rules.length} 条）：\n${rulesText}` : ''].filter(Boolean).join('\n');
+    const modeLabel = cfg.logMode === 'prose' ? '散文模式' : '固定模板';
+    const seedLabel = cfg.autoSeed ? '随机' : (cfg.seed ?? '?');
+    const head = `OLORUA 荒岛生存日记 · ${cfg.scenario || '默认情景'} · ${modeLabel}\n求生者：${NAME}　·　${cfg.lives || 1} 条命　·　每条命最多 ${cfg.maxDays || '?'} 天　·　种子 ${seedLabel}　·　开始于 ${st.created || ''}\n${mind ? mind + '\n' : ''}\n`;
+    const body = st.entries.filter(Boolean).map(e => e.environment ? (e.t || '') + '\n【实验记录】' + e.environment : (e.t || '')).join('\n\n');
+    G.MultiUI.download(`olorua-生存日记-${new Date().toISOString().slice(0, 10)}.txt`, '\uFEFF' + head + body + '\n', 'text/plain;charset=utf-8');
   }
 
   async function init() {
@@ -678,6 +705,7 @@
     G.addEventListener('resize', () => drawCurve());
     if (st) {
       const c = st.cfg;
+      lastPercept = st.lastPercept || '';
       $('stLives').value = c.lives; $('stDays').value = c.maxDays; $('stSeed').value = c.autoSeed ? '' : c.seed; $('stVary').checked = c.seedMode === 'vary'; $('stPersona').value = c.persona || ''; $('stReview').checked = c.review !== false;
       if ($('stLogMode')) $('stLogMode').value = c.logMode === 'prose' ? 'prose' : 'template';
     }
@@ -688,19 +716,24 @@
     G.addEventListener('olorua:resmon-change', ui);
     $('mapOpen').onclick = () => G.dispatchEvent(new Event('story-locate'));
     $('stStart').onclick = async () => {
+      if (running) return;
       if (st && !st.finished && st.entries.length && !confirm('当前故事还没结束。重新开始会清掉它（已导出的文件不受影响）。继续？')) return;
-      st = newState(readCfg()); world = null; percepts.clear();
+      $('stStart').disabled = true;
+      st = newState(readCfg()); world = null; percepts.clear(); lastPercept = '';
       showMap(null);
       await db.del('world').catch(() => { });
-      paintAll(); paintTalkAll(); drawCurve(); paintLives(); loop();
+      paintAll(); paintTalkAll(); drawCurve(); paintLives(); ui(); loop();
     };
     $('stPause').onclick = () => { if (running) { pauseReq = true; ui(); setStatus('正在停下……（等这一步想完）'); } };
     $('stResume').onclick = () => loop();
     $('stExport').onclick = exportTxt;
     if ($('stExportPdf')) $('stExportPdf').onclick = exportPdf;
     $('stClear').onclick = async () => {
+      if (running) return;
       if (!confirm('清空第 1、2 部分之外的所有内容？\n（将清空对话与思考、生存日志与曲线、规则栏与下一轮记忆、监管裁判与资源记录；保留模型连接与实验设置。请先导出需要的文字。）')) return;
+      $('stClear').disabled = true;
       st = null; world = null; percepts.clear(); lastPercept = '';
+      saveWarned = false; saveWarnMsg = '';
       showMap(null);
       await db.del('state').catch(() => { }); await db.del('world').catch(() => { });
       if (G.WeatherMonitor && typeof G.WeatherMonitor.reset === 'function') G.WeatherMonitor.reset();

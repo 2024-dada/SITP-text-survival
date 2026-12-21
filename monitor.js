@@ -21,7 +21,7 @@
   const cache = load(LSV, {});
   const recs = [], queue = [], logs = [], logMap = new WeakMap();
   let pick = 0;   // 选中的生存日志编号；0 = 跟着最新的一局
-  let busy = false, seq = 0, calls = 0, tokens = 0, el = null, saveTimer = 0;
+  let busy = false, seq = 0, calls = 0, tokens = 0, el = null, saveTimer = 0, gen = 0;
   function slimRec(r) {
     const o = { id: r.id, at: r.at, status: r.status, step: r.step, seed: r.seed, tag: r.tag, log: r.log, who: r.who, hour: r.hour, type: r.type, intent: r.intent, problem: r.problem, advice: r.advice, cached: r.cached, fromLibrary: r.fromLibrary, fromCache: r.fromCache, crafts: r.crafts, tr: r.tr, ruling: r.ruling };
     if (r.thought) o.thought = String(r.thought).slice(0, 300);
@@ -46,16 +46,18 @@
     if (Array.isArray(d.logs)) logs.push(...d.logs.map(lg => ({ ...lg, obj: false })));
     if (Array.isArray(d.recs)) recs.push(...d.recs.map(r => r.status === 'checking' || r.status === 'queue' ? { ...r, status: 'skip', problem: r.problem || '页面刷新前尚未完成检查，可点“补查未检查”' } : r));
     if (isFinite(d.seq)) seq = d.seq;
-    if (isFinite(d.pick)) pick = d.pick;
+    if (isFinite(d.pick) && (d.pick === 0 || logs.some(x => x.id === d.pick))) pick = d.pick;
     if (isFinite(d.calls)) calls = d.calls;
     if (isFinite(d.tokens)) tokens = d.tokens;
   }
   function clearAll() {
+    gen++;
     for (const r of recs) clearTimeout(r.timer);
     recs.splice(0); queue.splice(0); logs.splice(0);
     pick = 0; seq = 0; calls = 0; tokens = 0;
     clearTimeout(saveTimer); saveTimer = 0;
     try { localStorage.removeItem(LSD); } catch { }
+    if (el) { el.lm.textContent = ''; el.msg.textContent = ''; }
     paint();
     if (typeof G.dispatchEvent === 'function') G.dispatchEvent(new Event('olorua:monitor-change'));
   }
@@ -98,7 +100,7 @@
       L.push('【裁判的裁决（已按硬上限截过）】' + JSON.stringify(lean(r.ruling)).slice(0, 2200));
       if (Array.isArray(r.ruling.clamped) && r.ruling.clamped.length) L.push('【程序硬上限截断记录】' + r.ruling.clamped.join('；'));
       if (Array.isArray(r.ruling.bases) && r.ruling.bases.length) L.push('【裁决用到的效果基（按执行顺序，前一步产出可供后一步使用）】\n' + r.ruling.bases.map(b => '×' + (b.times || 1) + ' ' + baseText(b.id)).join('\n'));
-      if (r.raw) L.push('【裁判原始回答】' + JSON.stringify(r.raw).slice(0, 1200));
+      if (r.raw) L.push('【裁判原始回答】' + (typeof r.raw === 'string' ? r.raw.slice(0, 1200) : JSON.stringify(r.raw).slice(0, 1200)));
       if (r.fromCache) L.push('（说明：命中本局缓存，沿用了本局前面的裁决）');
     }
     if (r.crafts && r.crafts.length) L.push('【本局已经会做的东西】' + r.crafts.join('、'));
@@ -120,10 +122,15 @@
   /* ---------- 收判定、排队、检查 ---------- */
   /* 一局 = 一个岛屿世界对象（刷新页面后续跑算新的一段，种子相同）。没有世界对象时按种子分。 */
   function logOf(d) {
-    let lg = d.world && typeof d.world === 'object' ? logMap.get(d.world) : logs.find(x => !x.obj && x.seed === d.seed);
+    const isObj = !!(d.world && typeof d.world === 'object');
+    let lg = isObj ? logMap.get(d.world) : logs.find(x => !x.obj && x.seed === d.seed);
+    if (!lg && isObj) {
+      lg = [...logs].reverse().find(x => !x.obj && x.seed === d.seed && (x.tag || '') === (d.tag || ''));
+      if (lg) { lg.obj = true; logMap.set(d.world, lg); }
+    }
     if (!lg) {
-      lg = { id: logs.length + 1, seed: d.seed, tag: d.tag || '', at: new Date().toLocaleString(), first: d.hour, obj: !!(d.world && typeof d.world === 'object') };
-      logs.push(lg); if (d.world && typeof d.world === 'object') logMap.set(d.world, lg);
+      lg = { id: logs.length ? Math.max(...logs.map(x => x.id)) + 1 : 1, seed: d.seed, tag: d.tag || '', at: new Date().toLocaleString(), first: d.hour, obj: isObj };
+      logs.push(lg); if (isObj) logMap.set(d.world, lg);
     }
     if (d.tag) lg.tag = d.tag;
     return lg.id;
@@ -160,14 +167,16 @@
     try {
       while (queue.length) {
         if (!cfg.on || !ready()) break;
+        const myGen = gen;
         const r = queue.shift(); r.status = 'checking'; paint();
         try {
           const res = await caller()([{ role: 'system', content: SYS }, { role: 'user', content: caseText(r) }], { maxTokens: 700 });
+          if (myGen !== gen) continue;
           calls++; if (res.usage) tokens += (res.usage.prompt_tokens || 0) + (res.usage.completion_tokens || 0);
           Object.assign(r, parse(P().stripThinking(res.text)));
           const keys = Object.keys(cache); if (keys.length > 500) delete cache[keys[0]];
           cache[ckey(r)] = { status: r.status, problem: r.problem, advice: r.advice }; save(LSV, cache);
-        } catch (e) { r.status = 'error'; r.problem = '这次没能检查：' + String(e.message || e).slice(0, 120); }
+        } catch (e) { if (myGen !== gen) continue; r.status = 'error'; r.problem = '这次没能检查：' + String(e.message || e).slice(0, 120); }
         saveData();
         paint();
       }
@@ -291,7 +300,7 @@
     f('base').value = cfg.base; f('model').value = cfg.model; f('key').value = key;
     const syncProv = () => { const b = f('base').value.trim(); f('prov').value = P() && P().isLocalEndpoint(b) ? 'ollama' : /agi\.tongji\.edu\.cn/i.test(b) ? 'tongji' : 'remote'; f('key').disabled = f('prov').value === 'ollama'; };
     const store = () => { cfg.base = f('base').value.trim(); cfg.model = f('model').value.trim(); key = f('key').dataset.providerPending ? '' : f('key').value.trim(); for (const k of ['on', 'keep', 'fixed', 'free', 'onlyBad']) cfg[k] = f(k).checked; save(LS, cfg); try { if (cfg.keep && key) localStorage.setItem(LSK, key); else localStorage.removeItem(LSK); } catch { } };
-    p.addEventListener('change', e => { const k = e.target.dataset.k; if (k === 'log') { pick = +e.target.value === logs.length ? 0 : +e.target.value; return paint(); } if (k === 'prov') { const v = PROV[e.target.value]; f('base').value = v[0]; f('model').value = v[1]; } store(); syncProv(); if (k === 'onlyBad') paint(); if (k === 'on' && cfg.on) pump(); });
+    p.addEventListener('change', e => { const k = e.target.dataset.k; if (k === 'log') { const lastId = logs.length ? logs[logs.length - 1].id : 0; pick = +e.target.value === lastId ? 0 : +e.target.value; saveData(); return paint(); } if (k === 'prov') { const v = PROV[e.target.value]; f('base').value = v[0]; f('model').value = v[1]; } store(); syncProv(); if (k === 'onlyBad') paint(); if (k === 'on' && cfg.on) pump(); });
     f('key').addEventListener('input', store);
     f('key').addEventListener('providerselected', store);
     p.addEventListener('click', async e => {
@@ -302,7 +311,7 @@
         const id = curLog(); if (!id) { el.lm.textContent = '还没有生存日志：开始跑局后才有。'; return; }
         const t = bugReport(id), nb = recs.filter(r => r.log === id && isBad(r)).length;
         if (a === 'copyBugs') el.lm.textContent = (await copyText(t)) ? `已复制第 ${id} 局的 bug 清单（${nb} 条），可以直接贴给修复的 AI。` : '浏览器不让复制，请点“导出 .md”。';
-        else { const url = URL.createObjectURL(new Blob([t], { type: 'text/markdown' })); const link = document.createElement('a'); link.href = url; link.download = `裁判bug清单_第${id}局_种子${logs[id - 1].seed ?? ''}.md`; link.click(); setTimeout(() => URL.revokeObjectURL(url), 2000); el.lm.textContent = `已导出第 ${id} 局的 bug 清单（${nb} 条）。`; }
+        else { const lg = logs.find(x => x.id === id); const url = URL.createObjectURL(new Blob([t], { type: 'text/markdown' })); const link = document.createElement('a'); link.href = url; link.download = `裁判bug清单_第${id}局_种子${lg && lg.seed != null ? lg.seed : ''}.md`; link.click(); setTimeout(() => URL.revokeObjectURL(url), 2000); el.lm.textContent = `已导出第 ${id} 局的 bug 清单（${nb} 条）。`; }
       }
       else if (a === 'recheck') {
         const id = curLog(), todo = recs.filter(r => r.log === id && (r.status === 'skip' || r.status === 'error') && r.type);
@@ -342,13 +351,14 @@
   }
   function setOpen(value, remember = true) {
     const open = !!value;
+    if (open && G.ResourceMonitor && typeof G.ResourceMonitor.open === 'function') G.ResourceMonitor.open(false, false);
     if (remember && !window.matchMedia('(max-width:1299px)').matches) {
       cfg.open = open;
       save(LS, cfg);
     }
     el.p.hidden = !open;
     el.tab.hidden = open;
-    document.body.classList.toggle('mon-open', open);
+    document.body.classList.toggle('mon-open', open || (document.getElementById('resPanel') && !document.getElementById('resPanel').hidden));
     paint();
   }
   function paint() {

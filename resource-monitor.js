@@ -21,7 +21,7 @@
   let key = cfg.keep ? String(load(LS_KEY, '') || '') : '';
   const cache = load(LS_CACHE, {});
   const logs = [], logMap = new WeakMap(), recs = [], queue = [], prevSnap = new Map();
-  let latestSnap = null, seq = 0, pick = 0, busy = false, calls = 0, tokens = 0, el = null, saveTimer = 0;
+  let latestSnap = null, seq = 0, pick = 0, busy = false, calls = 0, tokens = 0, el = null, saveTimer = 0, gen = 0;
   function saveDataNow() {
     clearTimeout(saveTimer); saveTimer = 0;
     try {
@@ -44,15 +44,17 @@
     if (Array.isArray(d.prevSnaps)) for (const [k, v] of d.prevSnaps) prevSnap.set(k, v);
     if (d.latestSnap) latestSnap = d.latestSnap;
     if (isFinite(d.seq)) seq = d.seq;
-    if (isFinite(d.pick)) pick = d.pick;
+    if (isFinite(d.pick) && (d.pick === 0 || logs.some(x => x.id === d.pick))) pick = d.pick;
     if (isFinite(d.calls)) calls = d.calls;
     if (isFinite(d.tokens)) tokens = d.tokens;
   }
   function clearAll() {
+    gen++;
     recs.splice(0); queue.splice(0); logs.splice(0); prevSnap.clear();
     latestSnap = null; pick = 0; seq = 0; calls = 0; tokens = 0;
     clearTimeout(saveTimer); saveTimer = 0;
     del(LS_DATA);
+    if (el) { el.lm.textContent = ''; el.msg.textContent = ''; }
     paint();
     if (typeof G.dispatchEvent === 'function') G.dispatchEvent(new Event('olorua:resmon-change'));
   }
@@ -102,11 +104,16 @@
 
   function snapKey(d) { return (d.world ? 'w' + logOf(d) : 's' + d.seed) + ':' + d.sid; }
   function logOf(d) {
-    let lg = d.world && typeof d.world === 'object' ? logMap.get(d.world) : logs.find(x => !x.obj && x.seed === d.seed);
+    const isObj = !!(d.world && typeof d.world === 'object');
+    let lg = isObj ? logMap.get(d.world) : logs.find(x => !x.obj && x.seed === d.seed);
+    if (!lg && isObj) {
+      lg = [...logs].reverse().find(x => !x.obj && x.seed === d.seed && (x.tag || '') === (d.tag || ''));
+      if (lg) { lg.obj = true; logMap.set(d.world, lg); }
+    }
     if (!lg) {
-      lg = { id: logs.length + 1, seed: d.seed, tag: d.tag || '', at: new Date().toLocaleString(), obj: !!(d.world && typeof d.world === 'object') };
+      lg = { id: logs.length ? Math.max(...logs.map(x => x.id)) + 1 : 1, seed: d.seed, tag: d.tag || '', at: new Date().toLocaleString(), obj: isObj };
       logs.push(lg);
-      if (d.world && typeof d.world === 'object') logMap.set(d.world, lg);
+      if (isObj) logMap.set(d.world, lg);
     }
     if (d.tag) lg.tag = d.tag;
     return lg.id;
@@ -114,10 +121,11 @@
 
   function caseText(r) {
     const prev = r.prev || {}, cur = r.cur || {}, rec = r.record || {};
+    const stepNo = cur.step != null && isFinite(cur.step) ? cur.step + 1 : '?';
     const L = [
-      `【时间】${when(cur.hour)}　【求生者】${cur.who || ''}　【步骤】第 ${cur.step ?? '?'} 步`,
+      `【时间】${when(cur.hour)}　【求生者】${cur.who || ''}　【步骤】第 ${stepNo} 步`,
       `【位置变化】${prev.pos ? `(${Math.round(prev.pos[0])},${Math.round(prev.pos[1])})` : '（开局）'} → (${Math.round((cur.pos || [0, 0])[0])},${Math.round((cur.pos || [0, 0])[1])})`,
-      `【动作】${rec.verb || ''}　【结果】${rec.outcome || ''}　${rec.text || ''}`
+      `【动作】${rec.verb || ''}　【结果】${rec.outcome || ''}${rec.reason ? '（' + rec.reason + '）' : ''}　${rec.text || ''}`
     ];
     if (rec.ledger) {
       const ld = rec.ledger;
@@ -125,8 +133,9 @@
       if (ld.produce && ld.produce.length) L.push('【产出账】' + ld.produce.map(x => `${x.label || x.key}${x.qty}${x.unit || ''}`).join('、'));
       if (ld.waste && ld.waste.length) L.push('【废料账】' + ld.waste.map(x => `${x.label || x.key}${x.qty}${x.unit || ''}`).join('、'));
     }
-    L.push(`【上一步随身】原料：${invText(prev.inventory)}；自制：${invText(prev.crafted)}；随身水：${prev.water_L || 0}L`);
-    L.push(`【当前随身】原料：${invText(cur.inventory)}；自制：${invText(cur.crafted)}；随身水：${cur.water_L || 0}L`);
+    if (rec.state) L.push('【状态变化】' + JSON.stringify(rec.state).slice(0, 400));
+    L.push(`【上一步随身】原料：${invText(prev.inventory)}；自制：${invText(prev.crafted)}；随身水：${prev.water_L || 0}L；柴湿：${+(prev.wood_wet || 0).toFixed(2)}`);
+    L.push(`【当前随身】原料：${invText(cur.inventory)}；自制：${invText(cur.crafted)}；随身水：${cur.water_L || 0}L；柴湿：${+(cur.wood_wet || 0).toFixed(2)}`);
     L.push(`【上一步原地设施】${structText(prev.structures)}`);
     L.push(`【当前原地设施】${structText(cur.structures)}`);
     return L.join('\n');
@@ -175,14 +184,16 @@
     try {
       while (queue.length) {
         if (!cfg.on || !ready()) break;
+        const myGen = gen;
         const r = queue.shift(); r.status = 'checking'; paint();
         try {
           const res = await caller()([{ role: 'system', content: SYS }, { role: 'user', content: caseText(r) }], { maxTokens: 600 });
+          if (myGen !== gen) continue;
           calls++; if (res.usage) tokens += (res.usage.prompt_tokens || 0) + (res.usage.completion_tokens || 0);
           Object.assign(r, parse(P().stripThinking(res.text)));
           const ks = Object.keys(cache); if (ks.length > 400) delete cache[ks[0]];
           cache[ckey(r)] = { status: r.status, loc: r.loc, problem: r.problem, advice: r.advice }; save(LS_CACHE, cache);
-        } catch (e) { r.status = 'error'; r.problem = '核对失败：' + String(e.message || e).slice(0, 120); }
+        } catch (e) { if (myGen !== gen) continue; r.status = 'error'; r.problem = '核对失败：' + String(e.message || e).slice(0, 120); }
         saveData();
         paint();
       }
@@ -213,7 +224,7 @@
   function bugReport(id) {
     const lg = logs.find(x => x.id === id);
     if (!lg) return '还没有资源记录。';
-    const all = recs.filter(r => r.log === id), bad = all.filter(isBad);
+    const all = recs.filter(r => r.log === id), bad = all.filter(isBad).sort((a, b) => (a.step ?? 0) - (b.step ?? 0) || a.id - b.id);
     const L = [
       `# 资源监管 bug 清单 · 第 ${lg.id} 局（种子 ${lg.seed ?? '?'}）`,
       `- 规则标签：${lg.tag || '未知'}　导出时间：${new Date().toLocaleString()}　监管模型：${cfg.model || '未填'}`,
@@ -221,11 +232,13 @@
       ''
     ];
     if (latestSnap && latestSnap.log === id) {
+      const lp = latestSnap.pos || [0, 0];
       L.push('## 当前资源位置台账',
-        `- 位置：(${Math.round(latestSnap.pos[0])}, ${Math.round(latestSnap.pos[1])})`,
+        `- 位置：(${Math.round(lp[0])}, ${Math.round(lp[1])})`,
         `- 随身原料：${invText(latestSnap.inventory)}`,
         `- 随身自制（工具/容器/穿戴/食物）：${invText(latestSnap.crafted)}`,
         `- 随身容器水：${latestSnap.water_L || 0} L`,
+        `- 柴湿：${+(latestSnap.wood_wet || 0).toFixed(2)}`,
         `- 原地/营地设施：${structText(latestSnap.structures)}`, '');
     }
     if (!bad.length) L.push('本局没有标成“错误”或“可疑”的资源异常。');
@@ -301,13 +314,16 @@
     const syncProv = () => { const b = f('base').value.trim(); f('prov').value = P() && P().isLocalEndpoint(b) ? 'ollama' : /agi\.tongji\.edu\.cn/i.test(b) ? 'tongji' : 'remote'; f('key').disabled = f('prov').value === 'ollama'; };
     const store = () => {
       cfg.on = f('on').checked; cfg.keep = f('keep').checked; cfg.onlyBad = f('onlyBad').checked;
-      cfg.base = f('base').value.trim(); cfg.model = f('model').value.trim(); key = f('key').value.trim();
+      cfg.base = f('base').value.trim(); cfg.model = f('model').value.trim();
+      key = f('key').dataset.providerPending ? '' : f('key').value.trim();
       save(LS_CFG, cfg); if (cfg.keep && key) save(LS_KEY, key); else del(LS_KEY);
       syncProv();
     };
+    f('key').addEventListener('input', store);
+    f('key').addEventListener('providerselected', store);
     f('prov').addEventListener('change', () => { const v = PROV[f('prov').value]; if (v) { f('base').value = v[0]; f('model').value = v[1]; } store(); });
     for (const k of ['on', 'keep', 'onlyBad', 'base', 'model', 'key']) f(k).addEventListener('change', () => { store(); paint(); });
-    f('log').addEventListener('change', () => { pick = +f('log').value || 0; paint(); });
+    f('log').addEventListener('change', () => { pick = +f('log').value || 0; saveData(); paint(); });
 
     p.addEventListener('click', async e => {
       const a = e.target && e.target.dataset && e.target.dataset.a; if (!a) return;
@@ -336,13 +352,23 @@
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && !el.p.hidden) setOpen(false); });
     syncProv();
     if (G.ModelPicker) try { G.ModelPicker.attach('resModel', 'resBase'); } catch { }
-    paint();
+    const narrow = window.matchMedia('(max-width:1299px)');
+    function dock() {
+      const host = narrow.matches ? document.querySelector('header') : document.body;
+      (host || document.body).append(tab);
+      setOpen(!narrow.matches && cfg.open, false);
+    }
+    narrow.addEventListener('change', dock);
+    dock();
   }
 
-  function setOpen(v) {
-    cfg.open = !!v; save(LS_CFG, cfg);
+  function setOpen(v, remember = true) {
+    const open = !!v;
+    if (open && G.Monitor && typeof G.Monitor.open === 'function') G.Monitor.open(false, false);
+    if (remember && !window.matchMedia('(max-width:1299px)').matches) { cfg.open = open; save(LS_CFG, cfg); }
     if (!el) return;
-    el.p.hidden = !cfg.open; el.tab.hidden = cfg.open;
+    el.p.hidden = !open; el.tab.hidden = open;
+    document.body.classList.toggle('mon-open', open || (document.getElementById('monPanel') && !document.getElementById('monPanel').hidden));
     paint();
   }
 
@@ -356,7 +382,8 @@
     if (el.p.hidden) return;
     el.cnt.textContent = `合理 ${n.ok} · 可疑 ${n.doubt} · 错误 ${n.wrong}${queue.length ? ` · 排队 ${queue.length}` : ''}　|　调用 ${calls} 次，约 ${tokens} tokens`;
     if (latestSnap) {
-      el.ld.textContent = `位置 (${Math.round(latestSnap.pos[0])},${Math.round(latestSnap.pos[1])})｜随身原料：${invText(latestSnap.inventory)}｜自制：${invText(latestSnap.crafted)}｜水：${latestSnap.water_L || 0}L｜原地设施：${structText(latestSnap.structures)}`;
+      const lp = latestSnap.pos || [0, 0];
+      el.ld.textContent = `位置 (${Math.round(lp[0])},${Math.round(lp[1])})｜随身原料：${invText(latestSnap.inventory)}｜自制：${invText(latestSnap.crafted)}｜水：${latestSnap.water_L || 0}L｜柴湿：${+(latestSnap.wood_wet || 0).toFixed(2)}｜原地设施：${structText(latestSnap.structures)}`;
     } else el.ld.textContent = '等待第一步结算…';
     const cur = curLog();
     if (el.sel.options.length !== logs.length || el.sel.dataset.cur != cur || el.sel.dataset.n != recs.length || el.sel.dataset.bad != bad) {
@@ -386,5 +413,5 @@
     if (G.document.readyState === 'loading') G.document.addEventListener('DOMContentLoaded', build);
     else build();
   }
-  G.ResourceMonitor = { records: () => recs.slice(), logs: () => logs.slice(), bugReport, parse, caseText, clearAll };
+  G.ResourceMonitor = { records: () => recs.slice(), logs: () => logs.slice(), bugReport, parse, caseText, open: setOpen, clearAll };
 })(globalThis);

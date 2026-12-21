@@ -49,13 +49,16 @@
       if (e.environment) envNotes.push({ idx: i + 1, life: lifeCount || 1, text: e.environment });
       if (k === 'life') {
         lifeCount++;
-        html.push(`<section class="ch-life${lifeCount > 1 ? ' page-break' : ''}"><div class="ch-life-mark">卷 ${lifeCount}</div><h2>${esc(t.replace(/^[═\s]+|[═\s]+$/g, ''))}</h2></section>`);
+        const nl = t.indexOf('\n');
+        const head = (nl >= 0 ? t.slice(0, nl) : t).replace(/^[═\s]+|[═\s]+$/g, '');
+        const intro = nl >= 0 ? t.slice(nl + 1).trim() : '';
+        html.push(`<section class="ch-life${lifeCount > 1 ? ' page-break' : ''}"><div class="ch-life-mark">卷 ${lifeCount}</div><h2>${esc(head)}</h2>${intro ? `<p class="ch-life-intro">${esc(intro).replace(/\n/g, '<br>')}</p>` : ''}</section>`);
       } else if (k === 'day') {
         html.push(`<h3 class="ch-day">${esc(t.replace(/^[—\s]+|[—\s]+$/g, ''))}</h3>`);
       } else if (k === 'island') {
         html.push(`<p class="st-island">${esc(t.replace(/^〔岛上〕/, ''))}</p>`);
       } else if (k === 'prose') {
-        html.push(`<p class="st-prose">${esc(t)}</p>`);
+        html.push(`<p class="st-prose">${esc(t).replace(/\n/g, '<br>')}</p>`);
       } else if (k === 'step') {
         html.push(formatStep(t));
       } else if (k === 'death') {
@@ -111,7 +114,7 @@
   .toolbar { position: sticky; top: 0; z-index: 9; background: #26211c; color: #f6efe4; padding: 10px 18px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; font-family: system-ui, "Microsoft YaHei", sans-serif; font-size: 13px; }
   .toolbar button { background: #c5a46d; color: #1d1712; border: 0; padding: 6px 14px; border-radius: 4px; font-weight: 600; cursor: pointer; }
   .book { max-width: 210mm; margin: 20px auto; background: var(--paper); padding: 22mm 20mm; box-shadow: 0 12px 36px rgba(0,0,0,.16); }
-  .cover { min-height: 220mm; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; border: 1px solid var(--line); padding: 24mm 16mm; position: relative; page-break-after: always; }
+  .cover { min-height: 220mm; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; border: 1px solid var(--line); padding: 24mm 16mm; position: relative; break-after: page; page-break-after: always; }
   .cover::before { content: ""; position: absolute; inset: 8px; border: 1px solid rgba(95,75,50,.28); pointer-events: none; }
   .cover .kicker { letter-spacing: .32em; font-size: 9.5pt; color: var(--soft); text-transform: uppercase; margin-bottom: 14mm; }
   .cover h1 { font-size: 30pt; font-weight: 600; letter-spacing: .12em; margin: 0 0 6mm; color: #201a14; }
@@ -119,13 +122,14 @@
   .cover .orn { width: 54px; height: 1px; background: var(--accent); margin: 0 auto 14mm; }
   .cover .meta { font-size: 10pt; color: var(--muted); line-height: 2.1; }
   .cover .foot { margin-top: 22mm; font-size: 8.8pt; color: var(--soft); max-width: 120mm; line-height: 1.7; }
-  .page-break { page-break-before: always; }
-  .ch-life { text-align: center; margin: 14mm 0 8mm; padding: 6mm 0 5mm; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); break-after: avoid; }
+  .page-break { break-before: page; page-break-before: always; }
+  .ch-life { text-align: center; margin: 14mm 0 8mm; padding: 6mm 0 5mm; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); break-after: avoid; page-break-after: avoid; }
   .ch-life-mark { font-size: 9pt; letter-spacing: .28em; color: var(--soft); margin-bottom: 2mm; }
   .ch-life h2 { font-size: 15pt; font-weight: 600; margin: 0; letter-spacing: .06em; color: var(--accent); }
-  .ch-day { text-align: center; font-size: 12.5pt; font-weight: 600; color: var(--accent); letter-spacing: .16em; margin: 10mm 0 5mm; padding-bottom: 2mm; border-bottom: 1px dashed var(--line); break-after: avoid; }
+  .ch-life-intro { margin: 4mm auto 0; max-width: 145mm; font-size: 10.1pt; line-height: 1.85; color: #463f36; text-align: left; text-indent: 2em; font-weight: 400; letter-spacing: 0; }
+  .ch-day { text-align: center; font-size: 12.5pt; font-weight: 600; color: var(--accent); letter-spacing: .16em; margin: 10mm 0 5mm; padding-bottom: 2mm; border-bottom: 1px dashed var(--line); break-after: avoid; page-break-after: avoid; }
   .st-island { margin: 3mm 0 4.5mm; text-indent: 2em; color: #463f36; font-size: 10.4pt; }
-  .st-prose { margin: 0 0 4.2mm; text-indent: 2em; line-height: 1.95; color: #2b2620; font-size: 10.8pt; text-align: justify; }
+  .st-prose { margin: 0 0 4.2mm; text-indent: 2em; line-height: 1.95; color: #2b2620; font-size: 10.8pt; text-align: justify; orphans: 2; widows: 2; }
   .st-step { margin: 0 0 5.5mm; padding: 0 0 4mm; border-bottom: 1px dotted #e3dacb; break-inside: avoid; }
   .st-time { font-size: 9.2pt; color: var(--soft); letter-spacing: .06em; margin-bottom: 1.8mm; font-family: system-ui, "Microsoft YaHei", sans-serif; }
   .st-step p, .st-thought { margin: 1.2mm 0; }
@@ -163,7 +167,7 @@
     body { background: #fff; }
     .no-print { display: none !important; }
     .book { max-width: none; margin: 0; padding: 0; box-shadow: none; background: #fff; }
-    .cover { min-height: 245mm; border-color: #d8cfc0; }
+    .cover { min-height: 230mm; border-color: #d8cfc0; }
   }
 </style>
 </head>
@@ -183,7 +187,7 @@
     <div class="orn"></div>
     <div class="meta">
       记录条数：${total} 条（行动 ${stepCnt} 步）<br>
-      规划局数：${cfg.lives || 1} 条命　·　每条上限 ${cfg.maxDays || '?'} 天<br>
+      规划局数：${esc(cfg.lives || 1)} 条命　·　每条上限 ${esc(cfg.maxDays || '?')} 天<br>
       结局统计：死亡 ${deathCnt} 次　·　期满存活 ${aliveCnt} 次<br>
       开局时间：${esc(st.created || '')}　·　导出日期：${dateStr}
     </div>
@@ -196,13 +200,14 @@
     <h2>附录 · 实验复核资料</h2>
     <div class="rv-grid">
       <div class="rv-card"><b>求生者 / 情景</b>${esc(name)} · ${esc(scenario)}</div>
-      <div class="rv-card"><b>规则版本</b>${esc((G.SimRules && G.SimRules.version) || '未知')}</div>
+      <div class="rv-card"><b>规则版本</b>${esc((envNotes.map(n => (String(n.text || '').match(/sim-rules-[\w.+-]+/) || [])[0]).find(Boolean)) || (G.SimRules && G.SimRules.version) || '未知')}</div>
+      <div class="rv-card"><b>日志模式</b>${cfg.logMode === 'prose' ? '散文模式（小说风）' : '固定模板（结构化）'}</div>
       <div class="rv-card"><b>种子设置</b>${cfg.autoSeed ? '随机' : esc(cfg.seed)}（${cfg.seedMode === 'vary' ? '每命换种' : '固定种子'}）</div>
       <div class="rv-card"><b>日记条目</b>${total} 条 / ${stepCnt} 步行动</div>
       <div class="rv-card"><b>状态</b>${st.finished ? '已全部结束' : '进行中 / 暂停'}</div>
       <div class="rv-card"><b>导出时间</b>${esc(new Date().toLocaleString())}</div>
     </div>
-    ${cfg.persona ? `<h4>性格特长</h4><pre class="rv-pre">${esc(cfg.persona)}</pre>` : ''}
+    ${cfg.persona ? `<h4>性格特长</h4><pre class="rv-pre">${esc(cfg.persona)}${st.role ? '\n\n【求生者自述】\n' + esc(st.role) : ''}</pre>` : ''}
     ${rulesHtml}
     ${envHtml}
     <p style="color:#8c8273;margin-top:8mm;font-size:8.3pt">说明：本 PDF 由浏览器原生打印引擎生成，正文为可选中、可检索的矢量文本，直接用于阅读或交给研究者/AI 复核优化。如需保留浅米纸底色与标签底纹，请在打印设置中勾选“背景图形”。</p>

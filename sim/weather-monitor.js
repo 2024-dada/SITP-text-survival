@@ -42,15 +42,18 @@
     dirty.clear();
   }
   function hit(key) {
-    items.get(key).count++;
+    const item = items.get(key);
+    if (!item) return;
+    item.count++;
     if (!dirty.size) requestAnimationFrame(flush);
     dirty.add(key);
   }
   async function request(config, run) {
     const item = items.get('agent');
+    if (!item) return run();
     let host = '模型服务';
-    try { host = new URL(config.endpoint).host; } catch {}
-    item.el.children[1].textContent = '岛屿 Agent · 环境描述 · ' + host + ' / ' + config.model;
+    try { host = new URL(config && config.endpoint).host; } catch {}
+    item.el.children[1].textContent = '岛屿 Agent · 环境描述 · ' + host + ' / ' + ((config && config.model) || '');
     item.count++;
     show('agent', '正在使用', true);
     try {
