@@ -10,7 +10,7 @@
 - **消耗产出账与状态变化**：`consume` / `produce` / `waste` 与 `state`（设施建成、火堆燃料、水源存量、随身水量、湿润度、柴干湿、待办、受伤等）；主站目前没有工具耐久和设施分段进度机制，这两类状态暂为空缺。
 - **统一失败口径**：前置条件不满足（未开工）不扣料不产出；掷骰失手只计耗时、失败步骤不扣料（蒸馏生火失败只耗掉引火纤维并记为废料）；部分成功按做成的步骤记账、失败步骤按失手规则、余下步骤进“没做完的事”；中断退回预占的采集物/水/建造资格，本步不扣料不产出。
 - **研究者界面**：单局观察复盘时间线可展开每条结果记录；失败原因带类别；复盘报告新增结果构成、失败类别与记录明细；导出的决策记录新增 `results` 字段（旧存档读入时补空数组）。规则说明页新增“结果记录与失败口径”表。
-- **检查**：新增 `tools/result-check.js`（45 项）并接入 `node tools/check-all.mjs`（共 7 组全过：sim 191、referee 125、result 45、observation 71、weather 81、Crafting 99、provider-detect 8）。规则版本仍为 `sim-rules-2.5.1`，概率与随机顺序未变。未调用真实模型、未做浏览器实测、未推送上线。
+- **检查**：新增 `tools/result-check.js`（45 项）并接入 `node tools/check-all.mjs`（共 7 组全过：sim 191、referee 125、result 45、observation 71、weather 81、Crafting 99、provider-detect 8）。规则版本仍为 `sim-rules-2.5.1`，概率与随机顺序未变。浏览器模拟检查通过：`multi-browser-check` 63 项、`story-check` 35 项（模拟模型，未调用真实模型）；未推送上线。
 
 ## Crafting · 自由搭建与功能验证
 
