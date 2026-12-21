@@ -16,6 +16,8 @@ const steps = [
   ['六向观测检查 observation-check', ['tools/observation-check.js']],
   ['天气技能检查 weather-skills-check', ['tools/weather-skills-check.cjs']],
   ['Crafting 单元测试', ['--test', 'crafting/core.test.js', 'crafting/ai.test.js', 'crafting/materials.test.js', 'crafting/crafting.test.js', 'crafting/report.test.js']],
+  ['候选校验器测试 validate', ['--test', 'crafting/shared/validate.test.js']],
+  ['候选批次校验 validate-candidates', ['tools/validate-candidates.mjs']],
   ['服务商识别测试 provider-detect', ['provider-detect.test.js']]
 ];
 
