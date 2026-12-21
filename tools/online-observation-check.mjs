@@ -18,7 +18,7 @@ const PAGES = [
   { path: '/story.html', name: '生存日记', ids: ['trainConn', 'modelName', 'apiKey'], ready: 'document.readyState === "complete"' },
   { path: '/rules.html', name: '规则说明', ids: ['tldr', 'ver', 'actTable'], ready: 'document.readyState === "complete"' },
   { path: '/source.html', name: '推理框架源码', ids: ['rulesVer', 'flow', 'demo'], ready: 'document.readyState === "complete"' },
-  { path: '/crafting/', name: 'Crafting 暂停', ids: [], ready: "document.body.textContent.includes('Crafting 暂停使用')" },
+  { path: '/crafting/', name: 'Crafting', ids: ['hero-title', 'tour', 'begin-tour', 'skip-tour', 'finish-tour', 'verify-design', 'verify-moisture', 'verify-run', 'field-export', 'craft-candidate', 'plan-next', 'plan-repair', 'plan-use-recipe', 'craft-bonus', 'plan-edit', 'craft-picker', 'start-btn', 'step-btn', 'report-generate-btn', 'daily-output', 'material-properties', 'facility-status-detail', 'old-save-export-btn', 'survivor-api-key', 'dedup-flow', 'dedup-search', 'dedup-check', 'dedup-export'], ready: 'window.LabCore && window.LabAI && window.LabReport && window.OloruaDedup' },
   { path: '/effects/', name: '效果情景资料站', ids: ['search','kind','structure','count','list','download'], ready: "document.getElementById('count').textContent.includes('7200')" }
 ];
 const profile = mkdtempSync(path.join(tmpdir(), 'olorua-online-'));

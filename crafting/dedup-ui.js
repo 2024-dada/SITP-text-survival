@@ -1,0 +1,272 @@
+/* A 任务：查重补缺四步（查重→创造→检查→导出）的前端逻辑。
+   独立模块，不读取/修改原有实验存档、不写主站文件。数据来自 shared/ 的 catalog/aliases/ranges/gaps，
+   校验与查重复用 shared/validator.js、shared/dedupe.js（同一份逻辑，和命令行一致）。
+   审查员语义查/拟参数通过页面现有的“请审查员”聊天室承载（data-ask），不在本模块重复造模型调用。 */
+(function () {
+  'use strict';
+  // 教程 tour.js 会把一段页面 clone 进 #tour-screen（带相同 id），getElementById 可能命中克隆节点。
+  // 新四步的元素一律先在 #dedup-flow 作用域内找，找不到再退回全局，避免被克隆干扰。
+  const $ = id => {
+    const flow = document.getElementById('dedup-flow');
+    return (flow && flow.querySelector('#' + id)) || document.getElementById(id);
+  };
+  const DRAFT_KEY = 'olorua.crafting.dedup.draft.v1';
+  const GAP_KEY = 'olorua.crafting.dedup.gaps.v1';
+  const OPS = ['make', 'build', 'use', 'gather', 'water', 'scout', 'hunt', 'eat'];
+  const PREFIX = { make: 'M', build: 'S', use: 'U', gather: 'G', water: 'W', scout: 'X', hunt: 'H', eat: 'E' };
+  const NEEDS = ['fire', 'sun', 'dry', 'daylight', 'shore', 'woods', 'camp', 'rack:dry', 'rack:smoke', 'hearth', 'rain', 'dawn', 'night_ok'];
+  const USE_KINDS = ['fuel', 'collect', 'fill', 'drink_carried', 'drink_catch', 'dry_clothes', 'soak', 'rain_fill', 'dry_wood'];
+  const STRUCT_FIELDS = { effect: ['fire', 'hearth', 'trap', 'rack', 'catch'], rack: ['dry', 'smoke'] };
+
+  let catalog = null, aliases = null, ranges = null, gaps = null, validator = null, deduper = null;
+
+  const text = (id, v) => { const e = $(id); if (e) e.textContent = v; };
+  const val = id => { const e = $(id); return e ? String(e.value).trim() : ''; };
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  async function loadData() {
+    try {
+      const [c, a, r, g] = await Promise.all([
+        fetch('shared/catalog.json').then(x => x.json()),
+        fetch('shared/aliases.json').then(x => x.json()),
+        fetch('shared/ranges.json').then(x => x.json()),
+        fetch('shared/gaps.json').then(x => x.json())
+      ]);
+      catalog = c; aliases = a; ranges = r; gaps = g;
+      validator = window.CandidateValidator || null;
+      deduper = window.CandidateDedupe || null;
+      if (!validator || !deduper) throw Error('校验器或查重模块未加载');
+      fillMenus();
+      text('dedup-search-hint', '本地查重已就绪（主站 ' + catalog.bases.length + ' 条基）。不调模型、不花钱。');
+    } catch (e) {
+      text('dedup-search-hint', '数据加载失败：' + e.message + '。请用本地服务器打开（python -m http.server），不要直接双击 HTML。');
+    }
+  }
+
+  function fillMenus() {
+    const opSel = $('dedup-op');
+    if (opSel) {
+      opSel.innerHTML = (catalog.ops || OPS).map(o => '<option value="' + esc(o) + '">' + esc(o) + '</option>').join('');
+      if (opSel.value !== 'make') opSel.value = 'make'; // 默认 make，避免 op 与编号前缀错配
+    }
+    const pre = $('dedup-id-prefix');
+    if (pre) pre.innerHTML = Object.values(PREFIX).map(k => '<option value="' + k + '">' + k + '</option>').join(''); // 显示 M/S/U 字母前缀
+    const needs = $('dedup-needs');
+    if (needs) needs.innerHTML = '<option value="">无</option>' + (catalog.needs || NEEDS).map(n => '<option value="' + esc(n) + '">' + esc(n) + '</option>').join('');
+    const uk = $('dedup-use-kind');
+    if (uk) uk.innerHTML = '<option value="">不需要</option>' + (catalog.useKinds || USE_KINDS).map(k => '<option value="' + esc(k) + '">' + esc(k) + '</option>').join('');
+    const st = $('dedup-struct');
+    if (st) st.innerHTML = '<option value="">新设施（下方填字段）</option>' + Object.keys(catalog.structs || {}).map(s => '<option value="' + esc(s) + '">' + esc(s) + '</option>').join('');
+    setPrefix('make');
+  }
+
+  function setPrefix(op) {
+    const pre = $('dedup-id-prefix');
+    if (pre && PREFIX[op]) {
+      pre.value = PREFIX[op];
+      const num = $('dedup-id-num');
+      const max = (catalog && catalog.prefixes && catalog.prefixes[PREFIX[op]]) || 0;
+      if (num && !num.value) num.value = String(max + 1); // 默认接在现有最大号后，不撞号
+    }
+  }
+
+  function parsePairs(s) {
+    const out = {};
+    for (const part of String(s || '').split(/[,，]/)) {
+      const p = part.trim(); if (!p) continue;
+      const i = p.search(/[:：]/); if (i < 0) continue;
+      const k = p.slice(0, i).trim(), v = Number(p.slice(i + 1).trim());
+      if (k && isFinite(v)) out[k] = v;
+    }
+    return out;
+  }
+
+  /* 从表单构造一个批次（batch-01 格式），供校验和导出共用。 */
+  function buildBatch() {
+    const name = val('dedup-name');
+    const op = val('dedup-op') || 'make';
+    const prefix = val('dedup-id-prefix') || PREFIX[op];
+    const num = val('dedup-id-num') || '1';
+    const id = prefix + String(num).padStart(2, '0');
+    const kind = val('dedup-kind') || 'tool';
+    const unit = val('dedup-unit') || '个';
+    const itemDef = { kind, unit, status: '候选', note: val('dedup-note') || '模拟设定' };
+    if (kind === 'container' && val('dedup-L')) itemDef.L = Number(val('dedup-L'));
+    if (kind === 'food' && val('dedup-kcal')) itemDef.kcal = Number(val('dedup-kcal'));
+    const aliasRaw = val('dedup-vs');
+    const base = {
+      id, op, name: name || '未命名物品',
+      hours: Number(val('dedup-hours')) || 0.5,
+      met: Number(val('dedup-met')) || 2.5,
+      success: Number(val('dedup-success')) || 0.8,
+      injury: Number(val('dedup-injury')) || 0,
+      in: parsePairs(val('dedup-in')),
+      out: parsePairs(val('dedup-out')) || { [name || '未命名物品']: 1 },
+      tools: val('dedup-tools').split(/[,，]/).map(s => s.trim()).filter(Boolean),
+      needs: val('dedup-needs') ? [val('dedup-needs')] : [],
+      status: '候选', note: val('dedup-note') || '模拟设定'
+    };
+    if (op === 'use' && val('dedup-use-kind')) base.kind = val('dedup-use-kind');
+    if (op === 'build' && val('dedup-struct')) base.struct = val('dedup-struct');
+    if (aliasRaw) base.vs = aliasRaw;
+    const batch = {
+      schema: 'olorua-candidates-1', batch: 99, theme: 'Crafting 补缺',
+      created: new Date().toISOString().slice(0, 10),
+      rule_version: (catalog && catalog.source && catalog.source.rulesVersion) || '',
+      status: '候选', note: 'Crafting 补缺生成，全部模拟设定；人审核后才并入主站。',
+      items: name ? { [name]: itemDef } : {}, structs: {}, bases: [base],
+      status_log: [{ date: new Date().toISOString().slice(0, 10), from: null, to: '候选', by: '研究者（Crafting 补缺）', note: '本地草稿，未复核、未试玩、未入主站' }]
+    };
+    return batch;
+  }
+
+  function dedupeSearch() {
+    const q = val('dedup-query');
+    if (!q) { text('dedup-result', '请先写一句物品描述。'); return; }
+    if (!deduper || !catalog) { text('dedup-result', '数据还没加载好。'); return; }
+    const r = deduper.dedupe(q, catalog, aliases);
+    const out = $('dedup-result');
+    if (r.level === '已有') {
+      out.innerHTML = '<div class="dedup-hit ok"><b>已有，不用重造。</b>主站/候选库里找到：' + r.matches.map(m => esc(m.name)).join('、') + '。可直接在主站用。</div>';
+    } else if (r.level === '相似') {
+      out.innerHTML = '<div class="dedup-hit warn"><b>有相似物品，先看差在哪。</b><ul>' + r.matches.map(m => '<li>' + esc(m.name) + '（' + esc(m.why) + (m.id ? '，' + esc(m.id) : '') + '）</li>').join('') + '</ul>要么“就用这个”，要么在下面②的“和已有物品的区别”里写清为什么单列。</div>';
+    } else {
+      out.innerHTML = '<div class="dedup-hit none"><b>没有，可以创造。</b>主站和候选库都没找到相同或相近的。到下面②按主站格式填。</div>';
+    }
+    saveDraft();
+  }
+
+  function askJudge(kind) {
+    const thought = $('thought');
+    if (!thought) { text('dedup-search-hint', '找不到审查员聊天室，请先打开“和审查员自由聊”。'); return; }
+    const q = val('dedup-query') || val('dedup-name');
+    const prefix = kind === 'fill' ? '请只按主站已有字段帮我拟一份候选物品的数字和措辞（不要自创字段或公式），我确认后才写入：\n' : '请帮我查主站和候选库里有没有下面这件物品、有没有相似的，说明差在哪：\n';
+    thought.value = (thought.value ? thought.value + '\n' : '') + prefix + (q || '（未填写）');
+    const askBtn = $('speak');
+    if (askBtn) askBtn.click();
+  }
+
+  function addGap() {
+    const name = val('dedup-name') || '未命名物品';
+    const want = prompt('想要的效果（主站结算不了的，例如“防感染”“提高获救概率”）：', '');
+    if (!want) return;
+    const why = prompt('为什么需要这个效果？', '') || '';
+    const list = JSON.parse(localStorage.getItem(GAP_KEY) || '[]');
+    list.push({ id: 'GAP-UI-' + String(list.length + 1).padStart(3, '0'), item: name, kind: '缺效果类型', want, why, suggest: '', source: 'Crafting 补缺', status: '待定' });
+    localStorage.setItem(GAP_KEY, JSON.stringify(list));
+    text('dedup-export-status', '已记进效果缺口清单（本机 ' + list.length + ' 条）。可点“下载候选 JSON”一起带走；不会硬凑成别的效果。');
+  }
+
+  function runCheck() {
+    if (!validator || !catalog) { text('dedup-check-1-out', '数据未就绪。'); return; }
+    const batch = buildBatch();
+    const ctx = { ...catalog.ctx, aliases, ranges, unitMass: ranges.unitMass || {}, otherBatches: [] };
+    const r = validator.validateBatch(batch, ctx);
+    const errHtml = r.errors.length ? '<ul>' + r.errors.map(e => '<li>[' + esc(e.code) + '] ' + esc(e.where) + '：' + esc(e.msg) + '</li>').join('') + '</ul>' : '<b class="ok">没有错误。</b>';
+    const warnHtml = r.warnings.length ? '<ul>' + r.warnings.map(w => '<li>[' + esc(w.code) + '] ' + esc(w.where) + '：' + esc(w.msg) + '</li>').join('') + '</ul>' : '<b class="ok">没有偏离。</b>';
+    $('dedup-check-1-out').innerHTML = '错误 ' + r.errors.length + ' 条' + errHtml;
+    $('dedup-check-2-out').innerHTML = '警告 ' + r.warnings.length + ' 条（只提醒，不拦导出）' + warnHtml;
+    text('dedup-check-3-out', '检查通过后导出候选 JSON，在仓库运行：node tools/crafting-trial.cjs <候选.json> --seed 42 --hours 72。本浏览器不跑引擎试玩；它只查“会不会把游戏玩坏/刷产出”，不证明效果好。');
+    window.__dedupLastCheck = r;
+    saveDraft();
+  }
+
+  function effectsCode(batch) {
+    const b = batch.bases[0], name = b.name;
+    const lines = [];
+    if (Object.keys(batch.items).length) {
+      const items = Object.entries(batch.items).map(([k, v]) => {
+        const parts = ["kind: '" + v.kind + "'", "unit: '" + v.unit + "'"];
+        if (v.L != null) parts.push('L: ' + v.L);
+        if (v.kcal != null) parts.push('kcal: ' + v.kcal);
+        if (v.kg != null) parts.push('kg: ' + v.kg);
+        if (v.warm != null) parts.push('warm: ' + v.warm);
+        return '    ' + k + ': { ' + parts.join(', ') + ' }';
+      });
+      lines.push('// ITEMS（加进 sim/effects.js 的 ITEMS）：', items.join(',\n'));
+    }
+    if (Object.keys(batch.structs).length) {
+      lines.push('// STRUCTS（加进 STRUCTS）：', Object.entries(batch.structs).map(([k, v]) => '    ' + k + ': ' + JSON.stringify(v)).join(',\n'));
+    }
+    const bparts = [
+      "'" + b.id + "'", "'" + b.op + "'", "'" + b.name.replace(/'/g, "\\'") + "'",
+      JSON.stringify({ hours: b.hours, met: b.met, success: b.success, injury: b.injury, in: b.in, out: b.out, tools: b.tools, needs: b.needs, ...(b.kind ? { kind: b.kind } : {}), ...(b.struct ? { struct: b.struct } : {}), note: b.note })
+    ];
+    lines.push('// 基（加进 B，编号接现有最大号后，不撞号）：', '  add(' + bparts.join(', ') + ');');
+    lines.push('// 以上全部为模拟设定；并入主站须由人修改 sim/effects.js、升规则版本号、记改动记录。');
+    return lines.join('\n');
+  }
+
+  function doExport() {
+    const batch = buildBatch();
+    const r = window.__dedupLastCheck;
+    const gapsLocal = JSON.parse(localStorage.getItem(GAP_KEY) || '[]');
+    const pkg = {
+      note: 'A 任务 Crafting 补缺导出包。全部模拟设定；不是本岛实测；并入主站须人审核。',
+      candidate: batch,
+      check: r ? { errors: r.errors, warnings: r.warnings, infos: r.infos } : null,
+      trial: '未跑（浏览器不跑引擎试玩）。在仓库运行 node tools/crafting-trial.cjs <候选.json> --seed 42 --hours 72',
+      gaps: gapsLocal,
+      confirm: { researcher: false, reviewer: false, note: '双方确认须由研究者在主站流程完成，本导出包不代替。' },
+      effects_code: effectsCode(batch)
+    };
+    const out = $('dedup-export-out');
+    if (out) out.value = JSON.stringify(pkg, null, 2);
+    window.__dedupLastExport = pkg;
+    text('dedup-export-status', '导出包已生成（含检查三项结果与“模拟设定”标注）；哪项没过写在 check 里。并入主站要人来做。');
+    saveDraft();
+  }
+
+  function download(name, content, type) {
+    const blob = new Blob([content], { type: type || 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = name; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function saveDraft() {
+    try {
+      const ids = ['dedup-query', 'dedup-name', 'dedup-kind', 'dedup-unit', 'dedup-L', 'dedup-kcal', 'dedup-id-num', 'dedup-op', 'dedup-use-kind', 'dedup-struct', 'dedup-in', 'dedup-out', 'dedup-tools', 'dedup-needs', 'dedup-hours', 'dedup-met', 'dedup-success', 'dedup-injury', 'dedup-note', 'dedup-vs'];
+      const d = {}; for (const id of ids) { const e = $(id); if (e) d[id] = e.value; }
+      localStorage.setItem(DRAFT_KEY, JSON.stringify(d));
+    } catch (_) {}
+  }
+  function restoreDraft() {
+    try {
+      const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null');
+      if (!d) return;
+      for (const [id, v] of Object.entries(d)) { const e = $(id); if (e) e.value = v; }
+    } catch (_) {}
+  }
+
+  function bind() {
+    if (!$('dedup-flow')) return;
+    const on = (id, fn) => { const e = $(id); if (e) e.addEventListener('click', fn); };
+    on('dedup-search', dedupeSearch);
+    on('dedup-ask-judge', () => askJudge('dedup'));
+    on('dedup-ask-judge-fill', () => askJudge('fill'));
+    on('dedup-add-gap', addGap);
+    on('dedup-check', runCheck);
+    on('dedup-export', doExport);
+    on('dedup-download-candidate', () => {
+      const pkg = window.__dedupLastExport || { candidate: buildBatch() };
+      download('olorua-dedup-candidate-' + (pkg.candidate.bases[0].id) + '.json', JSON.stringify(pkg, null, 2), 'application/json');
+    });
+    on('dedup-copy-code', () => {
+      const pkg = window.__dedupLastExport || { effects_code: effectsCode(buildBatch()) };
+      const t = $('dedup-export-out'); if (t) { t.value = pkg.effects_code; t.select(); }
+      if (navigator.clipboard) navigator.clipboard.writeText(pkg.effects_code).catch(() => {});
+      text('dedup-export-status', '已把 effects.js 代码行放进预览框并尝试复制，请检查后粘贴。');
+    });
+    const opSel = $('dedup-op'); if (opSel) opSel.addEventListener('change', () => setPrefix(opSel.value));
+    for (const id of ['dedup-query', 'dedup-name', 'dedup-in', 'dedup-out', 'dedup-note', 'dedup-vs']) {
+      const e = $(id); if (e) e.addEventListener('change', saveDraft);
+    }
+    restoreDraft();
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => { bind(); loadData(); });
+  else { bind(); loadData(); }
+  window.OloruaDedup = { buildBatch, dedupeSearch, runCheck, doExport, effectsCode };
+}());

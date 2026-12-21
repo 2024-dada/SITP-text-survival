@@ -789,3 +789,56 @@ body:has(#tour[open]) {overflow:hidden}
 #lesson footer {border-top:1px solid var(--line);padding:26px 0 0}
 #finish-tour {width:min(380px,100%);font-size:17px;min-height:52px}
 @media(max-width:620px){.tour-top {gap:4px 10px;font-size:14px}.tour-top span {order:3;width:100%;font-size:12px}#tour-screen .connections,#tour-screen .craft-weights,#tour-screen .stage-split {grid-template-columns:minmax(0,1fr)}}
+
+/* 功能验证：各组同列显示参数，窄屏按组排列。 */
+#verification,#verify-work {scroll-margin-top:90px;overflow-wrap:anywhere}
+#verification textarea,#verification input {width:100%;min-width:0;padding:10px}
+#verification .button-row {margin:14px 0;gap:8px}
+#verification [hidden] {display:none!important}
+#verify-proposal,#verify-result {border:1px solid var(--line);background:var(--surface-2);border-radius:12px;padding:15px}
+#verify-summary,#verify-notice {white-space:pre-wrap;line-height:1.7}
+#verify-notice,#verify-limits {color:var(--warm)}
+#verify-work {border-top:1px solid var(--line);padding-top:18px;margin-top:14px}
+#verify-work p,#verify-work li {line-height:1.7;font-size:14px}
+#verify-work details {padding:10px 0}
+#verify-work summary {cursor:pointer;color:var(--accent)}
+#verify-shared,#verify-cases,#verify-sources,#field-groups {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,255px),1fr));gap:12px;margin:12px 0}
+#verify-cases section,#field-groups section {padding:14px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line);min-width:0}
+#verify-cases h4 {color:var(--accent);margin:0 0 10px}
+#verify-cases label,#verify-shared label,#verify-sources label,#field-groups label {display:grid;gap:6px;min-width:0;margin:0 0 10px;font-size:13px}
+#verify-result>div {display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr);padding:12px 0;border-bottom:1px solid var(--line);gap:10px}
+#verify-result strong {color:var(--accent);font-variant-numeric:tabular-nums}
+@media(max-width:540px){#verify-result>div {grid-template-columns:minmax(0,1fr)}}
+#verify-field summary,#field-groups output {color:var(--accent)}
+#verify-field {margin:14px 0}
+
+/* ===== A 任务：查重补缺四步（dedup-flow）===== */
+.dedup-flow {margin:20px 0;border:1px solid var(--accent);border-radius:12px;padding:0;overflow:hidden}
+.dedup-banner {display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap;background:color-mix(in srgb,var(--accent) 8%,var(--surface));border-bottom:1px solid var(--line);padding:14px 16px;margin:0}
+.dedup-banner .step-badge {background:var(--accent);color:var(--bg)}
+.dedup-banner h2 {margin:0 0 4px;font-size:1.15rem}
+.dedup-banner p {margin:0;color:var(--muted);font-size:.92rem}
+.dedup-card {margin:0;padding:16px;border-bottom:1px solid var(--line)}
+.dedup-card:last-child {border-bottom:0}
+.dedup-form {display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px 14px;margin:10px 0}
+.dedup-form label {display:flex;flex-direction:column;gap:4px;font-size:.85rem;color:var(--muted)}
+.dedup-form input,.dedup-form select,.dedup-card>input,.dedup-card>textarea,.dedup-card>select {background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:inherit;max-width:100%}
+.dedup-card textarea {width:100%;resize:vertical}
+.dedup-result {margin-top:10px}
+.dedup-hit {border-radius:8px;padding:10px 12px;font-size:.92rem;line-height:1.6}
+.dedup-hit.ok {border:1px solid var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.dedup-hit.warn {border:1px solid var(--warm);background:color-mix(in srgb,var(--warm) 10%,transparent)}
+.dedup-hit.none {border:1px solid var(--line);background:var(--surface)}
+.dedup-hit ul {margin:6px 0 0;padding-left:20px}
+.dedup-card details {margin:8px 0;border:1px solid var(--line);border-radius:8px;padding:8px 12px;background:var(--surface)}
+.dedup-card details summary {cursor:pointer;color:var(--accent);font-weight:600}
+.dedup-card details ul {padding-left:20px;line-height:1.7}
+.dedup-card code {background:var(--surface);border:1px solid var(--line);border-radius:4px;padding:1px 5px;color:var(--warm);word-break:break-all}
+.dedup-card .ok {color:var(--accent)}
+.dedup-card .craft-step-number {background:var(--accent);color:var(--bg)}
+.dedup-card #dedup-export-out {width:100%;font-family:ui-monospace,Consolas,monospace;font-size:.82rem}
+@media(max-width:540px){.dedup-form {grid-template-columns:1fr}}
+
+/* 查重补缺入口：放在 STEP 条最前，突出新主路径 */
+.dedup-entry .dedup-entry-link {border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--surface))}
+.dedup-entry .dedup-entry-link b {color:var(--accent)}

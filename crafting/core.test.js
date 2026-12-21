@@ -573,3 +573,58 @@ test('原型链属性名不能当作产物配方，也不会抛出 TypeError', (
   assert.throws(() => core.create({ seed: 1, products: bad('__proto__') }));
   assert.throws(() => core.create({ seed: 1, products: bad('constructor') }));
 });
+
+const verify = require('./verification.js');
+test('自由搭建防潮：三组范围、湿垫反向供水、无接触及零供水', () => {
+  const p=verify.moisture(), set=(key,values)=>{p.inputs.find(x=>x.id===key).values=values;};
+  assert.deepEqual(verify.evaluate(p).map(x=>x.result),[[20,20],[5.15,13.25],[2.9,6.7]]);
+  set('release',[0,20,0]);
+  assert.equal(verify.evaluate(p)[1].comparison,'弱于对照');
+  set('release',[0,0,0]);
+  set('edge',[100,0,0]);
+  set('contact',[0,0,0]);
+  assert.deepEqual(verify.evaluate(p)[1].result,[0,0]);
+  set('flux',[0]);
+  assert.deepEqual(verify.evaluate(p).map(x=>x.result),[[0,0],[0,0],[0,0]]);
+});
+test('防潮假设下的水量守恒上界与材料名称无关', () => {
+  const p=verify.moisture();
+  p.groups[1]='任意未登记的结构';
+  for (let i=0;i<=100;i++) {
+    p.inputs.find(x=>x.id==='edge').values[1]=i;
+    p.inputs.find(x=>x.id==='contact').values[1]=100-i;
+    const [low,high]=verify.evaluate(p)[1].result;
+    assert.ok(low>=0 && low<=high && high<=20);
+  }
+});
+function pressurePlan() {
+  return {metric:'平均压强',unit:'Pa',better:'lower',method:'同样的箱子随手垫木片',limits:'仅静态平均压强',groups:['裸放','铺木片'],
+    inputs:[{id:'load',label:'力',unit:'N',values:[10],source:'教学假设'},{id:'area',label:'接触面积',unit:'cm²',values:[10,'20~40'],source:'教学假设'}],
+    steps:[['pressure','平均压强','div','load','area']]};
+}
+test('独立物理关系：任意结构的受力和面积按 SI 换算，不需要原料配方',()=>{
+  const p=pressurePlan();
+  assert.deepEqual(verify.evaluate(p).map(x=>x.result),[[10000,10000],[2500,5000]]);
+  p.inputs[1].values[1]='5~20';
+  assert.match(verify.evaluate(p)[1].comparison,/重叠/);
+});
+test('验证计算拒绝不相容单位、循环引用、非法操作和没有依据的缺值',()=>{
+  for(const bad of [null,'','0~2','9~2',-1,'1e500']) {
+    const p=pressurePlan();
+    p.inputs[1].values[1]=bad;
+    assert.throws(()=>verify.evaluate(p));
+  }
+  for(const op of ['add','eval','constructor','__proto__']) {
+    const p=pressurePlan();
+    p.steps[0][2]=op;
+    assert.throws(()=>verify.evaluate(p));
+  }
+  const p=pressurePlan();
+  p.unit='kg';
+  assert.throws(()=>verify.check(p),/单位/);
+  p.steps[0][4]='pressure';
+  assert.throws(()=>verify.check(p),/未定义/);
+  const m=verify.moisture();
+  m.inputs[3].values[1]=101;
+  assert.throws(()=>verify.evaluate(m),/百分比/);
+});

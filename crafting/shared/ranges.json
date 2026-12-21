@@ -1,0 +1,93 @@
+{
+  "schema": "olorua-ranges-1",
+  "updated": "2026-12-21",
+  "note": "合理范围表初稿（模拟设定，组长可改）。hard 是程序/裁判已有的硬上限（以 sim/referee.js 的 HARD 为准）；typical 是超出就发“警告”请人看一眼的常理区间；struct 是设施字段区间。",
+  "hard": {
+    "hours": [0.25, 8],
+    "met": [1, 8],
+    "success": [0.05, 0.95],
+    "injury": [0, 0.3],
+    "amount_max": 20,
+    "make_count_max": 3,
+    "make_kg_max": 20,
+    "shelter_min_kg": 3,
+    "fire_min_wood_kg": 0.5,
+    "gather_mult_max": 2,
+    "gather_success_max": 0.95,
+    "rain_water_L_per_h_max": 0.3,
+    "sea_water_L_max": 0.5,
+    "fire_fuel_max": 8,
+    "tools_max": 3
+  },
+  "typical": {
+    "make": {
+      "hours": [0.25, 4],
+      "met": [1.5, 4.5],
+      "success": [0.5, 0.95],
+      "injury": [0, 0.08],
+      "tools_max": 2,
+      "distinct_out_max": 2,
+      "mass_ratio": [0.15, 1.0]
+    },
+    "build": {
+      "hours": [0.25, 8],
+      "met": [1.5, 6],
+      "success": [0.5, 0.95],
+      "injury": [0, 0.1],
+      "tools_max": 2
+    },
+    "use": {
+      "hours": [0.25, 1],
+      "met": [1, 3],
+      "success": [0.85, 0.95]
+    },
+    "gather": {
+      "hours": [0.25, 2],
+      "met": [1.5, 6.5],
+      "success": [0.15, 0.95],
+      "injury": [0, 0.1],
+      "mult": [1, 2]
+    },
+    "water": {
+      "hours": [0.25, 2],
+      "met": [1, 5],
+      "success": [0.25, 0.95],
+      "L": [0.02, 0.5],
+      "L_per_h": [0.05, 0.3],
+      "wood_in": [0, 1]
+    },
+    "scout": {
+      "hours": [0.25, 1],
+      "met": [1, 6],
+      "success": [0.6, 0.95],
+      "injury": [0, 0.1],
+      "radius": [20, 200]
+    },
+    "hunt": {
+      "hours": [0.25, 6],
+      "met": [2, 8],
+      "success_wild": [0.05, 0.3],
+      "success_trapped": [0.05, 0.9],
+      "injury": [0, 0.2]
+    },
+    "eat": {
+      "hours": [0.25, 0.25],
+      "met": [1.2, 2],
+      "success": [1, 1]
+    }
+  },
+  "item": {
+    "container_L": [0.05, 5],
+    "wear_warm": [0.5, 3],
+    "food_kcal": [50, 4000],
+    "food_minutes": [1, 60],
+    "unit_mass_kg": [0.005, 25]
+  },
+  "struct": {
+    "fire": { "fuel_max": [1, 30] },
+    "trap": { "p_h": [0.001, 0.15], "hold_max": [1, 6] },
+    "catch": { "area_m2": [0.05, 3], "cap_L": [0.1, 5], "leak_h": [0, 0.15] },
+    "shelter_warm": [0, 3],
+    "rack": ["dry", "smoke"]
+  }
+}

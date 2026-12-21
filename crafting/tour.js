@@ -9,6 +9,7 @@
   for (const selector of ['.step-ribbon','#step-1','#island-3d-lab','#crafting','#setup']) {
     view.append(document.querySelector(selector).cloneNode(true));
   }
+  view.querySelector('#verification').remove();
   for (const el of view.querySelectorAll('details:not(.craft-reference):not(.supply), datalist')) el.remove();
   for (const el of view.querySelectorAll('*')) {
     const key = el.id;
@@ -68,7 +69,19 @@
   fill('craft-total','原料 1800 克 = 成品 1500 克 + 废料 300 克');
   fill('craft-effect','铺放随身物品，让物品与地面隔开。');
   fill('craft-needs','无需工具或设施');
-  fill('craft-check-output','用量相符。用途仅作说明，未验证防潮效果。');
+  fill('craft-check-output','用量相符。制造成功不能证明防潮。');
+  const demo = document.createElement('section');
+  demo.className = 'craft-card';
+  const heading = document.createElement('h3');
+  heading.textContent = '3A　功能验证 · 地面防潮（教学假设）';
+  demo.append(heading);
+  const example = LabVerification.moisture();
+  row(demo,'湿地接触 2 小时 · 0.25 平方米','预测增水量，非岛上实测');
+  for (const group of LabVerification.evaluate(example)) {
+    row(demo,group.name,[...new Set(group.result)].join('～')+' 克');
+  }
+  row(demo,'两种搭法的范围有重叠','不能确定哪一种更好');
+  field('step-3').after(demo);
 
   const setup = field('setup');
   trimAfter(field('research-direction'));

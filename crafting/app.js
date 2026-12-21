@@ -1753,7 +1753,7 @@
   $('report-generate-btn').addEventListener('click', () => { try { show('report-output', LabReport.generate(researchData())); plain('report-status', '报告根据当前记录生成；审查意见尚需人工确认。'); flag('report', 'ok', '已生成'); } catch(e) { plain('report-status', e.message); } });
   $('report-export-btn').addEventListener('click', () => { try { const data = researchData(); download('OloruaCrafting_' + session.id + '_科学审查报告.md', LabReport.generate(data), 'text/markdown'); plain('report-status', '已发起 Markdown 下载。'); } catch(e) { plain('report-status', e.message); } });
   $('json-export-btn').addEventListener('click', () => { try { const data = researchData(); download('OloruaCrafting_' + session.id + '_实验记录.json', LabReport.json(data), 'application/json'); plain('report-status', '已发起 JSON 下载。'); } catch(e) { plain('report-status', e.message); } });
-  document.querySelectorAll('input,textarea,select').forEach(el => { if (!/api-key$/.test(el.id)) el.addEventListener('change', () => { if (session) save(); }); });
+  document.querySelectorAll('input,textarea,select').forEach(el => { if (!el.closest('#verification') && !/api-key$/.test(el.id)) el.addEventListener('change', () => { if (session) save(); }); });
   const BETA = '自动统计与报告为研发测试：路线状态需研究者核对，不代表科学验收。';
   function autoSummary() {
     if (!session) return [];
@@ -2005,4 +2005,32 @@
       if (studio.open) thought.focus();
     }
   };
+  mountVerification({
+    clean:secretClean, saveFile:download,
+    describe() {
+      const parts=Array.from(rows.children).map(row=>{
+        const [key,grams]=row.children;
+        return key.value && (LabCore.materials[key.value]?.name || key.value)+(grams.value?' '+grams.value+' 克':'');
+      });
+      return [value('craft-name'),...parts,value('craft-effect')].filter(Boolean).join('，');
+    },
+    discuss(brief,plan,results) {
+      const context = [brief.idea,brief.goal,plan && JSON.stringify({plan,results})].filter(Boolean).join('\n');
+      if (context) thought.value += (thought.value?'\n':'')+'请和我讨论下面的验证思路、假设与需要补测的数据。\n'+context;
+      openStudio();
+    },
+    async ask(brief) {
+      if (running || busy) throw Error('请先暂停自动运行，等当前请求结束再设计。');
+      configReady('judge');
+      busy=true;
+      renderControls();
+      try {
+        const out=await request('judge',[
+          {role:'system',content:LabAI.verificationGuide(LabVerification)},
+          {role:'user',content:JSON.stringify(secretClean(brief))}
+        ]);
+        return secretClean(out.text);
+      } finally { busy=false; renderControls(); renderMetrics(); }
+    }
+  });
 }());

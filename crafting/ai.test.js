@@ -234,3 +234,9 @@ test('思考模型不传过小的 max_tokens，且所有提示词不强制限制
     assert.equal(/100\s*字/.test(text), false, '仍残留100字正文限制：' + text);
   }
 });
+
+test('审查员可从任意搭法设计功能对照，未知参数不以猜测代填',()=>{
+  const guide=AI.verificationGuide(require('./verification.js'));
+  for(const phrase of ['不要求配方','未知参数填 null','测量方法','单位须匹配','物理关系']) assert.ok(guide.includes(phrase));
+  assert.match(AI.freeGuide(),/功能验证/);
+});

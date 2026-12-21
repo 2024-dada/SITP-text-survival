@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 // 与其他浏览器检查同一个找法：CHROME 环境变量优先，其次 Linux Chrome、Windows Chrome、Edge；可用 CHROME 指定路径
 const edgePath = [process.env.CHROME, '/usr/bin/google-chrome', 'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].filter(Boolean).find(p => existsSync(p));
 if (!edgePath) { console.error('未找到 Chrome/Edge（可用环境变量 CHROME 指定浏览器路径）'); process.exit(2); }
-const names = ['index.html', 'style.css', 'materials.js', 'core.js', 'crafting.js', 'ai.js', 'report.js', 'island3d.js', 'tour.js', 'app.js', 'balance.js'];
+const names = ['index.html', 'style.css', 'materials.js', 'core.js', 'crafting.js', 'ai.js', 'report.js', 'island3d.js', 'verification.js', 'verification-ui.js', 'tour.js', 'app.js', 'balance.js', 'dedup-ui.js', 'shared/validator.js', 'shared/dedupe.js', 'shared/catalog.json', 'shared/aliases.json', 'shared/ranges.json', 'shared/gaps.json', 'shared/unit-mass.json', 'shared/candidates/batch-01.json'];
 const files = new Map(await Promise.all(names.map(async name => [name, await readFile(new URL(name, import.meta.url))])));
 // lab 页面通过 ../ 引用全站统一的识别脚本和岛屿底图，测试服务器需要把它们映射到根路径。
 for (const rootName of ['provider-detect.js', 'provider-autofill.js', 'data.js']) files.set('/' + rootName, await readFile(new URL('../' + rootName, import.meta.url)));
@@ -118,7 +118,8 @@ const mockScript = `(() => {
     }
     if (!body) return new Response(JSON.stringify({data:[{id:'survivor-test'}]}), {status:200,headers:{'Content-Type':'application/json'}});
     let content;
-    if (body.model === 'reviewer-test' && body.messages[0].content.includes('实验设计审查员')) content = typeof window.__proposal === 'string' ? window.__proposal : JSON.stringify(window.__proposal);
+    if (body.model === 'reviewer-test' && body.messages[0].content.includes('功能验证设计员')) content = JSON.stringify(window.__verification);
+    else if (body.model === 'reviewer-test' && body.messages[0].content.includes('实验设计审查员')) content = typeof window.__proposal === 'string' ? window.__proposal : JSON.stringify(window.__proposal);
     else if (body.model === 'survivor-test') content = JSON.stringify({action:window.__mockActions.shift() || {type:'observe'},thought:'模拟决定'});
     else if (body.model === 'reviewer-test' && body.messages.some(m => m.content.includes('本次是与研究者讨论'))) content = '模拟审查员聊天回复：这是待核查的模拟记录。';
     else if (body.model === 'reviewer-test') content = JSON.stringify({items:[{severity:'黄色',step:1,description:'模拟审查意见',evidence:'行动记录',suggestion:'核对账目',priority:'P1'}]});
@@ -968,6 +969,89 @@ try {
     await waitPage();
     assert.equal(await evaluate("document.getElementById('daily-output').textContent.includes('已复核采集记录（更新）')"), true);
   });
+  await test('防潮对照不建局、不写库存，新增任意搭法后缺值不计算',async()=>{
+    await freshSession();
+    await click('skip-tour');
+    const before=await saved();
+    await click('verify-moisture');
+    await click('verify-run');
+    const result=await evaluate("document.getElementById('verify-result').textContent");
+    for (const expected of ['20 g','5.15 ～ 13.25','2.9 ～ 6.7','重叠']) assert.ok(result.includes(expected),result);
+    await click('verify-add');
+    await evaluate("(()=>{const n=document.querySelector('#verify-cases section:last-child input');n.value='架在碎石上';n.dispatchEvent(new Event('input'))})()");
+    await click('verify-run');
+    assert.match(await evaluate("document.getElementById('verify-result').textContent"),/待测/);
+    assert.equal((await requests()).length,0);
+    assert.deepEqual(await saved(),before);
+  });
+  await test('审查员设计外部结构的压强对照，确认前不替换方案，计算和导出不执行世界动作',async()=>{
+    await freshSession();
+    await click('skip-tour');
+    const before=await saved();
+    const plan={metric:'平均压强',unit:'Pa',better:'lower',method:'同载荷测印迹',limits:'非强度',groups:['裸放','垫木片'],
+      inputs:[{id:'load',label:'力',unit:'N',values:[10],source:'假设'},{id:'area',label:'面积',unit:'cm²',values:[10,20],source:'假设'}],
+      steps:[['out','压强','div','load','area']]};
+    await evaluate('window.__verification='+js(plan));
+    await set('verify-idea','随手在箱子下面垫一块木片');
+    await set('verify-goal','会不会减小对地面的压强？');
+    await click('verify-design');
+    await waitFor(()=>evaluate("!document.getElementById('verify-design').disabled"),'审查员给出方法');
+    assert.equal(await evaluate("document.getElementById('verify-work').hidden"),true);
+    await click('verify-accept');
+    await click('verify-run');
+    const result=await evaluate("document.getElementById('verify-result').textContent");
+    assert.match(result,/5000 Pa/);
+    const req=(await requests()).at(-1).body;
+    assert.ok(req.messages.at(-1).content.includes('垫一块木片'));
+    assert.equal((await saved()).usage.calls,before.usage.calls+1);
+    assert.deepEqual((await saved()).world,before.world);
+    await click('verify-export');
+    const file=await waitFor(()=>downloads.find(d=>d.suggestedFilename.includes('功能验证') && d.state==='completed'),'验证记录下载');
+    const raw=await readFile(join(profile,file.suggestedFilename),'utf8');
+    assert.ok(!raw.includes(judgeKey) && !raw.includes(survivorKey));
+    assert.deepEqual(JSON.parse(raw).prediction[1].result,[5000,5000]);
+  });
+  await test('现场观察独立记录：读数可空，差值不混入方案，手机不溢出',async()=>{
+    await freshSession();
+    await click('skip-tour');
+    await evaluate("document.getElementById('verify-field').open=true");
+    await evaluate(`(()=>{
+      const send=(el,value)=>{el.value=value;el.dispatchEvent(new Event('input',{bubbles:true}));};
+      send(document.getElementById('field-unit'),'克');
+      const inputs=document.querySelectorAll('#field-groups input');
+      send(inputs[0],'直接放置');send(inputs[1],'100');send(inputs[2],'103.5');
+      send(inputs[4],'架叶');send(inputs[7],'没有看见水痕');
+    })()`);
+    assert.match(await evaluate("document.querySelector('#field-groups output').textContent"),/3.5 克/);
+    await click('field-export');
+    const file=await waitFor(()=>downloads.find(d=>d.suggestedFilename.includes('现场观察') && d.state==='completed'),'现场记录下载');
+    const data=JSON.parse(await readFile(join(profile,file.suggestedFilename),'utf8'));
+    assert.equal(data.groups[0].change,3.5);
+    assert.equal(data.groups[1].change,null);
+    assert.equal(data.groups[1].note,'没有看见水痕');
+    await click('verify-moisture');
+    await click('verify-run');
+    await command('Emulation.setDeviceMetricsOverride',{width:360,height:800,deviceScaleFactor:1,mobile:false},pageSession);
+    assert.equal(await evaluate("document.documentElement.scrollWidth<=innerWidth+2"),true);
+    await command('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false},pageSession);
+    assert.equal((await requests()).length,0);
+  });
+  await test('缺少物理依据时保留观察方法，拒绝单位冲突的方案',async()=>{
+    await freshSession();
+    await click('skip-tour');
+    await set('verify-idea','把叶子搭在枝条上');
+    await set('verify-goal','会不会更舒服？');
+    await evaluate("window.__verification={method:'保持环境一致，分别记录感受',limits:'缺少可比较的量'}");
+    await click('verify-design');
+    await waitFor(()=>evaluate("!document.getElementById('verify-design').disabled"),'观察方法返回');
+    assert.match(await evaluate("document.getElementById('verify-summary').textContent"),/分别记录感受/);
+    assert.equal(await evaluate("document.getElementById('verify-accept').hidden"),true);
+    await evaluate("window.__verification={...LabVerification.moisture(),unit:'Pa'}");
+    await click('verify-design');
+    await waitFor(()=>evaluate("!document.getElementById('verify-design').disabled"),'错误方案被拒绝');
+    assert.match(await evaluate("document.getElementById('verify-notice').textContent"),/不相容/);
+    assert.equal(await evaluate("document.getElementById('verify-accept').hidden"),true);
+  });
   await test('审查员认识环节：按钮先读取说明并更新状态', async () => {
     await freshSession();
     assert.ok((await evaluate("document.getElementById('judge-onboarding-status').textContent")).includes('尚未完成认识环节'));
@@ -1026,7 +1110,9 @@ try {
       await secondPage("document.getElementById('step-btn').click()"); await settle();
       const secondState = await secondPage(`JSON.stringify({status:document.getElementById('run-status').textContent, requests:window.__mockRequests.length, lease:localStorage.getItem('olorua.lab.in-flight-call'), saved:JSON.parse(localStorage.getItem(${js(sessionKey)})).usage})`);
       assert.equal((await saved()).usage.calls, oldCalls, '第二页在调用中又扣预算:' + secondState);
-      assert.equal(await secondPage("window.__mockRequests.length"), 0, '第二页未受调用中保护');
+      // 查重补缺界面加载时会 fetch shared/*.json 本地只读数据（无 body、不调模型、不扣预算）；
+      // 这里只约束“第二页没有发模型请求”，与“不重复扣预算”的测试原意一致。
+      assert.equal(await secondPage("window.__mockRequests.filter(r => !!r.body && !!r.body.model).length"), 0, '第二页未受调用中保护：不应发模型请求');
       await secondPage("document.getElementById('action-budget').value='60'; document.getElementById('save-btn').click()");
       assert.equal(await secondPage("document.getElementById('status-storage').dataset.state"), 'error', '第二页必须阻止覆盖保存');
       await set('action-budget', '60'); await click('save-btn');
