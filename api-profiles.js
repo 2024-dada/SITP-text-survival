@@ -291,14 +291,6 @@
           msgEl.textContent = `正在编辑「${p.name}」，修改后点“保存配置”即可更新；点“＋ 新建配置”可再加一个。`;
           nameEl.focus();
         };
-        const dupBtn = doc.createElement('button');
-        dupBtn.type = 'button';
-        dupBtn.textContent = '复制';
-        dupBtn.onclick = () => {
-          startNew(p);
-          msgEl.textContent = `已复制「${p.name}」的地址与模型，请填入新 Key 并点“保存配置”创建「${nameEl.value}」。`;
-          keyEl.focus();
-        };
         const delBtn = doc.createElement('button');
         delBtn.type = 'button';
         delBtn.textContent = '删除';
@@ -308,7 +300,7 @@
           if (editingName === p.name) editingName = '';
           msgEl.textContent = `已删除 ${p.name}。`;
         };
-        row.append(info, editBtn, dupBtn, delBtn);
+        row.append(info, editBtn, delBtn);
         listEl.appendChild(row);
       }
     }
