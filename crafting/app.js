@@ -797,7 +797,10 @@
   function renderMetrics() { const active = inFlight(), local = heldRequest && active && heldRequest.owner === WORKER_ID && heldRequest.nonce === active.nonce; if (session && active && !local) { plain('header-metrics', '另一个 Crafting 页面正在使用模型调用；本页等待核对。' + (lastSaved ? '已保存' : '未保存')); return; }
     const u = session && session.usage; const tokens = !u || !u.knownReplies ? '未知' : (u.prompt + u.completion) + (u.unknownReplies || u.unmeasuredCalls ? '（部分未知）' : '');
     const cost = u && u.pricedReplies ? '估算 ¥' + (u.estimatedCny && u.estimatedCny < 0.000001 ? u.estimatedCny.toPrecision(3) : u.estimatedCny.toFixed(6)) + (u.unpricedReplies || u.unmeasuredCalls ? '（部分未知）' : '') : '费用未知';
-    plain('header-metrics', '实验 ' + (session ? session.id : '—') + ' · 模拟 ' + (session ? session.world.timeMinutes : '—') + ' 分钟 · 调用 ' + (u ? u.calls : transientCalls) + ' · Token ' + tokens + ' · ' + cost + ' · ' + (lastSaved ? '已保存' : '未保存'));
+    const callsN = u ? u.calls : transientCalls;
+    const mEl = $('header-metrics');
+    if (mEl) mEl.title = '存档编号：' + (session ? session.id : '—') + (session ? ' · 模拟 ' + session.world.timeMinutes + ' 分钟' : '');
+    plain('header-metrics', (callsN ? '本存档历史累计：调用 ' + callsN + ' 次，Token ' + tokens : '本存档尚未调用模型') + '，' + (lastSaved ? '已保存' : '未保存'));
   }
   function renderControls() {
     $('plan-next').disabled = busy || !!queuedChat;

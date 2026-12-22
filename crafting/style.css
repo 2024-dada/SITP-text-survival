@@ -37,6 +37,9 @@ a { color: inherit; }
 .top-nav a { color: #aabcb5; text-decoration: none; font-size: 13px; }
 .top-nav a:hover { color: var(--accent); }
 .top-meta { color: var(--muted); white-space: nowrap; font-size: 12px; }
+.craft-topbar-note { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 8px 0 0; color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.craft-topbar-note .sep { opacity: .5; }
+.craft-topbar-note .status-dot { margin-right: 2px; }
 .status-dot { display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: #748582; }
 .hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(250px, 330px); gap: 50px; align-items: end; padding-block: 32px 26px; border-bottom: 1px solid var(--line); }
 .eyebrow { margin: 0 0 10px; color: var(--accent); font-size: 10px; font-weight: 700; letter-spacing: .15em; }
