@@ -310,7 +310,7 @@
       saveData(); return paint();
     }
     if (!cfg.on) { r.status = 'skip'; r.problem = '资源监管已暂停'; saveData(); return paint(); }
-    if (!ready()) { r.status = 'skip'; r.problem = '还没填独立模型和 Key（点 ⚙ 设置）'; saveData(); return paint(); }
+    if (!ready()) { r.status = 'skip'; r.problem = '还没配置资源 AI（点 ⚙ 设置选用主页 API，或展开手动填写）'; saveData(); return paint(); }
     r.status = 'queue'; queue.push(r);
     while (queue.length > 30) { const x = queue.shift(); x.status = 'skip'; x.problem = '排队太多，跳过'; }
     saveData(); paint(); pump();
@@ -348,7 +348,7 @@
 
   async function classifyNow() {
     if (catBusy || !P()) return;
-    if (!ready()) { if (el && el.catMsg) el.catMsg.textContent = '先点 ⚙ 设置填好独立模型和 Key。'; return; }
+    if (!ready()) { if (el && el.catMsg) el.catMsg.textContent = '先点 ⚙ 设置选用主页 API（或展开手动填写）。'; return; }
     const live = liveEntries(latestSnap);
     if (!live.length) { if (el && el.catMsg) el.catMsg.textContent = '当前还没有可分类的资源。'; return; }
     catBusy = true;
@@ -502,11 +502,13 @@
     p.innerHTML = `<div class="rh"><button type="button" data-a="hide" title="收起到左边，随时可以再展开">‹ 收起</button><b>资源记录 AI</b><span class="tag">独立</span><span class="sp"></span><button type="button" data-a="set">⚙ 设置</button></div>
 <div class="set" hidden>
 <label><input type="checkbox" data-k="on"> 开启资源 AI 核对与分类（关掉后仍保留本地台账）</label>
+<label>模型 <input type="text" id="resModel" data-k="model" placeholder="点这里选模型"> <button type="button" data-a="test">测试</button></label>
+<details><summary>手动填写 Key / 改来源或地址</summary>
 <label>来源 <select data-k="prov"><option value="tongji">同济大学 AGI</option><option value="remote">在线 API（DeepSeek 等）</option><option value="ollama">本地 Ollama（免费）</option></select></label>
 <label>接口地址 <input type="text" id="resBase" data-k="base"></label>
-<label>模型 <input type="text" id="resModel" data-k="model" placeholder="点这里选模型"></label>
-<label>独立 Key <input type="password" id="resKey" data-k="key" autocomplete="off"> <button type="button" data-a="test">测试</button></label>
+<label>独立 Key <input type="password" id="resKey" data-k="key" autocomplete="off"></label>
 <label><input type="checkbox" data-k="keep"> 记住 Key（仅本机浏览器）</label>
+</details>
 <label><input type="checkbox" data-k="onlyBad"> 只显示可疑和错误</label>
 <div><button type="button" data-a="export">导出 JSON</button> <button type="button" data-a="clear">清空列表</button> <button type="button" data-a="forget">忘掉旧结论</button></div>
 <div class="msg meta"></div></div>
@@ -575,7 +577,7 @@
       } else if (a === 'clear') { clearAll(); }
       else if (a === 'forget') { for (const k in cache) delete cache[k]; save(LS_CACHE, cache); el.msg.textContent = '已忘掉旧结论。'; }
       else if (a === 'test') {
-        store(); if (!ready()) { el.msg.textContent = '请先填好独立地址、模型和 Key。'; return; }
+        store(); if (!ready()) { el.msg.textContent = '请先选用主页 API 并选好模型（或展开手动填写）。'; return; }
         el.msg.textContent = '正在测试……';
         try { const res = await caller(40)([{ role: 'user', content: '只回答：好' }], { maxTokens: 20, json: false }); el.msg.textContent = '连接正常：' + String(P().stripThinking(res.text)).slice(0, 30); }
         catch (err) { el.msg.textContent = '连接失败：' + String(err.message || err).slice(0, 100); }

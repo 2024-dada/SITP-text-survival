@@ -59,7 +59,7 @@
     try {
       await P.makeCaller({ ...c, maxTokens: 60 })([{ role: 'user', content: '只回复 JSON：{"ok":true}' }]);
       $('connMsg').textContent = `连接正常（${((Date.now() - t0) / 1000).toFixed(1)} 秒）。${c.local ? '本地模型不花钱。' : ''}`;
-    } catch (e) { $('connMsg').textContent = '连接失败：' + e.message + (c.local ? '。多半是 Ollama 没在运行，或没把本网站加进 OLLAMA_ORIGINS（设置步骤见多人页）。' : ''); }
+    } catch (e) { $('connMsg').textContent = '连接失败：' + e.message + (c.local ? '。多半是 Ollama 没在运行，或未设置允许当前网站跨域的 OLLAMA_ORIGINS。' : ''); }
   }
   G.MultiUI = G.MultiUI || { conn, download, isLocal };
   function init() {

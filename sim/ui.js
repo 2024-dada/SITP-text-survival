@@ -18,7 +18,10 @@
   const strategyOptions = () => Object.entries(P.RULES).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('') + '<option value="ai">AI（模型决策）</option>';
   function apiProfileOptions(selected) {
     const items = (G.ApiProfiles && typeof G.ApiProfiles.list === 'function') ? G.ApiProfiles.list() : [];
-    const opts = ['<option value="">共用主连接</option>'].concat(items.map(p => `<option value="${esc(p.name)}">${esc(p.name)}（${esc(p.model)}${p.provider === 'ollama' ? ' · 本地' : p.key ? '' : ' · 未存Key'}）</option>`));
+    const opts = ['<option value="">共用主连接</option>'].concat(items.map(p => {
+      const meta = [p.model, p.provider === 'ollama' ? '本地' : p.key ? '' : '未存Key'].filter(Boolean).join(' · ');
+      return `<option value="${esc(p.name)}">${esc(meta ? `${p.name}（${meta}）` : p.name)}</option>`;
+    }));
     if (selected && !items.some(p => p.name === selected)) opts.push(`<option value="${esc(selected)}">${esc(selected)}（已删除）</option>`);
     return opts.join('');
   }
@@ -91,12 +94,6 @@
 
   function syncProvider() {
     const local = isLocalBase();
-    const summary = $('baseUrl').closest('details')?.querySelector('summary');
-    if (summary) {
-      let host = '未设置';
-      try { host = new URL($('baseUrl').value.trim()).host || host; } catch {}
-      summary.textContent = '接口地址 · ' + host;
-    }
     $('provider').value = providerOf($('baseUrl').value.trim());
     $('apiKey').disabled = local; $('apiKey').placeholder = local ? '本地模型不需要 Key' : '';
     $('ollamaHelp').hidden = !local;
@@ -114,12 +111,14 @@
   /* ---------- 决策器 ---------- */
   function connForProfile(name) {
     const p = G.ApiProfiles && typeof G.ApiProfiles.get === 'function' ? G.ApiProfiles.get(name) : null;
-    if (!p) throw Error(`找不到 API 配置「${name}」，请回主页检查。`);
+    if (!p) throw Error(`找不到 API 配置「${name}」，请回主页 API 配置库检查。`);
     const base = String(p.base || '').trim().replace(/\/+$/, '');
-    const model = String(p.model || '').trim();
+    const model = String(p.model || '').trim() || $('modelName').value.trim();
     const local = p.provider === 'ollama' || P.isLocalEndpoint(base);
     const key = local ? '' : String(p.key || '').trim();
-    if (!base || !model || (!key && !local)) throw Error(`API 配置「${name}」缺少 Key（未勾选“记住 Key”且不在原标签页），请回主页重新填入或勾选记住 Key。`);
+    if (!base) throw Error(`API 配置「${name}」缺少接口地址，请回主页 API 配置库补充。`);
+    if (!model) throw Error(`请先在本页“模型”框填写或获取一个模型名（配置「${name}」未预设模型）。`);
+    if (!key && !local) throw Error(`API 配置「${name}」缺少 Key（未勾选“记住 Key”且不在原标签页），请回主页 API 配置库重新填入或勾选记住 Key。`);
     return { endpoint: /\/chat\/completions$/.test(base) ? base : base + '/chat/completions', model, apiKey: key, local, maxTokens: 800, historyTurns: 4, improvise: !!(G.SimReferee && G.SimReferee.uiOn()), thinking: !!(G.SimPolicies && G.SimPolicies.thinkingOn && G.SimPolicies.thinkingOn()),
       onStart: sv => { usage.thinking.add(sv.name); showUsage(); },
       onCall: (sv, u, err) => { G.CostMeter?.addUsage(u, { local }); usage.thinking.delete(sv.name); usage.calls += u.calls; usage.prompt += u.prompt_tokens; usage.completion += u.completion_tokens; if (err) usage.errors++; showUsage(); } };
@@ -235,9 +234,8 @@
       let parsed = false; try { parsed = JSON.parse((r.text.match(/\{[\s\S]*\}/) || ['{}'])[0].replace(/<think>[\s\S]*?<\/think>/g, '')).ok === true; } catch { }
       $('connMsg').textContent = `连接正常（${((Date.now() - t0) / 1000).toFixed(1)} 秒${parsed ? '' : '，但回答不是规定的 JSON，小模型可能常需重试'}），可以运行 AI 求生者。${c.local ? '本地模型不花钱。' : ''}`;
     } catch (e) {
-      // v8.0.2：401/403 多半是本页的 Key 和主页不同：key-memory.js 按页面分开记 Key，本页勾过“记住 Key”就用本页自己的那份（可能是旧的）。
-      const keyHint = !c.local && /HTTP 40[13]/.test(e.message) ? '。注意：本页用的是“单局观察”自己记住的 Key，和主页、日记页分开存；请把主页上能用的 Key 重新粘贴到这里再测试' : '';
-      $('connMsg').textContent = '连接失败：' + e.message + keyHint + (c.local ?'。多半是 Ollama 没在运行，或没把本网站加进 OLLAMA_ORIGINS（见下方设置步骤）。' : /HTTP/.test(e.message) ? '' : '（可能是网络或跨域 CORS 限制）');
+      const keyHint = !c.local && /HTTP 40[13]/.test(e.message) ? '。请回主页 API 配置库核对所选配置的 Key 是否有效，或展开“手动填写 Key”临时覆盖' : '';
+      $('connMsg').textContent = '连接失败：' + e.message + keyHint + (c.local ? '。多半是 Ollama 没在运行，或未设置允许当前网站跨域的 OLLAMA_ORIGINS。' : /HTTP/.test(e.message) ? '' : '（可能是网络或跨域 CORS 限制）');
     }
   }
   const refreshBalance = force => G.KeyBalance?.refresh(force);
@@ -572,7 +570,7 @@
     syncAllApiSelects();
     render();
   }
-  G.MultiUI = { conn: () => conn(), download, isLocal: () => isLocalBase() };   // 供轮回实验（sim/lives.js）使用
+  G.MultiUI = { conn: () => conn(), download, isLocal: () => isLocalBase() };   // 供生存日记（story.js）与批量跑局（sim/batchrun.js）使用
   document.addEventListener('DOMContentLoaded', init);
   /* 换主题后重画地图（字体等样式可能晚一点到，稍等一下再画） */
   window.addEventListener('olorua-theme', () => setTimeout(() => { if ($('map')) drawMap(); }, 30));

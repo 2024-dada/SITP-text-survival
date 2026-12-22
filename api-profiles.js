@@ -34,7 +34,7 @@
     if (!name) throw Error('请填写配置名称（如 api1）');
     const base = String(prof.base || '').trim();
     const model = String(prof.model || '').trim();
-    if (!base || !model) throw Error('请填写接口地址和模型名');
+    if (!base) throw Error('请填写接口地址');
     try {
       const u = new URL(base);
       const local = u.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname);
@@ -98,7 +98,7 @@
         baseEl.dispatchEvent(new Event('input', { bubbles: true }));
         baseEl.dispatchEvent(new Event('change', { bubbles: true }));
       }
-      if (modelEl) {
+      if (modelEl && p.model) {
         modelEl.value = p.model;
         modelEl.dispatchEvent(new Event('input', { bubbles: true }));
         modelEl.dispatchEvent(new Event('change', { bubbles: true }));
@@ -126,7 +126,7 @@
     wrap.dataset.apiPicker = '1';
     wrap.style.cssText = 'margin:4px 0 6px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:.86rem';
     const lab = doc.createElement('label');
-    lab.textContent = labelText || '选用已存 API ';
+    lab.textContent = labelText || '选用 API 配置 ';
     lab.style.cssText = 'display:flex;align-items:center;gap:6px;flex-wrap:wrap';
     const sel = doc.createElement('select');
     sel.style.cssText = 'min-width:140px';
@@ -144,7 +144,8 @@
       for (const p of items) {
         const o = doc.createElement('option');
         o.value = p.name;
-        o.textContent = `${p.name}（${p.model}${p.provider === 'ollama' ? ' · 本地' : p.key ? '' : ' · 未存Key'}）`;
+        const meta = [p.model, p.provider === 'ollama' ? '本地' : p.key ? '' : '未存Key'].filter(Boolean).join(' · ');
+        o.textContent = meta ? `${p.name}（${meta}）` : p.name;
         sel.appendChild(o);
       }
       if (prev && items.some(x => x.name === prev)) sel.value = prev;
@@ -153,7 +154,9 @@
       if (!sel.value) { note.textContent = ''; return; }
       const p = get(sel.value);
       if (applyTo(sel.value, ids)) {
-        note.textContent = p && p.provider !== 'ollama' && !p.key ? `已填入 ${p.name} 的地址与模型（未记住 Key，请补填）` : `已应用 ${sel.value}`;
+        note.textContent = p && p.provider !== 'ollama' && !p.key
+          ? `已填入 ${p.name} 的地址${p.model ? '与模型' : ''}（未记住 Key，请补填）`
+          : `已应用 ${sel.value}，可在下方选择或获取可用模型`;
       } else {
         note.textContent = `未找到配置「${sel.value}」，可能已在主页删除。`;
       }
@@ -184,30 +187,30 @@
     if (doc.getElementById('apiKey') && doc.getElementById('modelName') && doc.getElementById('baseUrl')) {
       const host = doc.querySelector('#trainConn .agent') || doc.getElementById('trainConn') || doc.getElementById('conn');
       if (host && !host.closest('#apiProfilesCard')) {
-        attachPicker(host, { provider: 'provider', base: 'baseUrl', model: 'modelName', key: 'apiKey' }, '快速选用 API ');
+        attachPicker(host, { provider: 'provider', base: 'baseUrl', model: 'modelName', key: 'apiKey' }, '选用 API 配置 ');
       }
     }
     if (doc.getElementById('iKey') && doc.getElementById('iModel') && doc.getElementById('iBase')) {
       const host = doc.querySelector('#islandSettings .sub');
-      if (host) attachPicker(host, { provider: 'iProvider', base: 'iBase', model: 'iModel', key: 'iKey' }, '快速选用 API ');
+      if (host) attachPicker(host, { provider: 'iProvider', base: 'iBase', model: 'iModel', key: 'iKey' }, '选用 API 配置 ');
     }
     // crafting/index.html：审查员与求生者
     if (doc.getElementById('judge-api-key') && doc.getElementById('judge-model') && doc.getElementById('judge-base-url')) {
       const card = doc.getElementById('judge-api-key').closest('.model-card');
-      if (card) attachPicker(card, { base: 'judge-base-url', model: 'judge-model', key: 'judge-api-key' }, '快速选用 API ');
+      if (card) attachPicker(card, { base: 'judge-base-url', model: 'judge-model', key: 'judge-api-key' }, '选用 API 配置 ');
     }
     if (doc.getElementById('survivor-api-key') && doc.getElementById('survivor-model') && doc.getElementById('survivor-base-url')) {
       const card = doc.getElementById('survivor-api-key').closest('.model-card');
-      if (card) attachPicker(card, { base: 'survivor-base-url', model: 'survivor-model', key: 'survivor-api-key' }, '快速选用 API ');
+      if (card) attachPicker(card, { base: 'survivor-base-url', model: 'survivor-model', key: 'survivor-api-key' }, '选用 API 配置 ');
     }
     // monitor.js 与 resource-monitor.js
     const monSet = doc.querySelector('#monPanel .set');
     if (monSet && doc.getElementById('monKey')) {
-      attachPicker(monSet, { provider: '#monPanel [data-k="prov"]', base: 'monBase', model: 'monModel', key: 'monKey' }, '选用 API ');
+      attachPicker(monSet, { provider: '#monPanel [data-k="prov"]', base: 'monBase', model: 'monModel', key: 'monKey' }, '选用 API 配置 ');
     }
     const resSet = doc.querySelector('#resPanel .set');
     if (resSet && doc.getElementById('resKey')) {
-      attachPicker(resSet, { provider: '#resPanel [data-k="prov"]', base: 'resBase', model: 'resModel', key: 'resKey' }, '选用 API ');
+      attachPicker(resSet, { provider: '#resPanel [data-k="prov"]', base: 'resBase', model: 'resModel', key: 'resKey' }, '选用 API 配置 ');
     }
   }
 
@@ -219,7 +222,7 @@
     const doc = G.document;
     const el = id => doc.getElementById(id);
     const provSel = el('apProv'), baseEl = el('apBase'), modelEl = el('apModel'), keyEl = el('apKey'), nameEl = el('apName'), keepEl = el('apKeep'), msgEl = el('apMsg'), listEl = el('apList');
-    let editingName = '';
+    let editingName = '', editingModel = '';
 
     function nextName() {
       const used = new Set(list().map(x => x.name));
@@ -228,12 +231,12 @@
       return 'api' + i;
     }
     function startNew(preset) {
-      editingName = '';
+      editingName = ''; editingModel = '';
       nameEl.value = nextName();
       if (preset) {
         provSel.value = preset.provider || 'tongji';
         baseEl.value = preset.base || PROV.tongji[0];
-        modelEl.value = preset.model || PROV.tongji[1];
+        if (modelEl) modelEl.value = preset.model || '';
       } else {
         syncProv();
       }
@@ -245,7 +248,7 @@
 
     function syncProv() {
       const v = PROV[provSel.value];
-      if (v) { baseEl.value = v[0]; modelEl.value = v[1]; }
+      if (v) { baseEl.value = v[0]; if (modelEl) modelEl.value = v[1]; }
       keyEl.disabled = provSel.value === 'ollama';
     }
     function render() {
@@ -273,17 +276,18 @@
         const meta = doc.createElement('span');
         meta.className = 'hint';
         meta.style.marginLeft = '8px';
-        meta.textContent = `${p.model} · ${p.base} · ${p.provider === 'ollama' ? '本地免 Key' : p.keep ? (p.key ? '已记住 Key' : '无 Key') : '仅本次会话'}`;
+        meta.textContent = [p.model, p.base, p.provider === 'ollama' ? '本地免 Key' : p.keep ? (p.key ? '已记住 Key' : '无 Key') : '仅本次会话'].filter(Boolean).join(' · ');
         info.append(title, meta);
         const editBtn = doc.createElement('button');
         editBtn.type = 'button';
         editBtn.textContent = '编辑';
         editBtn.onclick = () => {
           editingName = p.name;
+          editingModel = p.model || '';
           nameEl.value = p.name;
           provSel.value = p.provider;
           baseEl.value = p.base;
-          modelEl.value = p.model;
+          if (modelEl) modelEl.value = p.model || '';
           keyEl.value = p.key || '';
           delete keyEl.dataset.providerPending;
           keepEl.checked = !!p.keep;
@@ -321,11 +325,11 @@
           name: nameEl.value,
           provider: provSel.value,
           base: baseEl.value,
-          model: modelEl.value,
+          model: modelEl ? modelEl.value : (savedName === editingName ? editingModel : ''),
           key: keyEl.value,
           keep: wasKeep
         });
-        editingName = '';
+        editingName = ''; editingModel = '';
         if (!wasKeep && provSel.value !== 'ollama') keyEl.value = '';
         nameEl.value = nextName();
         msgEl.textContent = `已保存配置「${savedName}」。已自动准备下一个名称「${nameEl.value}」，可继续添加或进入实验板块分别选用。`;

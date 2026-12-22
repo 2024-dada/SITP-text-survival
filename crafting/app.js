@@ -1939,7 +1939,9 @@
   $('connect').onclick = () => {
     studio.close();
     setPlannerFullscreen(false);
-    $('judge-api-key').focus();
+    const picker = document.querySelector('#step-1 .apiPickerRow select');
+    if (picker) picker.focus();
+    else $('judge-model').focus();
   };
   $('forget').onclick = () => {
     if (historyFree.length && !confirm('清空本页自由对话？')) return;

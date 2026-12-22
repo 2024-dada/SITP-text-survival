@@ -156,7 +156,7 @@
     const hit = cache[ckey(r)];
     if (hit) { Object.assign(r, hit, { cached: true }); saveData(); return paint(); }
     if (!cfg.on) { r.status = 'skip'; r.problem = '监管已暂停'; saveData(); return paint(); }
-    if (!ready()) { r.status = 'skip'; r.problem = '还没填监管员的模型和 Key（点 ⚙ 设置）'; saveData(); return paint(); }
+    if (!ready()) { r.status = 'skip'; r.problem = '还没配置监管员（点 ⚙ 设置选用主页 API，或展开手动填写）'; saveData(); return paint(); }
     r.status = 'queue'; queue.push(r);
     while (queue.length > 40) { const x = queue.shift(); x.status = 'skip'; x.problem = '排队太多，跳过'; }
     saveData(); paint(); pump();
@@ -288,11 +288,13 @@
     p.innerHTML = `<div class="mh"><b>监管裁判</b><span class="tag" title="裁判完善后会下线">临时</span><span class="sp"></span><button type="button" data-a="set" title="监管员的连接和选项">⚙ 设置</button><button type="button" data-a="hide" title="收起到右边，随时可以再展开">收起 ›</button></div>
 <div class="set" hidden>
 <label><input type="checkbox" data-k="on"> 开启监管（关掉后不再调用监管员）</label>
+<label>模型 <input type="text" id="monModel" data-k="model" placeholder="点这里选模型"> <button type="button" data-a="test">测试</button></label>
+<details><summary>手动填写 Key / 改来源或地址</summary>
 <label>来源 <select data-k="prov"><option value="tongji">同济大学 AGI</option><option value="remote">在线 API（DeepSeek 等）</option><option value="ollama">本地 Ollama（免费）</option></select></label>
 <label>接口地址 <input type="text" id="monBase" data-k="base"></label>
-<label>模型 <input type="text" id="monModel" data-k="model" placeholder="点这里选模型"></label>
-<label>Key <input type="password" id="monKey" data-k="key" autocomplete="off"> <button type="button" data-a="test">测试</button></label>
+<label>Key <input type="password" id="monKey" data-k="key" autocomplete="off"></label>
 <label><input type="checkbox" data-k="keep"> 记住 Key（仅本机浏览器）</label>
+</details>
 <label><input type="checkbox" data-k="fixed"> 检查固定动作翻译（每步一次，调用较多）</label>
 <label><input type="checkbox" data-k="free"> 检查自由做法裁决</label>
 <label><input type="checkbox" data-k="onlyBad"> 只显示可疑和错误</label>
@@ -324,7 +326,7 @@
       }
       else if (a === 'recheck') {
         const id = curLog(), todo = recs.filter(r => r.log === id && (r.status === 'skip' || r.status === 'error') && r.type);
-        if (!ready()) { el.lm.textContent = '先点 ⚙ 设置填好监管员的模型和 Key。'; return; }
+        if (!ready()) { el.lm.textContent = '先点 ⚙ 设置选用主页 API（或展开手动填写）。'; return; }
         if (!cfg.on) { el.lm.textContent = '监管已暂停，先在设置里打开。'; return; }
         for (const r of todo) { r.status = 'wait'; r.problem = ''; r.advice = ''; enqueue(r, r.type); }
         el.lm.textContent = todo.length ? `已把 ${todo.length} 条加进检查队列。` : '这一局没有未检查的判定。';

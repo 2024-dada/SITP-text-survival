@@ -21,11 +21,10 @@ main{max-width:1080px}
 <main>
 <section class="card" id="apiProfilesCard">
   <h2><span class="n">1</span>API 配置库（一次配置，全站通用）</h2>
-  <p class="lead hint">在这里给常用模型起个名字（例如 <code>api1</code>、<code>api2</code>、<code>同济主力</code>、<code>本地Ollama</code>）。进入任意实验板块后，在求生者、岛屿、审查员、监控员的连接区直接选名字就能一键填入。勾“记住 Key”后保存在本机浏览器，不进导出与存档。</p>
+  <p class="lead hint">在这里给常用 API / 服务商起个名字（例如 <code>api1</code>、<code>api2</code>、<code>同济主力</code>、<code>本地Ollama</code>），不用在这里选模型。进入各实验板块后，统一按「选配置 → 获取可用模型 → 测试连接」使用；勾“记住 Key”后保存在本机浏览器，不进导出与存档。</p>
   <div class="apForm">
     <label>配置名称<input id="apName" type="text" placeholder="例如：api1"></label>
     <label>模型来源<select id="apProv"><option value="tongji">同济大学 AGI</option><option value="remote">在线 API（DeepSeek 等）</option><option value="ollama">本地 Ollama（免费）</option></select></label>
-    <label>模型名称<input id="apModel" type="text" placeholder="例如：DeepSeek-V4.1-Flash"></label>
     <label>API Key<input id="apKey" type="password" autocomplete="new-password" placeholder="本地 Ollama 留空"></label>
     <label style="grid-column:1/-1">接口地址<input id="apBase" type="url" placeholder="https://agi.tongji.edu.cn/v1"></label>
   </div>

@@ -1,7 +1,7 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%227%22%20fill%3D%22%2312685b%22/%3E%3Cpath%20fill%3D%22white%22%20fill-rule%3D%22evenodd%22%20d%3D%22M16%202%2030%2016%2016%2030%202%2016ZM16%206%206%2016%2016%2026%2026%2016Z%20M16%2010%2022%2016%2016%2022%2010%2016Z%22/%3E%3C/svg%3E"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SITP · 荒岛生存日记</title>
 <link rel="stylesheet" href="sim/multi.css?v=20261222f">
 <script src="theme.js?v=20261222f"></script>
-<!-- 推理部分全部直接引用主页/轮回实验共用的模块（不加版本号，主线推送后这里自动用上最新版）；本页只加一层显示 story.js。 -->
+<!-- 生存日记页复用主站 sim/ 共用模块，本页只加一层显示 story.js。 -->
 <script defer src="data.js?v=20261220"></script><script defer src="model.js?v=20261220"></script><script defer src="sim/vendor/tide-predictor.js?v=20261220"></script><script defer src="sim/weather-skills.js?v=20261220"></script><script defer src="sim/weather-lookup.js?v=20261220"></script><script defer src="sim/weather-data.js?v=20261220"></script><script defer src="sim/weather-boundary.js?v=20261220"></script><script defer src="sim/weather-monitor.js?v=20261222e"></script><script defer src="sim/weather-local.js?v=20261220"></script><script defer src="observation.js?v=20261220"></script>
 <script defer src="sim/rules.js?v=20261220"></script><script defer src="sim/body_v1_core.js?v=20261220"></script><script defer src="sim/body.js?v=20261222e"></script><script defer src="sim/params.js?v=20261220"></script><script defer src="sim/result.js?v=20261220"></script><script defer src="sim/engine.js?v=20261222e"></script><script defer src="sim/effects.js?v=20261220"></script><script defer src="sim/referee.js?v=20261222e"></script><script defer src="provider-detect.js?v=20261220"></script><script defer src="sim/policies.js?v=20261220"></script><script defer src="model-picker.js?v=20261220"></script><script defer src="keep-alive.js?v=20261220"></script><script defer src="sim/review.js?v=20261220"></script><script defer src="cost-meter.js?v=20261220"></script><script defer src="sim/train-ui.js?v=20261220"></script><script defer src="sim/lives.js?v=20261220"></script><script defer src="key-memory.js?v=20261220"></script><script defer src="monitor.js?v=20261222e"></script><script defer src="resource-monitor.js?v=20261222e"></script><script defer src="story-rules.js?v=20261222c"></script><script defer src="story-pdf.js?v=20261222c"></script><script defer src="story.js?v=20261222c"></script><script defer src="behavior-pack.js?v=20261222g"></script><script defer src="preflight.js?v=20261222i"></script>
 <style>
@@ -72,23 +72,23 @@ ol.rules .del{padding:3px 9px}
       <div class="row"><label><input id="thinking" type="checkbox" checked> 先思考再行动</label></div>
       <details class="tuning"><summary>手动填写 Key / 改来源或地址（已用主页配置时不用开）</summary>
         <div class="row"><label>来源 <select id="provider"><option value="remote">在线 API（DeepSeek 等）</option><option value="tongji">同济大学 AGI</option><option value="ollama">本地 Ollama（免费）</option></select></label></div>
-        <div class="row"><label>Key <input id="apiKey" type="password" autocomplete="off"></label> <button type="button" class="tjLink" title="在新标签页打开同济大学 AGI 平台（申请或查看同济 Key）" onclick="window.open('https://agi.tongji.edu.cn','_blank','noopener')">同济 AGI ↗</button></div>
+        <div class="row"><label>Key <input id="apiKey" type="password" autocomplete="off"></label></div>
         <div class="row"><label>接口地址 <input id="baseUrl" type="text" size="30"></label></div>
-        <div id="ollamaHelp" class="hint" hidden>本地 Ollama 不用 Key，模型名填 <code>ollama list</code> 里的名字。第一次用要先按主页“模型连接”里的说明设置 OLLAMA_ORIGINS。</div>
+        <div id="ollamaHelp" class="hint" hidden>本地 Ollama 不用 Key，模型名填 <code>ollama list</code> 里的名字。首次使用需在本地设置允许当前网站跨域的 OLLAMA_ORIGINS。</div>
       </details>
     </div>
     <div class="agent" data-role="i">
       <h3>岛屿</h3>
       <div class="row"><label><input id="iOn" type="checkbox" checked> 启用岛屿描述</label><label>每 <input id="iEvery" type="number" value="6" min="1" max="24" style="width:52px"> 小时一次</label></div>
       <details class="tuning" id="islandSettings"><summary>岛屿连接设置</summary>
-      <div class="row"><label><input id="iSame" type="checkbox" checked> 和求生者用同一个连接</label><span class="hint">（取消勾选后可选用另一个 API 配置，如 <code>api2</code>）</span></div>
+      <div class="row"><label><input id="iSame" type="checkbox" checked> 和求生者用同一个连接</label></div>
       <div class="sub">
         <div class="row"><label>模型 <input id="iModel" type="text" placeholder="点这里选模型"></label><button id="iTest" type="button">测试连接</button></div>
         <div class="row"><label><input id="iThink" type="checkbox"> 先思考</label></div>
         <p id="iMsg" class="hint"></p>
         <details class="tuning"><summary>手动填写 Key / 改来源或地址（已用主页配置时不用开）</summary>
           <div class="row"><label>来源 <select id="iProvider"><option value="remote">在线 API（DeepSeek 等）</option><option value="tongji">同济大学 AGI</option><option value="ollama">本地 Ollama（免费）</option></select></label></div>
-          <div class="row"><label>Key <input id="iKey" type="password" autocomplete="off"></label> <button type="button" class="tjLink" title="在新标签页打开同济大学 AGI 平台（申请或查看同济 Key）" onclick="window.open('https://agi.tongji.edu.cn','_blank','noopener')">同济 AGI ↗</button></div>
+          <div class="row"><label>Key <input id="iKey" type="password" autocomplete="off"></label></div>
           <div class="row"><label>接口地址 <input id="iBase" type="text" size="30"></label></div>
           <div class="row"><label><input id="keepKeys" type="checkbox"> 记住岛屿的 Key（仅本机浏览器）</label></div>
         </details>

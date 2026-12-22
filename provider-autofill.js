@@ -5,7 +5,7 @@
   if (!doc || !providers) return;
   const groups = [
     ['apiKey','baseUrl','modelName','主模型'],
-    ['apKey','apBase','apModel','主页 API 配置'],
+    ['apKey','apBase',null,'主页 API 配置'],
     ['iKey','iBase','iModel','岛屿模型'],
     ['monKey','monBase','monModel','监管裁判'],
     ['resKey','resBase','resModel','资源记录 AI'],
@@ -69,15 +69,17 @@
       const changed = next.replace(/\/+$/,'') !== base.value.trim().replace(/\/+$/,'');
       const isLocal = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(?:\/|$)/i.test(next);
       base.value = next;
-      if (p && defaults[p.id] && (changed || !model.value.trim() || (p.id.startsWith('moonshot') && !/^(kimi|moonshot)/i.test(model.value)))) {
+      if (p && model && defaults[p.id] && (changed || !model.value.trim() || (p.id.startsWith('moonshot') && !/^(kimi|moonshot)/i.test(model.value)))) {
         model.value = defaults[p.id];
       }
       if (source) source.value = p?.id === 'tongji' || /^https:\/\/agi\.tongji\.edu\.cn\//i.test(next) ? 'tongji' : isLocal ? 'ollama' : 'remote';
       button.textContent = (p?.name || '自定义') + ' · 更换';
       base.dispatchEvent(new Event('input',{bubbles:true}));
       base.dispatchEvent(new Event('change',{bubbles:true}));
-      model.dispatchEvent(new Event('input',{bubbles:true}));
-      model.dispatchEvent(new Event('change',{bubbles:true}));
+      if (model) {
+        model.dispatchEvent(new Event('input',{bubbles:true}));
+        model.dispatchEvent(new Event('change',{bubbles:true}));
+      }
     }
     key.dispatchEvent(new Event('providerselected',{bubbles:true}));
     if (!apply && !key.value) key.focus();
@@ -96,8 +98,8 @@
   get('cancel').onclick = () => finish(false);
   dialog.oncancel = e => { e.preventDefault(); finish(false); };
   function wire([id,baseId,modelId,label]) {
-    const key = doc.getElementById(id), base = doc.getElementById(baseId), model = doc.getElementById(modelId);
-    if (!key || !base || !model || key.dataset.pd) return;
+    const key = doc.getElementById(id), base = doc.getElementById(baseId), model = modelId ? doc.getElementById(modelId) : null;
+    if (!key || !base || key.dataset.pd) return;
     key.dataset.pd = '1';
     const source = id === 'monKey' ? doc.querySelector('#monPanel [data-k="prov"]') :
       id === 'resKey' ? doc.querySelector('#resPanel [data-k="prov"]') :

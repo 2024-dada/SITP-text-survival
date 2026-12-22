@@ -3,7 +3,7 @@
    模型用本页“1 模型连接”里选的（DeepSeek 等在线 API，或本地 Ollama）。
    训练数据导出：按存活筛选、可去掉失败/不合法的动作，每条带种子、规则版本、模型和筛选原因；
    验证种子 71–85、测试种子 1001–1100 一律不导出成训练数据（只能用来评测）。
-   底层与轮回实验共用（SimLives.runJob）；规则冻结在当前版本。 */
+   底层共用 SimLives.runJob；规则冻结在当前版本。 */
 (function (G) {
   'use strict';
   const E = G.SimEngine, P = G.SimPolicies, L = G.SimLives, R = G.SimRules;
@@ -125,7 +125,7 @@
 
   G.SimBatchRun = { HELD_OUT, heldOut, parseSeeds, config, paramsFor, newBatch, estimate, makeLimiter, runPool, selectGames, trainingExport, summary };
 
-  /* ---------- 页面（train.html“2 批量单人跑局”） ---------- */
+  /* ---------- 页面（batch.html 批量跑局） ---------- */
   if (typeof document === 'undefined') return;
   const KEY = 'olorua.batchrun.' + G.SimRules.version;
   const $ = id => document.getElementById(id);
