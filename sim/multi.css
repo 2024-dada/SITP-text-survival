@@ -206,9 +206,9 @@ main{transition:opacity .25s}
 :root[data-theme="cyber"] .brand{font-family:var(--font-display);font-weight:900;letter-spacing:.18em;color:#fff;text-shadow:0 0 6px #00f0ff,0 0 18px #00f0ff88,2px 0 #ff2bd6aa,-2px 0 #00f0ffaa}
 :root[data-theme="cyber"][data-fx="on"] .brand{animation:cyFlicker 7s infinite}
 :root[data-theme="cyber"] .brand small{font-family:"Share Tech Mono",var(--font-body);color:var(--pink);text-shadow:0 0 8px #ff2bd6aa;letter-spacing:.04em}
-:root[data-theme="cyber"] nav a{border-radius:0;color:var(--mute);font-family:"Share Tech Mono",var(--font-body)}
+:root[data-theme="cyber"] nav a{border-radius:0;color:var(--mute);font-family:"Share Tech Mono",var(--font-body);padding:4px 10px}
 :root[data-theme="cyber"] nav a:hover{color:var(--acc);background:var(--acc-soft);text-shadow:0 0 8px var(--acc)}
-:root[data-theme="cyber"] nav a[aria-current="page"]{color:#05010d;background:var(--acc);box-shadow:0 0 14px #00f0ffaa;clip-path:polygon(8px 0,100% 0,calc(100% - 8px) 100%,0 100%)}
+:root[data-theme="cyber"] nav a[aria-current="page"]{color:#05010d;background:var(--acc);padding:4px 16px;box-shadow:0 0 14px #00f0ffaa;clip-path:polygon(8px 0,100% 0,calc(100% - 8px) 100%,0 100%)}
 :root[data-theme="cyber"] .card{position:relative;border:1px solid transparent;
   background:var(--card);border-color:rgba(0,240,255,.28);box-shadow:inset 0 1px 0 rgba(160,240,255,.12),inset 0 0 40px rgba(0,160,255,.05);
   clip-path:polygon(0 0,calc(100% - 22px) 0,100% 22px,100% 100%,22px 100%,0 calc(100% - 22px));backdrop-filter:blur(4px) saturate(1.3);-webkit-backdrop-filter:blur(4px) saturate(1.3)}

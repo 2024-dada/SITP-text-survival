@@ -1,16 +1,16 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%227%22%20fill%3D%22%2312685b%22/%3E%3Cpath%20fill%3D%22white%22%20fill-rule%3D%22evenodd%22%20d%3D%22M16%202%2030%2016%2016%2030%202%2016ZM16%206%206%2016%2016%2026%2026%2016Z%20M16%2010%2022%2016%2016%2022%2010%2016Z%22/%3E%3C/svg%3E"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Olorua 荒岛 · 生存 AI 实验主页</title>
-<link rel="stylesheet" href="sim/multi.css?v=20261222h">
-<script src="theme.js?v=20261222h"></script>
+<link rel="stylesheet" href="sim/multi.css?v=20261223a">
+<script src="theme.js?v=20261223a"></script>
 <script defer src="provider-detect.js?v=20261220"></script>
-<script defer src="api-profiles.js?v=20261222h"></script>
-<script defer src="provider-autofill.js?v=20261222h"></script>
+<script defer src="api-profiles.js?v=20261223a"></script>
+<script defer src="provider-autofill.js?v=20261223a"></script>
 <style>
 main{max-width:1020px;padding-top:32px}
 .masthead{padding:0 0 22px;border-bottom:1px solid var(--ink);margin-bottom:28px;display:flex;flex-wrap:wrap;gap:12px 28px;align-items:flex-end;justify-content:space-between}
 .masthead h1{margin:0 0 6px;font-family:var(--font-display);font-size:1.95rem;font-weight:700;letter-spacing:.01em;line-height:1.25}
 .masthead p{margin:0;color:var(--mute);font-size:.94rem;max-width:580px;line-height:1.65}
 .masthead .meta{font-size:.8rem;color:var(--mute);font-variant-numeric:tabular-nums;text-align:right;line-height:1.7}
-.homeGrid{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:28px 40px;align-items:start}
+.homeGrid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:28px 40px;align-items:start}
 .secHead{margin:0 0 12px;font-family:var(--font-display);font-size:1.08rem;font-weight:700;letter-spacing:.02em;padding-bottom:8px;border-bottom:1px solid var(--line);display:block}
 .hubList{margin:0}
 .hubRow{display:grid;grid-template-columns:130px 1fr;gap:4px 18px;align-items:baseline;padding:15px 0;border-bottom:1px solid var(--line);text-decoration:none;color:var(--ink)}
@@ -21,10 +21,11 @@ main{max-width:1020px;padding-top:32px}
 .hubRow.featured .name{color:var(--acc)}
 .connPane{border-left:1px solid var(--line);padding-left:24px}
 .connPane .hint{font-size:.84rem;line-height:1.6;margin:0 0 10px}
-.apForm{display:grid;grid-template-columns:1fr;gap:9px;margin:0 0 12px}
-.apForm label{display:flex;flex-direction:column;gap:3px;font-size:.83rem;color:var(--mute)}
+.apForm{display:grid;grid-template-columns:1fr;gap:10px;margin:0 0 12px}
+.apForm label{display:flex;flex-direction:column;align-items:stretch;text-align:left;gap:4px;font-size:.83rem;color:var(--mute)}
 .apForm input,.apForm select{width:100%}
-.connPane .row{margin:8px 0;gap:6px 8px}
+.connPane .keepRow{display:flex;align-items:center;margin:2px 0 10px;font-size:.85rem}
+.connPane .btnRow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 8px}
 @media(max-width:860px){
   .homeGrid{grid-template-columns:1fr;gap:28px}
   .connPane{border-left:0;border-top:1px solid var(--line);padding-left:0;padding-top:22px}
@@ -76,8 +77,8 @@ main{max-width:1020px;padding-top:32px}
       <label>API Key<input id="apKey" type="password" autocomplete="new-password" placeholder="本地 Ollama 留空"></label>
       <label>接口地址<input id="apBase" type="url" placeholder="https://agi.tongji.edu.cn/v1"></label>
     </div>
-    <div class="row">
-      <label><input id="apKeep" type="checkbox"> 记住 Key</label>
+    <div class="keepRow"><label><input id="apKeep" type="checkbox"> 记住 Key</label></div>
+    <div class="btnRow">
       <button id="apNew" type="button">新建</button>
       <button id="apSave" type="button" class="primary">保存</button>
       <button id="apClearAll" type="button">清空</button>
