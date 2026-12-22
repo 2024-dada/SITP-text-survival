@@ -51,7 +51,7 @@
 <section id="guide">
 <h1 id="hero-title">Olorua 物品查重与补缺工作台</h1>
 <p>先查重主站与候选库，再给确实没有的物品按主站格式补缺、检查并导出。</p>
-<div class="start-actions"><button class="primary" type="button" data-ask>和审查员自由聊</button><button type="button" id="learn">查看 4 步查漏教程</button><a href="#dedup-step-1">开始查重 →</a><a href="#step-1">连接审查员</a></div>
+<div class="start-actions"><a href="#step-1">1 连接模型</a><button class="primary" type="button" data-ask>和审查员自由聊</button><button type="button" id="learn">查看 4 步查漏教程</button><a href="#dedup-step-1">开始查重 →</a></div>
 <dialog id="studio" aria-labelledby="studio-title">
   <header><strong id="studio-title">审查员 · 自由对话</strong><button type="button" id="forget">清空对话</button><button type="button" id="studio-close">返回工作台 ×</button></header>
   <div id="messages" role="log" aria-live="polite"></div>
@@ -64,12 +64,22 @@
 </dialog>
 </section>
 <nav class="step-ribbon dedup-entry" aria-label="使用流程">
-  <a href="#dedup-step-1" class="dedup-entry-link"><b>① 查重</b><span>搜主站与候选库</span></a>
+  <a href="#step-1" class="dedup-entry-link"><b>连接</b><span>模型与 API Key</span></a>
+  <a href="#dedup-step-1"><b>① 查重</b><span>搜主站与候选库</span></a>
   <a href="#dedup-step-2"><b>② 创造</b><span>按主站格式补缺</span></a>
   <a href="#dedup-step-3"><b>③ 检查</b><span>格式、常理与试玩</span></a>
   <a href="#dedup-step-4"><b>④ 导出</b><span>候选 JSON 与代码</span></a>
-  <a href="#step-1"><b>连接</b><span>审查员模型与 Key</span></a>
 </nav>
+<section class="panel step-section" id="step-1" aria-labelledby="step-1-title">
+  <div class="step-banner"><span class="step-badge">连接</span><div><h2 id="step-1-title">先连接模型与 API Key</h2><p>需要和 AI 对话、语义查重或拟参数时，先在这里配置好审查员的模型与 Key（粘贴 Key 后在弹窗选平台）。只做本地查重和格式检查可留空。</p></div></div>
+  <p class="hint models-help" hidden>粘贴 Key 后，在弹窗中选择发放密钥的平台。Kimi 官方选 Kimi，通过同济调用就选同济 AGI。Kimi 使用模型默认温度。</p>
+  <div id="models" class="pair"><section class="panel model-card"><h3>审查员 AI · 查重 / 拟参数 / 审查</h3><div class="connections"><div><label for="judge-api-key">API Key</label><input id="judge-api-key" type="password" autocomplete="off" spellcheck="false" placeholder="仅当前页面使用"></div><div><label for="judge-base-url">接口地址</label><input id="judge-base-url" type="url" placeholder="填写服务商接口地址" autocomplete="url"></div><div><label for="judge-model">模型名称</label><input id="judge-model" type="text" list="judge-model-list" placeholder="手动填写或获取列表"><datalist id="judge-model-list"></datalist></div></div><div class="button-row"><button id="judge-test-btn" type="button">测试连接</button><button id="judge-models-btn" type="button">获取列表</button><button id="judge-onboard-btn" type="button">先认识环节</button></div><p class="hint" id="judge-connection-status" role="status" aria-live="polite">尚未测试连接。</p><p class="hint" id="judge-onboarding-status" role="status" aria-live="polite">审查员尚未完成认识环节；首次审查或讨论时会先读取 crafting 与环境说明。</p></section><section class="panel model-card"><h3>求生者 AI · 备用（试玩/扩展用）</h3><div class="connections"><div><label for="survivor-api-key">API Key</label><input id="survivor-api-key" type="password" autocomplete="off" spellcheck="false" placeholder="仅当前页面使用"></div><div><label for="survivor-base-url">接口地址</label><input id="survivor-base-url" type="url" placeholder="填写服务商接口地址" autocomplete="url"></div><div><label for="survivor-model">模型名称</label><input id="survivor-model" type="text" list="survivor-model-list" placeholder="手动填写或获取列表"><datalist id="survivor-model-list"></datalist></div></div><div class="button-row"><button id="survivor-test-btn" type="button">测试连接</button><button id="survivor-models-btn" type="button">获取列表</button></div><p class="hint" id="survivor-connection-status" role="status" aria-live="polite">尚未测试连接。</p></section></div>
+  <div class="remember-keys-bar">
+    <label class="check"><input id="remember-keys" type="checkbox"> 记住本机 API Key 与接口地址（仅存本机浏览器，不写入存档或导出报告；公用电脑请勿勾选）</label>
+    <button id="clear-remembered-keys" type="button">清除已记住 Key</button>
+    <span class="hint" id="remember-keys-status" role="status" aria-live="polite">当前未记住 Key，刷新后需重新粘贴。</span>
+  </div>
+</section>
 <!-- A 任务新流程：查重 → 创造 → 检查 → 导出。由 dedup-ui.js 驱动，独立存档键，不动原有实验/存档。 -->
 <section class="panel dedup-flow" id="dedup-flow" aria-labelledby="dedup-title">
   <div class="step-banner dedup-banner"><span class="step-badge">补缺</span><div>
@@ -150,16 +160,6 @@
     <label for="dedup-export-out">导出预览（只读，可复制）</label>
     <textarea id="dedup-export-out" class="craft-json" rows="12" spellcheck="false" readonly placeholder="点击“生成导出包”后显示。"></textarea>
   </section>
-</section>
-<section class="panel step-section" id="step-1" aria-labelledby="step-1-title">
-  <div class="step-banner"><span class="step-badge">连接</span><div><h2 id="step-1-title">连接审查员模型（仅语义查重 / 拟参数需要）</h2><p>本地查重和检查不花钱；想让审查员帮你查重、拟参数或自由聊，再填下方“审查员 AI”。粘贴 Key 后在弹窗选平台。</p></div></div>
-  <p class="hint models-help" hidden>粘贴 Key 后，在弹窗中选择发放密钥的平台。Kimi 官方选 Kimi，通过同济调用就选同济 AGI。Kimi 使用模型默认温度。</p>
-  <div id="models" class="pair"><section class="panel model-card"><h3>求生者 AI · 选择行动</h3><div class="connections"><div><label for="survivor-api-key">API Key</label><input id="survivor-api-key" type="password" autocomplete="off" spellcheck="false" placeholder="仅当前页面使用"></div><div><label for="survivor-base-url">接口地址</label><input id="survivor-base-url" type="url" placeholder="填写服务商接口地址" autocomplete="url"></div><div><label for="survivor-model">模型名称</label><input id="survivor-model" type="text" list="survivor-model-list" placeholder="手动填写或获取列表"><datalist id="survivor-model-list"></datalist></div></div><div class="button-row"><button id="survivor-test-btn" type="button">测试连接</button><button id="survivor-models-btn" type="button">获取列表</button></div><p class="hint" id="survivor-connection-status" role="status" aria-live="polite">尚未测试连接。</p></section><section class="panel model-card"><h3>审查员 AI · 检查结果</h3><div class="connections"><div><label for="judge-api-key">API Key</label><input id="judge-api-key" type="password" autocomplete="off" spellcheck="false" placeholder="仅当前页面使用"></div><div><label for="judge-base-url">接口地址</label><input id="judge-base-url" type="url" placeholder="填写服务商接口地址" autocomplete="url"></div><div><label for="judge-model">模型名称</label><input id="judge-model" type="text" list="judge-model-list" placeholder="手动填写或获取列表"><datalist id="judge-model-list"></datalist></div></div><div class="button-row"><button id="judge-test-btn" type="button">测试连接</button><button id="judge-models-btn" type="button">获取列表</button><button id="judge-onboard-btn" type="button">先认识环节</button></div><p class="hint" id="judge-connection-status" role="status" aria-live="polite">尚未测试连接。</p><p class="hint" id="judge-onboarding-status" role="status" aria-live="polite">审查员尚未完成认识环节；首次审查或讨论时会先读取 crafting 与环境说明。</p></section></div>
-  <div class="remember-keys-bar">
-    <label class="check"><input id="remember-keys" type="checkbox"> 记住本机 API Key 与接口地址（仅存本机浏览器，不写入存档或导出报告；公用电脑请勿勾选）</label>
-    <button id="clear-remembered-keys" type="button">清除已记住 Key</button>
-    <span class="hint" id="remember-keys-status" role="status" aria-live="polite">当前未记住 Key，刷新后需重新粘贴。</span>
-  </div>
 </section>
 
 <div id="crafting-legacy-hidden" hidden aria-hidden="true">
