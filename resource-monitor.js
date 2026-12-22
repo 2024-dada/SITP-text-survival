@@ -82,9 +82,10 @@
   const itemMeta = k => (R() && R().ITEMS && R().ITEMS[k]) || (E() && E().ITEMS && E().ITEMS[k]) || null;
   const itemName = k => { const m = itemMeta(k); return (m && m.name) || k; };
   const itemUnit = k => { const m = itemMeta(k); return (m && m.unit) || ''; };
+  const fmtQty = v => { const n = Number(v); if (!(n > 1e-4)) return ''; return String(n < 0.01 ? +n.toFixed(4) : +n.toFixed(2)); };
   const invText = o => {
-    const es = Object.entries(o || {}).filter(([, v]) => v > 1e-9);
-    return es.length ? es.map(([k, v]) => `${itemName(k)}${+Number(v).toFixed(2)}${itemUnit(k)}`).join('、') : '空';
+    const es = Object.entries(o || {}).filter(([, v]) => v > 1e-4);
+    return es.length ? es.map(([k, v]) => `${itemName(k)}${fmtQty(v)}${itemUnit(k)}`).join('、') : '空';
   };
   const structText = list => {
     if (!list || !list.length) return '无';
@@ -110,27 +111,27 @@
     if (!snap) return [];
     const out = [], lp = snap.pos || [0, 0], posStr = `(${Math.round(lp[0])},${Math.round(lp[1])})`;
     for (const [k, v] of Object.entries(snap.inventory || {})) {
-      if (!(v > 1e-9)) continue;
+      if (!(v > 1e-4)) continue;
       const meta = itemMeta(k);
       const extra = (k === 'wood' && snap.wood_wet > 0.01) ? `湿润度 ${+Number(snap.wood_wet).toFixed(2)}（${snap.wood_wet >= 0.4 ? '湿，难直接点着' : '微潮/接近干燥'}）` : '';
       out.push({
         key: 'inv:' + k,
         rawKey: k,
         name: itemName(k),
-        qty: `${+Number(v).toFixed(2)}${itemUnit(k)}`,
+        qty: `${fmtQty(v)}${itemUnit(k)}`,
         loc: `随身/背包 · ${posStr}`,
         extra,
         hint: (meta && meta.desc) || ''
       });
     }
     for (const [k, v] of Object.entries(snap.crafted || {})) {
-      if (!(v > 1e-9)) continue;
+      if (!(v > 1e-4)) continue;
       const meta = itemMeta(k);
       out.push({
         key: 'craft:' + k,
         rawKey: k,
         name: itemName(k),
-        qty: `${+Number(v).toFixed(2)}${itemUnit(k)}`,
+        qty: `${fmtQty(v)}${itemUnit(k)}`,
         loc: `随身自制/工具 · ${posStr}`,
         extra: '',
         hint: (meta && meta.use) || (meta && meta.desc) || ''
