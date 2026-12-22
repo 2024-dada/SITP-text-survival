@@ -112,9 +112,9 @@
   let groundHeight, mapKey, locateBtn;
   function prepare() {
     if (prepared) return;
-    prepared = true;
     const D = window.ISLAND_DATA;
     if (!D || !Array.isArray(D.ring) || D.ring.length < 4) { hasData = false; return; }
+    prepared = true;
     hasData = true;
 
     const R = D.ring;
