@@ -252,6 +252,7 @@
       `【索引】run_id=${r.run_id || cur.run_id || '?'} / sid=${r.sid || cur.sid || '?'} / step=${stepNo} / rules_tag=${r.rules_tag || cur.rules_tag || r.tag || '?'}`,
       `【时间】${when(cur.hour)}　【求生者】${cur.who || ''}　【步骤】第 ${stepNo} 步`,
       `【位置变化】${prev.pos ? `(${Math.round(prev.pos[0])},${Math.round(prev.pos[1])})` : '（开局）'} → (${Math.round((cur.pos || [0, 0])[0])},${Math.round((cur.pos || [0, 0])[1])})`,
+      ...(cur.weather ? [`【本步天气】${cur.weather.label || '未知'}${cur.weather.rain_mm_h > 0 ? `（降雨 ${cur.weather.rain_mm_h} mm/h；集雨设施自然接雨涨水、枯木淋雨变湿属正常物理变化，不算凭空增加）` : ''}`] : []),
       `【动作】${rec.verb || ''}　【结果】${rec.outcome || ''}${rec.reason ? '（' + rec.reason + '）' : ''}　${rec.text || ''}`
     ];
     if (rec.ledger) {
@@ -389,7 +390,7 @@
       hour: d.hour, step: d.step, who: d.who, pos: d.pos,
       inventory: d.inventory || {}, crafted: d.crafted || {},
       water_L: d.water_L || 0, wood_wet: d.wood_wet || 0,
-      structures: d.structures || []
+      structures: d.structures || [], weather: d.weather || null
     };
     prevSnap.set(sk, cur);
     latestSnap = { ...cur, log: logOf(d), seed: d.seed, tag: cur.rules_tag };

@@ -588,10 +588,36 @@
       case 'drink': {
         const src = String(action.source || '').trim();
         const near = id => { const x = siteById.get(id); return dist([x.east_m, x.north_m], s.pos) <= (x.radius_m || 24) + 5; };
-        let key = null;
+        const catchList = (world.structures || []).filter(x => x.effect === 'catch' && x.pos && dist(x.pos, s.pos) <= 10);
+        const matchCatch = (src && catchList.find(x => x.name && (src.includes(x.name) || x.name.includes(src) || (/集雨|坑|阵|槽|滤水/.test(src) && !/集雨器/.test(src)))))
+          || (/集雨坑|集雨阵|集雨槽|滤水架/.test(src) ? catchList[0] : null)
+          || null;
+        let key = null, stCatch = null;
         if (/岩池|水池|积水|W01/.test(src)) key = 'W01';
-        else if (/集雨|雨水|W02/.test(src)) key = 'W02';
-        else key = near('08') ? 'W01' : (world.island.collector && atCollector(world,s.pos)) ? 'W02' : null;
+        else if (matchCatch) stCatch = matchCatch;
+        else if (/集雨|雨水|W02/.test(src)) {
+          if (world.island.collector && atCollector(world, s.pos)) key = 'W02';
+          else if (catchList.length) stCatch = catchList.slice().sort((a, b) => (b.water || 0) - (a.water || 0))[0];
+          else key = 'W02';
+        } else {
+          key = near('08') ? 'W01' : (world.island.collector && atCollector(world, s.pos)) ? 'W02' : null;
+          if (!key && catchList.length) stCatch = catchList.slice().sort((a, b) => (b.water || 0) - (a.water || 0))[0];
+        }
+        if (stCatch) {
+          const sipF = vary(world, `sip:${s.id}:${s.decisions}`, R.VARY.drink_sip.value);
+          const want = Math.min(A('drink_L_per_15min') * sipF, s.body.water_deficit_L + 0.2);
+          const before = stCatch.water || 0;
+          const got = Math.min(before, want);
+          if (got < 0.01) return fail('喝水', `${stCatch.name}里没有水`, STEP, R.MET.rest.value, { code: 'resource', key: 'empty' });
+          const rec = SR.mk('喝水', { kind: 'engine', hours: STEP, met: R.MET.rest.value, mode: 'active' });
+          rec.variance.push(SR.vary('sip', '一次喝下的量', R.VARY.drink_sip.value, sipF));
+          SR.produce(rec, 'water', '饮用水', got, 'L', '未处理的原水');
+          SR.state(rec, 'water_collector', stCatch.name, 'water', '存水', before, before - got, 'L');
+          SR.state(rec, 'body', '身体', 'drink_L', '喝到水', null, null, 'L', null, got);
+          SR.ev(rec, 'drink', { source: stCatch.name, L: got, note: '（未处理的原水）' });
+          SR.finalize(rec);
+          return { ok: true, verb: '喝水', hours: STEP, met: R.MET.rest.value, mode: 'active', drink: { structId: stCatch.id, structName: stCatch.name, L: got }, record: rec, text: rec.text };
+        }
         if (!key) return fail('喝水', '附近没有能喝的水', STEP, R.MET.rest.value, { code: 'condition', key: 'water_source' });
         if (key === 'W01' && !near('08')) return fail('喝水', '岩池不在身边', STEP, R.MET.rest.value, { code: 'condition', key: 'water_place' });
         if (key === 'W02' && (!world.island.collector || !atCollector(world,s.pos))) return fail('喝水', world.island.collector ? '集雨器不在身边' : '还没有集雨器', STEP, R.MET.rest.value, { code: 'condition', key: world.island.collector ? 'water_place' : 'no_collector' });
@@ -879,7 +905,12 @@
         M.event(I, `${s.name}在${st.id}砸碎朽木 ${round1(gone)} kg（${D.pools[cr].name}，不能再当柴）`);
       }
     }
-    if (res.drink) { I.water[res.drink.key] = Math.max(0, I.water[res.drink.key] - res.drink.L); }
+    if (res.drink) {
+      if (res.drink.structId) {
+        const x = (world.structures || []).find(t => t.id === res.drink.structId);
+        if (x) x.water = Math.max(0, (x.water || 0) - res.drink.L);
+      } else I.water[res.drink.key] = Math.max(0, I.water[res.drink.key] - res.drink.L);
+    }
     if (res.build) world.collectorBy = s.id;   // v5.6：占住建造资格，别人不能同时再搭一个
   }
   /* v5.6：动作做到一半人死了/倒下了，开始时占用的共享资源要有去向：没到手的采集物放回原处、没喝到的水留在水源里、建造资格释放。
@@ -895,7 +926,19 @@
       out.push({ kind: 'harvest', key: hv.rid, label: D.pools[hv.rid].name, qty: hv.qty, unit: pool.unit });
       hv.qty = 0;
     }
-    if (res.drink) { I.water[res.drink.key] += res.drink.L; M.event(I, `${s.name}死时没喝到的 ${res.drink.L.toFixed(2)} L 水留在原处`); out.push({ kind: 'water', key: res.drink.key, label: res.drink.key === 'W01' ? '岩池水' : '集雨器水', qty: res.drink.L, unit: 'L' }); res.drink.L = 0; }
+    if (res.drink) {
+      if (res.drink.structId) {
+        const x = (world.structures || []).find(t => t.id === res.drink.structId);
+        if (x) x.water = (x.water || 0) + res.drink.L;
+        M.event(I, `${s.name}死时没喝到的 ${res.drink.L.toFixed(2)} L 水留在${res.drink.structName || '集雨设施'}`);
+        out.push({ kind: 'water', key: res.drink.structId, label: (res.drink.structName || '集雨设施') + '水', qty: res.drink.L, unit: 'L' });
+      } else {
+        I.water[res.drink.key] += res.drink.L;
+        M.event(I, `${s.name}死时没喝到的 ${res.drink.L.toFixed(2)} L 水留在原处`);
+        out.push({ kind: 'water', key: res.drink.key, label: res.drink.key === 'W01' ? '岩池水' : '集雨器水', qty: res.drink.L, unit: 'L' });
+      }
+      res.drink.L = 0;
+    }
     if (res.build && world.collectorBy === s.id) { world.collectorBy = null; out.push({ kind: 'build', key: 'collector', label: '建造资格' }); }
     return out;
   }
@@ -922,6 +965,8 @@
         }));
         const waterSnap = world.island && world.island.water ? Object.fromEntries(Object.entries(world.island.water).map(([k, v]) => [k, v && typeof v === 'object' ? { ...v } : v])) : null;
         const cp = world.island ? collectorPos(world.island) : null;
+        let wx = null;
+        try { const wNow = weatherAt(world, s.pos); if (wNow) wx = { label: wNow.label || '', rain_mm_h: +(wNow.rain || 0).toFixed(2) }; } catch { }
         G.dispatchEvent(new G.CustomEvent('olorua:step', { detail: {
           world, run_id, seed: world.seed, tag: rules_tag, rules_tag, hour: world.island.hour, step, who: s.name, sid: s.id,
           pos: s.pos ? s.pos.slice() : [0, 0], inventory: inv, crafted: cr,
@@ -929,7 +974,7 @@
           todo: s.todo && Array.isArray(s.todo.bases) ? { verb: s.todo.verb || '', bases: s.todo.bases.map(x => ({ id: x.id, times: x.times })) } : null,
           water_L: s.water_L > 1e-9 ? +Number(s.water_L).toFixed(3) : 0,
           wood_wet: s.wood_wet > 1e-6 ? +Number(s.wood_wet).toFixed(3) : 0,
-          structures: sts, water: waterSnap,
+          structures: sts, water: waterSnap, weather: wx,
           collector: cp ? { pos: cp.slice() } : null,
           record: { run_id, sid: s.id, step, rules_tag, outcome: rec.outcome, verb: rec.verb, text: rec.text, reason: rec.reason, ledger: rec.ledger, state: rec.state }
         } }));
