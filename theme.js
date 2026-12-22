@@ -4,7 +4,7 @@
 (function () {
   'use strict';
   var KEY = 'olorua.ui.v1';
-  var RELEASE = '20261222e';   // 与各页 HTML 里的 ?v= 保持一致，发版时一起改
+  var RELEASE = '20261222f';   // 与各页 HTML 里的 ?v= 保持一致，发版时一起改
   var THEMES = [
     { id: 'auto', name: '跟随系统', note: '白天浅色，晚上深色', sw: ['#eef4fa', '#050b18', '#38bdf8'] },
     { id: 'light', name: '晨岛', note: '浅海蓝', sw: ['#eef4fa', '#ffffff', '#0b5fc7'] },

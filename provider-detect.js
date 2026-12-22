@@ -128,6 +128,7 @@
       if (typeof options.onChange === 'function') options.onChange(p);
     }
     function apply() {
+      if (key.dataset.apiProfileApplying === '1') return null;
       var s = suggest(key.value, { tongji: !!(tongji && tongji.checked) });
       if (!s) { setStatus('无法从 Key 开头识别服务商：请在“选服务商”里选一家，或手动填接口地址。'); return null; }
       if (catalog) catalog.value = s.id;
@@ -137,7 +138,7 @@
       else setStatus(s.note);
       return s;
     }
-    function schedule() { clearTimeout(timer); timer = setTimeout(apply, 350); }
+    function schedule() { if (key.dataset.apiProfileApplying === '1') return; clearTimeout(timer); timer = setTimeout(apply, 350); }
     key.addEventListener('input', schedule);
     key.addEventListener('change', schedule);
     if (tongji) tongji.addEventListener('change', function () {

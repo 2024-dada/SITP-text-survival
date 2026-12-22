@@ -230,7 +230,7 @@
         for (const k of ['consume', 'produce', 'waste']) for (const e of st.ledger[k] || []) L[k].push({ ...e, step: st.id, step_name: st.name });
         for (const e of st.state || []) S.push({ ...e, step: st.id, step_name: st.name });
       }
-      rec.ledger = L; rec.state = S;
+      rec.ledger = L; rec.state = S.concat(rec.state || []);
     }
     rec.ok = rec.outcome === 'success' || rec.outcome === 'partial';
     if (!rec.policy) rec.policy = rec.outcome === 'success' ? 'none' : rec.outcome === 'failure' ? ((rec.reason && (rec.reason.code === 'luck' || rec.reason.code === 'stamina')) ? 'luck' : 'precheck') : rec.outcome === 'interrupted' ? 'interrupted' : 'partial';

@@ -12,7 +12,9 @@
   let state = { fileName: '', summary: '', items: [], activeId: '' };
   try {
     const saved = JSON.parse(G.localStorage.getItem(LS_KEY) || 'null');
-    if (saved && Array.isArray(saved.items)) state = saved;
+    if (saved && Array.isArray(saved.items)) {
+      state = { fileName: String(saved.fileName || ''), summary: String(saved.summary || ''), activeId: String(saved.activeId || ''), items: saved.items.filter(x => x && typeof x === 'object' && x.name) };
+    }
   } catch (_) {}
 
   const save = () => { try { G.localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch (_) {} };
@@ -39,7 +41,8 @@
 
   /* 判断是否属于“正常失败”（背包缺料/下雨/潮涨/运气不好等），绝不当成系统缺口 */
   function isNormalFailure(r) {
-    const txt = [r.problem, r.advice, r.intent, r.reason, r.text].filter(Boolean).join(' ');
+    const ru = (r && r.ruling) || {};
+    const txt = [r.problem, r.advice, r.intent, r.reason, r.text, ru.reason, ru.note, ru.why].filter(Boolean).join(' ');
     return /(材料不够|身上没有|脚边也没有|被采光|采光了|下雨|天黑了|涨潮|湿柴|点不着|运气|失手|体力不支|冷却)/.test(txt)
       && !/(没有这个物品|没有对应|缺规则|做不到|不支持|无此基|缺少效果|未覆盖)/.test(txt);
   }
@@ -71,7 +74,7 @@
       const intent = String(r.intent || '').trim();
       const shortName = intent.replace(/^(我想|我要|试着|尝试|用.+?做|用.+?搭)/, '').replace(/[。，；！？].*$/, '').trim().slice(0, 20) || '待补缺行为';
       pushItem(shortName, {
-        op: /搭|建|修|盖|铺|架/.test(intent) ? 'build' : /烤|煮|晒|熏/.test(intent) ? 'make' : 'make',
+        op: /搭|建|修|盖|铺|架/.test(intent) ? 'build' : 'make',
         kind: /穿|戴|帽|衣|裙|鞋|套/.test(intent) ? 'wear' : /碗|壶|袋|篮|筒|桶/.test(intent) ? 'container' : /肉|鱼|蟹|蛋|干|饭/.test(intent) ? 'food' : 'tool',
         reason: `原话：${intent || '（无）'}${r.problem ? '｜监管指出：' + r.problem : ''}${r.advice ? '｜建议：' + r.advice : ''}`,
         source: `${r.run_id || pack.run_id || '?'} · 第 ${r.step ?? '?'} 步`,
@@ -100,9 +103,16 @@
 
   function extractJsonBlock(text) {
     const raw = String(text || '').replace(/<think>[\s\S]*?<\/think>/gi, '');
-    const m = raw.match(/```(?:json)?\s*([\s\S]*?)```/i) || raw.match(/(\{[\s\S]*\})/);
+    const blocks = [...raw.matchAll(/```(?:json)?\s*([\s\S]*?)```/gi)];
+    for (let i = blocks.length - 1; i >= 0; i--) {
+      try {
+        const parsed = JSON.parse(blocks[i][1]);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
+      } catch (_) {}
+    }
+    const m = raw.match(/(\{[\s\S]*\})/);
     if (!m) return null;
-    try { return JSON.parse(m[1]); } catch (_) { return null; }
+    try { const parsed = JSON.parse(m[1]); return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null; } catch (_) { return null; }
   }
 
   function render() {
@@ -156,7 +166,7 @@
       </div>`;
 
     $('pack-fill-btn').onclick = () => {
-      const f = Object.assign({ name: cur.name, op: cur.op, kind: cur.kind, note: cur.reason.slice(0, 120) + '（模拟设定）' }, cur.fields || {});
+      const f = Object.assign({ name: cur.name, op: cur.op, kind: cur.kind, note: String(cur.reason || '').slice(0, 120) + '（模拟设定）' }, cur.fields || {});
       if (G.OloruaDedup && typeof G.OloruaDedup.applyDraftFields === 'function') {
         G.OloruaDedup.applyDraftFields(f);
       }
@@ -180,7 +190,7 @@
   }
 
   function applyLatestReplyToForm() {
-    const msgs = G.document.querySelectorAll('#messages .bubble.assistant, #messages [data-role="assistant"], #messages > div');
+    const msgs = G.document.querySelectorAll('#messages article.assistant, #messages .bubble.assistant, #messages [data-role="assistant"], #messages > div');
     let lastJson = null;
     for (let i = msgs.length - 1; i >= 0; i--) {
       const j = extractJsonBlock(msgs[i].textContent || '');
@@ -194,6 +204,8 @@
     if (G.OloruaDedup && typeof G.OloruaDedup.applyDraftFields === 'function') {
       G.OloruaDedup.applyDraftFields(lastJson);
       if (hint) hint.textContent = '已将审查员回复里的参数一键填入下方创造区！';
+      const studio = $('studio');
+      if (studio && studio.open && typeof studio.close === 'function') studio.close();
       const target = $('dedup-step-2');
       if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
       return true;
@@ -208,8 +220,9 @@
     try {
       const text = (await file.text()).replace(/^\uFEFF/, '');
       pack = JSON.parse(text);
+      if (!pack || typeof pack !== 'object' || Array.isArray(pack)) throw Error('根节点必须是 JSON 对象');
     } catch (e) {
-      setProgress(0, '读取失败：不是合法的 JSON 文件（' + e.message + '）。');
+      setProgress(0, '读取失败：不是合法的行为包 JSON 文件（' + e.message + '）。');
       return;
     }
     await new Promise(r => setTimeout(r, 80));
@@ -246,8 +259,9 @@
       if (rs) rs.textContent = ok ? '已填入创造表单！' : '未找到可填入的 JSON 参数。';
     });
     const status = $('reply-status');
-    if (status) ideas.insertBefore(btn, status);
-    else ideas.appendChild(btn);
+    const parent = (status && status.parentElement) || composer.querySelector('.ideas:last-of-type') || composer;
+    if (status && status.parentElement === parent) parent.insertBefore(btn, status);
+    else parent.appendChild(btn);
   }
 
   function init() {
@@ -278,9 +292,10 @@
       render();
     });
     // 导出新物品数据包后自动给当前选中的行为包项打勾 ✓
-    G.addEventListener('olorua:dedup-exported', () => {
+    G.addEventListener('olorua:dedup-exported', e => {
+      const nm = e && e.detail && e.detail.name;
       const cur = state.items.find(x => x.id === state.activeId);
-      if (cur && !cur.done) {
+      if (cur && !cur.done && (!nm || cur.name === nm)) {
         cur.done = true;
         save();
         render();

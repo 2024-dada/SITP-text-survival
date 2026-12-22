@@ -35,6 +35,13 @@
     const base = String(prof.base || '').trim();
     const model = String(prof.model || '').trim();
     if (!base || !model) throw Error('请填写接口地址和模型名');
+    try {
+      const u = new URL(base);
+      const local = u.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname);
+      if ((u.protocol !== 'https:' && !local) || u.username || u.password || u.hash || u.search) throw Error();
+    } catch {
+      throw Error('接口地址须为有效的 HTTPS 地址，或本机 HTTP 地址（localhost / 127.0.0.1）');
+    }
     const provider = prof.provider || (/127\.0\.0\.1|localhost/i.test(base) ? 'ollama' : /agi\.tongji\.edu\.cn/i.test(base) ? 'tongji' : 'remote');
     const keep = !!prof.keep;
     const key = provider === 'ollama' ? '' : String(prof.key || '').trim();
@@ -77,31 +84,33 @@
     const baseEl = ids.base ? el(ids.base) : null;
     const modelEl = ids.model ? el(ids.model) : null;
     const keyEl = ids.key ? el(ids.key) : null;
-    if (provEl) {
-      provEl.value = p.provider;
-      provEl.dispatchEvent(new Event('change', { bubbles: true }));
-    }
-    if (baseEl) {
-      baseEl.value = p.base;
-      baseEl.dispatchEvent(new Event('input', { bubbles: true }));
-      baseEl.dispatchEvent(new Event('change', { bubbles: true }));
-    }
-    if (modelEl) {
-      modelEl.value = p.model;
-      modelEl.dispatchEvent(new Event('input', { bubbles: true }));
-      modelEl.dispatchEvent(new Event('change', { bubbles: true }));
-    }
     if (keyEl) {
       delete keyEl.dataset.providerPending;
       keyEl.dataset.apiProfileApplying = '1';
-      try {
+    }
+    try {
+      if (provEl) {
+        provEl.value = p.provider;
+        provEl.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      if (baseEl) {
+        baseEl.value = p.base;
+        baseEl.dispatchEvent(new Event('input', { bubbles: true }));
+        baseEl.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      if (modelEl) {
+        modelEl.value = p.model;
+        modelEl.dispatchEvent(new Event('input', { bubbles: true }));
+        modelEl.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      if (keyEl) {
         keyEl.value = p.key || '';
         keyEl.dispatchEvent(new Event('input', { bubbles: true }));
         keyEl.dispatchEvent(new Event('change', { bubbles: true }));
         keyEl.dispatchEvent(new Event('providerselected', { bubbles: true }));
-      } finally {
-        delete keyEl.dataset.apiProfileApplying;
       }
+    } finally {
+      if (keyEl) delete keyEl.dataset.apiProfileApplying;
     }
     return true;
   }
@@ -145,6 +154,8 @@
       const p = get(sel.value);
       if (applyTo(sel.value, ids)) {
         note.textContent = p && p.provider !== 'ollama' && !p.key ? `已填入 ${p.name} 的地址与模型（未记住 Key，请补填）` : `已应用 ${sel.value}`;
+      } else {
+        note.textContent = `未找到配置「${sel.value}」，可能已在主页删除。`;
       }
     });
     fill();
@@ -260,15 +271,22 @@
     provSel.addEventListener('change', syncProv);
     el('apSave').addEventListener('click', () => {
       try {
+        if (provSel.value !== 'ollama' && keyEl.dataset.providerPending === '1') {
+          msgEl.textContent = '请先在“选服务商”弹窗中确认这把 Key 的平台，再保存配置。';
+          return;
+        }
+        const savedName = nameEl.value.trim();
+        const wasKeep = keepEl.checked;
         upsert({
           name: nameEl.value,
           provider: provSel.value,
           base: baseEl.value,
           model: modelEl.value,
           key: keyEl.value,
-          keep: keepEl.checked
+          keep: wasKeep
         });
-        msgEl.textContent = `已保存配置「${nameEl.value.trim()}」。进入任意板块选择这个名字即可自动填入。`;
+        if (!wasKeep && provSel.value !== 'ollama') keyEl.value = '';
+        msgEl.textContent = `已保存配置「${savedName}」。进入任意板块选择这个名字即可自动填入。`;
         render();
       } catch (e) {
         msgEl.textContent = '保存失败：' + e.message;
@@ -276,10 +294,11 @@
     });
     if (el('apClearAll')) el('apClearAll').addEventListener('click', () => {
       if (!confirm('清空所有已保存的 API 配置（含本地记住的 Key）？')) return;
-      saveLS([]); saveSS({}); notify(); render();
+      saveLS([]); saveSS({}); keyEl.value = ''; delete keyEl.dataset.providerPending; notify(); render();
       msgEl.textContent = '已清空所有 API 配置。';
     });
     G.addEventListener('olorua:profiles-change', render);
+    G.addEventListener('storage', e => { if (e.key === LS || e.key === null) render(); });
     syncProv();
     render();
   }

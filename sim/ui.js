@@ -319,7 +319,7 @@
   function renderLessonsInfo() {
     const store = readJSON(LESSONS_KEY, {}), names = Object.keys(store);
     $('lessonsInfo').textContent = names.length ? `已存经验：${names.join('、')}` : '还没有存下的经验（跑完一局后在“复盘与反思”里让 AI 写）';
-    if (!$('lessonsView').hidden) $('lessonsView').textContent = names.map(n => `【${n}】（种子 ${store[n].seed}，${store[n].date}）\n${store[n].text}`).join('\n\n') || '（空）';
+    if (!$('lessonsView').hidden) $('lessonsView').textContent = names.map(n => { const e = store[n]; const txt = (e && typeof e === 'object') ? (e.text || '') : String(e || ''); const meta = (e && typeof e === 'object') ? `（种子 ${e.seed ?? '?'}，${e.date || ''}）` : ''; return `【${n}】${meta}\n${txt}`; }).join('\n\n') || '（空）';
   }
   function renderCompare() {
     const runs = readJSON(RUNS_KEY, []), rows = V.compareRows(runs);
@@ -420,7 +420,8 @@
         const lessons = readJSON(LESSONS_KEY, {});
         const withLessons = $('useLessons').checked ? cfg.survivors.map(x => x.ai && lessons[x.name] ? { ...x, lessons: lessons[x.name].text } : x) : cfg.survivors;
         world = E.create({ seed: cfg.seed, maxHours: cfg.maxDays * 24, survivors: withLessons });
-        localStorage.setItem(SETUP_KEY, JSON.stringify(cfg)); lastPercepts = {};
+        try { localStorage.setItem(SETUP_KEY, JSON.stringify(cfg)); } catch { }
+        lastPercepts = {};
         setResumeTarget(0); updatePauseControls();
         const carried = world.survivors.filter(s => s.lessons).map(s => s.name);
         $('setupMsg').textContent = `已新建：${world.survivors.length} 人，种子 ${world.seed}。${carried.length ? `带上了上一局反思：${carried.join('、')}。` : ''}`; autosave(); render(); renderReview();
@@ -501,12 +502,13 @@
     if ($('exportLessons')) $('exportLessons').onclick = () => {
       const lessons = readJSON(LESSONS_KEY, {});
       const keys = Object.keys(lessons);
-      if (!keys.length) { $('setupMsg').textContent = '还没有已存的反思经验可导出。'; return; }
+      if (!keys.length) { $('lessonsInfo').textContent = '还没有已存的反思经验可导出。'; return; }
       const txt = keys.map(k => `# ${k}\n${(lessons[k] && lessons[k].text) || lessons[k] || ''}`).join('\n\n');
       download(`olorua-多人反思经验-${new Date().toISOString().slice(0, 10)}.txt`, '\uFEFF' + txt + '\n', 'text/plain;charset=utf-8');
+      $('lessonsInfo').textContent = `已导出 ${keys.length} 位求生者的反思经验。`;
     };
     if ($('clearLessons')) $('clearLessons').onclick = () => {
-      if (confirm('清空所有 AI 已存的反思经验？')) { writeJSON(LESSONS_KEY, {}); renderLessonsInfo(); }
+      if (confirm('清空所有 AI 已存的反思经验？')) { try { localStorage.removeItem(LESSONS_KEY); } catch { } renderLessonsInfo(); }
     };
     renderLessonsInfo(); renderCompare(); renderReview();
     $('batchCsv').onclick = () => batchOut && download('olorua-batch-results.csv', E.toCSV(batchOut.rows), 'text/csv');

@@ -46,9 +46,9 @@
     for (let i = 0; i < (entries || []).length; i++) {
       const e = entries[i] || {};
       const k = e.k || 'step', t = String(e.t || '');
+      if (k === 'life') lifeCount++;
       if (e.environment) envNotes.push({ idx: i + 1, life: lifeCount || 1, text: e.environment });
       if (k === 'life') {
-        lifeCount++;
         const nl = t.indexOf('\n');
         const head = (nl >= 0 ? t.slice(0, nl) : t).replace(/^[═\s]+|[═\s]+$/g, '');
         const intro = nl >= 0 ? t.slice(nl + 1).trim() : '';
@@ -81,6 +81,7 @@
   }
 
   function buildHtml(st, name, rulesText) {
+    st = st || {};
     const cfg = st.cfg || {};
     const scenario = cfg.scenario || '默认情景';
     const { bodyHtml, envNotes } = renderEntries(st.entries);
@@ -130,7 +131,7 @@
   .ch-day { text-align: center; font-size: 12.5pt; font-weight: 600; color: var(--accent); letter-spacing: .16em; margin: 10mm 0 5mm; padding-bottom: 2mm; border-bottom: 1px dashed var(--line); break-after: avoid; page-break-after: avoid; }
   .st-island { margin: 3mm 0 4.5mm; text-indent: 2em; color: #463f36; font-size: 10.4pt; }
   .st-prose { margin: 0 0 4.2mm; text-indent: 2em; line-height: 1.95; color: #2b2620; font-size: 10.8pt; text-align: justify; orphans: 2; widows: 2; }
-  .st-step { margin: 0 0 5.5mm; padding: 0 0 4mm; border-bottom: 1px dotted #e3dacb; break-inside: avoid; }
+  .st-step { margin: 0 0 5.5mm; padding: 0 0 4mm; border-bottom: 1px dotted #e3dacb; break-inside: avoid; page-break-inside: avoid; }
   .st-time { font-size: 9.2pt; color: var(--soft); letter-spacing: .06em; margin-bottom: 1.8mm; font-family: system-ui, "Microsoft YaHei", sans-serif; }
   .st-step p, .st-thought { margin: 1.2mm 0; }
   .st-obs { font-size: 9.8pt; color: var(--muted); line-height: 1.7; }
@@ -153,16 +154,16 @@
   .st-final { margin: 8mm 0 4mm; padding: 5mm 6mm; border-top: 2px solid var(--accent); border-bottom: 2px solid var(--accent); text-align: center; break-inside: avoid; }
   .st-final h3 { margin: 0 0 2mm; color: var(--accent); letter-spacing: .16em; font-size: 11.5pt; }
   .st-final p { margin: 0; font-size: 10pt; color: var(--ink); }
-  .appendix { page-break-before: always; font-family: system-ui, "Microsoft YaHei", sans-serif; font-size: 9.3pt; line-height: 1.65; color: #363029; }
+  .appendix { break-before: page; page-break-before: always; font-family: system-ui, "Microsoft YaHei", sans-serif; font-size: 9.3pt; line-height: 1.65; color: #363029; }
   .appendix h2 { font-family: Georgia, "Songti SC", serif; font-size: 15pt; color: var(--accent); border-bottom: 1px solid var(--line); padding-bottom: 2mm; margin: 0 0 5mm; }
   .appendix h4 { margin: 5mm 0 2mm; color: var(--accent); font-size: 10pt; }
   .rv-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 4mm; }
   .rv-card { border: 1px solid var(--line); background: var(--card); border-radius: 4px; padding: 7px 10px; }
   .rv-card b { display: block; font-size: 8pt; color: var(--soft); font-weight: 500; }
   .rv-tbl { width: 100%; border-collapse: collapse; font-size: 8.6pt; }
-  .rv-tbl th, .rv-tbl td { border: 1px solid var(--line); padding: 5px 7px; text-align: left; vertical-align: top; }
+  .rv-tbl th, .rv-tbl td { border: 1px solid var(--line); padding: 5px 7px; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
   .rv-tbl th { background: var(--card); color: var(--accent); }
-  .rv-pre { white-space: pre-wrap; background: var(--card); border: 1px solid var(--line); padding: 8px 10px; border-radius: 4px; font-size: 8.6pt; }
+  .rv-pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--card); border: 1px solid var(--line); padding: 8px 10px; border-radius: 4px; font-size: 8.6pt; }
   @media print {
     body { background: #fff; }
     .no-print { display: none !important; }
@@ -200,14 +201,14 @@
     <h2>附录 · 实验复核资料</h2>
     <div class="rv-grid">
       <div class="rv-card"><b>求生者 / 情景</b>${esc(name)} · ${esc(scenario)}</div>
-      <div class="rv-card"><b>规则版本</b>${esc((envNotes.map(n => (String(n.text || '').match(/sim-rules-[\w.+-]+/) || [])[0]).find(Boolean)) || (G.SimRules && G.SimRules.version) || '未知')}</div>
+      <div class="rv-card"><b>规则版本</b>${esc([...new Set(envNotes.map(n => (String(n.text || '').match(/sim-rules-[\w.+-]+/) || [])[0]).filter(Boolean))].join(' / ') || (G.SimRules && G.SimRules.version) || '未知')}</div>
       <div class="rv-card"><b>日志模式</b>${cfg.logMode === 'prose' ? '散文模式（小说风）' : '固定模板（结构化）'}</div>
       <div class="rv-card"><b>种子设置</b>${cfg.autoSeed ? '随机' : esc(cfg.seed)}（${cfg.seedMode === 'vary' ? '每命换种' : '固定种子'}）</div>
       <div class="rv-card"><b>日记条目</b>${total} 条 / ${stepCnt} 步行动</div>
       <div class="rv-card"><b>状态</b>${st.finished ? '已全部结束' : '进行中 / 暂停'}</div>
       <div class="rv-card"><b>导出时间</b>${esc(new Date().toLocaleString())}</div>
     </div>
-    ${cfg.persona ? `<h4>性格特长</h4><pre class="rv-pre">${esc(cfg.persona)}${st.role ? '\n\n【求生者自述】\n' + esc(st.role) : ''}</pre>` : ''}
+    ${cfg.persona ? `<h4>性格特长</h4><pre class="rv-pre">${esc(cfg.persona)}${st.role && (!st.roleFor || st.roleFor === cfg.persona) ? '\n\n【求生者自述】\n' + esc(st.role) : ''}</pre>` : ''}
     ${rulesHtml}
     ${envHtml}
     <p style="color:#8c8273;margin-top:8mm;font-size:8.3pt">说明：本 PDF 由浏览器原生打印引擎生成，正文为可选中、可检索的矢量文本，直接用于阅读或交给研究者/AI 复核优化。如需保留浅米纸底色与标签底纹，请在打印设置中勾选“背景图形”。</p>
@@ -221,19 +222,23 @@
   function exportPdf(st, name, rulesText) {
     if (!st || !st.entries || !st.entries.length) return;
     const html = buildHtml(st, name || '阿岩', rulesText || '');
-    const win = G.open('', '_blank');
-    if (!win) {
-      // 浏览器拦截弹窗时退回下载排版好的 HTML，双击打开即可打印为 PDF
+    const downloadFallback = () => {
       const url = URL.createObjectURL(new Blob(['\uFEFF' + html], { type: 'text/html;charset=utf-8' }));
       const a = document.createElement('a');
       a.href = url; a.download = `olorua-生存日记-小说排版-${new Date().toISOString().slice(0, 10)}.html`;
       a.click(); setTimeout(() => URL.revokeObjectURL(url), 2000);
       return 'downloaded';
+    };
+    const win = G.open('', '_blank');
+    if (!win) return downloadFallback();
+    try {
+      win.document.open();
+      win.document.write(html);
+      win.document.close();
+      return 'opened';
+    } catch {
+      return downloadFallback();
     }
-    win.document.open();
-    win.document.write(html);
-    win.document.close();
-    return 'opened';
   }
 
   G.StoryPDF = { exportPdf, buildHtml, formatStep };

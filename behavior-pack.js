@@ -32,18 +32,25 @@
     const rules_tag = (st && st.entries && st.entries.map(e => (String(e && e.environment || '').match(/sim-rules-[\w.+-]+/) || [])[0]).find(Boolean))
       || (G.SimRules && G.SimRules.version) || '';
 
-    const monRecs = (G.Monitor && typeof G.Monitor.records === 'function' ? G.Monitor.records() : []).map(stripTimer);
-    const monLogs = (G.Monitor && typeof G.Monitor.logs === 'function' ? G.Monitor.logs() : []);
-    const resRecs = (G.ResourceMonitor && typeof G.ResourceMonitor.records === 'function' ? G.ResourceMonitor.records() : []).map(stripTimer);
-    const resLogs = (G.ResourceMonitor && typeof G.ResourceMonitor.logs === 'function' ? G.ResourceMonitor.logs() : []);
-    const resCats = (G.ResourceMonitor && typeof G.ResourceMonitor.categories === 'function' ? G.ResourceMonitor.categories() : []);
-
-    const matchSeed = r => seed == null || r.seed == null || r.seed === seed;
-    const jRecs = monRecs.filter(matchSeed);
-    const rRecs = resRecs.filter(matchSeed);
-
     const entries = st && Array.isArray(st.entries) ? st.entries : [];
     const talk = st && Array.isArray(st.talk) ? st.talk : [];
+    const seeds = new Set();
+    if (seed != null) seeds.add(seed);
+    for (const e of entries) {
+      const m = String((e && e.environment) || '').match(/种子\s*(-?\d+)/);
+      if (m) seeds.add(Number(m[1]));
+    }
+
+    const safeGet = fn => { try { const v = typeof fn === 'function' ? fn() : []; return Array.isArray(v) ? v : []; } catch { return []; } };
+    const monRecs = (G.Monitor ? safeGet(() => G.Monitor.records()) : []).filter(r => r && typeof r === 'object').map(stripTimer);
+    const monLogs = (G.Monitor ? safeGet(() => G.Monitor.logs()) : []).filter(x => x && typeof x === 'object');
+    const resRecs = (G.ResourceMonitor ? safeGet(() => G.ResourceMonitor.records()) : []).filter(r => r && typeof r === 'object').map(stripTimer);
+    const resLogs = (G.ResourceMonitor ? safeGet(() => G.ResourceMonitor.logs()) : []).filter(x => x && typeof x === 'object');
+    const resCats = (G.ResourceMonitor ? safeGet(() => G.ResourceMonitor.categories()) : []).filter(x => x && typeof x === 'object');
+
+    const matchSeed = r => !seeds.size || r.seed == null || seeds.has(r.seed);
+    const jRecs = monRecs.filter(matchSeed);
+    const rRecs = resRecs.filter(matchSeed);
 
     return {
       schema: 'olorua-behavior-pack-1',
@@ -74,7 +81,21 @@
       story: {
         persona: cfg.persona || '',
         results: (st && Array.isArray(st.results)) ? st.results : [],
-        entries: entries.map((e, i) => ({ idx: i + 1, k: e.k || 'step', life: e.life, t: e.t || '', environment: e.environment || '' })),
+        entries: (() => {
+          let lifeNo = 0, stepNo = 0, curSeed = seed;
+          return entries.map((e, i) => {
+            const ev = e || {};
+            if (ev.k === 'life') {
+              lifeNo++; stepNo = 0;
+              const m = String(ev.environment || '').match(/种子\s*(-?\d+)/);
+              if (m) curSeed = Number(m[1]);
+            }
+            const isStep = ev.k === 'step' || ev.k === 'prose';
+            if (isStep) stepNo++;
+            const rTag = (String(ev.environment || '').match(/sim-rules-[\w.+-]+/) || [])[0] || rules_tag;
+            return { idx: i + 1, k: ev.k || 'step', life: ev.life ?? (lifeNo || 1), run_id: curSeed != null ? 'seed-' + curSeed : run_id, sid: ev.sid || '', step: isStep ? stepNo : null, rules_tag: rTag, t: ev.t || '', environment: ev.environment || '' };
+          });
+        })(),
         talk: talk.slice(-300)
       },
       judge_monitor: {
@@ -91,7 +112,7 @@
 
   function downloadPack(opts) {
     const pack = build(opts);
-    const json = JSON.stringify(pack, null, 2);
+    const json = JSON.stringify(pack, (k, v) => k === 'timer' ? undefined : v, 2);
     const date = new Date().toISOString().slice(0, 10);
     const fname = `olorua-行为包-${pack.run_id}-${date}.json`;
     if (G.document) {

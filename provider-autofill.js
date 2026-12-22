@@ -60,21 +60,23 @@
       } catch { get('hint').textContent = '请填写有效的 HTTPS 接口地址，或本机 HTTP 地址。'; address.focus(); return; }
     }
     active = null;
-    dialog.close();
+    if (dialog.open) dialog.close();
     const cleared = !apply && !!key.dataset.providerPending;
     delete key.dataset.providerPending;
     if (cleared) { key.value = ''; key.dispatchEvent(new Event('input', { bubbles: true })); }   // 取消后通知监听方（如“记住 Key”同步删掉旧 Key）
     if (apply) {
       const next = p ? p.base : address.value.trim();
       const changed = next.replace(/\/+$/,'') !== base.value.trim().replace(/\/+$/,'');
+      const isLocal = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(?:\/|$)/i.test(next);
       base.value = next;
-      if (p && (changed || !model.value.trim() || (p.id.startsWith('moonshot') && !/^(kimi|moonshot)/i.test(model.value)))) {
-        model.value = defaults[p.id] || '';
+      if (p && defaults[p.id] && (changed || !model.value.trim() || (p.id.startsWith('moonshot') && !/^(kimi|moonshot)/i.test(model.value)))) {
+        model.value = defaults[p.id];
       }
-      if (source) source.value = p?.id === 'tongji' || /^https:\/\/agi\.tongji\.edu\.cn\//i.test(next) ? 'tongji' : 'remote';
+      if (source) source.value = p?.id === 'tongji' || /^https:\/\/agi\.tongji\.edu\.cn\//i.test(next) ? 'tongji' : isLocal ? 'ollama' : 'remote';
       button.textContent = (p?.name || '自定义') + ' · 更换';
       base.dispatchEvent(new Event('input',{bubbles:true}));
       base.dispatchEvent(new Event('change',{bubbles:true}));
+      model.dispatchEvent(new Event('input',{bubbles:true}));
       model.dispatchEvent(new Event('change',{bubbles:true}));
     }
     key.dispatchEvent(new Event('providerselected',{bubbles:true}));
@@ -106,7 +108,8 @@
     let timer;
     function open() {
       clearTimeout(timer);
-      if (active || key.disabled) return;
+      if (key.disabled) { delete key.dataset.providerPending; return; }
+      if (active || dialog.open) return;
       active = {key,base,model,button,source};
       list.value = '';
       address.value = base.value;

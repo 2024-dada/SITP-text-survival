@@ -13,8 +13,29 @@
   /* ---------- 存档：状态和暂停时的世界存进 IndexedDB，刷新页面不丢 ---------- */
   const db = (() => {
     let p = null;
-    const open = () => p || (p = new Promise((res, rej) => { const r = indexedDB.open('olorua-story-' + G.SimRules.version, 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }));
-    const tx = async (mode, fn) => { const d = await open(); return new Promise((res, rej) => { const t = d.transaction('kv', mode), q = fn(t.objectStore('kv')); const timer = setTimeout(() => rej(new Error('浏览器存储响应超时')), 10000); const finish = f => { clearTimeout(timer); f(); }; t.oncomplete = () => finish(() => res(q && q.result)); t.onerror = () => finish(() => rej(t.error || new Error('浏览器存储错误'))); t.onabort = () => finish(() => rej(t.error || new Error('浏览器存储事务被中止'))); }); };
+    const open = () => p || (p = new Promise((res, rej) => {
+      const r = indexedDB.open('olorua-story-' + G.SimRules.version, 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('kv');
+      r.onsuccess = () => {
+        const d = r.result;
+        d.onversionchange = () => { try { d.close(); } catch { } p = null; };
+        res(d);
+      };
+      r.onerror = () => { p = null; rej(r.error); };
+      r.onblocked = () => { p = null; rej(new Error('浏览器存储被其他标签页占用，请关闭多余标签页后重试')); };
+    }));
+    const tx = async (mode, fn) => {
+      const d = await open();
+      return new Promise((res, rej) => {
+        const t = d.transaction('kv', mode), q = fn(t.objectStore('kv'));
+        let done = false;
+        const finish = f => { if (done) return; done = true; clearTimeout(timer); f(); };
+        const timer = setTimeout(() => { try { t.abort(); } catch { } finish(() => rej(new Error('浏览器存储响应超时'))); }, 10000);
+        t.oncomplete = () => finish(() => res(q && q.result));
+        t.onerror = () => finish(() => rej(t.error || new Error('浏览器存储错误')));
+        t.onabort = () => finish(() => rej(t.error || new Error('浏览器存储事务被中止')));
+      });
+    };
     return { get: k => tx('readonly', s => s.get(k)), set: (k, v) => tx('readwrite', s => s.put(v, k)), del: k => tx('readwrite', s => s.delete(k)) };
   })();
 
@@ -48,6 +69,8 @@
     const r = 'i';
     o.i = { same: $(r + 'Same').checked, base: $(r + 'Base').value.trim(), model: $(r + 'Model').value.trim(), think: $(r + 'Think').checked, key: $('keepKeys').checked && !$(r + 'Key').dataset.providerPending ? $(r + 'Key').value.trim() : '' };
     o.iOn = $('iOn').checked; o.iEvery = +$('iEvery').value || 6; o.keep = $('keepKeys').checked; o.free = $('freeform').checked;
+    if ($('allowCreate')) o.allowCreate = $('allowCreate').checked;
+    if ($('stLogMode')) o.logMode = $('stLogMode').value === 'prose' ? 'prose' : 'template';
     try { localStorage.setItem(LSK, JSON.stringify(o)); } catch { }
   }
   function initAgents() {
@@ -56,6 +79,8 @@
     if (o.iOn === false) $('iOn').checked = false;
     if (o.iEvery) $('iEvery').value = o.iEvery;
     if (o.free === false) $('freeform').checked = false;
+    if (typeof o.allowCreate === 'boolean' && $('allowCreate')) $('allowCreate').checked = o.allowCreate;
+    if ((o.logMode === 'prose' || o.logMode === 'template') && $('stLogMode')) $('stLogMode').value = o.logMode;
     {
       const r = 'i';
       const a = o[r] || {}, prov = $(r + 'Provider');
@@ -80,7 +105,7 @@
     $('iOn').addEventListener('change', syncIsland);
     $('iSame').addEventListener('change', syncIsland);
     syncIsland();
-    for (const id of ['keepKeys', 'iOn', 'iEvery', 'freeform']) $(id).addEventListener('change', saveAgents);
+    for (const id of ['keepKeys', 'iOn', 'iEvery', 'freeform', 'allowCreate', 'stLogMode']) { const node = $(id); if (node) node.addEventListener('change', saveAgents); }
   }
   async function testAgent(r) {
     const c = agentConn(r), msg = $(r + 'Msg');
@@ -319,8 +344,9 @@
       const inv = (sec['随身物品'] || '').trim();
       if (prose) {
         const text = proseStep(d, sec, see, foot, inv);
+        const fClean = cleanEnd(normProse(foot));
         st.last.see = see || st.last.see;
-        st.last.foot = foot;
+        st.last.foot = isEmptyHint(fClean) ? '' : foot;
         st.last.inv = inv;
         st.open = push('prose', text);
         continue;
@@ -702,7 +728,7 @@
       box.scrollTop = box.scrollHeight;
     };
     if (!$('story')) return;
-    st = upgrade(await db.get('state').catch(() => null) || null);
+    st = upgrade(await db.get('state').catch(e => { saveWarned = true; saveWarnMsg = '⚠ 读取存档失败（' + ((e && e.message) || '存储不可用') + '）。'; return null; }) || null);
     if (st && st.v !== 1) st = null;
     initAgents();
     $('curve').addEventListener('mousemove', curveHover);
@@ -723,11 +749,15 @@
     $('mapOpen').onclick = () => G.dispatchEvent(new Event('story-locate'));
     $('stStart').onclick = async () => {
       if (running) return;
+      const c = G.MultiUI && G.MultiUI.conn();
+      if (!c) { setStatus(G.MultiUI && G.MultiUI.isLocal() ? '请先填模型名（如 qwen3-olorua）。' : '请先填好模型和 API Key。'); return; }
+      const ic = agentConn('i');
+      if ($('iOn').checked && ic === undefined) { $('islandSettings').open = true; setStatus('岛屿的连接没填好（或勾选“和求生者用同一个连接”，或关掉岛屿 AI）。'); return; }
       if (st && !st.finished && st.entries.length && !confirm('当前故事还没结束。重新开始会清掉它（已导出的文件不受影响）。继续？')) return;
       $('stStart').disabled = true;
       st = newState(readCfg()); world = null; percepts.clear(); lastPercept = '';
       showMap(null);
-      await db.del('world').catch(() => { });
+      await db.del('world').catch(e => setStatus('提示：清理旧世界存档失败：' + (e.message || e)));
       paintAll(); paintTalkAll(); drawCurve(); paintLives(); ui(); loop();
     };
     $('stPause').onclick = () => { if (running) { pauseReq = true; ui(); setStatus('正在停下……（等这一步想完）'); } };
@@ -741,7 +771,9 @@
       st = null; world = null; percepts.clear(); lastPercept = '';
       saveWarned = false; saveWarnMsg = '';
       showMap(null);
-      await db.del('state').catch(() => { }); await db.del('world').catch(() => { });
+      await db.del('state').catch(e => setStatus('提示：清理状态存档失败：' + (e.message || e)));
+      await db.del('world').catch(e => setStatus('提示：清理世界存档失败：' + (e.message || e)));
+      if ($('behaviorPackMsg')) $('behaviorPackMsg').textContent = '';
       if (G.WeatherMonitor && typeof G.WeatherMonitor.reset === 'function') G.WeatherMonitor.reset();
       if (SR() && typeof SR().clearAll === 'function') SR().clearAll();
       if (G.Monitor && typeof G.Monitor.clearAll === 'function') G.Monitor.clearAll();

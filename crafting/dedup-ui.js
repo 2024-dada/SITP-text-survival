@@ -240,35 +240,45 @@
   }
   function applyDraftFields(obj) {
     if (!obj || typeof obj !== 'object') return false;
-    const set = (id, v) => { const e = $(id); if (e && v != null && v !== '') e.value = String(v); };
+    const set = (id, v) => {
+      const e = $(id);
+      if (!e || v == null) return;
+      const s = String(v);
+      if (e.tagName === 'SELECT') {
+        if ([...e.options].some(o => o.value === s)) e.value = s;
+      } else e.value = s;
+    };
     const name = obj.name || obj.物品名称 || obj.名称 || '';
-    if (name) { set('dedup-name', name); set('dedup-query', name); }
-    const op = obj.op || obj.效果类型;
-    if (op) { set('dedup-op', op); setPrefix(op, !idNumDirty); }
-    set('dedup-kind', obj.kind || obj.物品种类 || obj.种类);
-    set('dedup-unit', obj.unit || obj.单位);
-    set('dedup-L', obj.L ?? obj.容量);
-    set('dedup-kcal', obj.kcal ?? obj.热量);
-    set('dedup-kg', obj.kg ?? obj.质量);
-    set('dedup-use-kind', obj.use_kind || obj.useKind);
-    set('dedup-struct', obj.struct || obj.设施);
-    if (obj.in != null || obj.原料 != null) set('dedup-in', formatPairs(obj.in ?? obj.原料));
-    if (obj.out != null || obj.产出 != null) set('dedup-out', formatPairs(obj.out ?? obj.产出));
-    if (obj.tools != null || obj.工具 != null) {
-      const t = obj.tools ?? obj.工具;
-      set('dedup-tools', Array.isArray(t) ? t.join(', ') : String(t));
-    }
-    if (obj.needs != null || obj.条件 != null) {
-      const n = obj.needs ?? obj.条件;
-      set('dedup-needs', Array.isArray(n) ? (n[0] || '') : String(n));
-    }
-    set('dedup-hours', obj.hours ?? obj.耗时);
-    set('dedup-met', obj.met ?? obj.MET);
-    set('dedup-success', obj.success ?? obj.成功率);
-    set('dedup-injury', obj.injury ?? obj.受伤率);
-    set('dedup-note', obj.note || obj.说明);
-    set('dedup-vs', obj.vs || obj.区别);
+    const itemDef = (name && obj.item && typeof obj.item === 'object' && obj.item[name]) || {};
+    const op = obj.op || obj.效果类型 || 'make';
+    set('dedup-name', name);
+    set('dedup-query', name);
+    set('dedup-op', op);
+    idNumDirty = false;
+    setPrefix(op, true);
+    const itemKind = itemDef.kind || (op !== 'use' ? (obj.kind || obj.物品种类 || obj.种类) : '') || '';
+    const useKind = op === 'use' ? (obj.kind || obj.use_kind || obj.useKind || '') : (obj.use_kind || obj.useKind || '');
+    set('dedup-kind', itemKind || 'tool');
+    set('dedup-unit', itemDef.unit || obj.unit || obj.单位 || '个');
+    set('dedup-L', itemDef.L ?? obj.L ?? obj.容量 ?? '');
+    set('dedup-kcal', itemDef.kcal ?? obj.kcal ?? obj.热量 ?? '');
+    set('dedup-kg', itemDef.kg ?? obj.kg ?? obj.质量 ?? '');
+    set('dedup-use-kind', useKind);
+    set('dedup-struct', obj.struct || obj.设施 || '');
+    set('dedup-in', formatPairs(obj.in ?? obj.原料));
+    set('dedup-out', formatPairs(obj.out ?? obj.产出));
+    const t = obj.tools ?? obj.工具;
+    set('dedup-tools', t == null ? '' : (Array.isArray(t) ? t.join(', ') : String(t)));
+    const n = obj.needs ?? obj.条件;
+    set('dedup-needs', n == null ? '' : (Array.isArray(n) ? (n[0] || '') : String(n)));
+    set('dedup-hours', obj.hours ?? obj.耗时 ?? '0.5');
+    set('dedup-met', obj.met ?? obj.MET ?? '2.5');
+    set('dedup-success', obj.success ?? obj.成功率 ?? '0.8');
+    set('dedup-injury', obj.injury ?? obj.受伤率 ?? '0');
+    set('dedup-note', obj.note || obj.说明 || '');
+    set('dedup-vs', obj.vs || obj.区别 || '');
     window.__dedupLastExport = null;
+    window.__dedupLastCheck = null;
     saveDraft();
     return true;
   }
@@ -310,7 +320,9 @@
     on('dedup-export', doExport);
     on('dedup-download-candidate', () => {
       const pkg = window.__dedupLastExport || { candidate: buildBatch() };
-      download('olorua-dedup-candidate-' + (pkg.candidate.entries[0].id) + '.json', JSON.stringify(pkg, null, 2), 'application/json');
+      const ent = pkg.candidate.entries[0];
+      download('olorua-dedup-candidate-' + ent.id + '.json', JSON.stringify(pkg, null, 2), 'application/json');
+      try { window.dispatchEvent(new CustomEvent('olorua:dedup-exported', { detail: { name: ent.name, id: ent.id } })); } catch (_) {}
     });
     on('dedup-copy-code', () => {
       const pkg = window.__dedupLastExport || { effects_code: effectsCode(buildBatch()) };
@@ -324,6 +336,7 @@
     if (flow) flow.addEventListener('change', e => {
       if (e.target && e.target.matches && e.target.matches('input, select, textarea')) {
         window.__dedupLastExport = null;
+        window.__dedupLastCheck = null;
         saveDraft();
       }
     });

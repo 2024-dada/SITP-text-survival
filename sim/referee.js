@@ -651,7 +651,15 @@
         if (n > 0) {
           const EFc = G.SimEffects, A = EFc && EFc.ANIMALS[t.rid], hr = R.HARVEST[t.rid];
           // 12-20 修：鸟套/羊套的 rid（R08/R04）在 R.HARVEST 里没有条目，以前直接取 .yield 会抛 TypeError，整局中断
-          if (A) { t.hold -= n; for (const [k, a] of Object.entries(A.out)) s.inventory[k] = (s.inventory[k] || 0) + a * n; }
+          if (A) {
+            t.hold -= n;
+            s.stats.harvested[t.rid] = (s.stats.harvested[t.rid] || 0) + n;
+            for (const [k, a] of Object.entries(A.out)) {
+              if (R.ITEMS[k]) s.inventory[k] = (s.inventory[k] || 0) + a * n;
+              else if (EFc.ITEMS && EFc.ITEMS[k] && EFc.ITEMS[k].kind === 'food') s.inventory[k] = (s.inventory[k] || 0) + a * n;
+              else s.crafted[k] = (s.crafted[k] || 0) + a * n;
+            }
+          }
           else if (hr) { const item = R.RESOURCE_ITEM[t.rid], q = n * hr.yield; t.hold -= n; s.inventory[item] = (s.inventory[item] || 0) + q; s.stats.harvested[t.rid] = (s.stats.harvested[t.rid] || 0) + q; }
           else t.hold -= n;
         }
@@ -750,7 +758,7 @@
         const S = EF.STRUCTS[b.struct];
         if (S.effect === 'trap') { st.site = env.siteFor ? env.siteFor(S.rid) : null; if (!st.site) return { err: `这附近没有${EF.ANIMALS[S.rid] ? EF.ANIMALS[S.rid].name : R.HARVEST[S.rid].label}，放在这里抓不到东西`, code: 'resource', key: 'absent' }; }
         if (S.effect === 'fire' && (b.in.wood || 0) > 0 && woodWet > H_WET()) return { err: '身上的柴是湿的（淋过雨或从潮湿处捡的），点不着；先晒干或在火边烤干', code: 'condition', key: 'wet_wood' };
-        if (S.effect === 'fire') st.fuel = (b.in.wood || 0) * times;
+        if (S.effect === 'fire') st.fuel = Math.min(S.fuel_max || H('fire_fuel_max'), (b.in.wood || 0) * times);
         addIn();
         SR.state(step, 'structure', '设施', b.struct, '新建设施', 0, 1, '座', b.struct);
         if (S.effect === 'fire') SR.state(step, 'fire', b.struct, 'fuel', '火堆燃料', 0, st.fuel, 'kg', '按柴量计');
@@ -762,10 +770,11 @@
       if (b.op === 'use') {
         const cap = capacityL(cr);
         if (b.kind === 'fuel') {
+          const f = fireNear(world, s.pos);
+          if (!f) return { err: '身边没有正在烧的火', code: 'condition', key: 'fire' };
           st.wood = (b.fuel_kg != null ? b.fuel_kg : (b.in.wood || 0)) * times;
           addIn();
-          const f = fireNear(world, s.pos);
-          if (f) SR.state(step, 'fire', f.name, 'fuel', '火堆燃料', f.fuel || 0, Math.min(f.fuel_max || H('fire_fuel_max'), (f.fuel || 0) + st.wood), 'kg');
+          SR.state(step, 'fire', f.name, 'fuel', '火堆燃料', f.fuel || 0, Math.min(f.fuel_max || H('fire_fuel_max'), (f.fuel || 0) + st.wood), 'kg');
           if (b.fuel_kg != null) SR.ev(step, 'fuel', { wood: st.wood, names: Object.keys(b.in).map(itemLabel) });
           else SR.ev(step, 'fuel', { wood: st.wood });
           return { st, step, bit: b.fuel_kg != null ? `把${Object.keys(b.in).map(itemLabel).join('、')}丢进火里当柴（约${+st.wood.toFixed(2)}kg）` : `往火里添了${st.wood}kg柴`, commit: useIn };
@@ -983,6 +992,7 @@
       }
       if (!list[i].filled && !list[i].auto) { list[i].filled = true; if (fill(b0, list[i].times, i)) { i--; continue; } }
       const { id, times } = list[i], b = EF.BY_ID[id];
+      if (!b) continue;
       const limit = H('hours_max');
       const hv = b.op === 'eat' ? null : vr('h' + i);
       let hrs = b.op === 'eat' ? 0 : q4(b.hours * times * hv);
@@ -1116,8 +1126,11 @@
       } else if (b.op === 'hunt') {
         const A = st.trapped ? EF.TRAPPED_GOAT : EF.ANIMALS[b.rid], site = I.sites.find(x => x.id === st.site), pool = site && site.pools.find(a => a.resource === b.rid);
         if (st.trapped && !(world.goat_trap && world.goat_trap.id === st.trapped)) continue;   // 宰之前羊已经挣脱跑了
-        if (pool && pool.amount >= 1 - 1e-9) { pool.amount -= 1; I.ledger.harvest[b.rid] = (I.ledger.harvest[b.rid] || 0) + 1; s.stats.harvested[b.rid] = (s.stats.harvested[b.rid] || 0) + 1; for (const [k, a] of Object.entries(A.out)) give(k, a); }
-        if (st.trapped) { world.goat_trap = null; if (G.IslandModel) G.IslandModel.event(I, `${s.name}宰了被卡住的山羊（${st.trapped}）`); }
+        if (pool && pool.amount >= 1 - 1e-9) {
+          pool.amount -= 1; I.ledger.harvest[b.rid] = (I.ledger.harvest[b.rid] || 0) + 1; s.stats.harvested[b.rid] = (s.stats.harvested[b.rid] || 0) + 1;
+          for (const [k, a] of Object.entries(A.out)) give(k, a);
+          if (st.trapped) { world.goat_trap = null; if (G.IslandModel) G.IslandModel.event(I, `${s.name}宰了被卡住的山羊（${st.trapped}）`); }
+        }
       } else if (b.op === 'water') drink(st.water || 0);
     }
     const cap = capacityL(s.crafted); if ((s.water_L || 0) > cap) s.water_L = cap; if (!(s.water_L > 1e-9)) delete s.water_L;

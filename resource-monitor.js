@@ -21,26 +21,30 @@
   if (cfg.tab !== 'catalog') cfg.tab = 'audit';
   let key = cfg.keep ? String(load(LS_KEY, '') || '') : '';
   const cache = load(LS_CACHE, {});
-  const logs = [], logMap = new WeakMap(), recs = [], queue = [], prevSnap = new Map();
+  let logMap = new WeakMap();
+  const logs = [], recs = [], queue = [], prevSnap = new Map();
   let categories = [];   // AI 维护的大类列表：[{ id: 'C1', name: '基础资源', items: { [key]: { name, desc } } }]
   let latestSnap = null, seq = 0, pick = 0, busy = false, catBusy = false, calls = 0, tokens = 0, el = null, saveTimer = 0, gen = 0, isOpen = false;
 
   function saveDataNow() {
     clearTimeout(saveTimer); saveTimer = 0;
     try {
-      const keepLogs = logs.map(lg => ({ id: lg.id, seed: lg.seed, tag: lg.tag, at: lg.at, obj: false }));
+      let keepLogs = logs.map(lg => ({ id: lg.id, seed: lg.seed, tag: lg.tag, run_id: lg.run_id || (lg.seed != null ? 'seed-' + lg.seed : ''), at: lg.at, obj: false }));
       let slice = recs.slice(-300);
       let prevArr = [...prevSnap.entries()].slice(-10);
       let keepCats = categories;
-      for (let attempt = 0; attempt < 16; attempt++) {
+      let keepLatest = latestSnap;
+      for (let attempt = 0; attempt < 24; attempt++) {
         try {
-          if (G.localStorage) G.localStorage.setItem(LS_DATA, JSON.stringify({ logs: keepLogs, recs: slice, seq, pick, calls, tokens, latestSnap, prevSnaps: prevArr, categories: keepCats }));
+          if (G.localStorage) G.localStorage.setItem(LS_DATA, JSON.stringify({ logs: keepLogs, recs: slice, seq, pick, calls, tokens, latestSnap: keepLatest, prevSnaps: prevArr, categories: keepCats }));
           break;
         } catch {
           if (slice.length > 0) slice = slice.slice(Math.ceil(slice.length / 2));
           else if (prevArr.length > 0) prevArr = [];
           else if (keepCats.some(c => Object.keys(c.items || {}).length > 0)) keepCats = keepCats.map(c => ({ id: c.id, name: c.name, items: {} }));
           else if (keepCats.length > 0) keepCats = [];
+          else if (keepLatest) keepLatest = null;
+          else if (keepLogs.length > 1) keepLogs = keepLogs.slice(Math.ceil(keepLogs.length / 2));
           else break;
         }
       }
@@ -61,7 +65,7 @@
   }
   function clearAll() {
     gen++;
-    recs.splice(0); queue.splice(0); logs.splice(0); prevSnap.clear();
+    recs.splice(0); queue.splice(0); logs.splice(0); logMap = new WeakMap(); prevSnap.clear();
     categories = []; latestSnap = null; pick = 0; seq = 0; calls = 0; tokens = 0;
     clearTimeout(saveTimer); saveTimer = 0;
     del(LS_DATA);
@@ -193,6 +197,11 @@
         }
       }
     }
+    if (validKeys) {
+      for (const c of byId.values()) {
+        for (const k of Object.keys(c.items)) if (!validKeys.has(k)) delete c.items[k];
+      }
+    }
     categories = [...byId.values()].filter(c => Object.keys(c.items).length > 0);
     categories.sort((a, b) => a.id.localeCompare(b.id, 'zh-CN', { numeric: true }));
   }
@@ -218,17 +227,20 @@
   function snapKey(d) { return (d.world ? 'w' + logOf(d) : 's' + d.seed) + ':' + d.sid; }
   function logOf(d) {
     const isObj = !!(d.world && typeof d.world === 'object');
+    const tag = d.rules_tag || d.tag || '';
+    const run_id = d.run_id || (d.seed != null ? 'seed-' + d.seed : '');
     let lg = isObj ? logMap.get(d.world) : logs.find(x => !x.obj && x.seed === d.seed);
     if (!lg && isObj) {
-      lg = [...logs].reverse().find(x => !x.obj && x.seed === d.seed && (x.tag || '') === (d.tag || ''));
+      lg = [...logs].reverse().find(x => !x.obj && x.seed === d.seed && (x.tag || '') === tag);
       if (lg) { lg.obj = true; logMap.set(d.world, lg); }
     }
     if (!lg) {
-      lg = { id: logs.length ? Math.max(...logs.map(x => x.id)) + 1 : 1, seed: d.seed, tag: d.tag || '', at: new Date().toLocaleString(), obj: isObj };
+      lg = { id: logs.length ? Math.max(...logs.map(x => x.id)) + 1 : 1, seed: d.seed, run_id, tag, at: new Date().toLocaleString(), obj: isObj };
       logs.push(lg);
       if (isObj) logMap.set(d.world, lg);
     }
-    if (d.tag) lg.tag = d.tag;
+    if (tag) lg.tag = tag;
+    if (run_id && !lg.run_id) lg.run_id = run_id;
     return lg.id;
   }
 
@@ -359,6 +371,7 @@
         if (el && el.catMsg) el.catMsg.textContent = `已归类为 ${categories.length} 个大类。`;
       } else if (el && el.catMsg) el.catMsg.textContent = 'AI 返回格式不对，请重试。';
     } catch (err) {
+      if (myGen !== gen) return;
       if (el && el.catMsg) el.catMsg.textContent = '归类失败：' + String(err.message || err).slice(0, 100);
     } finally {
       catBusy = false;
@@ -474,6 +487,7 @@
   #resTab .n{margin:0 0 0 4px}
   #resPanel{top:10px;bottom:10px;left:10px;width:min(390px,calc(100% - 20px));overflow:auto}
   #resPanel .rh{position:sticky;top:0;z-index:1;background:var(--card)}
+  #resPanel .list,#resPanel .catList{min-height:96px}
   #resPanel button{min-height:34px}
 }
 @media(max-width:1100px){
@@ -539,7 +553,7 @@
     f('key').addEventListener('providerselected', store);
     f('prov').addEventListener('change', () => { const v = PROV[f('prov').value]; if (v) { f('base').value = v[0]; f('model').value = v[1]; } store(); });
     for (const k of ['on', 'keep', 'onlyBad', 'base', 'model', 'key']) f(k).addEventListener('change', () => { store(); paint(); });
-    f('log').addEventListener('change', () => { pick = +f('log').value || 0; saveData(); paint(); });
+    f('log').addEventListener('change', () => { const lastId = logs.length ? logs[logs.length - 1].id : 0; pick = +f('log').value === lastId ? 0 : (+f('log').value || 0); saveData(); paint(); });
 
     p.addEventListener('click', async e => {
       const tb = e.target && e.target.closest && e.target.closest('[data-tab]');
@@ -583,7 +597,11 @@
 
   function setOpen(v, remember = true) {
     isOpen = !!v;
-    if (remember && !window.matchMedia('(max-width:1299px)').matches) { cfg.open = isOpen; save(LS_CFG, cfg); }
+    const isNarrow = window.matchMedia('(max-width:1299px)').matches;
+    if (isOpen && isNarrow && G.Monitor && typeof G.Monitor.open === 'function') {
+      try { G.Monitor.open(false, false); } catch { }
+    }
+    if (remember && !isNarrow) { cfg.open = isOpen; save(LS_CFG, cfg); }
     if (!el) return;
     el.p.hidden = !isOpen;
     el.tab.hidden = isOpen;

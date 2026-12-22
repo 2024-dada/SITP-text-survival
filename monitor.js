@@ -19,7 +19,8 @@
   const cfg = Object.assign({ open: true, on: true, base: PROV.tongji[0], model: PROV.tongji[1], fixed: true, free: true, onlyBad: false, keep: false }, load(LS, {}));
   let key = ''; try { key = cfg.keep ? (localStorage.getItem(LSK) || '') : ''; } catch { }
   const cache = load(LSV, {});
-  const recs = [], queue = [], logs = [], logMap = new WeakMap();
+  let logMap = new WeakMap();
+  const recs = [], queue = [], logs = [];
   let pick = 0;   // 选中的生存日志编号；0 = 跟着最新的一局
   let busy = false, seq = 0, calls = 0, tokens = 0, el = null, saveTimer = 0, gen = 0;
   function slimRec(r) {
@@ -53,7 +54,7 @@
   function clearAll() {
     gen++;
     for (const r of recs) clearTimeout(r.timer);
-    recs.splice(0); queue.splice(0); logs.splice(0);
+    recs.splice(0); queue.splice(0); logs.splice(0); logMap = new WeakMap();
     pick = 0; seq = 0; calls = 0; tokens = 0;
     clearTimeout(saveTimer); saveTimer = 0;
     try { localStorage.removeItem(LSD); } catch { }
@@ -91,7 +92,8 @@
     return '';
   }
   function caseText(r) {
-    const L = [`【要检查的】${r.type === 'fixed' ? '固定动作翻译' : '自由做法裁决'}${r.fromLibrary ? '（做法库里已有的旧裁决，本次直接沿用）' : ''}`, `【时间】${when(r.hour)}　【求生者】${r.who || ''}`];
+    const stepNo = r.step != null && isFinite(r.step) ? r.step : '?';
+    const L = [`【索引】run_id=${r.run_id || (r.seed != null ? 'seed-' + r.seed : '?')} / sid=${r.sid || '?'} / step=${stepNo} / rules_tag=${r.rules_tag || r.tag || '?'}`, `【要检查的】${r.type === 'fixed' ? '固定动作翻译' : '自由做法裁决'}${r.fromLibrary ? '（做法库里已有的旧裁决，本次直接沿用）' : ''}`, `【时间】${when(r.hour)}　【求生者】${r.who || ''}`];
     if (r.view) L.push('【求生者此刻看到的】\n' + String(r.view).slice(0, 2600));
     L.push('【求生者想做】' + (r.intent || ''));
     if (r.thought) L.push('【求生者的想法】' + String(r.thought).slice(0, 300));
@@ -123,16 +125,17 @@
   /* 一局 = 一个岛屿世界对象（刷新页面后续跑算新的一段，种子相同）。没有世界对象时按种子分。 */
   function logOf(d) {
     const isObj = !!(d.world && typeof d.world === 'object');
+    const tag = d.rules_tag || d.tag || '';
     let lg = isObj ? logMap.get(d.world) : logs.find(x => !x.obj && x.seed === d.seed);
     if (!lg && isObj) {
-      lg = [...logs].reverse().find(x => !x.obj && x.seed === d.seed && (x.tag || '') === (d.tag || ''));
+      lg = [...logs].reverse().find(x => !x.obj && x.seed === d.seed && (x.tag || '') === tag);
       if (lg) { lg.obj = true; logMap.set(d.world, lg); }
     }
     if (!lg) {
-      lg = { id: logs.length ? Math.max(...logs.map(x => x.id)) + 1 : 1, seed: d.seed, tag: d.tag || '', at: new Date().toLocaleString(), first: d.hour, obj: isObj };
+      lg = { id: logs.length ? Math.max(...logs.map(x => x.id)) + 1 : 1, seed: d.seed, tag, at: new Date().toLocaleString(), first: d.hour, obj: isObj };
       logs.push(lg); if (isObj) logMap.set(d.world, lg);
     }
-    if (d.tag) lg.tag = d.tag;
+    if (tag) lg.tag = tag;
     return lg.id;
   }
   const isBad = r => r.status === 'doubt' || r.status === 'wrong';
@@ -357,7 +360,11 @@
   }
   function setOpen(value, remember = true) {
     const open = !!value;
-    if (remember && !window.matchMedia('(max-width:1299px)').matches) {
+    const isNarrow = window.matchMedia('(max-width:1299px)').matches;
+    if (open && isNarrow && G.ResourceMonitor && typeof G.ResourceMonitor.open === 'function') {
+      try { G.ResourceMonitor.open(false, false); } catch { }
+    }
+    if (remember && !isNarrow) {
       cfg.open = open;
       save(LS, cfg);
     }

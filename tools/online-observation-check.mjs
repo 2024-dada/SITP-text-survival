@@ -5,20 +5,18 @@ import { spawn } from 'node:child_process';
 import { mkdtempSync, existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const chrome = [process.env.CHROME, 'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/google-chrome'].filter(Boolean).find(p => existsSync(p));
 if (!chrome) { console.error('未找到 Chrome/Edge（可用环境变量 CHROME 指定浏览器路径）'); process.exit(2); }
 const BASE = process.env.LAB_BASE || 'https://2024-dada.github.io/SITP-text-survival';
 /* 每页检查的关键元素 id 与就绪标志集中列在这里；页面改了 id 要同步改这里（浏览器检查一跑就能发现）。 */
 const PAGES = [
   { path: '/', name: '主页', ids: ['apiProfilesCard', 'apName', 'apSave', 'start'], ready: 'window.ApiProfiles' },
-  { path: '/multi.html', name: '单局观察', ids: ['setup', 'seed', 'addSurvivor', 'survivorRows', 'apiKey', 'exportLessons'], ready: 'window.SimEngine' },
-  { path: '/story.html', name: '生存日记', ids: ['trainConn', 'modelName', 'apiKey', 'stLogMode', 'stExportPdf'], ready: 'document.readyState === "complete"' },
-  { path: '/batch.html', name: '批量跑局', ids: ['trainConn', 'batchRun', 'brEstimate', 'apiKey', 'brPersona'], ready: 'window.SimBatchRun' },
+  { path: '/multi.html', name: '单局观察', ids: ['setup', 'seed', 'addSurvivor', 'survivorRows', 'apiKey', 'exportLessons'], ready: 'window.SimEngine && window.OloruaPreflight' },
+  { path: '/story.html', name: '生存日记', ids: ['trainConn', 'modelName', 'apiKey', 'stLogMode', 'stExportPdf', 'allowCreate', 'exportBehaviorPack'], ready: 'document.readyState === "complete" && window.BehaviorPack && window.OloruaPreflight' },
+  { path: '/batch.html', name: '批量跑局', ids: ['trainConn', 'batchRun', 'brEstimate', 'apiKey', 'brPersona'], ready: 'window.SimBatchRun && window.OloruaPreflight' },
   { path: '/rules.html', name: '规则说明', ids: ['tldr', 'ver', 'actTable'], ready: 'document.readyState === "complete"' },
-  { path: '/crafting/', name: 'Crafting', ids: ['hero-title', 'tour', 'begin-tour', 'skip-tour', 'finish-tour', 'step-1', 'judge-api-key', 'survivor-api-key', 'dedup-flow', 'dedup-search', 'dedup-check', 'dedup-export'], ready: 'window.LabCore && window.LabAI && window.LabReport && window.OloruaDedup' }
+  { path: '/crafting/', name: 'Crafting', ids: ['hero-title', 'tour', 'begin-tour', 'skip-tour', 'finish-tour', 'step-1', 'pack-flow', 'pack-parse-btn', 'judge-api-key', 'survivor-api-key', 'dedup-flow', 'dedup-search', 'dedup-check', 'dedup-export'], ready: 'window.LabCore && window.LabAI && window.LabReport && window.OloruaDedup && window.OloruaPack' }
 ];
 const profile = mkdtempSync(path.join(tmpdir(), 'olorua-online-'));
 const child = spawn(chrome, ['--headless=new', '--disable-gpu', '--no-sandbox', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });

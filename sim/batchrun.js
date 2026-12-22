@@ -154,7 +154,7 @@
     if (!running) $('brStatus').textContent = `批次 ${exp.id}（规则 ${exp.rules_version}）：已完成 ${done}/${exp.jobs.length} 局${done === exp.jobs.length ? '。' : '，点“继续”接着跑。'}`;
     const rows = exp.rows.slice().sort((a, b) => a.seed - b.seed);
     $('brTable').innerHTML = (sm ? `<p class="hint">已完成 ${sm.n} 局：活到上限 ${sm.survived} 局；平均存活 ${sm.mean_survived_h} 小时，平均喝水 ${sm.mean_water_L} L，平均吃进 ${sm.mean_kcal} 千卡；死因 ${V().esc(sm.deaths)}；模型调用 ${sm.calls} 次。</p>` : '')
-      + `<div class="tlWrap"><table class="review"><thead><tr><th>种子</th><th>存活小时</th><th>结局</th><th>喝水 L</th><th>千卡</th><th>动作/失败</th><th>改用规则</th><th>模型调用</th><th>参数</th><th>用途</th></tr></thead><tbody>${rows.map(r => `<tr><td>${r.seed}</td><td>${r.survived_h}</td><td>${V().esc(r.death)}</td><td>${r.water_in_L}</td><td>${r.kcal_in}</td><td>${r.actions}/${r.failed}</td><td>${r.fallback}</td><td>${r.calls}</td><td class="small">${V().esc(r.params || '默认')}</td><td>${r.held_out || '训练'}</td></tr>`).join('')}</tbody></table></div>`;
+      + (rows.length ? `<div class="tlWrap"><table class="review"><thead><tr><th>种子</th><th>存活小时</th><th>结局</th><th>喝水 L</th><th>千卡</th><th>动作/失败</th><th>改用规则</th><th>模型调用</th><th>参数</th><th>用途</th></tr></thead><tbody>${rows.map(r => `<tr><td>${r.seed}</td><td>${r.survived_h}</td><td>${V().esc(r.death)}</td><td>${r.water_in_L}</td><td>${r.kcal_in}</td><td>${r.actions}/${r.failed}</td><td>${r.fallback}</td><td>${r.calls}</td><td class="small">${V().esc(r.params || '默认')}</td><td>${r.held_out || '训练'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="hint">尚未完成任何局。</p>');
   }
   const V = () => G.SimReview;
   async function loop() {
@@ -190,9 +190,11 @@
     if ($('brParamInfo') && G.SimParams) $('brParamInfo').innerHTML = '<ul>' + Object.values(G.SimParams.KEYS).map(d => `<li><b>${V().esc(d.label)}</b>：${d.range.join('–')}${d.width ? `（上限＝下限+${d.width}）` : '倍'}。${V().esc(d.note)}</li>`).join('') + '</ul><p>不勾选时完全按 ' + V().esc(G.SimRules.version) + ' 默认值（身体模型 v1 原样计算，出汗量 ×1、椰水量 ×1、采集成功率 ×1，嫩椰比例 0.2–0.8 由各地点按种子抽）。每局抽到的参数显示在汇总表的“参数”列，并写进决策记录和导出样本的 meta.params。</p>';
     $('brMode').onchange = () => { $('brTopWrap').hidden = $('brMode').value !== 'top'; };
     $('brStart').onclick = () => {
+      const cfg = readCfg();
+      if (!cfg.seeds.length) { $('brStatus').textContent = '种子列表是空的，例如填 1-70。'; return; }
+      if (!G.MultiUI || !G.MultiUI.conn()) { $('brStatus').textContent = '请先在上面“1 模型连接”里填好模型（本地 Ollama 不用 Key）。'; return; }
       if (exp && exp.status.some(st => st !== 'done') && !confirm('当前批次还没跑完，开始新批次会替换它（本机保存的决策记录仍在，可先导出）。继续？')) return;
-      exp = newBatch(readCfg());
-      if (!exp.jobs.length) { exp = null; $('brStatus').textContent = '种子列表是空的，例如填 1-70。'; return; }
+      exp = newBatch(cfg);
       save(); render(); loop();
     };
     $('brPause').onclick = () => { if (running) { pauseReq = true; render(); } };

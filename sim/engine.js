@@ -660,7 +660,7 @@
         if (have < rule.per - 1e-9) return fail('进食', '身上没有' + R.ITEMS[item].name + '，脚边也没有', STEP, R.MET.rest.value, { code: 'material', key: 'item' });
         const units = Math.max(1, Math.min(Math.floor(have / rule.per + 1e-9), Math.floor((Number(action.amount) || rule.per) / rule.per + 1e-9) || 1, 4));
         if (item === 'coconut') {
-          const hard = (s.inventory.stone > 0) || ['石刀', '石锤', '手斧', '骨刀'].some(k => (s.crafted || {})[k] > 0);
+          const hard = hasHardTool(s);
           let openRate;
           if (!hard) {
             const rollKey = `open:${s.id}:${s.decisions}`, roll = rng(world, rollKey), p = A('open_coconut_no_stone_success');
@@ -903,8 +903,8 @@
     if (!rec || rec.recorded) return;
     rec.recorded = true;
     const run_id = world.run_id || ('seed-' + world.seed);
-    const rules_tag = world.rules_tag || '';
-    const step = s.decisions || 0;   // pushResult 在 s.decisions++ 之后调用，已为 1 起步
+    const rules_tag = world.rules_tag || world.rules_version || '';
+    const step = rec.n != null ? rec.n + 1 : (s.decisions || 0);   // 统一 1 起步
     if (!rec.run_id) rec.run_id = run_id;
     if (!rec.rules_tag) rec.rules_tag = rules_tag;
     if (rec.step == null) rec.step = step;

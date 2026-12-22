@@ -152,14 +152,14 @@
 
 网站有六个页面：
 
-- **主页 `index.html`**（主线）：1 模型连接（在线 API / 同济 AGI / 本地 Ollama，可勾“记住 Key”）→ 2 轮回实验（单个 AI 死后反思、下一条命带着经验）→ 3 批量单人跑局并一键导出训练 JSONL（拿去微调本地 Qwen，训练前后用同样种子对比）。
-- **生存日记 `story.html`**（成果展示页，主页顶部有入口）：选模型点“开始”，单个 AI 求生者自己活、死后反思、带着教训开始下一条命；页面只显示纯文本日记（时间、身体感受、所见所闻、心想、行动与结果、死亡、反思、重生），可暂停/继续（刷新不丢）、导出 txt。
-- **单局观察 / 多人实验 `multi.html`**：一步步看一局（1 个 AI 或多人同岛），复盘、让 AI 写反思、用决策记录回放；多局对比、规则策略批量实验、规则参数表收在“更多工具”里。
-- **推理源码（公开）`source.html`**（主页、日记页、多人页导航都有入口）：用大白话讲一次推理从输入到输出怎么走，现场生成一次真实提示词（不调用模型），并直接查看网站正在运行的推理源码。
-- **规则说明 `rules.html`**：现行规则、动作表、参数与来源（当前规则版本、身体模型 v1、天气底板说明），每页导航都有入口。
-- **Crafting 工作台 `crafting/`**：物品研发工作台（创作教程、配方草案、评议、3D 岛屿选点、审查员对话）；旧地址自动跳转到这里，源码与测试都在 `crafting/`。
+- **主页 `index.html`**：1 API 配置库（一次配置命名档案，全站通用）→ 2 选择实验板块入口（生存日记 / 单局观察 / 批量跑局 / Crafting）。
+- **生存日记 `story.html`**：选模型点“开始”，单个 AI 求生者自己活、死后反思、带着教训开始下一条命；支持固定模板/散文模式、TXT/PDF 导出、左侧资源记录 AI 与右侧监管裁判、允许自由创造勾选框及一键导出行为包。
+- **单局观察 / 多人实验 `multi.html`**：一步步看一局（1 个 AI 或多人同岛），复盘、让 AI 写反思、导出反思经验、用决策记录回放；多局对比、规则策略批量实验、规则参数表收在“更多工具”里。
+- **批量跑局 `batch.html`**：一次批量运行多个种子（1–70 训练、71–85 验证、1001–1100 测试），支持导入/导出反思与规则文本，一键导出汇总 CSV、决策记录与训练 JSONL。
+- **规则说明 `rules.html`**：现行规则、动作表、参数与来源（当前规则版本、身体模型 v1、天气底板说明）。
+- **Crafting 工作台 `crafting/`**：物品研发唯一入口（连接模型 → 第一部分：行为包解析与补缺 `pack-ui.js` → 第二部分：4 步查重补缺流程 `dedup-ui.js` → 3D 选点与自由对话）。
 
-当前规则 sim-rules-2.5.1（`sim/`，身体用身体模型 v1，天气用 2021–2025 五年 ERA5 边界底板；版本号以 `sim/rules.js` 为准），种子用于复现实验初始条件，真实模型行为需结合原始行动记录回放。检查：`node tools/sim-check.js`（191）、`node tools/referee-check.js`（125）、`node tools/observation-check.js`（71）、`node tools/weather-skills-check.cjs`（81）、`node --test crafting/*.test.js`（99）、`node provider-detect.test.js`。全部离线检查一条命令：`node tools/check-all.mjs`（依次跑上面 6 组，任一失败退出码 1；CI 见 `.github/workflows/check.yml`）。浏览器类检查需要 Node 22+ 和本机 Chrome/Edge（可用环境变量 `CHROME` 指定浏览器路径），不进 check-all：`node tools/multi-browser-check.mjs`、`node tools/story-check.mjs`、`node crafting/browser.test.mjs`；线上观察 `node tools/online-observation-check.mjs`（联网，GitHub Actions 里仅手动触发）。
+当前规则 sim-rules-2.6.0（`sim/`，身体用身体模型 v1，天气用 2021–2025 五年 ERA5 边界底板；版本号以 `sim/rules.js` 为准），种子用于复现实验初始条件，真实模型行为需结合原始行动记录回放。全部离线检查一条命令：`node tools/check-all.mjs`（依次跑 12 组，任一失败退出码 1；CI 见 `.github/workflows/check.yml`）。浏览器类检查需要 Node 22+ 和本机 Chrome/Edge（可用环境变量 `CHROME` 指定浏览器路径），不进 check-all：`node tools/multi-browser-check.mjs`、`node tools/story-check.mjs`、`node crafting/browser.test.mjs`、`node crafting/dedup-browser.test.mjs`；线上观察 `node tools/online-observation-check.mjs`（联网，GitHub Actions 里仅手动触发）。
 
 ## 接手
 

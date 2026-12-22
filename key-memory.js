@@ -28,8 +28,8 @@
        等 provider-autofill 选定/取消后派发 providerselected 再统一落盘。取消时输入框被清空，这里顺手删掉已记住的旧 Key。 */
     let timer = null;
     const cancel = () => { if (timer) { clearTimeout(timer); timer = null; } };
-    const save = () => { cancel(); if (box.checked && !input.disabled && !input.dataset.providerPending) ls.set(KEY, input.value.trim()); };
-    const queue = () => { if (!box.checked || input.disabled || input.dataset.providerPending) return; cancel(); timer = setTimeout(save, 450); };
+    const save = () => { cancel(); if (box.checked && !input.disabled && !input.dataset.providerPending && input.dataset.apiProfileApplying !== '1') ls.set(KEY, input.value.trim()); };
+    const queue = () => { if (!box.checked || input.disabled || input.dataset.providerPending || input.dataset.apiProfileApplying === '1') return; cancel(); timer = setTimeout(save, 450); };
     box.addEventListener('change', () => { if (box.checked) save(); else { cancel(); ls.set(KEY, ''); } });
     input.addEventListener('input', queue);
     input.addEventListener('change', save);
@@ -38,7 +38,7 @@
   /* 页面加载完、train-ui.js 填过主页的 Key 之后，换成本页自己的 Key（没有就留空）。 */
   function fill() {
     const input = document.getElementById('apiKey');
-    if (!input || !page) return;
+    if (!input || !page || input.disabled) return;
     input.dataset.apiProfileApplying = '1';
     try {
       input.value = ls.get(KEY);

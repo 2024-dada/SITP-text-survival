@@ -2,7 +2,7 @@
    规则栏：研究者写给求生者的规则，点“新建规则”加一条带序号的栏，拖左边的 ⠿ 上下调整顺序；
    可按专门格式导出、导入（一次可选多个文件，导入后只显示规则文字，格式标记去掉）。
    下一轮记忆：研究者审过（可改过）的死后反思。下一条命开始时带给求生者。
-   两样都存在本机浏览器（localStorage），不随“清空故事”删除。
+   两样都存在本机浏览器（localStorage）；点生存日记页的“清空”按钮会一并清空。
    只管界面和存取；什么时候读入、怎样拼进提示词由 story.js 和 sim/policies.js 决定。 */
 (function (G) {
   'use strict';
@@ -42,8 +42,8 @@
   const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return Array.isArray(v) ? v : d; } catch { return d; } };
   let rules = load(LS_RULES, []).map(String);
   let recall = load(LS_RECALL, []).filter(x => x && String(x.text || '').trim());
-  const saveRules = () => { try { localStorage.setItem(LS_RULES, JSON.stringify(rules)); } catch { } paintHead(); G.dispatchEvent(new Event('story-rules-change')); };
-  const saveRecall = () => { try { localStorage.setItem(LS_RECALL, JSON.stringify(recall)); } catch { } paintRecallHead(); G.dispatchEvent(new Event('story-rules-change')); };
+  const saveRules = () => { try { localStorage.setItem(LS_RULES, JSON.stringify(rules)); } catch (e) { if ($('rulesMsg')) msg('规则保存失败（浏览器存储已满或被禁用）：' + (e.message || e)); } paintHead(); G.dispatchEvent(new Event('story-rules-change')); };
+  const saveRecall = () => { try { localStorage.setItem(LS_RECALL, JSON.stringify(recall)); } catch (e) { if ($('rulesMsg')) msg('记忆保存失败（浏览器存储已满或被禁用）：' + (e.message || e)); } paintRecallHead(); G.dispatchEvent(new Event('story-rules-change')); };
 
   /* ---------- 规则栏 ---------- */
   let progress = { done: 0, total: 0, note: '' };
@@ -166,7 +166,8 @@
       const list = recall.map(x => String(x.text || '').trim()).filter(Boolean);
       if (!list.length) return;
       const exist = new Set(rules.map(t => t.trim()));
-      const fresh = list.filter(t => !exist.has(t));
+      const fresh = [];
+      for (const t of list) { if (!exist.has(t)) { exist.add(t); fresh.push(t); } }
       if (!fresh.length) { if ($('rulesBox')) $('rulesBox').open = true; msg('这些反思已经在规则栏里了，没有重复添加。'); return; }
       if (!confirm(`把 ${fresh.length} 段新反思加入规则栏末尾（已去重）？之后每条命都会按规则读入。`)) return;
       for (const t of fresh) rules.push(t);

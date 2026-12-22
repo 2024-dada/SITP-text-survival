@@ -46,7 +46,13 @@ document.addEventListener('DOMContentLoaded', function () {
   var imp = document.getElementById('brImportReflect'), exp = document.getElementById('brExportReflect'), ta = document.getElementById('brPersona'), msg = document.getElementById('brReflectMsg');
   if (imp && ta) imp.onchange = async function (e) {
     var f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
-    try { var t = (await f.text()).replace(/^\uFEFF/, '').trim(); ta.value = ta.value.trim() ? ta.value.trim() + '\n\n' + t : t; if (msg) msg.textContent = '已导入 ' + f.name; }
+    try {
+      var t = (await f.text()).replace(/^\uFEFF/, '').trim();
+      if (!t) { if (msg) msg.textContent = '文件是空的：' + f.name; return; }
+      ta.value = ta.value.trim() ? ta.value.trim() + '\n\n' + t : t;
+      ta.dispatchEvent(new Event('input', { bubbles: true }));
+      if (msg) msg.textContent = '已导入 ' + f.name;
+    }
     catch (err) { if (msg) msg.textContent = '导入失败：' + err.message; }
   };
   if (exp && ta) exp.onclick = function () {

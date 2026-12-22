@@ -55,7 +55,7 @@
 #preflightDialog .pf-body{flex:1;min-width:0}
 #preflightDialog .pf-note{display:block;font-size:.78rem;color:var(--mute,#9ab);margin-top:2px}
 #preflightDialog .pf-badge{font-size:.74rem;padding:1px 6px;border-radius:999px;background:rgba(128,128,128,.2);color:var(--mute,#9ab);white-space:nowrap}
-#preflightDialog .pf-row.on .pf-badge{background:rgba(45,157,120,.2);color:#5bd1a2;font-weight:600}
+#preflightDialog .pf-row.on .pf-badge{background:var(--green-soft,rgba(45,157,120,.2));color:var(--green,#5bd1a2);font-weight:600}
 #preflightDialog .pf-actions{display:flex;justify-content:flex-end;gap:10px}`;
 
   let dlg = null, bypass = false;
@@ -97,6 +97,9 @@
       if (real.tagName === 'SELECT') {
         const sel = real.cloneNode(true);
         sel.removeAttribute('id');
+        sel.removeAttribute('name');
+        sel.removeAttribute('form');
+        sel.removeAttribute('onchange');
         sel.value = real.value;
         sel.disabled = real.disabled;
         const badge = document.createElement('span');
@@ -122,7 +125,7 @@
       list.appendChild(row);
     }
 
-    if (!controls.length) { bypass = true; targetBtn.click(); bypass = false; return; }
+    if (!controls.length) { bypass = true; try { targetBtn.click(); } finally { bypass = false; } return; }
 
     d.querySelector('#pf-cancel').onclick = () => d.close();
     d.querySelector('#pf-go').onclick = () => {
