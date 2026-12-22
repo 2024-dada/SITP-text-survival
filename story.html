@@ -62,7 +62,7 @@ ol.rules .del{padding:3px 9px}
 <nav class="subnav" aria-label="本页"><a href="#trainConn">1 连接</a><a href="#experiment">2 运行</a><a href="#dialogues">3 对话</a><a href="#journal">4 日志</a></nav>
 <section class="card" id="trainConn">
   <h2><span class="n">1</span>模型连接</h2>
-  <p class="hint">动作翻译自动使用求生者的模型连接，可能产生额外调用费用。程序按规则结算，无需另填裁判 Key。岛屿 AI 只描述环境。左侧「资源记录 AI」与右侧「监管裁判」各有独立 Key，点下方按钮直接打开配置：</p>
+  <p class="hint">同一个试验里，求生者、岛屿（取消勾选“和求生者用同一个连接”即可）、左侧「资源记录 AI」和右侧「监管裁判」可分别选用主页配置库里<b>不同的 API 配置</b>（如 <code>api1</code> / <code>api2</code> / <code>api3</code>）。动作翻译默认复用求生者的模型连接。点下方按钮可直接打开左右侧栏配置：</p>
   <div class="row" style="margin:4px 0 8px"><button type="button" onclick="window.ResourceMonitor&&window.ResourceMonitor.open(true)">打开左侧资源记录 AI 设置</button><button type="button" onclick="window.Monitor&&window.Monitor.open(true)">打开右侧监管裁判设置</button></div>
   <div class="agents">
     <div class="agent">
@@ -79,7 +79,7 @@ ol.rules .del{padding:3px 9px}
       <h3>岛屿</h3>
       <div class="row"><label><input id="iOn" type="checkbox" checked> 启用岛屿描述</label><label>每 <input id="iEvery" type="number" value="6" min="1" max="24" style="width:52px"> 小时一次</label></div>
       <details class="tuning" id="islandSettings"><summary>岛屿连接设置</summary>
-      <div class="row"><label><input id="iSame" type="checkbox" checked> 和求生者用同一个连接</label></div>
+      <div class="row"><label><input id="iSame" type="checkbox" checked> 和求生者用同一个连接</label><span class="hint">（取消勾选后可选用另一个 API 配置，如 <code>api2</code>）</span></div>
       <div class="sub">
         <div class="row"><label>来源 <select id="iProvider"><option value="remote">在线 API（DeepSeek 等）</option><option value="tongji">同济大学 AGI</option><option value="ollama">本地 Ollama（免费）</option></select></label></div>
         <div class="row"><label>模型 <input id="iModel" type="text" placeholder="点这里选模型"></label></div>

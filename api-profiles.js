@@ -214,6 +214,29 @@
     const doc = G.document;
     const el = id => doc.getElementById(id);
     const provSel = el('apProv'), baseEl = el('apBase'), modelEl = el('apModel'), keyEl = el('apKey'), nameEl = el('apName'), keepEl = el('apKeep'), msgEl = el('apMsg'), listEl = el('apList');
+    let editingName = '';
+
+    function nextName() {
+      const used = new Set(list().map(x => x.name));
+      let i = 1;
+      while (used.has('api' + i)) i++;
+      return 'api' + i;
+    }
+    function startNew(preset) {
+      editingName = '';
+      nameEl.value = nextName();
+      if (preset) {
+        provSel.value = preset.provider || 'tongji';
+        baseEl.value = preset.base || PROV.tongji[0];
+        modelEl.value = preset.model || PROV.tongji[1];
+      } else {
+        syncProv();
+      }
+      keyEl.value = '';
+      delete keyEl.dataset.providerPending;
+      keyEl.disabled = provSel.value === 'ollama';
+      if (msgEl) msgEl.textContent = `新建模式：当前将创建「${nameEl.value}」，填好后点“保存配置”。`;
+    }
 
     function syncProv() {
       const v = PROV[provSel.value];
@@ -230,6 +253,11 @@
         listEl.appendChild(d);
         return;
       }
+      const head = doc.createElement('p');
+      head.className = 'hint';
+      head.style.cssText = 'margin:0 0 6px;font-weight:600';
+      head.textContent = `已保存 ${items.length} 个配置（同一试验中不同角色/求生者/监控员可分别选用不同配置）：`;
+      listEl.appendChild(head);
       for (const p of items) {
         const row = doc.createElement('div');
         row.style.cssText = 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--sunk);margin:6px 0';
@@ -246,15 +274,25 @@
         editBtn.type = 'button';
         editBtn.textContent = '编辑';
         editBtn.onclick = () => {
+          editingName = p.name;
           nameEl.value = p.name;
           provSel.value = p.provider;
           baseEl.value = p.base;
           modelEl.value = p.model;
           keyEl.value = p.key || '';
+          delete keyEl.dataset.providerPending;
           keepEl.checked = !!p.keep;
           keyEl.disabled = p.provider === 'ollama';
-          msgEl.textContent = `正在编辑 ${p.name}，修改后点“保存配置”即可更新。`;
+          msgEl.textContent = `正在编辑「${p.name}」，修改后点“保存配置”即可更新；点“＋ 新建配置”可再加一个。`;
           nameEl.focus();
+        };
+        const dupBtn = doc.createElement('button');
+        dupBtn.type = 'button';
+        dupBtn.textContent = '复制';
+        dupBtn.onclick = () => {
+          startNew(p);
+          msgEl.textContent = `已复制「${p.name}」的地址与模型，请填入新 Key 并点“保存配置”创建「${nameEl.value}」。`;
+          keyEl.focus();
         };
         const delBtn = doc.createElement('button');
         delBtn.type = 'button';
@@ -262,12 +300,14 @@
         delBtn.onclick = () => {
           if (!confirm(`删除配置“${p.name}”？`)) return;
           remove(p.name);
+          if (editingName === p.name) editingName = '';
           msgEl.textContent = `已删除 ${p.name}。`;
         };
-        row.append(info, editBtn, delBtn);
+        row.append(info, editBtn, dupBtn, delBtn);
         listEl.appendChild(row);
       }
     }
+    if (el('apNew')) el('apNew').addEventListener('click', () => { startNew(); nameEl.focus(); });
     provSel.addEventListener('change', syncProv);
     el('apSave').addEventListener('click', () => {
       try {
@@ -276,6 +316,9 @@
           return;
         }
         const savedName = nameEl.value.trim();
+        if (savedName && savedName !== editingName && list().some(x => x.name === savedName)) {
+          if (!confirm(`配置「${savedName}」已存在，确定覆盖它吗？（若要新建请点取消并换个名字）`)) return;
+        }
         const wasKeep = keepEl.checked;
         upsert({
           name: nameEl.value,
@@ -285,8 +328,10 @@
           key: keyEl.value,
           keep: wasKeep
         });
+        editingName = '';
         if (!wasKeep && provSel.value !== 'ollama') keyEl.value = '';
-        msgEl.textContent = `已保存配置「${savedName}」。进入任意板块选择这个名字即可自动填入。`;
+        nameEl.value = nextName();
+        msgEl.textContent = `已保存配置「${savedName}」。已自动准备下一个名称「${nameEl.value}」，可继续添加或进入实验板块分别选用。`;
         render();
       } catch (e) {
         msgEl.textContent = '保存失败：' + e.message;
@@ -294,12 +339,13 @@
     });
     if (el('apClearAll')) el('apClearAll').addEventListener('click', () => {
       if (!confirm('清空所有已保存的 API 配置（含本地记住的 Key）？')) return;
-      saveLS([]); saveSS({}); keyEl.value = ''; delete keyEl.dataset.providerPending; notify(); render();
+      saveLS([]); saveSS({}); keyEl.value = ''; delete keyEl.dataset.providerPending; editingName = ''; nameEl.value = nextName(); notify(); render();
       msgEl.textContent = '已清空所有 API 配置。';
     });
     G.addEventListener('olorua:profiles-change', render);
     G.addEventListener('storage', e => { if (e.key === LS || e.key === null) render(); });
     syncProv();
+    if (!nameEl.value.trim()) nameEl.value = nextName();
     render();
   }
 

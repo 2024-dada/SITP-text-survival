@@ -35,7 +35,7 @@
     <p class="hint">每个 AI 求生者是独立的 Agent：只在空闲、需要决定下一步时调用一次模型（约每人每模拟日 40 次），输入是自己的感知文字、最近 4 轮经历和自己的笔记。遇到 429/5xx 自动等待重试。</p>
   </details>
   <div class="row"><label>实验种子 <input id="seed" type="number" value="42" step="1"></label><label>最长模拟 <input id="maxDays" type="number" value="14" min="1" max="60">天</label><button id="addSurvivor" type="button">＋ 加一名求生者</button><button id="presetAI" type="button" title="3 个性格不同的 AI 求生者 + 2 个规则对照组">预设：3 AI + 2 对照</button></div>
-  <table class="survivorTable"><thead><tr><th>名字</th><th>决策方式</th><th>AI 性格/策略提示（可选）</th><th></th></tr></thead><tbody id="survivorRows"></tbody></table>
+  <table class="survivorTable"><thead><tr><th>名字</th><th>决策方式</th><th>API 配置（AI 可各自不同）</th><th>AI 性格/策略提示（可选）</th><th></th></tr></thead><tbody id="survivorRows"></tbody></table>
   <div class="row"><label title="每个 AI 求生者按名字带上自己上一局写下的反思经验"><input id="useLessons" type="checkbox" checked> AI 带上自己上一局的反思</label><span id="lessonsInfo" class="hint"></span><button id="viewLessons" type="button">查看已存经验</button><button id="exportLessons" type="button">导出反思 txt</button><button id="clearLessons" type="button">清空已存经验</button></div>
   <details><summary>高级选项</summary><div class="row"><label title="AI 两小时内做了 6 件以上的事、没有任何收获、离两小时前的位置不到 60 米，或同一个动作连续失败 3 次时，这一步改由规则策略走（复盘里标成“规则接管”，不进训练数据）。默认关，研究 AI 本身的行为时别开。"><input id="guardStuck" type="checkbox"> AI 原地打转时由规则接管一步</label></div></details>
   <pre id="lessonsView" class="lessons" hidden></pre>

@@ -16,10 +16,30 @@
 
   /* ---------- 设置表 ---------- */
   const strategyOptions = () => Object.entries(P.RULES).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('') + '<option value="ai">AI（模型决策）</option>';
+  function apiProfileOptions(selected) {
+    const items = (G.ApiProfiles && typeof G.ApiProfiles.list === 'function') ? G.ApiProfiles.list() : [];
+    const opts = ['<option value="">共用主连接</option>'].concat(items.map(p => `<option value="${esc(p.name)}">${esc(p.name)}（${esc(p.model)}${p.provider === 'ollama' ? ' · 本地' : p.key ? '' : ' · 未存Key'}）</option>`));
+    if (selected && !items.some(p => p.name === selected)) opts.push(`<option value="${esc(selected)}">${esc(selected)}（已删除）</option>`);
+    return opts.join('');
+  }
+  function syncAllApiSelects() {
+    const rows = $('survivorRows');
+    if (!rows) return;
+    for (const sel of rows.querySelectorAll('.sApi')) {
+      const keep = sel.value;
+      sel.innerHTML = apiProfileOptions(keep);
+      sel.value = keep;
+    }
+  }
   function addRow(c = {}) {
     const tr = document.createElement('tr');
-    tr.innerHTML = `<td><input class="sName" type="text" maxlength="12" value="${esc(c.name || '求生者' + ($('survivorRows').children.length + 1))}"></td><td><select class="sStrat">${strategyOptions()}</select></td><td><input class="sPersona" type="text" maxlength="120" value="${esc(c.persona || '')}" placeholder="例如：谨慎，优先找水，愿意分享"></td><td><button type="button" class="del">删除</button></td>`;
-    tr.querySelector('.sStrat').value = c.ai ? 'ai' : (c.strategy || 'forager');
+    tr.innerHTML = `<td><input class="sName" type="text" maxlength="12" value="${esc(c.name || '求生者' + ($('survivorRows').children.length + 1))}"></td><td><select class="sStrat">${strategyOptions()}</select></td><td><select class="sApi" title="选 AI 时可为该求生者单独指定主页创建的 API 配置">${apiProfileOptions(c.apiProfile || '')}</select></td><td><input class="sPersona" type="text" maxlength="120" value="${esc(c.persona || '')}" placeholder="例如：谨慎，优先找水，愿意分享"></td><td><button type="button" class="del">删除</button></td>`;
+    const stratSel = tr.querySelector('.sStrat'), apiSel = tr.querySelector('.sApi');
+    stratSel.value = c.ai ? 'ai' : (c.strategy || 'forager');
+    apiSel.value = c.apiProfile || '';
+    const syncApi = () => { apiSel.disabled = stratSel.value !== 'ai'; };
+    stratSel.onchange = syncApi;
+    syncApi();
     tr.querySelector('.del').onclick = () => { tr.remove(); };
     $('survivorRows').appendChild(tr);
   }
@@ -28,7 +48,8 @@
       seed: parseInt($('seed').value, 10), maxDays: Math.max(1, Math.min(60, Number($('maxDays').value) || 14)),
       survivors: [...$('survivorRows').children].map(tr => {
         const st = tr.querySelector('.sStrat').value;
-        return { name: tr.querySelector('.sName').value.trim(), strategy: st === 'ai' ? 'forager' : st, ai: st === 'ai', persona: tr.querySelector('.sPersona').value.trim() };
+        const apiProfile = st === 'ai' ? (tr.querySelector('.sApi')?.value || '') : '';
+        return { name: tr.querySelector('.sName').value.trim(), strategy: st === 'ai' ? 'forager' : st, ai: st === 'ai', apiProfile, persona: tr.querySelector('.sPersona').value.trim() };
       })
     };
   }
@@ -91,14 +112,46 @@
   }
 
   /* ---------- 决策器 ---------- */
+  function connForProfile(name) {
+    const p = G.ApiProfiles && typeof G.ApiProfiles.get === 'function' ? G.ApiProfiles.get(name) : null;
+    if (!p) throw Error(`找不到 API 配置「${name}」，请回主页检查。`);
+    const base = String(p.base || '').trim().replace(/\/+$/, '');
+    const model = String(p.model || '').trim();
+    const local = p.provider === 'ollama' || P.isLocalEndpoint(base);
+    const key = local ? '' : String(p.key || '').trim();
+    if (!base || !model || (!key && !local)) throw Error(`API 配置「${name}」缺少 Key（未勾选“记住 Key”且不在原标签页），请回主页重新填入或勾选记住 Key。`);
+    return { endpoint: /\/chat\/completions$/.test(base) ? base : base + '/chat/completions', model, apiKey: key, local, maxTokens: 800, historyTurns: 4, improvise: !!(G.SimReferee && G.SimReferee.uiOn()), thinking: !!(G.SimPolicies && G.SimPolicies.thinkingOn && G.SimPolicies.thinkingOn()),
+      onStart: sv => { usage.thinking.add(sv.name); showUsage(); },
+      onCall: (sv, u, err) => { G.CostMeter?.addUsage(u, { local }); usage.thinking.delete(sv.name); usage.calls += u.calls; usage.prompt += u.prompt_tokens; usage.completion += u.completion_tokens; if (err) usage.errors++; showUsage(); } };
+  }
   function decider() {
-    const anyAI = world.survivors.some(s => s.ai && s.body.alive);
+    const aiSv = world.survivors.filter(s => s.ai && s.body.alive);
     const rule = P.rulePolicy(world);
-    let llm = null;
-    if (anyAI) { const c = conn(); if (!c) throw Error('有 AI 求生者，请先在“AI 模型连接”里填写 Base URL、模型和 Key（本地 Ollama 不用 Key）。'); llm = P.llmPolicy(c); world.llm_settings = llm.settings(); }
+    const setupMap = new Map(readSetup().survivors.map(x => [x.name, x.apiProfile || '']));
+    let mainLlm = null;
+    const profLlms = new Map();
+    for (const s of aiSv) {
+      const pname = s.apiProfile || setupMap.get(s.name) || '';
+      if (pname) {
+        if (!profLlms.has(pname)) {
+          const pc = connForProfile(pname);
+          profLlms.set(pname, P.llmPolicy(pc));
+        }
+      } else if (!mainLlm) {
+        const c = conn();
+        if (!c) throw Error('有 AI 求生者使用“共用主连接”，请先在“AI 模型连接”里填写 Base URL、模型和 Key（本地 Ollama 不用 Key）。');
+        mainLlm = P.llmPolicy(c);
+        world.llm_settings = mainLlm.settings();
+      }
+    }
+    if (!world.llm_settings && profLlms.size) {
+      world.llm_settings = [...profLlms.values()][0].settings();
+    }
     const guard = $('guardStuck').checked;
     return (s, p, ctx) => {
       lastPercepts[s.id] = p.text;
+      const pname = s.apiProfile || setupMap.get(s.name) || '';
+      const llm = pname ? profLlms.get(pname) : mainLlm;
       // 兜底（可选）：AI 原地打转两小时没有任何收获时，这一步由规则策略接管，记为 guard，不算模型的决定、不进训练数据。
       if (s.ai && llm && guard && p.facts && p.facts.stuck) {
         const r = rule(s, p, ctx);
@@ -416,7 +469,8 @@
       const cfg = readSetup();
       try {
         if (!Number.isInteger(cfg.seed)) throw Error('种子需要是整数');
-        if (cfg.survivors.some(x => x.ai) && !conn()) throw Error('有 AI 求生者，请先展开“AI 模型连接”填写 Base URL、模型和 Key（本页的 Key 和主页分开存，可在本页勾选“记住 Key”）');
+        if (cfg.survivors.some(x => x.ai && !x.apiProfile) && !conn()) throw Error('有 AI 求生者使用“共用主连接”，请先展开“AI 模型连接”填写 Base URL、模型和 Key，或在该行“API 配置”里选一个已存配置。');
+        for (const x of cfg.survivors) if (x.ai && x.apiProfile) connForProfile(x.apiProfile);
         const lessons = readJSON(LESSONS_KEY, {});
         const withLessons = $('useLessons').checked ? cfg.survivors.map(x => x.ai && lessons[x.name] ? { ...x, lessons: lessons[x.name].text } : x) : cfg.survivors;
         world = E.create({ seed: cfg.seed, maxHours: cfg.maxDays * 24, survivors: withLessons });
@@ -513,6 +567,9 @@
     renderLessonsInfo(); renderCompare(); renderReview();
     $('batchCsv').onclick = () => batchOut && download('olorua-batch-results.csv', E.toCSV(batchOut.rows), 'text/csv');
     $('batchTimeline').onclick = () => batchOut && download('olorua-batch-timeline.csv', E.toCSV(batchOut.timelines), 'text/csv');
+    G.addEventListener('olorua:profiles-change', syncAllApiSelects);
+    G.addEventListener('storage', e => { if (e.key === 'olorua.api.profiles.v1' || e.key === null) syncAllApiSelects(); });
+    syncAllApiSelects();
     render();
   }
   G.MultiUI = { conn: () => conn(), download, isLocal: () => isLocalBase() };   // 供轮回实验（sim/lives.js）使用
