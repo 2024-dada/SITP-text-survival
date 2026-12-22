@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="dark light">
   <title>Olorua Crafting · 物品设计与测试</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='29' fill='%23172c22' stroke='%23b9de9f' stroke-width='3'/%3E%3Ctext x='32' y='44' text-anchor='middle' font-family='serif' font-size='36' fill='%23b9de9f'%3EO%3C/text%3E%3C/svg%3E">
-  <link rel="stylesheet" href="style.css?v=20261223d">
+  <link rel="stylesheet" href="style.css?v=20261223e">
   <script defer src="../provider-detect.js?v=20261220"></script><script defer src="../provider-autofill.js?v=20261222f"></script><script defer src="materials.js?v=20261220"></script>
   <script defer src="core.js?v=20261220"></script>
   <script defer src="crafting.js?v=20261220"></script>
@@ -73,7 +73,7 @@
   <a href="#dedup-step-4"><b>导出</b><span>候选 JSON 与代码</span></a>
 </nav>
 <section class="panel step-section" id="step-1" aria-labelledby="step-1-title">
-  <div class="step-banner"><span class="step-badge">连接</span><div><h2 id="step-1-title">先连接模型与 API</h2><p>选用主页创建的 API 配置 → 获取列表选模型 → 测试连接即可。只做本地查重和格式检查可留空。</p></div></div>
+  <div class="step-banner"><span class="step-badge">连接</span><div><h2 id="step-1-title">连接模型与 API</h2><p>一、选主页保存的 API 配置；二、拉取模型列表；三、测试连接。只做本地查重和格式检查可以留空。</p></div></div>
   <div id="models" class="pair"><section class="panel model-card"><h3>审查员 AI · 查重 / 拟参数 / 审查</h3><div class="connections"><div><label for="judge-model">模型名称</label><input id="judge-model" type="text" list="judge-model-list" placeholder="手动填写或获取列表"><datalist id="judge-model-list"></datalist></div></div><div class="button-row"><button id="judge-models-btn" type="button">获取可用模型</button><button id="judge-test-btn" type="button">测试连接</button><button id="judge-onboard-btn" type="button">先认识环节</button></div><p class="hint" id="judge-connection-status" role="status" aria-live="polite">尚未测试连接。</p><p class="hint" id="judge-onboarding-status" role="status" aria-live="polite">审查员尚未完成认识环节；首次审查或讨论时会先读取 crafting 与环境说明。</p><details style="margin-top:6px"><summary>手动填写 Key / 改地址（已用主页配置时不用开）</summary><div class="connections"><div><label for="judge-api-key">API Key</label><input id="judge-api-key" type="password" autocomplete="off" spellcheck="false" placeholder="仅当前页面使用"></div><div><label for="judge-base-url">接口地址</label><input id="judge-base-url" type="url" placeholder="填写服务商接口地址" autocomplete="url"></div></div></details></section><details class="panel model-card" style="padding:10px 14px"><summary>求生者 AI · 备用（仅旧试玩/扩展用，一般不用开）</summary><div class="connections"><div><label for="survivor-model">模型名称</label><input id="survivor-model" type="text" list="survivor-model-list" placeholder="手动填写或获取列表"><datalist id="survivor-model-list"></datalist></div><div><label for="survivor-api-key">API Key</label><input id="survivor-api-key" type="password" autocomplete="off" spellcheck="false" placeholder="仅当前页面使用"></div><div><label for="survivor-base-url">接口地址</label><input id="survivor-base-url" type="url" placeholder="填写服务商接口地址" autocomplete="url"></div></div><div class="button-row"><button id="survivor-test-btn" type="button">测试连接</button><button id="survivor-models-btn" type="button">获取列表</button></div><p class="hint" id="survivor-connection-status" role="status" aria-live="polite">尚未测试连接。</p></details></div>
   <details style="margin-top:8px"><summary>本页单独记住 Key（已用主页配置库时不用开）</summary><div class="remember-keys-bar">
     <label class="check"><input id="remember-keys" type="checkbox"> 记住本机 API Key 与接口地址（仅存本机浏览器，不写入存档或导出报告；公用电脑请勿勾选）</label>
@@ -84,9 +84,9 @@
 <!-- 第一部分：行为包解析与补缺（生存日志跑出来、AI 想要却没有的东西） -->
 <section class="panel dedup-flow" id="pack-flow" aria-labelledby="pack-title">
   <div class="step-banner dedup-banner"><span class="step-badge">第一部分</span><div>
-    <h2 id="pack-title">行为包解析与补缺（生存日志里 AI 想要却没有的东西）</h2>
-    <p>把「生存日记」页面最底部导出的<b>本局行为包 JSON</b> 丢进来解析。系统会先自动剔除“没材料/下雨/运气不好”等正常失败，列出真正缺的东西。点列表中任意一项，下方就会进入它的创造区；随时可以和审查员自由讨论，并把审查员给出的 JSON 参数一键填入表单；导出新物品数据包后该项会自动打上 <b>✓</b>，继续下一项。</p>
-  </div><span class="crafting-version">导入 → 解析 → 讨论 → 导出 ✓</span></div>
+    <h2 id="pack-title">导入行为包补缺</h2>
+    <p>上传「生存日记」导出的行为包 JSON，系统先筛掉没材料、下雨或运气不好等正常失败，再列出真实缺口。点选一项即可在下方填写参数并导出。</p>
+  </div><span class="crafting-version">导入 · 解析 · 补录 · 导出</span></div>
   <div class="button-row" style="margin:8px 0">
     <label class="filebtn">选择行为包 JSON <input id="pack-file" type="file" accept=".json,application/json"></label>
     <button type="button" class="primary" id="pack-parse-btn">解析行为包</button>
@@ -102,9 +102,9 @@
 <!-- 第二部分：自由查重与创造（自己想到的新物品） -->
 <section class="panel dedup-flow" id="dedup-flow" aria-labelledby="dedup-title">
   <div class="step-banner dedup-banner"><span class="step-badge">第二部分</span><div>
-    <h2 id="dedup-title">自由查重与创造（自己想到的新物品）</h2>
-    <p>这一部分用于你和审查员自己构思新物品，也承接上方行为包点选过来的待补缺项。所有数字都是模拟设定；造出来的只是候选，要人审核才会进主站。和审查员的自由对话里，点击「把最新回复参数填入表单」即可自动填好。</p>
-  </div><span class="crafting-version">查重 → 创造 → 检查 → 导出</span></div>
+    <h2 id="dedup-title">自由查重与创造</h2>
+    <p>用于手动构思新物品，也承接上方行为包选中的缺口项。所有数字都是模拟设定，导出的候选包须经人工审核才会并入主站。</p>
+  </div><span class="crafting-version">查重 · 创造 · 检查 · 导出</span></div>
 
   <!-- 1 查重 -->
   <section class="craft-card dedup-card" id="dedup-step-1" aria-labelledby="dedup-s1-title">

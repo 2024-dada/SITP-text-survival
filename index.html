@@ -1,25 +1,31 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%227%22%20fill%3D%22%2312685b%22/%3E%3Cpath%20fill%3D%22white%22%20fill-rule%3D%22evenodd%22%20d%3D%22M16%202%2030%2016%2016%2030%202%2016ZM16%206%206%2016%2016%2026%2026%2016Z%20M16%2010%2022%2016%2016%2022%2010%2016Z%22/%3E%3C/svg%3E"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Olorua 荒岛 · 生存 AI 实验主页</title>
-<link rel="stylesheet" href="sim/multi.css?v=20261223c">
-<script src="theme.js?v=20261223c"></script>
+<link rel="stylesheet" href="sim/multi.css?v=20261223e">
+<script src="theme.js?v=20261223e"></script>
 <script defer src="provider-detect.js?v=20261220"></script>
-<script defer src="api-profiles.js?v=20261223c"></script>
-<script defer src="provider-autofill.js?v=20261223c"></script>
+<script defer src="api-profiles.js?v=20261223e"></script>
+<script defer src="provider-autofill.js?v=20261223e"></script>
 <style>
-main{max-width:1020px;padding-top:32px}
-.masthead{padding:0 0 22px;border-bottom:1px solid var(--ink);margin-bottom:24px;display:flex;flex-wrap:wrap;gap:12px 28px;align-items:flex-end;justify-content:space-between}
-.masthead h1{margin:0 0 6px;font-family:var(--font-display);font-size:1.95rem;font-weight:700;letter-spacing:.01em;line-height:1.25}
-.masthead p{margin:0;color:var(--mute);font-size:.94rem;max-width:580px;line-height:1.65}
-.masthead .meta{font-size:.82rem;color:var(--mute);font-variant-numeric:tabular-nums;text-align:right;line-height:1.75}
-.useHint{margin:0 0 22px;padding:10px 14px;border-left:2px solid var(--acc);background:var(--sunk);color:var(--ink);font-size:.9rem;line-height:1.6}
-.homeGrid{display:grid;grid-template-columns:340px minmax(0,1fr);gap:28px 40px;align-items:start}
-.secHead{margin:0 0 12px;font-family:var(--font-display);font-size:1.08rem;font-weight:700;letter-spacing:.01em;padding-bottom:8px;border-bottom:1px solid var(--line);display:block}
+main{max-width:1040px;padding-top:34px}
+.masthead{padding:0 0 24px;border-bottom:1px solid var(--ink);margin-bottom:22px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:18px 36px;align-items:center}
+.masthead h1{margin:0 0 8px;font-family:var(--font-display);font-size:2.05rem;font-weight:700;letter-spacing:.01em;line-height:1.22}
+.masthead p{margin:0 0 10px;color:var(--mute);font-size:.95rem;max-width:560px;line-height:1.68}
+.masthead .meta{font-size:.82rem;color:var(--mute);font-variant-numeric:tabular-nums;line-height:1.7}
+.islandPlate{display:flex;align-items:center;gap:14px;padding:8px 0}
+.islandPlate svg{width:76px;height:102px;flex:none;color:var(--ink)}
+.islandPlate .cap{font-size:.76rem;color:var(--mute);line-height:1.6;font-variant-numeric:tabular-nums}
+.islandPlate .cap b{display:block;color:var(--ink);font-family:var(--font-display);font-size:.86rem;font-weight:700;margin-bottom:2px}
+.useHint{margin:0 0 24px;padding:10px 14px;border-left:2px solid var(--acc);background:var(--sunk);color:var(--ink);font-size:.9rem;line-height:1.62}
+.homeGrid{display:grid;grid-template-columns:340px minmax(0,1fr);gap:28px 42px;align-items:start}
+.secHead{margin:0 0 12px;font-family:var(--font-display);font-size:1.1rem;font-weight:700;letter-spacing:.01em;padding-bottom:8px;border-bottom:1px solid var(--line);display:block}
 .secHead .idx{color:var(--acc);font-weight:700;margin-right:2px}
 .hubList{margin:0}
-.hubRow{display:grid;grid-template-columns:136px 1fr;gap:4px 18px;align-items:baseline;padding:15px 0;border-bottom:1px solid var(--line);text-decoration:none;color:var(--ink)}
+.hubRow{display:grid;grid-template-columns:136px 1fr;gap:4px 18px;align-items:baseline;padding:16px 0;border-bottom:1px solid var(--line);text-decoration:none;color:var(--ink)}
 .hubRow:hover .name,.hubRow:focus-visible .name{color:var(--acc);text-decoration:underline;text-underline-offset:3px}
 .hubRow .name{font-family:var(--font-display);font-size:1.06rem;font-weight:700;color:var(--ink)}
 .hubRow .sub{display:block;font-size:.78rem;color:var(--mute);margin-top:3px;font-family:var(--font-body);font-weight:400}
-.hubRow p{margin:0;font-size:.91rem;line-height:1.65;color:var(--ink)}
+.hubRow p{margin:0;font-size:.91rem;line-height:1.66;color:var(--ink)}
+.excerpt{margin:22px 0 0;padding:14px 18px;border-left:2px solid var(--line);background:var(--sunk);font-family:var(--font-display);font-size:.92rem;line-height:1.85;color:var(--ink)}
+.excerpt cite{display:block;margin-top:8px;font-family:var(--font-body);font-style:normal;font-size:.78rem;color:var(--mute);font-variant-numeric:tabular-nums}
 .connPane{border-right:1px solid var(--line);padding-right:28px}
 .connPane .hint{font-size:.86rem;line-height:1.65;margin:0 0 12px}
 .apForm{display:grid;grid-template-columns:1fr;gap:10px;margin:0 0 12px}
@@ -28,9 +34,9 @@ main{max-width:1020px;padding-top:32px}
 .connPane .keepRow{display:flex;align-items:center;margin:2px 0 10px;font-size:.85rem}
 .connPane .btnRow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 8px}
 @media(max-width:860px){
+  .masthead{grid-template-columns:1fr}
   .homeGrid{grid-template-columns:1fr;gap:28px}
   .connPane{border-right:0;border-bottom:1px solid var(--line);padding-right:0;padding-bottom:22px}
-  .masthead .meta{text-align:left}
 }
 @media(max-width:540px){.hubRow{grid-template-columns:1fr;gap:3px}}
 </style>
@@ -41,8 +47,16 @@ main{max-width:1020px;padding-top:32px}
   <div>
     <h1>Olorua 荒岛生存模拟</h1>
     <p>以斐济 Olorua 岛为原型。语言模型只读文字做决定，本地规则结算水、食物、天气与身体状态。</p>
+    <div class="meta">规则：<code>sim-rules-2.7.0</code>　裁判：<code>referee-v3</code>　更新：2026-12-23</div>
   </div>
-  <div class="meta">规则：<code>sim-rules-2.7.0</code><br>裁判：<code>referee-v3</code><br>更新：2026-12-22</div>
+  <figure class="islandPlate" style="margin:0" aria-label="Olorua 岛实测岸线轮廓">
+    <svg viewBox="-335 -445 670 890" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Olorua 岛轮廓图">
+      <polygon points="-82.4,260.1 -50.4,292.3 -44.8,326.9 -31.0,384.3 -23.8,399.2 -14.1,409.8 11.5,412.4 47.9,391.5 65.4,376.4 83.1,356.8 117.2,296.2 173.5,199.8 207.5,170.1 268.3,117.0 302.9,50.5 271.6,-13.6 134.1,-182.3 87.2,-257.6 8.5,-371.4 -144.8,-412.4 -234.8,-374.8 -252.8,-351.0 -244.6,-333.2 -262.6,-250.6 -285.1,-210.3 -288.8,-183.7 -295.8,-133.8 -302.9,-81.7 -297.4,-46.6 -277.3,62.2 -284.5,82.5 -282.0,106.7 -266.4,123.0 -261.8,158.1 -231.3,189.6 -194.7,206.5 -82.4,260.1" fill="var(--acc-soft)" stroke="var(--acc)" stroke-width="14" stroke-linejoin="round"/>
+      <text x="220" y="-360" fill="var(--mute)" font-size="68" font-family="ui-monospace,Consolas,monospace">N</text>
+      <line x1="238" y1="-335" x2="238" y2="-230" stroke="var(--mute)" stroke-width="10"/>
+    </svg>
+    <figcaption class="cap"><b>Olorua Island</b>18.61°S, 178.75°W<br>约 0.30 km²<br>836 格 · 219 资源点</figcaption>
+  </figure>
 </div>
 
 <p class="useHint">使用顺序：一、先在左侧保存 API 配置；二、再从右侧选一个板块进入。初次使用可先看<a href="rules.html">规则说明</a>。</p>
@@ -87,7 +101,11 @@ main{max-width:1020px;padding-top:32px}
         <p>先查主站和候选库里有没有，确实没有再按格式补录、检查，最后导出给人工审核。</p>
       </a>
     </div>
-    <p class="hint" style="margin-top:16px;font-size:.86rem">岛上能做什么、水和身体怎么算，见<a href="rules.html">规则说明</a>，里面的数字直接读自规则文件。</p>
+    <p class="hint" style="margin-top:14px;font-size:.86rem">岛上能做什么、水和身体怎么算，见<a href="rules.html">规则说明</a>，里面的数字直接读自规则文件。</p>
+    <blockquote class="excerpt">
+      “第 1 天 中午前后 10:15｜身上有些潮。<br>脚边：石块、此处地势可搭集雨器；散落石块，数量有限。<br>身上带着：枯木 0.44 kg（湿的，点不着火，要先晒干或烤干）、草叶纤维 0.26 kg。”
+      <cite>实跑日志摘录（求生者只收到此类文字，不直接读取地图坐标或精确库存）</cite>
+    </blockquote>
   </section>
 </div>
 </main>

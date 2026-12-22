@@ -1,7 +1,7 @@
 /* 全站共用样式：主页、生存日记、单局/多人、批量实验、规则说明共用。
    默认外观采用纸白/炭灰档案风（单主色深海松绿），保留可选的赛博朋克与绿屏终端主题。 */
 :root{
-  --bg:#f6f4ef;--card:#ffffff;--sunk:#eeebe3;--track:#e0dcd2;--ink:#1c211e;--mute:#5b625c;--line:#d6d1c6;
+  --bg:#f5f2ea;--card:#fbfaf6;--sunk:#ece8de;--track:#ddd8cc;--ink:#1f2421;--mute:#5b625c;--line:#d4cec2;
   --acc:#155e50;--acc2:#1f7a68;--acc-ink:#ffffff;--acc-soft:#e4eee9;--warn:#a33b22;--warn-soft:#f7e9e4;
   --gold:#875e1d;--gold-soft:#f4ecdc;--green:#256a46;--green-soft:#e3efe7;
   --chart-bg:#fbfaf7;--chart-ink:#2f3a34;--chart-grid:#00000014;
@@ -34,7 +34,8 @@
 
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font-body);line-height:1.6;-webkit-font-smoothing:antialiased}
-a{color:var(--acc)}
+a{color:var(--acc);text-underline-offset:3px;text-decoration-thickness:1px}
+::selection{background:var(--acc-soft);color:var(--ink)}
 code{font-family:ui-monospace,Consolas,monospace;font-size:.88em;background:var(--sunk);padding:1px 5px;border-radius:4px;word-break:break-all}
 
 /* 顶栏：四页同一条导航 */
