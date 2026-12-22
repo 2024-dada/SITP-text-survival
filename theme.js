@@ -4,12 +4,12 @@
 (function () {
   'use strict';
   var KEY = 'olorua.ui.v1';
-  var RELEASE = '20261222f';   // 与各页 HTML 里的 ?v= 保持一致，发版时一起改
+  var RELEASE = '20261222g';   // 与各页 HTML 里的 ?v= 保持一致，发版时一起改
   var THEMES = [
-    { id: 'auto', name: '跟随系统', note: '白天浅色，晚上深色', sw: ['#eef4fa', '#050b18', '#38bdf8'] },
-    { id: 'light', name: '晨岛', note: '浅海蓝', sw: ['#eef4fa', '#ffffff', '#0b5fc7'] },
-    { id: 'dark', name: '夜海', note: '深海蓝', sw: ['#050b18', '#0b1628', '#38bdf8'] },
-    { id: 'cyber', name: '赛博朋克', note: '原创：夜海上的全息岛（动态）', sw: ['#07040f', '#ff2bd6', '#00f0ff'] },
+    { id: 'auto', name: '跟随系统', note: '日间纸白，夜间炭灰', sw: ['#f6f4ef', '#141715', '#155e50'] },
+    { id: 'light', name: '纸白', note: '档案浅色', sw: ['#f6f4ef', '#ffffff', '#155e50'] },
+    { id: 'dark', name: '炭灰', note: '夜间深色', sw: ['#141715', '#1b201d', '#6fb8a4'] },
+    { id: 'cyber', name: '赛博朋克', note: '夜海全息（动态）', sw: ['#07040f', '#ff2bd6', '#00f0ff'] },
     { id: 'terminal', name: '绿屏终端', note: '老式荧光终端', sw: ['#030803', '#0b170b', '#39ff14'] }
   ];
   var DEF = { theme: 'auto', size: 'm', density: 'cozy', fx: 'on' };
@@ -53,7 +53,7 @@
       if (nav.scrollWidth > nav.clientWidth) nav.scrollLeft = activeLink.offsetLeft - nav.offsetLeft - 48;
     }
     var wrap = document.createElement('div'); wrap.className = 'uiWrap';
-    wrap.innerHTML = '<button type="button" id="uiBtn" class="uiBtn" aria-haspopup="dialog" aria-expanded="false" title="外观设置">◐ 外观</button>' +
+    wrap.innerHTML = '<button type="button" id="uiBtn" class="uiBtn" aria-haspopup="dialog" aria-expanded="false" title="外观设置">外观</button>' +
       '<div id="uiPanel" class="uiPanel" role="dialog" aria-label="外观设置" hidden>' +
       '<div class="uiTitle">外观设置 <small>只存在本机浏览器</small></div>' +
       '<div class="uiThemes" role="radiogroup" aria-label="外观主题">' + THEMES.map(function (t) {

@@ -1,89 +1,81 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%227%22%20fill%3D%22%2312685b%22/%3E%3Cpath%20fill%3D%22white%22%20fill-rule%3D%22evenodd%22%20d%3D%22M16%202%2030%2016%2016%2030%202%2016ZM16%206%206%2016%2016%2026%2026%2016Z%20M16%2010%2022%2016%2016%2022%2010%2016Z%22/%3E%3C/svg%3E"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Olorua 荒岛 · 生存 AI 实验主页</title>
-<link rel="stylesheet" href="sim/multi.css?v=20261222f">
-<script src="theme.js?v=20261222f"></script>
+<link rel="stylesheet" href="sim/multi.css?v=20261222g">
+<script src="theme.js?v=20261222g"></script>
 <script defer src="provider-detect.js?v=20261220"></script>
-<script defer src="api-profiles.js?v=20261222f"></script>
-<script defer src="provider-autofill.js?v=20261222f"></script>
+<script defer src="api-profiles.js?v=20261222g"></script>
+<script defer src="provider-autofill.js?v=20261222g"></script>
 <style>
-main{max-width:1080px}
-.hubGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin-top:12px}
-.hubCard{display:flex;flex-direction:column;gap:8px;padding:18px 20px;border:1px solid var(--line);border-radius:12px;background:var(--sunk);text-decoration:none;color:var(--ink);transition:border-color .15s,transform .15s}
-.hubCard:hover,.hubCard:focus-visible{border-color:var(--acc);transform:translateY(-2px)}
-.hubCard b{font-size:1.12rem;color:var(--acc)}
-.hubCard .sub{font-size:.82rem;color:var(--gold);font-weight:600}
-.hubCard p{margin:0;font-size:.92rem;line-height:1.65;color:var(--ink)}
-.hubCard ul{margin:2px 0 0;padding-left:1.2em;font-size:.84rem;color:var(--mute);line-height:1.6}
+main{max-width:980px}
+.siteIntro{padding:8px 0 18px;border-bottom:1px solid var(--line);margin-bottom:18px}
+.siteIntro h1{margin:0 0 6px;font-family:var(--font-display);font-size:1.72rem;font-weight:700;letter-spacing:.01em}
+.siteIntro p{margin:0;color:var(--mute);font-size:.95rem;max-width:720px}
+.siteMeta{margin-top:8px;font-size:.82rem;color:var(--mute);font-variant-numeric:tabular-nums}
+.hubList{border-top:1px solid var(--line);margin-top:10px}
+.hubRow{display:grid;grid-template-columns:190px 1fr auto;gap:8px 18px;align-items:baseline;padding:15px 6px;border-bottom:1px solid var(--line);text-decoration:none;color:var(--ink);transition:background .12s}
+.hubRow:hover,.hubRow:focus-visible{background:var(--sunk)}
+.hubRow b{font-family:var(--font-display);font-size:1.08rem;color:var(--ink)}
+.hubRow .sub{display:block;font-size:.78rem;color:var(--mute);margin-top:2px;font-family:var(--font-body);font-weight:400}
+.hubRow p{margin:0;font-size:.92rem;line-height:1.58;color:var(--ink)}
+.hubRow .go{font-size:.84rem;color:var(--acc);white-space:nowrap}
+.hubRow.featured{background:var(--acc-soft);padding:17px 14px;border-left:3px solid var(--acc);margin-bottom:2px}
+.hubRow.featured:hover{background:color-mix(in srgb,var(--acc-soft) 80%,var(--sunk))}
 .apForm{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px 12px;margin:10px 0}
 .apForm label{display:flex;flex-direction:column;gap:3px;font-size:.86rem}
+@media(max-width:720px){.hubRow{grid-template-columns:1fr;gap:4px}.hubRow .go{justify-self:start}}
 </style>
 </head><body>
-<header><a class="brand" href="./">◈ Olorua 荒岛 <small>荒岛生存 AI 实验 · v8.1.0</small></a><nav aria-label="站点导航"><a href="./" aria-current="page">主页</a><a href="https://github.com/2024-dada/SITP-text-survival" target="_blank" rel="noopener">进入仓库 ↗</a><a href="https://agi.tongji.edu.cn" target="_blank" rel="noopener">同济 AGI ↗</a></nav></header>
+<header><a class="brand" href="./">Olorua 荒岛 <small>SITP 研究平台</small></a><nav aria-label="站点导航"><a href="./" aria-current="page">主页</a><a href="https://github.com/2024-dada/SITP-text-survival" target="_blank" rel="noopener">仓库</a><a href="https://agi.tongji.edu.cn" target="_blank" rel="noopener">同济 AGI</a></nav></header>
 <main>
+<div class="siteIntro">
+  <h1>Olorua 荒岛生存模拟</h1>
+  <p>以斐济 Olorua 岛为原型，让语言模型在纯文字感知下做生存决策，由本地规则结算水、食物、天气与身体状态。</p>
+  <div class="siteMeta">规则版本 <code>sim-rules-2.7.0</code> · 裁判 <code>referee-v3</code> · 最近更新 2026-12-22</div>
+</div>
+
 <section class="card" id="apiProfilesCard">
-  <h2><span class="n">1</span>API 配置库（一次配置，全站通用）</h2>
-  <p class="lead hint">在这里给常用 API / 服务商起个名字（例如 <code>api1</code>、<code>api2</code>、<code>同济主力</code>、<code>本地Ollama</code>），不用在这里选模型。进入各实验板块后，统一按「选配置 → 获取可用模型 → 测试连接」使用；勾“记住 Key”后保存在本机浏览器，不进导出与存档。</p>
+  <h2><span class="n">1</span>模型连接</h2>
+  <p class="lead hint">在这里保存常用 API 配置（如 <code>api1</code>、<code>同济主力</code>、<code>本地Ollama</code>），不必选模型。进入各板块后再选配置、拉取模型并测试。勾选“记住 Key”时仅存在本机浏览器，不随导出或存档上传。</p>
   <div class="apForm">
-    <label>配置名称<input id="apName" type="text" placeholder="例如：api1"></label>
-    <label>模型来源<select id="apProv"><option value="tongji">同济大学 AGI</option><option value="remote">在线 API（DeepSeek 等）</option><option value="ollama">本地 Ollama（免费）</option></select></label>
+    <label>配置名称<input id="apName" type="text" placeholder="例如 api1"></label>
+    <label>模型来源<select id="apProv"><option value="tongji">同济大学 AGI</option><option value="remote">在线 API</option><option value="ollama">本地 Ollama</option></select></label>
     <label>API Key<input id="apKey" type="password" autocomplete="new-password" placeholder="本地 Ollama 留空"></label>
     <label style="grid-column:1/-1">接口地址<input id="apBase" type="url" placeholder="https://agi.tongji.edu.cn/v1"></label>
   </div>
   <div class="row">
-    <label><input id="apKeep" type="checkbox"> 记住 Key（仅本机浏览器）</label>
-    <button id="apNew" type="button">＋ 新建配置</button>
-    <button id="apSave" type="button" class="primary">保存配置</button>
-    <button id="apClearAll" type="button">清空全部配置</button>
+    <label><input id="apKeep" type="checkbox"> 记住 Key</label>
+    <button id="apNew" type="button">新建配置</button>
+    <button id="apSave" type="button" class="primary">保存</button>
+    <button id="apClearAll" type="button">清空全部</button>
     <span id="apMsg" class="hint" role="status"></span>
   </div>
   <div id="apList" style="margin-top:10px"></div>
 </section>
 
 <section class="card" id="start">
-  <h2><span class="n">2</span>选择实验板块</h2>
-  <p class="lead hint">在斐济 Olorua 岛，AI 只能通过文字了解周围环境。请从下面选择一个板块进入（当前主站规则：<code>sim-rules-2.6.0</code> / <code>referee-v3</code>）。</p>
-  <div class="hubGrid">
-    <a class="hubCard" href="story.html">
-      <b>生存日记 ↗</b>
-      <span class="sub">项目成果初步实现</span>
-      <p>让单个 AI 求生者在荒岛上自由行动、思考、写下计划并在死后反思；反思可导出，也可灵活并入规则栏供下一条命继续使用。</p>
-      <ul>
-        <li>固定模板 / 散文模式双日志（开局前选定，运行中锁定）</li>
-        <li>一键导出全文 <b>TXT</b> 与小说阅读排版 <b>PDF</b></li>
-        <li>左侧「资源记录 AI」与右侧「监管裁判」独立监管</li>
-      </ul>
+  <h2><span class="n">2</span>实验板块</h2>
+  <div class="hubList">
+    <a class="hubRow featured" href="story.html">
+      <div><b>生存日记</b><span class="sub">单人自由行动</span></div>
+      <p>单个求生者自行思考、行动并在死后复盘，可导出 TXT 或排版 PDF。左右两侧分别挂着资源核对与裁判检查。</p>
+      <span class="go">进入 →</span>
     </a>
-    <a class="hubCard" href="multi.html">
-      <b>单局观察 / 多人实验 ↗</b>
-      <span class="sub">研究者调试与对照</span>
-      <p>逐步推进 15 分钟 / 1 小时 / 1 天，研究者可看全岛地图、每人身体数值与“这一步怎么算的”，也可让多个 AI 与规则策略同岛竞争。</p>
-      <ul>
-        <li>支持一键写反思、查看/导出反思经验与跨局携带</li>
-        <li>支持决策回放、多局对比、复盘报告与 CSV/JSONL 导出</li>
-        <li>同样配备左侧资源记录 AI 与右侧监管裁判</li>
-      </ul>
+    <a class="hubRow" href="multi.html">
+      <div><b>单局与多人</b><span class="sub">逐步观察与对照</span></div>
+      <p>按 15 分钟、1 小时或 1 天推进，查看地图、身体数值与结算明细。支持多人同岛、决策回放和复盘导出。</p>
+      <span class="go">进入 →</span>
     </a>
-    <a class="hubCard" href="batch.html">
-      <b>批量跑局 ↗</b>
-      <span class="sub">大规模评测与训练数据</span>
-      <p>一次批量运行多个种子（训练 1–70、验证 71–85、测试 1001–1100），自动并行与限流重试，刷新不丢进度。</p>
-      <ul>
-        <li>支持导入 / 导出反思与规则文本带入整批实验</li>
-        <li>支持参数随机化与感知估计对照</li>
-        <li>一键导出汇总 CSV、决策记录与训练 JSONL</li>
-      </ul>
+    <a class="hubRow" href="batch.html">
+      <div><b>批量实验</b><span class="sub">多局评测与训练集</span></div>
+      <p>并行跑一组种子（1–70 训练、71–85 验证、1001–1100 测试），支持导入反思经验，导出 CSV 与训练 JSONL。</p>
+      <span class="go">进入 →</span>
     </a>
-    <a class="hubCard" href="crafting/">
-      <b>Crafting · 查重补缺 ↗</b>
-      <span class="sub">物品研发唯一入口</span>
-      <p>给主站补充还没有的物品与配方：先查重主站和候选库，再按主站标准格式填写、跑检查并导出候选包。</p>
-      <ul>
-        <li>内置 4 步查漏教程（①查重 → ②创造 → ③检查 → ④导出）</li>
-        <li>可连接审查员 AI 协助语义查重、拟参数与自由对话</li>
-        <li>导出包仅供人工审核并入主站，不会自动修改规则</li>
-      </ul>
+    <a class="hubRow" href="crafting/">
+      <div><b>物品研发</b><span class="sub">Crafting 查重补缺</span></div>
+      <p>先查重主站与候选库，再按标准格式补录新物品和配方，校验通过后导出给人工审核。</p>
+      <span class="go">进入 →</span>
     </a>
   </div>
-  <p class="hint" style="margin-top:14px">新人想快速了解岛上能做什么、水/吃/身体/天气怎么算，可随时打开 <a href="rules.html">规则说明 ↗</a>。</p>
+  <p class="hint" style="margin-top:14px">初次使用可先看 <a href="rules.html">规则说明</a>，里面的数字直接读取当前规则文件。</p>
 </section>
 </main>
 </body></html>

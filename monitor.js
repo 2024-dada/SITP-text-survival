@@ -115,6 +115,19 @@
       try { j = G.SimReferee.looseParse(t); } catch { }
     }
     if (!j) { const m = t.match(/\{[\s\S]*\}/); if (m) try { j = JSON.parse(m[0]); } catch { } }
+    if (!j) {
+      // 兜底：模型在“问题/建议”里写了未转义的英文双引号导致 JSON.parse 失败时，按字段名锚点抽取
+      const vm = t.match(/["']?(?:判定|verdict)["']?\s*[:：]\s*["']?(错误|可疑|合理|wrong|doubt|suspicious|ok|correct)/i);
+      if (vm) {
+        const grab = (re) => {
+          const m = t.match(re);
+          return m ? m[1].trim().replace(/\\"/g, '"').replace(/["']?\s*[,}]?\s*$/, '').trim() : '';
+        };
+        const problem = grab(/["']?(?:问题|problem)["']?\s*[:：]\s*"([\s\S]*?)(?="\s*,\s*["']?(?:建议|advice|判定|verdict)["']?\s*[:：]|"\s*}\s*|$)/i);
+        const advice = grab(/["']?(?:建议|advice)["']?\s*[:：]\s*"([\s\S]*?)(?="\s*,\s*["']?(?:问题|problem|判定|verdict)["']?\s*[:：]|"\s*}\s*|$)/i);
+        j = { 判定: vm[1], 问题: problem, 建议: advice };
+      }
+    }
     const jv = j && (j.判定 || j.verdict);
     const jvs = jv != null ? String(jv).trim() : '';
     const status = /^(错误|wrong)$/i.test(jvs) ? 'wrong' : /^(可疑|doubt|suspicious)$/i.test(jvs) ? 'doubt' : /^(合理|ok|correct)$/i.test(jvs) ? 'ok' : 'doubt';
@@ -244,11 +257,11 @@
 
   /* ---------- 界面 ---------- */
   const CSS = `
-#monPanel{position:fixed;top:64px;right:12px;bottom:12px;width:min(360px,calc(100vw - 24px));z-index:900;display:flex;flex-direction:column;background:var(--card,#fff);color:var(--ink,#123);border:1px solid var(--line,#ccd);border-radius:12px;box-shadow:var(--shadow,0 8px 24px #0003);font-size:.86rem;line-height:1.5}
+#monPanel{position:fixed;top:64px;right:12px;bottom:12px;width:min(360px,calc(100vw - 24px));z-index:900;display:flex;flex-direction:column;background:var(--card,#fff);color:var(--ink,#123);border:1px solid var(--line,#ccd);border-radius:6px;box-shadow:0 4px 16px #0000001a;font-size:.86rem;line-height:1.5}
 #monPanel[hidden],#monTab[hidden]{display:none}
 #monPanel .mh{display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid var(--line,#ccd)}
-#monPanel .mh b{font-size:.95rem}#monPanel .tag{font-size:.72rem;color:var(--mute,#678);border:1px solid var(--line,#ccd);border-radius:6px;padding:0 5px}
-#monPanel .mh .sp{flex:1}#monPanel button{font-size:.8rem;padding:2px 8px;cursor:pointer}
+#monPanel .mh b{font-size:.93rem}#monPanel .tag{font-size:.74rem;color:var(--mute,#678)}
+#monPanel .mh .sp{flex:1}#monPanel button{font-size:.8rem;padding:2px 8px;cursor:pointer;border-radius:4px}
 #monPanel .cnt{padding:4px 10px;color:var(--mute,#678);font-size:.8rem;border-bottom:1px solid var(--line,#ccd)}
 #monPanel .set{padding:6px 10px;border-bottom:1px solid var(--line,#ccd);display:flex;flex-direction:column;gap:5px;max-height:48vh;overflow:auto}
 #monPanel .set[hidden]{display:none}#monPanel .set label{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
@@ -285,7 +298,7 @@
   function build() {
     const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
     const p = document.createElement('aside'); p.id = 'monPanel'; p.hidden = true; p.setAttribute('aria-label', '监管裁判');
-    p.innerHTML = `<div class="mh"><b>监管裁判</b><span class="tag" title="裁判完善后会下线">临时</span><span class="sp"></span><button type="button" data-a="set" title="监管员的连接和选项">⚙ 设置</button><button type="button" data-a="hide" title="收起到右边，随时可以再展开">收起 ›</button></div>
+    p.innerHTML = `<div class="mh"><b>监管裁判</b><span class="tag" title="裁判完善后会下线">临时</span><span class="sp"></span><button type="button" data-a="set" title="监管员的连接和选项">设置</button><button type="button" data-a="hide" title="收起到右边，随时可以再展开">收起</button></div>
 <div class="set" hidden>
 <label><input type="checkbox" data-k="on"> 开启监管（关掉后不再调用监管员）</label>
 <label>模型 <input type="text" id="monModel" data-k="model" placeholder="点这里选模型"> <button type="button" data-a="test">测试</button></label>

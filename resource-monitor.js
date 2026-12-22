@@ -444,14 +444,14 @@
 
   /* ---------- 界面（左侧栏，与右侧监管裁判对称；2 张可切换小卡片；分类栏无限向下延伸） ---------- */
   const CSS = `
-#resPanel{position:fixed;top:64px;left:12px;bottom:12px;width:min(360px,calc(100vw - 24px));z-index:900;display:flex;flex-direction:column;background:var(--card,#fff);color:var(--ink,#123);border:1px solid var(--line,#ccd);border-radius:12px;box-shadow:var(--shadow,0 8px 24px #0003);font-size:.86rem;line-height:1.5}
+#resPanel{position:fixed;top:64px;left:12px;bottom:12px;width:min(360px,calc(100vw - 24px));z-index:900;display:flex;flex-direction:column;background:var(--card,#fff);color:var(--ink,#123);border:1px solid var(--line,#ccd);border-radius:6px;box-shadow:0 4px 16px #0000001a;font-size:.86rem;line-height:1.5}
 #resPanel[hidden],#resTab[hidden]{display:none}
 #resPanel .rh{display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid var(--line,#ccd)}
-#resPanel .rh b{font-size:.95rem}#resPanel .tag{font-size:.72rem;color:var(--mute,#678);border:1px solid var(--line,#ccd);border-radius:6px;padding:0 5px}
-#resPanel .rh .sp{flex:1}#resPanel button{font-size:.8rem;padding:2px 8px;cursor:pointer}
+#resPanel .rh b{font-size:.93rem}#resPanel .tag{font-size:.74rem;color:var(--mute,#678)}
+#resPanel .rh .sp{flex:1}#resPanel button{font-size:.8rem;padding:2px 8px;cursor:pointer;border-radius:4px}
 #resPanel .tabs{display:flex;gap:6px;padding:6px 10px;border-bottom:1px solid var(--line,#ccd);background:var(--sunk,#f4f7fa)}
-#resPanel .tabs button{flex:1;padding:5px 8px;border:1px solid var(--line,#ccd);border-radius:8px;background:var(--card,#fff);color:var(--ink,#123);font-weight:500}
-#resPanel .tabs button.on{background:var(--acc,#12685b);color:#fff;border-color:var(--acc,#12685b)}
+#resPanel .tabs button{flex:1;padding:5px 8px;border:1px solid var(--line,#ccd);border-radius:4px;background:var(--card,#fff);color:var(--ink,#123);font-weight:500}
+#resPanel .tabs button.on{background:var(--acc,#155e50);color:var(--acc-ink,#fff);border-color:var(--acc,#155e50)}
 #resPanel .pane{flex:1;display:flex;flex-direction:column;min-height:0}
 #resPanel .pane[hidden]{display:none}
 #resPanel .cnt{padding:4px 10px;color:var(--mute,#678);font-size:.8rem;border-bottom:1px solid var(--line,#ccd)}
@@ -464,9 +464,9 @@
 #resPanel .list,#resPanel .catList{flex:1;overflow:auto;padding:8px 8px 20px}
 #resPanel .catBar{display:flex;align-items:center;gap:6px;padding:6px 10px;border-bottom:1px solid var(--line,#ccd);flex-wrap:wrap}
 #resPanel .catBar .meta{flex:1;min-width:120px}
-#resPanel .catGroup{border:1px solid var(--line,#ccd);border-radius:9px;margin:0 0 10px;background:var(--sunk,#f4f7fa);overflow:hidden}
+#resPanel .catGroup{border:1px solid var(--line,#ccd);border-radius:5px;margin:0 0 10px;background:var(--sunk,#f4f7fa);overflow:hidden}
 #resPanel .catHead{display:flex;align-items:center;gap:6px;padding:6px 9px;background:var(--card,#fff);border-bottom:1px solid var(--line,#ccd);font-weight:600}
-#resPanel .catId{display:inline-block;font-size:.74rem;padding:1px 6px;border-radius:5px;background:var(--acc,#12685b);color:#fff;font-variant-numeric:tabular-nums}
+#resPanel .catId{display:inline-block;font-size:.74rem;padding:1px 6px;border-radius:3px;background:var(--acc,#155e50);color:var(--acc-ink,#fff);font-variant-numeric:tabular-nums}
 #resPanel .catCnt{margin-left:auto;font-size:.74rem;color:var(--mute,#678);font-weight:400}
 #resPanel .catItem{padding:7px 9px;border-top:1px dashed var(--line,#ccd)}
 #resPanel .catItem:first-of-type{border-top:0}
@@ -501,7 +501,7 @@
   function build() {
     const stEl = document.createElement('style'); stEl.textContent = CSS; document.head.appendChild(stEl);
     const p = document.createElement('aside'); p.id = 'resPanel'; p.hidden = true; p.setAttribute('aria-label', '资源记录 AI');
-    p.innerHTML = `<div class="rh"><button type="button" data-a="hide" title="收起到左边，随时可以再展开">‹ 收起</button><b>资源记录 AI</b><span class="tag">独立</span><span class="sp"></span><button type="button" data-a="set">⚙ 设置</button></div>
+    p.innerHTML = `<div class="rh"><button type="button" data-a="hide" title="收起到左边，随时可以再展开">收起</button><b>资源记录 AI</b><span class="tag">独立</span><span class="sp"></span><button type="button" data-a="set">设置</button></div>
 <div class="set" hidden>
 <label><input type="checkbox" data-k="on"> 开启资源 AI 核对与分类（关掉后仍保留本地台账）</label>
 <label>模型 <input type="text" id="resModel" data-k="model" placeholder="点这里选模型"> <button type="button" data-a="test">测试</button></label>
