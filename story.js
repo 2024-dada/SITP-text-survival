@@ -25,13 +25,14 @@
     const autoSeed = $('stSeed').value === '';
     const seed = autoSeed ? 1 + Math.floor(Math.random() * 2147483647) : +$('stSeed').value;
     const logMode = $('stLogMode') && $('stLogMode').value === 'prose' ? 'prose' : 'template';
-    return { ...L.config({ scenario: 'last-human-v1', lives: +$('stLives').value, maxDays: +$('stDays').value, seed, autoSeed, seedMode: $('stVary').checked ? 'vary' : 'same', persona: $('stPersona').value.trim(), review: $('stReview').checked, control: false }), logMode };
+    const allowCreate = !!($('allowCreate') && $('allowCreate').checked);
+    return { ...L.config({ scenario: 'last-human-v1', lives: +$('stLives').value, maxDays: +$('stDays').value, seed, autoSeed, seedMode: $('stVary').checked ? 'vary' : 'same', persona: $('stPersona').value.trim(), review: $('stReview').checked, control: false }), logMode, allowCreate };
   }
   function newState(cfg) {
     return { v: 1, created: new Date().toLocaleString(), cfg, life: 1, phase: 'live', finished: false, lib: { items: [] }, entries: [], open: -1, cur: { d: 0, l: 0 }, last: {}, day: 0, results: [], talk: [], think: { survivor: [], judge: [], island: [] }, curve: [], islandAt: -1, role: '', roleFor: '', read: { hash: '', done: 0, total: 0, rules: [] }, rulesSnap: [] };
   }
   /* v8.0.0：旧存档没有这些字段，补上空的。 */
-  function upgrade(s) { if (!s) return s; s.talk = s.talk || []; s.think = s.think || { survivor: [], judge: [], island: [] }; s.curve = s.curve || []; if (s.islandAt == null) s.islandAt = -1; if (s.role == null) { s.role = ''; s.roleFor = ''; } s.read = s.read || { hash: '', done: 0, total: 0, rules: [] }; s.rulesSnap = s.rulesSnap || []; if (s.cfg && !s.cfg.logMode) s.cfg.logMode = 'template'; return s; }
+  function upgrade(s) { if (!s) return s; s.talk = s.talk || []; s.think = s.think || { survivor: [], judge: [], island: [] }; s.curve = s.curve || []; if (s.islandAt == null) s.islandAt = -1; if (s.role == null) { s.role = ''; s.roleFor = ''; } s.read = s.read || { hash: '', done: 0, total: 0, rules: [] }; s.rulesSnap = s.rulesSnap || []; if (s.cfg && !s.cfg.logMode) s.cfg.logMode = 'template'; if (s.cfg && s.cfg.allowCreate == null) s.cfg.allowCreate = false; return s; }
 
   /* ---------- v8.0.0：岛屿可配置独立连接，动作翻译默认沿用求生者连接 ---------- */
   const PROV = { remote: ['https://api.deepseek.com/v1', 'deepseek-chat'], tongji: ['https://agi.tongji.edu.cn/v1', 'DeepSeek-V4.1-Flash'], ollama: ['http://127.0.0.1:11434/v1', 'qwen3:8b'] };
@@ -540,7 +541,7 @@
     const ic = agentConn('i'), islandOn = $('iOn').checked;
     if (islandOn && ic === undefined) { $('islandSettings').open = true; setStatus('岛屿的连接没填好（或勾选“和求生者用同一个连接”，或关掉岛屿 AI）。'); return; }
     c.scenario = st.cfg.scenario;
-    c.freeform = $('freeform').checked; c.improvise = c.freeform;
+    c.freeform = $('freeform').checked; c.improvise = c.freeform; c.allowCreate = !!(st && st.cfg && st.cfg.allowCreate);
     c.onTalk = t => { addTalk(t); if (t.from === 'judge') addThink('judge', t.text); };   // 裁判不开思考时，框里放它的理由
     c.onThink = (role, text) => addThink(role, text);
     const islandCall = islandOn ? P.makeCaller(ic ? ic : { ...c, thinking: c.thinking }) : null;
@@ -666,6 +667,10 @@
       $('stLogMode').disabled = lockMode;
       if (lockMode && st && st.cfg && st.cfg.logMode) $('stLogMode').value = st.cfg.logMode;
     }
+    if ($('allowCreate')) {
+      $('allowCreate').disabled = lockMode;
+      if (lockMode && st && st.cfg) $('allowCreate').checked = !!st.cfg.allowCreate;
+    }
     if ($('stLogModeHint')) $('stLogModeHint').textContent = lockMode ? `已锁定为「${st && st.cfg && st.cfg.logMode === 'prose' ? '散文模式' : '固定模板'}」（运行中不可切换；结束后或清空后可重选）。` : '运行前选定；当前故事开始后不可切换。';
     paintRead();
     if (!running && has && st.phase === 'review') { setStatus(`第 ${st.life} 条命的反思写好了：在生存日志里改好后点“加入下一轮记忆”或“不加入”，下一条命就会开始。`); return; }
@@ -708,6 +713,7 @@
       lastPercept = st.lastPercept || '';
       $('stLives').value = c.lives; $('stDays').value = c.maxDays; $('stSeed').value = c.autoSeed ? '' : c.seed; $('stVary').checked = c.seedMode === 'vary'; $('stPersona').value = c.persona || ''; $('stReview').checked = c.review !== false;
       if ($('stLogMode')) $('stLogMode').value = c.logMode === 'prose' ? 'prose' : 'template';
+      if ($('allowCreate')) $('allowCreate').checked = !!c.allowCreate;
     }
     paintAll(); paintTalkAll(); drawCurve(); paintLives(); ui();
     showMap(st?.map || null);

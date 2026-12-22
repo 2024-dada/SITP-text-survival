@@ -229,6 +229,48 @@
     window.__dedupLastExport = pkg;
     text('dedup-export-status', '导出包已生成（含检查三项结果与“模拟设定”标注）；哪项没过写在 check 里。并入主站要人来做。');
     saveDraft();
+    try { window.dispatchEvent(new CustomEvent('olorua:dedup-exported', { detail: { name: batch.entries[0].name, id: batch.entries[0].id } })); } catch (_) {}
+  }
+
+  function formatPairs(v) {
+    if (!v) return '';
+    if (typeof v === 'string') return v;
+    if (typeof v === 'object') return Object.entries(v).map(([k, n]) => k + ':' + n).join(', ');
+    return '';
+  }
+  function applyDraftFields(obj) {
+    if (!obj || typeof obj !== 'object') return false;
+    const set = (id, v) => { const e = $(id); if (e && v != null && v !== '') e.value = String(v); };
+    const name = obj.name || obj.物品名称 || obj.名称 || '';
+    if (name) { set('dedup-name', name); set('dedup-query', name); }
+    const op = obj.op || obj.效果类型;
+    if (op) { set('dedup-op', op); setPrefix(op, !idNumDirty); }
+    set('dedup-kind', obj.kind || obj.物品种类 || obj.种类);
+    set('dedup-unit', obj.unit || obj.单位);
+    set('dedup-L', obj.L ?? obj.容量);
+    set('dedup-kcal', obj.kcal ?? obj.热量);
+    set('dedup-kg', obj.kg ?? obj.质量);
+    set('dedup-use-kind', obj.use_kind || obj.useKind);
+    set('dedup-struct', obj.struct || obj.设施);
+    if (obj.in != null || obj.原料 != null) set('dedup-in', formatPairs(obj.in ?? obj.原料));
+    if (obj.out != null || obj.产出 != null) set('dedup-out', formatPairs(obj.out ?? obj.产出));
+    if (obj.tools != null || obj.工具 != null) {
+      const t = obj.tools ?? obj.工具;
+      set('dedup-tools', Array.isArray(t) ? t.join(', ') : String(t));
+    }
+    if (obj.needs != null || obj.条件 != null) {
+      const n = obj.needs ?? obj.条件;
+      set('dedup-needs', Array.isArray(n) ? (n[0] || '') : String(n));
+    }
+    set('dedup-hours', obj.hours ?? obj.耗时);
+    set('dedup-met', obj.met ?? obj.MET);
+    set('dedup-success', obj.success ?? obj.成功率);
+    set('dedup-injury', obj.injury ?? obj.受伤率);
+    set('dedup-note', obj.note || obj.说明);
+    set('dedup-vs', obj.vs || obj.区别);
+    window.__dedupLastExport = null;
+    saveDraft();
+    return true;
   }
 
   function download(name, content, type) {
@@ -289,5 +331,5 @@
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => { bind(); loadData(); });
   else { bind(); loadData(); }
-  window.OloruaDedup = { buildBatch, dedupeSearch, runCheck, doExport, effectsCode };
+  window.OloruaDedup = { buildBatch, dedupeSearch, runCheck, doExport, effectsCode, applyDraftFields };
 }());

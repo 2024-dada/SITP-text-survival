@@ -318,8 +318,9 @@
     const persona = s.persona ? `\n你的性格与做事倾向：${s.persona}` : '';
     const lessons = !solo && s.lessons ? `\n\n你在之前几局之后自己总结的经验（这是一座新的岛上的新一局，地点和资源分布可能不同）：\n${s.lessons}` : '';
     const guide = opts.freeform ? (solo ? SOLO_FREE : FREE_GUIDE) : opts.improvise ? ACTION_GUIDE_IMPROVISE : ACTION_GUIDE;
+    const createNote = opts.allowCreate ? '\n\n【允许自由创造】如果你确实想到一种当前没有、但用岛上常见材料合情合理能做出来的新工具、物品、穿戴物或设施，可以直接大胆在“做什么”里描述出来并尝试（即使暂时做不成也没关系，研究者会从行为包里记下你的需求，用于后续补充规则）。' : '';
     return [
-      { role: 'system', content: `你是荒岛上的求生者“${s.name}”。${solo ? SOLO_GOAL : "你只知道描述里写到的东西：没有地图、没有罗盘、没有精确数字，别人的情况只能靠看和听。你的目标是尽量活下去。"}${persona}${mindText(s)}${lessons}\n\n${guide}` },
+      { role: 'system', content: `你是荒岛上的求生者“${s.name}”。${solo ? SOLO_GOAL : "你只知道描述里写到的东西：没有地图、没有罗盘、没有精确数字，别人的情况只能靠看和听。你的目标是尽量活下去。"}${persona}${mindText(s)}${lessons}\n\n${guide}${createNote}` },
       ...historyMessages(s, opts.historyTurns ?? 4),
       { role: 'user', content: p.text + '\n\n现在你要做什么？' }
     ];
