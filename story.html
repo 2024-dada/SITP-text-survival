@@ -67,13 +67,15 @@ ol.rules .del{padding:3px 9px}
   <div class="agents">
     <div class="agent">
       <h3>求生者</h3>
-      <div class="row"><label>来源 <select id="provider"><option value="remote">在线 API（DeepSeek 等）</option><option value="tongji">同济大学 AGI</option><option value="ollama">本地 Ollama（免费）</option></select></label></div>
-      <div class="row"><label>模型 <input id="modelName" type="text" placeholder="点这里选模型" list="modelList"><datalist id="modelList"></datalist></label></div>
-      <div class="row"><label>Key <input id="apiKey" type="password" autocomplete="off"></label><button id="testConn" type="button" class="primary">测试</button> <button type="button" class="tjLink" title="在新标签页打开同济大学 AGI 平台（申请或查看同济 Key）" onclick="window.open('https://agi.tongji.edu.cn','_blank','noopener')">同济 AGI ↗</button></div>
-      <details><summary>地址（一般不用改）</summary><div class="row"><label>接口地址 <input id="baseUrl" type="text" size="30"></label><button id="listModels" type="button">获取模型列表</button></div></details>
+      <div class="row"><label>模型 <input id="modelName" type="text" placeholder="点这里选模型" list="modelList"><datalist id="modelList"></datalist></label><button id="listModels" type="button">获取可用模型</button></div>
+      <div class="row"><button id="testConn" type="button" class="primary">测试连接</button> <span id="connMsg" class="hint"></span></div>
       <div class="row"><label><input id="thinking" type="checkbox" checked> 先思考再行动</label></div>
-      <div id="ollamaHelp" class="hint" hidden>本地 Ollama 不用 Key，模型名填 <code>ollama list</code> 里的名字。第一次用要先按主页“模型连接”里的说明设置 OLLAMA_ORIGINS。</div>
-      <p id="connMsg" class="hint"></p>
+      <details class="tuning"><summary>手动填写 Key / 改来源或地址（已用主页配置时不用开）</summary>
+        <div class="row"><label>来源 <select id="provider"><option value="remote">在线 API（DeepSeek 等）</option><option value="tongji">同济大学 AGI</option><option value="ollama">本地 Ollama（免费）</option></select></label></div>
+        <div class="row"><label>Key <input id="apiKey" type="password" autocomplete="off"></label> <button type="button" class="tjLink" title="在新标签页打开同济大学 AGI 平台（申请或查看同济 Key）" onclick="window.open('https://agi.tongji.edu.cn','_blank','noopener')">同济 AGI ↗</button></div>
+        <div class="row"><label>接口地址 <input id="baseUrl" type="text" size="30"></label></div>
+        <div id="ollamaHelp" class="hint" hidden>本地 Ollama 不用 Key，模型名填 <code>ollama list</code> 里的名字。第一次用要先按主页“模型连接”里的说明设置 OLLAMA_ORIGINS。</div>
+      </details>
     </div>
     <div class="agent" data-role="i">
       <h3>岛屿</h3>
@@ -81,14 +83,16 @@ ol.rules .del{padding:3px 9px}
       <details class="tuning" id="islandSettings"><summary>岛屿连接设置</summary>
       <div class="row"><label><input id="iSame" type="checkbox" checked> 和求生者用同一个连接</label><span class="hint">（取消勾选后可选用另一个 API 配置，如 <code>api2</code>）</span></div>
       <div class="sub">
-        <div class="row"><label>来源 <select id="iProvider"><option value="remote">在线 API（DeepSeek 等）</option><option value="tongji">同济大学 AGI</option><option value="ollama">本地 Ollama（免费）</option></select></label></div>
-        <div class="row"><label>模型 <input id="iModel" type="text" placeholder="点这里选模型"></label></div>
-        <div class="row"><label>Key <input id="iKey" type="password" autocomplete="off"></label><button id="iTest" type="button">测试</button> <button type="button" class="tjLink" title="在新标签页打开同济大学 AGI 平台（申请或查看同济 Key）" onclick="window.open('https://agi.tongji.edu.cn','_blank','noopener')">同济 AGI ↗</button></div>
-        <details><summary>地址</summary><div class="row"><label>接口地址 <input id="iBase" type="text" size="30"></label></div></details>
+        <div class="row"><label>模型 <input id="iModel" type="text" placeholder="点这里选模型"></label><button id="iTest" type="button">测试连接</button></div>
         <div class="row"><label><input id="iThink" type="checkbox"> 先思考</label></div>
         <p id="iMsg" class="hint"></p>
+        <details class="tuning"><summary>手动填写 Key / 改来源或地址（已用主页配置时不用开）</summary>
+          <div class="row"><label>来源 <select id="iProvider"><option value="remote">在线 API（DeepSeek 等）</option><option value="tongji">同济大学 AGI</option><option value="ollama">本地 Ollama（免费）</option></select></label></div>
+          <div class="row"><label>Key <input id="iKey" type="password" autocomplete="off"></label> <button type="button" class="tjLink" title="在新标签页打开同济大学 AGI 平台（申请或查看同济 Key）" onclick="window.open('https://agi.tongji.edu.cn','_blank','noopener')">同济 AGI ↗</button></div>
+          <div class="row"><label>接口地址 <input id="iBase" type="text" size="30"></label></div>
+          <div class="row"><label><input id="keepKeys" type="checkbox"> 记住岛屿的 Key（仅本机浏览器）</label></div>
+        </details>
       </div>
-  <div class="row"><label><input id="keepKeys" type="checkbox"> 记住岛屿的 Key（仅本机浏览器）</label></div>
       </details>
     </div>
   </div>

@@ -8,15 +8,17 @@
 <main>
 <section class="card" id="trainConn">
   <h2><span class="n">1</span>模型连接</h2>
-  <p class="lead hint">可直接从上方下拉框一键选用主页创建的 API 配置（如 api1、api2），也可在这里单独填写。Key 只存在本机浏览器（勾“记住 Key”才保存），不进进度、记录和导出。</p>
-  <div class="row"><label>模型来源 <select id="provider"><option value="remote">在线 API（按量计费）</option><option value="tongji">同济大学 AGI</option><option value="ollama">本地 Ollama</option></select></label></div>
-  <div id="ollamaHelp" class="ollamaHelp" hidden>
-    <p class="hint">本地 Ollama：地址默认 <code>http://127.0.0.1:11434/v1</code>，模型名填 <code>ollama list</code> 里的名字，不需要 Key，花费记 0。</p>
-  </div>
-  <div class="row"><label>模型 <input id="modelName" type="text" placeholder="模型名" list="modelList"><datalist id="modelList"></datalist></label><button id="listModels" type="button">获取模型列表</button></div>
-  <div class="row"><label>API Key <input id="apiKey" type="password" autocomplete="off"></label><button id="testConn" type="button" class="primary">测试连接</button><span id="connMsg" class="hint"></span></div>
+  <p class="lead hint">选用主页创建的 API 配置 → 获取可用模型 → 测试连接即可。</p>
+  <div class="row"><label>模型 <input id="modelName" type="text" placeholder="模型名" list="modelList"><datalist id="modelList"></datalist></label><button id="listModels" type="button">获取可用模型</button><button id="testConn" type="button" class="primary">测试连接</button><span id="connMsg" class="hint"></span></div>
   <div class="row"><label title="打开后 AI 求生者可以用一句话尝试清单外做法，按 sim-rules-2.6.0+referee-v3 记录。"><input id="improvise" type="checkbox"> 允许清单外行动</label><label title="打开后保留模型思考过程。"><input id="thinking" type="checkbox" checked> 先思考再行动</label></div>
-  <details class="tuning"><summary>自定义接口地址</summary><div class="row"><label>接口地址 <input id="baseUrl" type="text" placeholder="如 https://api.deepseek.com/v1"></label></div></details>
+  <details class="tuning"><summary>手动填写 Key / 改来源或地址（已用主页配置时不用开）</summary>
+    <div class="row"><label>模型来源 <select id="provider"><option value="remote">在线 API（按量计费）</option><option value="tongji">同济大学 AGI</option><option value="ollama">本地 Ollama</option></select></label></div>
+    <div class="row"><label>API Key <input id="apiKey" type="password" autocomplete="off"></label></div>
+    <div class="row"><label>接口地址 <input id="baseUrl" type="text" placeholder="如 https://api.deepseek.com/v1"></label></div>
+    <div id="ollamaHelp" class="ollamaHelp" hidden>
+      <p class="hint">本地 Ollama：地址默认 <code>http://127.0.0.1:11434/v1</code>，模型名填 <code>ollama list</code> 里的名字，不需要 Key，花费记 0。</p>
+    </div>
+  </details>
   <div id="costMeter" class="costMeter" aria-live="polite"></div>
 </section>
 

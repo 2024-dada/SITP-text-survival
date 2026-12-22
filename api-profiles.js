@@ -160,7 +160,12 @@
     });
     fill();
     lab.appendChild(sel);
-    wrap.append(lab, note);
+    const manageLink = doc.createElement('a');
+    manageLink.href = G.location && /\/crafting(\/|$)/.test(G.location.pathname) ? '../' : './';
+    manageLink.textContent = '管理配置 ↗';
+    manageLink.className = 'hint';
+    manageLink.style.cssText = 'font-size:.78rem;text-decoration:none;white-space:nowrap';
+    wrap.append(lab, manageLink, note);
     const firstEl = host.firstElementChild;
     if (host.tagName === 'DETAILS' && firstEl && firstEl.tagName === 'SUMMARY') firstEl.after(wrap);
     else if (firstEl && /^H[1-6]$/.test(firstEl.tagName)) firstEl.after(wrap);
