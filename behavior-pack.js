@@ -1,0 +1,133 @@
+/* 一键导出本局行为包（behavior-pack.js）：
+   把“生存日志 + 右侧监管裁判记录 + 左侧资源记录 AI（含实时分类）”合并成单个只读 JSON 文件。
+   不调用模型、不花钱、不包含任何 API Key。
+   统一主键：run_id / sid / step（1 起步）/ rules_tag，方便直接丢给 AI 筛选 Top 10 真缺口。 */
+(function (G) {
+  'use strict';
+
+  const countBy = arr => {
+    const out = { total: arr.length, ok: 0, doubt: 0, wrong: 0, other: 0 };
+    for (const r of arr) {
+      if (r && r.status === 'ok') out.ok++;
+      else if (r && r.status === 'doubt') out.doubt++;
+      else if (r && r.status === 'wrong') out.wrong++;
+      else out.other++;
+    }
+    return out;
+  };
+
+  const stripTimer = r => {
+    if (!r || typeof r !== 'object') return r;
+    const o = { ...r };
+    delete o.timer;
+    return o;
+  };
+
+  function build(opts) {
+    const o = opts || {};
+    const st = o.storyState || (G.StoryPage && G.StoryPage.state) || null;
+    const cfg = (st && st.cfg) || {};
+    const seed = cfg.seed ?? null;
+    const run_id = seed != null ? 'seed-' + seed : (o.run_id || 'unknown');
+    const rules_tag = (st && st.entries && st.entries.map(e => (String(e && e.environment || '').match(/sim-rules-[\w.+-]+/) || [])[0]).find(Boolean))
+      || (G.SimRules && G.SimRules.version) || '';
+
+    const monRecs = (G.Monitor && typeof G.Monitor.records === 'function' ? G.Monitor.records() : []).map(stripTimer);
+    const monLogs = (G.Monitor && typeof G.Monitor.logs === 'function' ? G.Monitor.logs() : []);
+    const resRecs = (G.ResourceMonitor && typeof G.ResourceMonitor.records === 'function' ? G.ResourceMonitor.records() : []).map(stripTimer);
+    const resLogs = (G.ResourceMonitor && typeof G.ResourceMonitor.logs === 'function' ? G.ResourceMonitor.logs() : []);
+    const resCats = (G.ResourceMonitor && typeof G.ResourceMonitor.categories === 'function' ? G.ResourceMonitor.categories() : []);
+
+    const matchSeed = r => seed == null || r.seed == null || r.seed === seed;
+    const jRecs = monRecs.filter(matchSeed);
+    const rRecs = resRecs.filter(matchSeed);
+
+    const entries = st && Array.isArray(st.entries) ? st.entries : [];
+    const talk = st && Array.isArray(st.talk) ? st.talk : [];
+
+    return {
+      schema: 'olorua-behavior-pack-1',
+      exported_at: new Date().toISOString(),
+      exported_local: new Date().toLocaleString(),
+      page: o.page || 'story',
+      run_id,
+      seed,
+      rules_tag,
+      log_mode: cfg.logMode || 'template',
+      scenario: cfg.scenario || '',
+      created: (st && st.created) || '',
+      finished: !!(st && st.finished),
+      guide_for_ai: [
+        '这是一份 Olorua 荒岛生存模拟的“本局行为包”，已合并生存日志、监管裁判记录与资源记录 AI。',
+        '请按以下规则帮研究者分析 Top 10 真缺口：',
+        '1) 用 run_id / sid / step（统一 1 起步）/ rules_tag 回查每一步的原话、现场条件与结算结果；',
+        '2) 严格区分“真缺口（求生者想做合情合理的事，但系统没有对应物品/效果基/判定）”与“正常失败（背包缺料、下雨点不着火、涨潮天黑、掷骰失手等）”；正常失败绝不当缺口；',
+        '3) 输出按出现频次和影响排序的 Top 10 真缺口：原话摘要、步骤号、原因判断、建议去 Crafting 补哪种类型（make/build/use/gather/water/eat/hunt/scout）。'
+      ].join('\n'),
+      summary: {
+        story_entries: entries.length,
+        talk_messages: talk.length,
+        judge_monitor: countBy(jRecs),
+        resource_monitor: countBy(rRecs),
+        resource_categories: resCats.length
+      },
+      story: {
+        persona: cfg.persona || '',
+        results: (st && Array.isArray(st.results)) ? st.results : [],
+        entries: entries.map((e, i) => ({ idx: i + 1, k: e.k || 'step', life: e.life, t: e.t || '', environment: e.environment || '' })),
+        talk: talk.slice(-300)
+      },
+      judge_monitor: {
+        logs: monLogs.filter(matchSeed),
+        records: jRecs
+      },
+      resource_monitor: {
+        logs: resLogs.filter(matchSeed),
+        categories: resCats,
+        records: rRecs
+      }
+    };
+  }
+
+  function downloadPack(opts) {
+    const pack = build(opts);
+    const json = JSON.stringify(pack, null, 2);
+    const date = new Date().toISOString().slice(0, 10);
+    const fname = `olorua-行为包-${pack.run_id}-${date}.json`;
+    if (G.document) {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob(['\uFEFF' + json], { type: 'application/json;charset=utf-8' }));
+      a.download = fname;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    }
+    return { pack, fname };
+  }
+
+  function init() {
+    if (!G.document) return;
+    const btn = G.document.getElementById('exportBehaviorPack');
+    const msg = G.document.getElementById('behaviorPackMsg');
+    if (!btn) return;
+    btn.addEventListener('click', () => {
+      try {
+        const { pack, fname } = downloadPack({ page: 'story' });
+        const s = pack.summary;
+        const empty = !s.story_entries && !s.judge_monitor.total && !s.resource_monitor.total;
+        if (msg) {
+          msg.textContent = empty
+            ? `已导出空行为包 ${fname}（当前还没有日志或侧栏记录，先跑几步再导出更有用）。`
+            : `已导出 ${fname}：日志 ${s.story_entries} 条 · 监管裁判 ${s.judge_monitor.total} 条（问题 ${s.judge_monitor.doubt + s.judge_monitor.wrong}）· 资源记录 ${s.resource_monitor.total} 条（分类 ${s.resource_categories} 类）。可直接发给 AI 筛选 Top 10 真缺口。`;
+        }
+      } catch (e) {
+        if (msg) msg.textContent = '导出失败：' + (e.message || e);
+      }
+    });
+  }
+
+  G.BehaviorPack = { build, downloadPack };
+  if (G.document) {
+    if (G.document.readyState === 'loading') G.document.addEventListener('DOMContentLoaded', init);
+    else init();
+  }
+})(globalThis);

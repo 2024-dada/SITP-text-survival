@@ -3,7 +3,7 @@
 <script src="theme.js?v=20261222e"></script>
 <!-- 推理部分全部直接引用主页/轮回实验共用的模块（不加版本号，主线推送后这里自动用上最新版）；本页只加一层显示 story.js。 -->
 <script defer src="data.js?v=20261220"></script><script defer src="model.js?v=20261220"></script><script defer src="sim/vendor/tide-predictor.js?v=20261220"></script><script defer src="sim/weather-skills.js?v=20261220"></script><script defer src="sim/weather-lookup.js?v=20261220"></script><script defer src="sim/weather-data.js?v=20261220"></script><script defer src="sim/weather-boundary.js?v=20261220"></script><script defer src="sim/weather-monitor.js?v=20261222e"></script><script defer src="sim/weather-local.js?v=20261220"></script><script defer src="observation.js?v=20261220"></script>
-<script defer src="sim/rules.js?v=20261220"></script><script defer src="sim/body_v1_core.js?v=20261220"></script><script defer src="sim/body.js?v=20261222e"></script><script defer src="sim/params.js?v=20261220"></script><script defer src="sim/result.js?v=20261220"></script><script defer src="sim/engine.js?v=20261222e"></script><script defer src="sim/effects.js?v=20261220"></script><script defer src="sim/referee.js?v=20261222e"></script><script defer src="provider-detect.js?v=20261220"></script><script defer src="sim/policies.js?v=20261220"></script><script defer src="model-picker.js?v=20261220"></script><script defer src="keep-alive.js?v=20261220"></script><script defer src="sim/review.js?v=20261220"></script><script defer src="cost-meter.js?v=20261220"></script><script defer src="sim/train-ui.js?v=20261220"></script><script defer src="sim/lives.js?v=20261220"></script><script defer src="key-memory.js?v=20261220"></script><script defer src="monitor.js?v=20261222e"></script><script defer src="resource-monitor.js?v=20261222e"></script><script defer src="story-rules.js?v=20261222c"></script><script defer src="story-pdf.js?v=20261222c"></script><script defer src="story.js?v=20261222c"></script>
+<script defer src="sim/rules.js?v=20261220"></script><script defer src="sim/body_v1_core.js?v=20261220"></script><script defer src="sim/body.js?v=20261222e"></script><script defer src="sim/params.js?v=20261220"></script><script defer src="sim/result.js?v=20261220"></script><script defer src="sim/engine.js?v=20261222e"></script><script defer src="sim/effects.js?v=20261220"></script><script defer src="sim/referee.js?v=20261222e"></script><script defer src="provider-detect.js?v=20261220"></script><script defer src="sim/policies.js?v=20261220"></script><script defer src="model-picker.js?v=20261220"></script><script defer src="keep-alive.js?v=20261220"></script><script defer src="sim/review.js?v=20261220"></script><script defer src="cost-meter.js?v=20261220"></script><script defer src="sim/train-ui.js?v=20261220"></script><script defer src="sim/lives.js?v=20261220"></script><script defer src="key-memory.js?v=20261220"></script><script defer src="monitor.js?v=20261222e"></script><script defer src="resource-monitor.js?v=20261222e"></script><script defer src="story-rules.js?v=20261222c"></script><script defer src="story-pdf.js?v=20261222c"></script><script defer src="story.js?v=20261222c"></script><script defer src="behavior-pack.js?v=20261222g"></script>
 <style>
 main{max-width:1100px}
 #trainConn .row label{flex-wrap:wrap}
@@ -147,6 +147,13 @@ ol.rules .del{padding:3px 9px}
   <div class="legend"><span><i style="background:#338ced"></i>口渴（0 不渴 – 100 极渴）</span><span><i style="background:#e76624"></i>饥饿（0–100）</span><span><i style="background:#00a888"></i>行动能力（100 正常）</span></div>
   <div class="chartWrap"><canvas id="curve"></canvas><div id="curveTip"></div></div>
   <div id="lifeTable"></div>
+</section>
+
+<section class="card" id="behaviorPackCard">
+  <h2><span class="n">5</span>导出本局行为包（用来找真缺口）</h2>
+  <p class="hint">点击下面按钮，会把<b>生存日志 + 右侧「监管裁判」记录 + 左侧「资源记录 AI」（含实时分类）</b>合并成一个 JSON 文件下载。<b>不调模型、不花钱、不含任何 API Key</b>，并自带 <code>run_id / sid / step（1 起步）/ rules_tag</code> 四个统一编号。</p>
+  <p class="hint"><b>怎么用：</b>跑完 1–3 局后点一下导出，把这个文件直接发给 AI，让它帮你剔除“没材料 / 下雨点不着火 / 运气不好”等正常失败，挑出真正值得去 Crafting 补充的 <b>Top 10 真缺口</b>。就算某一侧栏暂时没记录，也不影响导出。</p>
+  <div class="row"><button id="exportBehaviorPack" type="button" class="primary">一键导出本局行为包 JSON</button><span id="behaviorPackMsg" class="hint" role="status" aria-live="polite"></span></div>
 </section>
 </main>
 </body></html>
