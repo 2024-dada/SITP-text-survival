@@ -1977,7 +1977,7 @@
     try {
       const point = island3d?.getSelected();
       const context = {
-        教程: "进站可选择查看编织垫的完整只读范例，浅红色为示范填写内容，页底进入创作。",
+        教程: "进站可选择查看 4 步查漏补缺范例（竹筒水壶：查重 → 创造 → 检查 → 导出）。",
         选点:point && [point.zoneName,point.biome,point.x,point.z],
         材料: Object.fromEntries(Object.entries(LabCore.materials).map(([k,v])=>[k,v.name])),
         当前配方:value('craft-recipe'),名称:value('craft-name'),编号:value('craft-id'),

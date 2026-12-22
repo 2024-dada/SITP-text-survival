@@ -7,6 +7,7 @@
     ['apiKey','baseUrl','modelName','主模型'],
     ['iKey','iBase','iModel','岛屿模型'],
     ['monKey','monBase','monModel','监管裁判'],
+    ['resKey','resBase','resModel','资源记录 AI'],
     ['survivor-api-key','survivor-base-url','survivor-model','求生者'],
     ['judge-api-key','judge-base-url','judge-model','审查员']
   ];
@@ -96,6 +97,7 @@
     if (!key || !base || !model || key.dataset.pd) return;
     key.dataset.pd = '1';
     const source = id === 'monKey' ? doc.querySelector('#monPanel [data-k="prov"]') :
+      id === 'resKey' ? doc.querySelector('#resPanel [data-k="prov"]') :
       doc.getElementById(id === 'apiKey' ? 'provider' : id === 'iKey' ? 'iProvider' : '');
     const button = doc.createElement('button');
     button.type = 'button'; button.className = 'pd-open'; button.textContent = '选服务商';

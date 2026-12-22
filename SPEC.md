@@ -1,6 +1,12 @@
 # 岛屿观测台与 Agent 交互实验
 
-## 2026-12-21 · 统一结果记录（result-record v1，本地分支 codex/result-record，未推送）
+## 2026-12-22 · 当前现行版本（`sim-rules-2.6.0` / `referee-v3`）
+
+- 规则版本：`sim-rules-2.6.0`（`sim/effects.js`：387 条效果基、168 项物品、34 种设施）；自由行动裁判：`referee-v3`。
+- 核心交付页：`story.html`（固定模板/散文双模式 + 矢量 PDF 导出）、`resource-monitor.js`（左侧独立 Key 双标签资源监管与 AI 动态分类）、`monitor.js`（右侧独立 Key 裁判监管）、`crafting/`（4 步查重补缺工作台）。
+- 下文 2026-12-21 及更早条目保留作历史技术规格记录。
+
+## 2026-12-21 · 统一结果记录（result-record v1，历史记录，已并入主线）
 
 按组长审查意见（主站交互反馈太粗），主站先补齐统一的“结果记录”：每个动作结算后都写一条同构记录（`sim/result.js`，随 `sim/engine.js` 固定动作与 `sim/referee.js` 自由行动/效果基生成），角色看到的文字由这条记录生成。
 

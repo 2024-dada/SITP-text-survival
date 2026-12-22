@@ -416,10 +416,10 @@
       const cfg = readSetup();
       try {
         if (!Number.isInteger(cfg.seed)) throw Error('种子需要是整数');
+        if (cfg.survivors.some(x => x.ai) && !conn()) throw Error('有 AI 求生者，请先展开“AI 模型连接”填写 Base URL、模型和 Key（本页的 Key 和主页分开存，可在本页勾选“记住 Key”）');
         const lessons = readJSON(LESSONS_KEY, {});
         const withLessons = $('useLessons').checked ? cfg.survivors.map(x => x.ai && lessons[x.name] ? { ...x, lessons: lessons[x.name].text } : x) : cfg.survivors;
         world = E.create({ seed: cfg.seed, maxHours: cfg.maxDays * 24, survivors: withLessons });
-        if (cfg.survivors.some(x => x.ai) && !conn()) throw Error('有 AI 求生者，请先展开“AI 模型连接”填写 Base URL、模型和 Key（本页的 Key 和主页分开存，可在本页勾选“记住 Key”）');
         localStorage.setItem(SETUP_KEY, JSON.stringify(cfg)); lastPercepts = {};
         setResumeTarget(0); updatePauseControls();
         const carried = world.survivors.filter(s => s.lessons).map(s => s.name);
@@ -494,9 +494,12 @@
     $('compareClear').onclick = () => { if (confirm('清空多局对比表？')) { writeJSON(RUNS_KEY, []); renderCompare(); } };
     $('viewLessons').onclick = () => {
       const v = $('lessonsView');
-      if (v.hidden) { v.hidden = false; renderLessonsInfo(); $('viewLessons').textContent = '清空已存的经验'; return; }
-      if (confirm('清空所有 AI 已存的反思经验？')) { writeJSON(LESSONS_KEY, {}); }
-      v.hidden = true; $('viewLessons').textContent = '查看/清空已存的经验'; renderLessonsInfo();
+      v.hidden = !v.hidden;
+      $('viewLessons').textContent = v.hidden ? '查看已存经验' : '收起经验';
+      if (!v.hidden) renderLessonsInfo();
+    };
+    if ($('clearLessons')) $('clearLessons').onclick = () => {
+      if (confirm('清空所有 AI 已存的反思经验？')) { writeJSON(LESSONS_KEY, {}); renderLessonsInfo(); }
     };
     renderLessonsInfo(); renderCompare(); renderReview();
     $('batchCsv').onclick = () => batchOut && download('olorua-batch-results.csv', E.toCSV(batchOut.rows), 'text/csv');

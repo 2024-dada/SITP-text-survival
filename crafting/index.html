@@ -19,8 +19,8 @@
   <script defer src="tour.js?v=20261222"></script>
   <script defer src="shared/validate.js?v=20261221"></script>
   <script defer src="shared/dedupe.js?v=20261221"></script>
-  <script defer src="dedup-ui.js?v=20261221"></script>
-  <script defer src="app.js?v=20261220e"></script>
+  <script defer src="dedup-ui.js?v=20261222e"></script>
+  <script defer src="app.js?v=20261222e"></script>
 <script defer src="balance.js?v=20261220"></script>
 </head>
 <body>
@@ -59,7 +59,7 @@
     <div class="ideas"><button type="button">给我三个意想不到的创作点子</button><button type="button">我下一步该做什么？</button><button type="button">帮我改进当前设计</button></div>
     <textarea id="thought" rows="3" aria-label="自由对话" placeholder="告诉我你想创造什么，或直接提问…"></textarea>
     <div class="ideas"><button type="submit" class="primary" id="speak">发送</button><button type="button" id="connect">配置审查员</button><span id="reply-status" role="status"></span></div>
-    <small>对话仅保留在本页。发送时附带当前教程、选点、设计与实验摘要，使用审查员模型及调用预算。Ctrl / ⌘ + Enter 发送。</small>
+    <small>对话仅保留在本页。发送时附带当前 4 步查重/补缺摘要，使用审查员模型及调用预算。Ctrl / ⌘ + Enter 发送。</small>
   </form>
 </dialog>
 </section>
@@ -70,8 +70,7 @@
   <a href="#dedup-step-4"><b>④ 导出</b><span>候选 JSON 与代码</span></a>
   <a href="#step-1"><b>连接</b><span>审查员模型与 Key</span></a>
 </nav>
-<!-- A 任务新流程：查重 → 创造 → 检查 → 导出。由 dedup-ui.js 驱动，独立存档键，不动原有实验/存档。
-     内容由 dedup-ui.js 在加载时插入本页（保持 index.html 可读）。此文件是 DOM 模板参考，不直接被页面加载。 -->
+<!-- A 任务新流程：查重 → 创造 → 检查 → 导出。由 dedup-ui.js 驱动，独立存档键，不动原有实验/存档。 -->
 <section class="panel dedup-flow" id="dedup-flow" aria-labelledby="dedup-title">
   <div class="step-banner dedup-banner"><span class="step-badge">补缺</span><div>
     <h2 id="dedup-title">查重补缺 · 给主站补一件没有的物品</h2>
@@ -85,7 +84,7 @@
     <input id="dedup-query" type="text" placeholder="例如：用藤条绑的筏子">
     <div class="button-row">
       <button type="button" class="primary" id="dedup-search">查重</button>
-      <button type="button" id="dedup-ask-judge" data-ask>请审查员帮我查（会调用模型）</button>
+      <button type="button" id="dedup-ask-judge">请审查员帮我查（会调用模型）</button>
     </div>
     <p class="hint" id="dedup-search-hint">本地查重，不调模型、不花钱。要语义比对再点审查员按钮。</p>
     <div id="dedup-result" role="status" aria-live="polite" class="dedup-result"></div>
@@ -97,11 +96,11 @@
     <div class="dedup-form">
       <label>物品名称<input id="dedup-name" type="text" placeholder="例如：竹筒水壶"></label>
       <label>物品种类<select id="dedup-kind"><option value="tool">工具 tool</option><option value="container">容器 container</option><option value="food">食物 food</option><option value="material">材料 material</option><option value="wear">穿戴 wear</option></select></label>
-      <label>单位<select id="dedup-unit"><option>个</option><option>把</option><option>根</option><option>kg</option><option>张</option><option>片</option><option>副</option><option>套</option><option>支</option><option>条</option><option>只</option></select></label>
+      <label>单位<select id="dedup-unit"><option>个</option><option>件</option><option>把</option><option>根</option><option>kg</option><option>张</option><option>片</option><option>块</option><option>束</option><option>堆</option><option>团</option><option>副</option><option>套</option><option>支</option><option>条</option><option>只</option></select></label>
       <label>容器容量 L（仅容器填）<input id="dedup-L" type="number" min="0" step="0.01" placeholder="0.5"></label>
       <label>食物热量 kcal/kg（仅食物填）<input id="dedup-kcal" type="number" min="0" step="1" placeholder="按原料当量"></label>
       <label>单件估算质量 kg（可选）<input id="dedup-kg" type="number" min="0" step="0.01" placeholder="如 0.35"></label>
-      <label>编号<select id="dedup-id-prefix"></select><input id="dedup-id-num" type="number" min="1" value="1" style="width:5em" placeholder="号"></label>
+      <label>编号<select id="dedup-id-prefix"></select><input id="dedup-id-num" type="number" min="1" style="width:5em" placeholder="号"></label>
     </div>
     <p class="craft-help">编号接在现有最大号后面，不撞号。前缀由“效果类型”自动带出，也可手动改。</p>
     <div class="dedup-form">

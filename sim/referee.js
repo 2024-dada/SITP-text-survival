@@ -1098,7 +1098,7 @@
         else if (b.kind === 'collect') for (const id of (Array.isArray(st.ids) ? st.ids : [])) {
           const t = (world.structures || []).find(x => x.id === id); if (!t || !(t.hold > 0)) continue;
           const A = EF.ANIMALS[t.rid], hr = R.HARVEST[t.rid];
-          if (A) for (const [k, a] of Object.entries(A.out)) give(k, a * t.hold);
+          if (A) { for (const [k, a] of Object.entries(A.out)) give(k, a * t.hold); s.stats.harvested[t.rid] = (s.stats.harvested[t.rid] || 0) + t.hold; }
           else if (hr) { const q = t.hold * hr.yield; give(R.RESOURCE_ITEM[t.rid], q); s.stats.harvested[t.rid] = (s.stats.harvested[t.rid] || 0) + q; }
           t.hold = 0;
         }

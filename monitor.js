@@ -259,7 +259,8 @@
 #monPanel .meta{color:var(--mute,#678);font-size:.76rem}#monPanel .pb{margin-top:3px}#monPanel .empty{color:var(--mute,#678);text-align:center;margin-top:30px}
 #monTab{position:fixed;right:0;top:45%;z-index:900;writing-mode:vertical-rl;padding:10px 5px;border:1px solid var(--line,#ccd);border-right:0;border-radius:8px 0 0 8px;background:var(--card,#fff);color:var(--ink,#123);cursor:pointer;font-size:.85rem;box-shadow:var(--shadow,0 4px 12px #0002)}
 #monTab .n{writing-mode:horizontal-tb;display:inline-block;margin-top:6px;background:var(--warn,#c4552f);color:#fff;border-radius:9px;padding:0 5px;font-size:.72rem}
-@media (min-width:1300px){body.mon-open{padding-right:380px}}
+@media (min-width:1300px) and (max-width:1599px){body.mon-open:not(.res-open){padding-right:380px}}
+@media (min-width:1600px){body.mon-open{padding-right:380px}}
 @media(max-width:1299px){
   header #monTab{position:static;writing-mode:horizontal-tb;white-space:nowrap;padding:5px 8px;border:1px solid var(--line);border-radius:9px;box-shadow:none}
   #monTab .n{margin:0 0 0 4px}
@@ -269,13 +270,17 @@
   #monPanel button{min-height:34px}
 }
 @media(max-width:1100px){
-  :root body>header:has(#monTab){grid-template-columns:minmax(0,1fr) auto auto}
-  header #monTab{grid-area:1/2}
-  header:has(#monTab) .uiWrap{grid-area:1/3}
+  :root body>header:has(#monTab):not(:has(#resTab)){grid-template-columns:minmax(0,1fr) auto auto}
+  :root body>header:has(#monTab):not(:has(#resTab)) #monTab{grid-area:1/2}
+  :root body>header:has(#monTab):not(:has(#resTab)) .uiWrap{grid-area:1/3}
+  :root body>header:has(#resTab):has(#monTab){grid-template-columns:minmax(0,1fr) auto auto auto}
+  :root body>header:has(#resTab):has(#monTab) #resTab{grid-area:1/2}
+  :root body>header:has(#resTab):has(#monTab) #monTab{grid-area:1/3}
+  :root body>header:has(#resTab):has(#monTab) .uiWrap{grid-area:1/4}
 }`;
   function build() {
     const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
-    const p = document.createElement('aside'); p.id = 'monPanel'; p.setAttribute('aria-label', '监管裁判');
+    const p = document.createElement('aside'); p.id = 'monPanel'; p.hidden = true; p.setAttribute('aria-label', '监管裁判');
     p.innerHTML = `<div class="mh"><b>监管裁判</b><span class="tag" title="裁判完善后会下线">临时</span><span class="sp"></span><button type="button" data-a="set" title="监管员的连接和选项">⚙ 设置</button><button type="button" data-a="hide" title="收起到右边，随时可以再展开">收起 ›</button></div>
 <div class="set" hidden>
 <label><input type="checkbox" data-k="on"> 开启监管（关掉后不再调用监管员）</label>
@@ -292,7 +297,7 @@
 <div class="cnt"></div>
 <div class="lg"><select data-k="log" title="选一份生存日志（一局）"></select><button type="button" data-a="copyBugs" title="复制这一局所有错误和可疑判定的清单，直接贴给修复的 AI">复制 bug 清单</button><button type="button" data-a="saveBugs">导出 .md</button><button type="button" data-a="recheck" title="这一局里没检查的判定（没填 Key、出错等）现在补查">补查未检查</button><div class="lm"></div></div>
 <div class="list"></div>`;
-    const tab = document.createElement('button'); tab.type = 'button'; tab.id = 'monTab'; tab.title = '展开监管裁判面板'; tab.setAttribute('role', 'button');
+    const tab = document.createElement('button'); tab.type = 'button'; tab.id = 'monTab'; tab.title = '展开监管裁判面板'; tab.setAttribute('aria-expanded', 'false');
     document.body.append(p, tab);
     el = { p, tab, sel: p.querySelector('[data-k="log"]'), lm: p.querySelector('.lg .lm'), set: p.querySelector('.set'), list: p.querySelector('.list'), cnt: p.querySelector('.cnt'), msg: p.querySelector('.msg') };
     const f = k => p.querySelector(`[data-k="${k}"]`);
@@ -357,6 +362,7 @@
     }
     el.p.hidden = !open;
     el.tab.hidden = open;
+    el.tab.setAttribute('aria-expanded', String(open));
     document.body.classList.toggle('mon-open', open);
     paint();
   }

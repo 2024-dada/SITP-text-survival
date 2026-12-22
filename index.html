@@ -1,10 +1,10 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%227%22%20fill%3D%22%2312685b%22/%3E%3Cpath%20fill%3D%22white%22%20fill-rule%3D%22evenodd%22%20d%3D%22M16%202%2030%2016%2016%2030%202%2016ZM16%206%206%2016%2016%2026%2026%2016Z%20M16%2010%2022%2016%2016%2022%2010%2016Z%22/%3E%3C/svg%3E"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SITP · 荒岛生存 AI 实验</title>
 <link rel="stylesheet" href="sim/multi.css?v=20261220">
-<script src="theme.js?v=20261220"></script>
+<script src="theme.js?v=20261222e"></script>
 <!-- 各页共用同一批脚本，并统一带同一个 ?v= 版本参数（发版时所有页面一起改）：避免两页各缓存一份不同版本，也避免发布后新页面拿到旧脚本（GitHub Pages 缓存约 10 分钟）。 -->
-<script defer src="data.js?v=20261220"></script><script defer src="model.js?v=20261220"></script><script defer src="sim/vendor/tide-predictor.js?v=20261220"></script><script defer src="sim/weather-skills.js?v=20261220"></script><script defer src="sim/weather-lookup.js?v=20261220"></script><script defer src="sim/weather-data.js?v=20261220"></script><script defer src="sim/weather-boundary.js?v=20261220"></script><script defer src="sim/weather-monitor.js?v=20261220"></script><script defer src="sim/weather-local.js?v=20261220"></script><script defer src="observation.js?v=20261220"></script>
-<script defer src="sim/rules.js?v=20261220"></script><script defer src="sim/body_v1_core.js?v=20261220"></script><script defer src="sim/body.js?v=20261220"></script><script defer src="sim/params.js?v=20261220"></script><script defer src="sim/result.js?v=20261220"></script><script defer src="sim/engine.js?v=20261220"></script><script defer src="sim/effects.js?v=20261220"></script><script defer src="sim/referee.js?v=20261220"></script><script defer src="provider-detect.js?v=20261220"></script><script defer src="sim/policies.js?v=20261220"></script><script defer src="model-picker.js?v=20261220"></script><script defer src="keep-alive.js?v=20261220"></script><script defer src="sim/review.js?v=20261220"></script><script defer src="cost-meter.js?v=20261220"></script><script defer src="sim/train-ui.js?v=20261220"></script><script defer src="sim/lives.js?v=20261220"></script><script defer src="sim/batchrun.js?v=20261220"></script><script defer src="key-memory.js?v=20261220"></script><script defer src="monitor.js?v=20261222d"></script><script defer src="resource-monitor.js?v=20261222d"></script>
-<script defer src="crafting/balance.js?v=20261220"></script><script defer src="provider-autofill.js?v=20261220"></script>
+<script defer src="data.js?v=20261220"></script><script defer src="model.js?v=20261220"></script><script defer src="sim/vendor/tide-predictor.js?v=20261220"></script><script defer src="sim/weather-skills.js?v=20261220"></script><script defer src="sim/weather-lookup.js?v=20261220"></script><script defer src="sim/weather-data.js?v=20261220"></script><script defer src="sim/weather-boundary.js?v=20261220"></script><script defer src="sim/weather-monitor.js?v=20261222e"></script><script defer src="sim/weather-local.js?v=20261220"></script><script defer src="observation.js?v=20261220"></script>
+<script defer src="sim/rules.js?v=20261220"></script><script defer src="sim/body_v1_core.js?v=20261220"></script><script defer src="sim/body.js?v=20261222e"></script><script defer src="sim/params.js?v=20261220"></script><script defer src="sim/result.js?v=20261220"></script><script defer src="sim/engine.js?v=20261222e"></script><script defer src="sim/effects.js?v=20261220"></script><script defer src="sim/referee.js?v=20261222e"></script><script defer src="provider-detect.js?v=20261220"></script><script defer src="sim/policies.js?v=20261220"></script><script defer src="model-picker.js?v=20261220"></script><script defer src="keep-alive.js?v=20261220"></script><script defer src="sim/review.js?v=20261220"></script><script defer src="cost-meter.js?v=20261220"></script><script defer src="sim/train-ui.js?v=20261220"></script><script defer src="sim/lives.js?v=20261220"></script><script defer src="sim/batchrun.js?v=20261220"></script><script defer src="key-memory.js?v=20261220"></script><script defer src="monitor.js?v=20261222e"></script><script defer src="resource-monitor.js?v=20261222e"></script>
+<script defer src="crafting/balance.js?v=20261220"></script><script defer src="provider-autofill.js?v=20261222e"></script>
 </head><body>
 <header><a class="brand" href="./">◈ Olorua 荒岛 <small>荒岛生存 AI 实验 v8.1.0</small></a><nav aria-label="站点导航"><a href="./" aria-current="page">主页</a><a href="rules.html">规则说明</a><a href="story.html">生存日记</a><a href="multi.html">单局观察</a><a href="crafting/">Crafting</a><a href="effects/">效果资料站</a><a href="source.html">看源码</a><a href="https://github.com/2024-dada/SITP-text-survival" target="_blank" rel="noopener">代码仓库 ↗</a></nav></header>
 <main>
@@ -22,7 +22,7 @@
     <li><b>跑轮回实验</b>一个 AI 活到死、写反思，带着经验活下一条命。</li>
     <li><b>攒训练数据</b>批量跑一批种子，一键导出训练 JSONL。</li>
   </ol></details>
-  <nav class="subnav" aria-label="本页"><a href="#trainConn">1 模型连接</a><a href="#lives">2 轮回实验</a><a href="#batchRun">3 批量跑局</a></nav>
+  <nav class="subnav" aria-label="本页"><a href="#trainConn">1 模型连接</a><a href="#lives">2 轮回实验</a><a href="#batchRun">3 批量实验</a></nav>
 </section>
 
 <section class="card" id="trainConn">
@@ -40,7 +40,7 @@
         <li>从开始菜单重新打开 Ollama（已开着的命令行窗口也要关掉重开）。</li>
         <li>回到本页点“测试连接”。浏览器若问“允许访问本地网络”，点允许。</li>
       </ol>
-      <p class="hint">还连不上：新开命令提示符输入 <code>echo %OLLAMA_ORIGINS%</code> 看设置是否生效；<code>ollama ps</code> 看模型是否在显卡上（PROCESSOR 列应为 100% GPU）。技术细节：页面走 Ollama 原生接口 <code>/api/chat</code>，温度 0.7、top_k 20、repeat_penalty 1.1、上下文 8K 都放在 options 里。</p>
+      <p class="hint">还连不上：新开命令提示符输入 <code>echo %OLLAMA_ORIGINS%</code> 看设置是否生效；<code>ollama ps</code> 看模型是否在显卡上（PROCESSOR 列应为 100% GPU）。技术细节：页面走 Ollama 原生接口 <code>/api/chat</code>，温度 0.7、top_k 20、repeat_penalty 1.1、上下文 16K 都放在 options 里。</p>
     </details>
   </div>
   <div class="row"><label>模型 <input id="modelName" type="text" placeholder="模型名" list="modelList"><datalist id="modelList"></datalist></label><button id="listModels" type="button" title="向当前地址读取可用模型（要先填 Key；本地 Ollama 不用）">获取模型列表</button></div>

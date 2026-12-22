@@ -909,11 +909,22 @@
         const inv = {}, cr = {};
         for (const [k, v] of Object.entries(s.inventory || {})) if (v > 1e-9) inv[k] = +Number(v).toFixed(3);
         for (const [k, v] of Object.entries(s.crafted || {})) if (v > 1e-9) cr[k] = +Number(v).toFixed(3);
-        const sts = (world.structures || []).map(x => ({ id: x.id, name: x.name, pos: x.pos ? x.pos.slice() : null, by: x.by, effect: x.effect || '', fuel: x.fuel, water: x.water, hold: x.hold }));
+        const sts = (world.structures || []).map(x => ({
+          id: x.id, name: x.name, pos: x.pos ? x.pos.slice() : null, by: x.by, effect: x.effect || '',
+          fuel: x.fuel, fuel_max: x.fuel_max, water: x.water, cap_L: x.cap_L, hold: x.hold,
+          sleep_bonus: x.sleep_bonus, warm: x.warm, shelter: x.shelter, rack: x.rack
+        }));
+        const waterSnap = world.island && world.island.water ? Object.fromEntries(Object.entries(world.island.water).map(([k, v]) => [k, v && typeof v === 'object' ? { ...v } : v])) : null;
+        const cp = world.island ? collectorPos(world.island) : null;
         G.dispatchEvent(new G.CustomEvent('olorua:step', { detail: {
           world, seed: world.seed, tag: world.rules_tag || '', hour: world.island.hour, step: s.decisions, who: s.name, sid: s.id,
-          pos: s.pos ? s.pos.slice() : [0, 0], inventory: inv, crafted: cr, water_L: s.water_L > 1e-9 ? +Number(s.water_L).toFixed(3) : 0,
-          wood_wet: s.wood_wet > 1e-6 ? +Number(s.wood_wet).toFixed(3) : 0, structures: sts,
+          pos: s.pos ? s.pos.slice() : [0, 0], inventory: inv, crafted: cr,
+          coconut_young: s.coconut_young > 0 ? s.coconut_young : 0,
+          todo: s.todo && Array.isArray(s.todo.bases) ? { verb: s.todo.verb || '', bases: s.todo.bases.map(x => ({ id: x.id, times: x.times })) } : null,
+          water_L: s.water_L > 1e-9 ? +Number(s.water_L).toFixed(3) : 0,
+          wood_wet: s.wood_wet > 1e-6 ? +Number(s.wood_wet).toFixed(3) : 0,
+          structures: sts, water: waterSnap,
+          collector: cp ? { pos: cp.slice() } : null,
           record: { outcome: rec.outcome, verb: rec.verb, text: rec.text, reason: rec.reason, ledger: rec.ledger, state: rec.state }
         } }));
       }

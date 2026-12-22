@@ -1,4 +1,4 @@
-/* 批量单人跑局器（v5.8；v5.9 起放在“模型训练（高阶）”页 train.html，加参数随机化）：攒训练数据、做评测。
+/* 批量单人跑局器（已并入主页 index.html）：攒训练数据、做评测。
    给一个种子列表，每个种子开一个独立世界，只放 1 个 AI，跑到死亡或上限，自动跑下一个；可以几个种子并行。
    模型用本页“1 模型连接”里选的（DeepSeek 等在线 API，或本地 Ollama）。
    训练数据导出：按存活筛选、可去掉失败/不合法的动作，每条带种子、规则版本、模型和筛选原因；
@@ -25,7 +25,7 @@
     return { seeds, seedsText: c.seedsText || (typeof c.seeds === 'string' ? c.seeds : ''), maxDays, maxHours: maxDays * 24, persona: c.persona || '', concurrency: Math.max(1, Math.min(8, Math.round(c.concurrency) || 4)),
       randomize: !!c.randomize, hints: !!c.hints, paramSalt: String(c.paramSalt || '').slice(0, 20) };
   }
-  /* 每局的参数：不随机化时为 null（完全按当前规则版本 sim-rules-2.0）；随机化时按种子在文献/合理范围里抽一组；hints 把参数换成角色能感知的估计写进感知。 */
+  /* 每局的参数：不随机化时为 null（完全按当前规则版本）；随机化时按种子在文献/合理范围里抽一组；hints 把参数换成角色能感知的估计写进感知。 */
   function paramsFor(cfg, seed) {
     if (!cfg.randomize && !cfg.hints) return null;
     const p = cfg.randomize ? G.SimParams.draw(seed, cfg.paramSalt) : { source: 'default' };

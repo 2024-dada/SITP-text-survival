@@ -30,12 +30,19 @@
     try {
       const keepLogs = logs.map(lg => ({ id: lg.id, seed: lg.seed, tag: lg.tag, at: lg.at, obj: false }));
       let slice = recs.slice(-300);
-      const prevArr = [...prevSnap.entries()].slice(-10);
-      while (slice.length >= 0) {
+      let prevArr = [...prevSnap.entries()].slice(-10);
+      let keepCats = categories;
+      for (let attempt = 0; attempt < 16; attempt++) {
         try {
-          if (G.localStorage) G.localStorage.setItem(LS_DATA, JSON.stringify({ logs: keepLogs, recs: slice, seq, pick, calls, tokens, latestSnap, prevSnaps: prevArr, categories }));
+          if (G.localStorage) G.localStorage.setItem(LS_DATA, JSON.stringify({ logs: keepLogs, recs: slice, seq, pick, calls, tokens, latestSnap, prevSnaps: prevArr, categories: keepCats }));
           break;
-        } catch { if (!slice.length) break; slice = slice.slice(Math.ceil(slice.length / 2)); }
+        } catch {
+          if (slice.length > 0) slice = slice.slice(Math.ceil(slice.length / 2));
+          else if (prevArr.length > 0) prevArr = [];
+          else if (keepCats.some(c => Object.keys(c.items || {}).length > 0)) keepCats = keepCats.map(c => ({ id: c.id, name: c.name, items: {} }));
+          else if (keepCats.length > 0) keepCats = [];
+          else break;
+        }
       }
     } catch { }
   }
@@ -58,7 +65,7 @@
     categories = []; latestSnap = null; pick = 0; seq = 0; calls = 0; tokens = 0;
     clearTimeout(saveTimer); saveTimer = 0;
     del(LS_DATA);
-    if (el) { el.lm.textContent = ''; el.msg.textContent = ''; if (el.catMsg) el.catMsg.textContent = ''; }
+    if (el) { el.lm.textContent = ''; el.msg.textContent = ''; if (el.catMsg) el.catMsg.textContent = 'AI 按大类动态编号归类，往下拉可看全部。'; }
     paint();
     if (typeof G.dispatchEvent === 'function') G.dispatchEvent(new Event('olorua:resmon-change'));
   }
@@ -145,7 +152,7 @@
         x.effect === 'trap' ? `暂存猎物 ${x.hold || 0} 份` : ''
       ].filter(Boolean).join('，');
       out.push({
-        key: 'struct:' + (x.id || x.name) + ':' + i,
+        key: x.id ? 'struct:' + x.id : 'struct:' + x.name + ':' + i,
         rawKey: x.id || x.name,
         name: x.name + (x.id ? ` [${x.id}]` : ''),
         qty: '1 处',
@@ -160,6 +167,7 @@
   /* ---------- AI 分类归并 ---------- */
   function mergeCategories(raw) {
     if (!Array.isArray(raw)) return;
+    const validKeys = latestSnap ? new Set(liveEntries(latestSnap).map(x => x.key)) : null;
     const byId = new Map();
     for (const c of categories) byId.set(c.id, { id: c.id, name: c.name, items: { ...(c.items || {}) } });
     for (const g of raw) {
@@ -175,7 +183,7 @@
         for (const it of list) {
           if (!it || typeof it !== 'object') continue;
           const k = String(it.键 || it.key || '').trim();
-          if (!k) continue;
+          if (!k || (validKeys && !validKeys.has(k))) continue;
           // 从旧大类移走，确保同一细则只归属一个大类
           for (const other of byId.values()) if (other.id !== id && other.items[k]) delete other.items[k];
           cat.items[k] = {
@@ -286,7 +294,6 @@
     const hit = cache[ckey(r)];
     if (hit) {
       Object.assign(r, { status: hit.status, loc: hit.loc, problem: hit.problem, advice: hit.advice, cached: true });
-      if (hit.categories) mergeCategories(hit.categories);
       saveData(); return paint();
     }
     if (!cfg.on) { r.status = 'skip'; r.problem = '资源监管已暂停'; saveData(); return paint(); }
@@ -310,14 +317,14 @@
         const myGen = gen;
         const r = queue.shift(); r.status = 'checking'; paint();
         try {
-          const res = await caller(1400)([{ role: 'system', content: SYS }, { role: 'user', content: caseText(r) }], { maxTokens: 1400 });
+          const res = await caller(1800)([{ role: 'system', content: SYS }, { role: 'user', content: caseText(r) }], { maxTokens: 1800 });
           if (myGen !== gen) continue;
           calls++; if (res.usage) tokens += (res.usage.prompt_tokens || 0) + (res.usage.completion_tokens || 0);
           const parsed = parse(P().stripThinking(res.text));
           Object.assign(r, { status: parsed.status, loc: parsed.loc, problem: parsed.problem, advice: parsed.advice });
           if (parsed.categories) mergeCategories(parsed.categories);
-          const ks = Object.keys(cache); if (ks.length > 400) delete cache[ks[0]];
-          cache[ckey(r)] = { status: parsed.status, loc: parsed.loc, problem: parsed.problem, advice: parsed.advice, categories: parsed.categories };
+          const ks = Object.keys(cache); if (ks.length > 300) delete cache[ks[0]];
+          cache[ckey(r)] = { status: parsed.status, loc: parsed.loc, problem: parsed.problem, advice: parsed.advice };
           save(LS_CACHE, cache);
         } catch (e) { if (myGen !== gen) continue; r.status = 'error'; r.problem = '核对失败：' + String(e.message || e).slice(0, 120); }
         saveData();
@@ -340,7 +347,7 @@
         '【当前实时资源细则（键｜名称｜数量｜位置｜补充）】',
         ...live.map(x => `- ${x.key} | ${x.name} | ${x.qty} | ${x.loc}${x.extra ? ' | ' + x.extra : ''}${x.hint ? ' | ' + x.hint : ''}`)
       ].join('\n');
-      const res = await caller(1800)([{ role: 'system', content: SYS_CAT }, { role: 'user', content: prompt }], { maxTokens: 1800 });
+      const res = await caller(3200)([{ role: 'system', content: SYS_CAT }, { role: 'user', content: prompt }], { maxTokens: 3200 });
       if (myGen !== gen) return;
       calls++; if (res.usage) tokens += (res.usage.prompt_tokens || 0) + (res.usage.completion_tokens || 0);
       const j = parseJson(P().stripThinking(res.text));
@@ -456,12 +463,19 @@
 #resPanel .meta{color:var(--mute,#678);font-size:.76rem}#resPanel .pb{margin-top:3px}#resPanel .empty{color:var(--mute,#678);text-align:center;margin-top:24px}
 #resTab{position:fixed;left:0;top:45%;z-index:900;writing-mode:vertical-rl;padding:10px 5px;border:1px solid var(--line,#ccd);border-left:0;border-radius:0 8px 8px 0;background:var(--card,#fff);color:var(--ink,#123);cursor:pointer;font-size:.85rem;box-shadow:var(--shadow,0 4px 12px #0002)}
 #resTab .n{writing-mode:horizontal-tb;display:inline-block;margin-top:6px;background:var(--warn,#c4552f);color:#fff;border-radius:9px;padding:0 5px;font-size:.72rem}
-@media (min-width:1300px){body.res-open{padding-left:380px}}
+@media (min-width:1300px) and (max-width:1599px){body.res-open:not(.mon-open){padding-left:380px}}
+@media (min-width:1600px){body.res-open{padding-left:380px}}
 @media(max-width:1299px){
   header #resTab{position:static;writing-mode:horizontal-tb;white-space:nowrap;padding:5px 8px;border:1px solid var(--line);border-radius:9px;box-shadow:none}
   #resTab .n{margin:0 0 0 4px}
-  #resPanel{top:10px;bottom:10px;left:10px;width:min(390px,calc(100% - 20px))}
+  #resPanel{top:10px;bottom:10px;left:10px;width:min(390px,calc(100% - 20px));overflow:auto}
+  #resPanel .rh{position:sticky;top:0;z-index:1;background:var(--card)}
   #resPanel button{min-height:34px}
+}
+@media(max-width:1100px){
+  :root body>header:has(#resTab):not(:has(#monTab)){grid-template-columns:minmax(0,1fr) auto auto}
+  :root body>header:has(#resTab):not(:has(#monTab)) #resTab{grid-area:1/2}
+  :root body>header:has(#resTab):not(:has(#monTab)) .uiWrap{grid-area:1/3}
 }`;
 
   function build() {
@@ -492,8 +506,9 @@
   <div class="catBar"><span class="catMsg meta">AI 按大类动态编号归类，往下拉可看全部。</span><button type="button" data-a="classify">AI 归类</button></div>
   <div class="catList"></div>
 </div>`;
-    const tab = document.createElement('button'); tab.type = 'button'; tab.id = 'resTab'; tab.title = '展开资源记录 AI 面板'; tab.setAttribute('role', 'button');
+    const tab = document.createElement('button'); tab.type = 'button'; tab.id = 'resTab'; tab.title = '展开资源记录 AI 面板';
     tab.setAttribute('aria-controls', 'resPanel');
+    tab.setAttribute('aria-expanded', 'false');
     document.body.append(p, tab);
     el = {
       p, tab, set: p.querySelector('.set'),
@@ -568,6 +583,7 @@
     if (!el) return;
     el.p.hidden = !isOpen;
     el.tab.hidden = isOpen;
+    el.tab.setAttribute('aria-expanded', String(isOpen));
     document.body.classList.toggle('res-open', isOpen);
     paint();
   }

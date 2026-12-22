@@ -4,12 +4,12 @@
    审查员语义查/拟参数通过页面现有的“请审查员”聊天室承载（data-ask），不在本模块重复造模型调用。 */
 (function () {
   'use strict';
-  // 教程 tour.js 会把一段页面 clone 进 #tour-screen（带相同 id），getElementById 可能命中克隆节点。
-  // 新四步的元素一律先在 #dedup-flow 作用域内找，找不到再退回全局，避免被克隆干扰。
+  // 新四步元素优先在 #dedup-flow 作用域内查找，避免受其他节点影响。
   const $ = id => {
     const flow = document.getElementById('dedup-flow');
     return (flow && flow.querySelector('#' + id)) || document.getElementById(id);
   };
+  let idNumDirty = false;
   const DRAFT_KEY = 'olorua.crafting.dedup.draft.v1';
   const GAP_KEY = 'olorua.crafting.dedup.gaps.v1';
   const OPS = ['make', 'build', 'use', 'gather', 'water', 'scout', 'hunt', 'eat'];
@@ -27,16 +27,17 @@
   async function loadData() {
     try {
       const [c, a, r, g] = await Promise.all([
-        fetch('shared/catalog.json').then(x => x.json()),
-        fetch('shared/aliases.json').then(x => x.json()),
-        fetch('shared/ranges.json').then(x => x.json()),
-        fetch('shared/gaps.json').then(x => x.json())
+        fetch('shared/catalog.json?v=20261222e').then(x => x.json()),
+        fetch('shared/aliases.json?v=20261222e').then(x => x.json()),
+        fetch('shared/ranges.json?v=20261222e').then(x => x.json()),
+        fetch('shared/gaps.json?v=20261222e').then(x => x.json())
       ]);
       catalog = c; aliases = a; ranges = r; gaps = g;
       validator = window.CandidateValidator || null;
       deduper = window.CandidateDedupe || null;
       if (!validator || !deduper) throw Error('校验器或查重模块未加载');
       fillMenus();
+      restoreDraft();
       text('dedup-search-hint', '本地查重已就绪（主站 ' + catalog.bases.length + ' 条基）。不调模型、不花钱。');
     } catch (e) {
       text('dedup-search-hint', '数据加载失败：' + e.message + '。请用本地服务器打开（python -m http.server），不要直接双击 HTML。');
@@ -60,13 +61,13 @@
     setPrefix('make');
   }
 
-  function setPrefix(op) {
+  function setPrefix(op, forceNum = false) {
     const pre = $('dedup-id-prefix');
     if (pre && PREFIX[op]) {
       pre.value = PREFIX[op];
       const num = $('dedup-id-num');
       const max = (catalog && catalog.prefixes && catalog.prefixes[PREFIX[op]]) || 0;
-      if (num && !num.value) num.value = String(max + 1); // 默认接在现有最大号后，不撞号
+      if (num && (forceNum || !num.value || !idNumDirty)) num.value = String(max + 1); // 默认接在现有最大号后，不撞号
     }
   }
 
@@ -142,13 +143,14 @@
   }
 
   function askJudge(kind) {
-    const thought = $('thought');
-    if (!thought) { text('dedup-search-hint', '找不到审查员聊天室，请先打开“和审查员自由聊”。'); return; }
+    const thought = $('thought'), studio = $('studio');
+    const hintId = kind === 'fill' ? 'dedup-export-status' : 'dedup-search-hint';
+    if (!thought) { text(hintId, '找不到审查员聊天室，请先打开“和审查员自由聊”。'); return; }
+    if (studio && !studio.open && typeof studio.showModal === 'function') studio.showModal();
     const q = val('dedup-query') || val('dedup-name');
     const prefix = kind === 'fill' ? '请只按主站已有字段帮我拟一份候选物品的数字和措辞（不要自创字段或公式），我确认后才写入：\n' : '请帮我查主站和候选库里有没有下面这件物品、有没有相似的，说明差在哪：\n';
     thought.value = (thought.value ? thought.value + '\n' : '') + prefix + (q || '（未填写）');
-    const askBtn = $('speak');
-    if (askBtn) askBtn.click();
+    thought.focus();
   }
 
   function addGap() {
@@ -156,7 +158,8 @@
     const want = prompt('想要的效果（主站结算不了的，例如“防感染”“提高获救概率”）：', '');
     if (!want) return;
     const why = prompt('为什么需要这个效果？', '') || '';
-    const list = JSON.parse(localStorage.getItem(GAP_KEY) || '[]');
+    let list = [];
+    try { list = JSON.parse(localStorage.getItem(GAP_KEY) || '[]'); if (!Array.isArray(list)) list = []; } catch (_) { list = []; }
     list.push({ id: 'GAP-UI-' + String(list.length + 1).padStart(3, '0'), item: name, kind: '缺效果类型', want, why, suggest: '', source: 'Crafting 补缺', status: '待定' });
     localStorage.setItem(GAP_KEY, JSON.stringify(list));
     text('dedup-export-status', '已记进效果缺口清单（本机 ' + list.length + ' 条）。可点“下载候选 JSON”一起带走；不会硬凑成别的效果。');
@@ -210,7 +213,8 @@
   function doExport() {
     const batch = buildBatch();
     const r = window.__dedupLastCheck;
-    const gapsLocal = JSON.parse(localStorage.getItem(GAP_KEY) || '[]');
+    let gapsLocal = [];
+    try { gapsLocal = JSON.parse(localStorage.getItem(GAP_KEY) || '[]'); if (!Array.isArray(gapsLocal)) gapsLocal = []; } catch (_) { gapsLocal = []; }
     const pkg = {
       note: 'A 任务 Crafting 补缺导出包。全部模拟设定；不是本岛实测；并入主站须人审核。',
       candidate: batch,
@@ -237,7 +241,7 @@
 
   function saveDraft() {
     try {
-      const ids = ['dedup-query', 'dedup-name', 'dedup-kind', 'dedup-unit', 'dedup-L', 'dedup-kcal', 'dedup-kg', 'dedup-id-num', 'dedup-op', 'dedup-use-kind', 'dedup-struct', 'dedup-in', 'dedup-out', 'dedup-tools', 'dedup-needs', 'dedup-hours', 'dedup-met', 'dedup-success', 'dedup-injury', 'dedup-note', 'dedup-vs'];
+      const ids = ['dedup-query', 'dedup-name', 'dedup-kind', 'dedup-unit', 'dedup-L', 'dedup-kcal', 'dedup-kg', 'dedup-id-prefix', 'dedup-id-num', 'dedup-op', 'dedup-use-kind', 'dedup-struct', 'dedup-in', 'dedup-out', 'dedup-tools', 'dedup-needs', 'dedup-hours', 'dedup-met', 'dedup-success', 'dedup-injury', 'dedup-note', 'dedup-vs'];
       const d = {}; for (const id of ids) { const e = $(id); if (e) d[id] = e.value; }
       localStorage.setItem(DRAFT_KEY, JSON.stringify(d));
     } catch (_) {}
@@ -247,6 +251,9 @@
       const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null');
       if (!d) return;
       for (const [id, v] of Object.entries(d)) { const e = $(id); if (e) e.value = v; }
+      const pre = d['dedup-id-prefix'] || PREFIX[d['dedup-op'] || 'make'];
+      const suggested = String(((catalog && catalog.prefixes && catalog.prefixes[pre]) || 0) + 1);
+      if (d['dedup-id-num'] && String(d['dedup-id-num']) !== suggested) idNumDirty = true;
     } catch (_) {}
   }
 
@@ -269,11 +276,15 @@
       if (navigator.clipboard) navigator.clipboard.writeText(pkg.effects_code).catch(() => {});
       text('dedup-export-status', '已把 effects.js 代码行放进预览框并尝试复制，请检查后粘贴。');
     });
-    const opSel = $('dedup-op'); if (opSel) opSel.addEventListener('change', () => setPrefix(opSel.value));
-    for (const id of ['dedup-query', 'dedup-name', 'dedup-in', 'dedup-out', 'dedup-note', 'dedup-vs']) {
-      const e = $(id); if (e) e.addEventListener('change', saveDraft);
-    }
-    restoreDraft();
+    const opSel = $('dedup-op'); if (opSel) opSel.addEventListener('change', () => setPrefix(opSel.value, !idNumDirty));
+    const numEl = $('dedup-id-num'); if (numEl) numEl.addEventListener('input', () => { idNumDirty = !!numEl.value; });
+    const flow = $('dedup-flow');
+    if (flow) flow.addEventListener('change', e => {
+      if (e.target && e.target.matches && e.target.matches('input, select, textarea')) {
+        window.__dedupLastExport = null;
+        saveDraft();
+      }
+    });
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => { bind(); loadData(); });
