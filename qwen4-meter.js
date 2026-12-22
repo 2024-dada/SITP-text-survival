@@ -1,13 +1,14 @@
-/* 临时模块（2026-12-23）：仅在 survival story 页选中 Qwen4-35B-A3B 时记录等效 API 计价。
+/* 临时模块（2026-12-23）：仅在 survival story 页选中 Qwen4-35B-A3B 时记录等效 API 计价（人民币）。
    定价依据：阿里云百炼 Model Studio 官方参考基准价（2026-12 查询）
-     - 输入：$0.06 / 百万 tokens
-     - 输出：$0.36 / 百万 tokens
+     - 输入：$0.06 / 百万 tokens（按 1 USD ≈ 6.705 CNY 换算 ≈ ¥0.4023 / 百万）
+     - 输出：$0.36 / 百万 tokens（按 1 USD ≈ 6.705 CNY 换算 ≈ ¥2.4138 / 百万）
    注意：仅作等效费用感受参考，并非同济 AGI 实际扣费；本地存档永不自动清除，仅支持手动清零。
    下线方法：删掉本文件，以及 story.html 中的 <script defer src="qwen4-meter.js..."></script> 一行即可。 */
 (function (G) {
   'use strict';
   if (typeof document === 'undefined') return;
   const LS = 'olorua.qwen4-meter.v1';
+  const FX_CNY = 6.705;
   const PRICE_IN = 0.06 / 1e6;    // USD per prompt token
   const PRICE_OUT = 0.36 / 1e6;   // USD per completion token
   const MATCH = /qwen4[-_ ]?35b[-_ ]?a3b/i;
@@ -33,7 +34,10 @@
     return el ? String(el.value || '').trim() : '';
   };
   const isQwen4 = name => MATCH.test(String(name || activeModel()));
-  const fmtUsd = v => '$' + (v < 0.01 && v > 0 ? v.toFixed(5) : v.toFixed(4));
+  const fmtCny = usd => {
+    const v = (usd || 0) * FX_CNY;
+    return '¥' + (v < 0.01 && v > 0 ? v.toFixed(5) : v.toFixed(4));
+  };
   const fmtTok = n => Math.round(n || 0).toLocaleString();
 
   let wrap = null, btn = null, pop = null, body = null;
@@ -44,7 +48,7 @@
     wrap.hidden = !show;
     if (!show) return;
     const totalTok = state.prompt + state.completion;
-    btn.textContent = `Qwen4 ${fmtUsd(state.cost)} · ${fmtTok(totalTok)} tok`;
+    btn.textContent = `Qwen4 ${fmtCny(state.cost)} · ${fmtTok(totalTok)} tok`;
     body.textContent = '';
     const lines = [
       `计价模型：Qwen4-35B-A3B（临时模块）`,
@@ -53,8 +57,8 @@
       `输入：${fmtTok(state.prompt)} tokens`,
       `输出：${fmtTok(state.completion)} tokens`,
       `合计：${fmtTok(totalTok)} tokens`,
-      `等效总价：${fmtUsd(state.cost)}（USD）`,
-      `参考单价：输入 $0.06 / 输出 $0.36 每百万 tokens（阿里云百炼基准价，仅供参考，非同济实际扣费）`
+      `等效总价：${fmtCny(state.cost)}（人民币）`,
+      `参考单价：输入约 ¥0.40 / 输出约 ¥2.41 每百万 tokens（阿里云百炼 $0.06/$0.36 按 1 USD ≈ ${FX_CNY} CNY 换算，仅供参考，非同济实际扣费）`
     ];
     for (const t of lines) {
       const div = document.createElement('div');
