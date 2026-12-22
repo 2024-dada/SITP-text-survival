@@ -47,7 +47,22 @@
       && !/(没有这个物品|没有对应|缺规则|做不到|不支持|无此基|缺少效果|未覆盖)/.test(txt);
   }
 
-  /* 从行为包本地提取候选缺口列表（无需调模型即可先出结果） */
+  /* 判断是否属于纯姿态/走动/喝水/否定/观察等“非新物品”行为 */
+  const GAP_SIGNAL_RE = /(没有这个物品|没有对应|无此基|缺少效果|缺少对应|未覆盖|缺规则|不支持|不存在.*基|需要新)/;
+  const CREATE_VERB_RE = /(做|造|编|搓|搭|建|缝|劈|削|绑|挖|磨|制作|制造|编织|打造|扎|削出|砸出)/;
+  const NON_GAP_START_RE = /^(不再|不造|不要|停止|放弃|留在原地|就地|蹲在|蹲下|坐下|站起|躺下|躺进|背靠|转身|向.{0,6}走|往.{0,6}走|走去|走到|走向|喝完|喝掉|饮用|观察|查看|翻检|留意|等待|休息|睡觉)/;
+
+  function cleanIntentName(intent) {
+    let s = String(intent || '').trim();
+    // 去掉开头的位置/姿态子句，如“留在原地，”“蹲在脚边，”
+    s = s.replace(/^(我想|我要|试着|尝试)\s*/, '');
+    const parts = s.split(/[，,；;。！？]/).map(x => x.trim()).filter(Boolean);
+    const hit = parts.find(p => CREATE_VERB_RE.test(p) && !/^(不再|不造|不要)/.test(p));
+    const pick = hit || parts.find(p => !NON_GAP_START_RE.test(p)) || parts[0] || '';
+    return pick.replace(/^(先|再|然后|接着|用.+?(做|造|搭|建|编|劈|挖|绑))/, '').trim().slice(0, 22);
+  }
+
+  /* 从行为包本地提取候选缺口列表（无需调模型即可先做粗筛；真正判断是不是新东西需点 AI 深度分析） */
   function extractLocal(pack) {
     const items = [];
     const seen = new Set();
@@ -72,13 +87,19 @@
       if (!r || (r.status !== 'doubt' && r.status !== 'wrong' && r.ruling?.feasible !== false)) continue;
       if (isNormalFailure(r)) continue;
       const intent = String(r.intent || '').trim();
-      const shortName = intent.replace(/^(我想|我要|试着|尝试|用.+?做|用.+?搭)/, '').replace(/[。，；！？].*$/, '').trim().slice(0, 20) || '待补缺行为';
+      const diagText = [r.problem, r.advice, r.ruling && r.ruling.reason].filter(Boolean).join(' ');
+      const hasGapSignal = GAP_SIGNAL_RE.test(diagText);
+      const hasCreateVerb = CREATE_VERB_RE.test(intent) && !/^(不再|不造|不要)/.test(intent);
+      // 没有明确缺规则/缺基提示，也没有造物动作时，大概率是走动/姿态/喝水/翻译瑕疵，不当成新物品
+      if (!hasGapSignal && (!hasCreateVerb || NON_GAP_START_RE.test(intent))) continue;
+      const shortName = cleanIntentName(intent);
+      if (!shortName || NON_GAP_START_RE.test(shortName)) continue;
       pushItem(shortName, {
-        op: /搭|建|修|盖|铺|架/.test(intent) ? 'build' : 'make',
-        kind: /穿|戴|帽|衣|裙|鞋|套/.test(intent) ? 'wear' : /碗|壶|袋|篮|筒|桶/.test(intent) ? 'container' : /肉|鱼|蟹|蛋|干|饭/.test(intent) ? 'food' : 'tool',
+        op: /搭|建|修|盖|铺|架|挖/.test(shortName) ? 'build' : 'make',
+        kind: /穿|戴|帽|衣|裙|鞋|套|垫|床/.test(shortName) ? 'wear' : /碗|壶|袋|篮|筒|桶|坑/.test(shortName) ? 'container' : /肉|鱼|蟹|蛋|干|饭/.test(shortName) ? 'food' : 'tool',
         reason: `原话：${intent || '（无）'}${r.problem ? '｜监管指出：' + r.problem : ''}${r.advice ? '｜建议：' + r.advice : ''}`,
         source: `${r.run_id || pack.run_id || '?'} · 第 ${r.step ?? '?'} 步`,
-        fields: { name: shortName, note: `来源行为包 ${r.run_id || pack.run_id || '?'} 第 ${r.step ?? '?'} 步（模拟设定）。` }
+        fields: { name: shortName, note: `来源行为包 ${r.run_id || pack.run_id || '?'} 第 ${r.step ?? '?'} 步（模拟设定，需先确认是否真为新物品）。` }
       });
     }
 
@@ -86,15 +107,17 @@
     for (const r of rRecs) {
       if (!r || (r.status !== 'doubt' && r.status !== 'wrong')) continue;
       if (isNormalFailure(r)) continue;
+      const diagText = [r.problem, r.advice].filter(Boolean).join(' ');
+      if (!GAP_SIGNAL_RE.test(diagText)) continue;
       const rec = r.record || {};
-      const title = String(rec.verb || r.problem || '').trim().slice(0, 20);
-      if (!title) continue;
+      const title = String(rec.verb || '').trim().slice(0, 20);
+      if (!title || NON_GAP_START_RE.test(title)) continue;
       pushItem(title, {
         op: 'make',
         kind: 'tool',
         reason: `资源监管：${r.problem || ''}${r.advice ? '｜建议：' + r.advice : ''}`,
         source: `${r.run_id || pack.run_id || '?'} · 第 ${r.step ?? '?'} 步`,
-        fields: { name: title, note: `来源行为包资源异常第 ${r.step ?? '?'} 步（模拟设定）。` }
+        fields: { name: title, note: `来源行为包资源异常第 ${r.step ?? '?'} 步（模拟设定，需先确认是否真为新物品）。` }
       });
     }
 
@@ -121,7 +144,7 @@
     if (sumEl) {
       const doneCnt = state.items.filter(x => x.done).length;
       sumEl.textContent = state.fileName
-        ? `当前数据包：${state.fileName}　|　共 ${state.items.length} 项待补缺，已完成 ${doneCnt} 项${state.summary ? '　·　' + state.summary : ''}`
+        ? `当前数据包：${state.fileName}　|　初筛出 ${state.items.length} 项候选（已完成 ${doneCnt} 项）${state.summary ? '　·　' + state.summary : ''}　·　注意：本地规则仅做粗筛，可能含裁判翻译/姿态记录；要精准挑出真正缺的新物品，请点「请审查员深度分析（会调用模型）」。`
         : '还没有导入行为包。去「生存日记」页面最底部点“一键导出本局行为包 JSON”，再在这里上传解析。';
     }
     listEl.textContent = '';
