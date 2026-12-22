@@ -35,13 +35,15 @@
     input.addEventListener('change', save);
     input.addEventListener('providerselected', save);
   }
-  /* 页面加载完、train-ui.js 填过主页的 Key 之后，换成本页自己的 Key（没有就留空）。 */
+  /* 页面加载完、train-ui.js 填过主页的 Key 之后，换成本页自己的 Key（不覆盖已由 API 配置档案填入的 Key）。 */
   function fill() {
     const input = document.getElementById('apiKey');
     if (!input || !page || input.disabled) return;
+    const saved = ls.get(KEY);
+    if (!saved && input.value.trim()) return;
     input.dataset.apiProfileApplying = '1';
     try {
-      input.value = ls.get(KEY);
+      input.value = saved;
       input.dispatchEvent(new Event('input'));   // 让依赖输入框的部分（如多人页余额查询）按本页的 Key 刷新
     } finally {
       delete input.dataset.apiProfileApplying;

@@ -179,6 +179,14 @@
     if (saved && list().some(x => x.name === saved)) {
       sel.value = saved;
       selectProfile(saved, false);
+      // 防止其他脚本在 DOMContentLoaded 稍后覆盖空 Key，再兜底同步一次
+      setTimeout(() => {
+        if (sel.value === saved && ids && ids.key) {
+          const ke = doc.getElementById(ids.key) || doc.querySelector(ids.key);
+          const p = get(saved);
+          if (ke && p && p.key && !ke.value.trim()) selectProfile(saved, false);
+        }
+      }, 200);
     }
     lab.appendChild(sel);
     const manageLink = doc.createElement('a');
@@ -335,8 +343,12 @@
     el('apSave').addEventListener('click', () => {
       try {
         if (provSel.value !== 'ollama' && keyEl.dataset.providerPending === '1') {
-          msgEl.textContent = '请先在“选服务商”弹窗中确认这把 Key 的平台，再保存配置。';
-          return;
+          if (baseEl.value.trim()) {
+            delete keyEl.dataset.providerPending;
+          } else {
+            msgEl.textContent = '请先确认这把 Key 的接口地址，再保存配置。';
+            return;
+          }
         }
         const savedName = nameEl.value.trim();
         if (savedName && savedName !== editingName && list().some(x => x.name === savedName)) {
