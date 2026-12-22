@@ -286,7 +286,24 @@
   }
 
   function parse(text) {
-    const j = parseJson(text);
+    const t = String(text || '');
+    let j = parseJson(t);
+    if (!j) {
+      // 兜底：模型回复被截断或“位置摘要/问题/建议”内含未转义双引号时，按字段锚点抽取判定与说明
+      const vm = t.match(/["']?(?:判定|verdict)["']?\s*[:：]\s*["']?(错误|可疑|合理|wrong|doubt|suspicious|ok|correct)/i);
+      if (vm) {
+        const grab = (re) => {
+          const m = t.match(re);
+          return m ? m[1].trim().replace(/\\"/g, '"').replace(/["']?\s*[,}]?\s*$/, '').trim() : '';
+        };
+        j = {
+          判定: vm[1],
+          位置摘要: grab(/["']?(?:位置摘要|locations)["']?\s*[:：]\s*"([\s\S]*?)(?="\s*,\s*["']?(?:问题|problem|建议|advice|分类|categories|判定|verdict)["']?\s*[:：]|"\s*}\s*|$)/i),
+          问题: grab(/["']?(?:问题|problem)["']?\s*[:：]\s*"([\s\S]*?)(?="\s*,\s*["']?(?:建议|advice|分类|categories|位置摘要|locations|判定|verdict)["']?\s*[:：]|"\s*}\s*|$)/i),
+          建议: grab(/["']?(?:建议|advice)["']?\s*[:：]\s*"([\s\S]*?)(?="\s*,\s*["']?(?:分类|categories|问题|problem|位置摘要|locations|判定|verdict)["']?\s*[:：]|"\s*}\s*|$)/i)
+        };
+      }
+    }
     const jv = j && (j.判定 || j.verdict);
     const jvs = jv != null ? String(jv).trim() : '';
     const status = /^(错误|wrong)$/i.test(jvs) ? 'wrong' : /^(可疑|doubt|suspicious)$/i.test(jvs) ? 'doubt' : /^(合理|ok|correct)$/i.test(jvs) ? 'ok' : 'doubt';
@@ -294,7 +311,7 @@
     return {
       status,
       loc: String((j && (j.位置摘要 || j.locations)) || '').slice(0, 300),
-      problem: String((j && (j.问题 || j.problem)) || (j ? '' : '资源监管 AI 没按格式回答：' + String(text || '').slice(0, 120))).slice(0, 300),
+      problem: String((j && (j.问题 || j.problem)) || (j ? '' : '资源监管 AI 没按格式回答：' + t.slice(0, 120))).slice(0, 300),
       advice: String((j && (j.建议 || j.advice)) || '').slice(0, 300),
       categories: Array.isArray(cats) ? cats : null
     };
@@ -332,7 +349,7 @@
         const myGen = gen;
         const r = queue.shift(); r.status = 'checking'; paint();
         try {
-          const res = await caller(1800)([{ role: 'system', content: SYS }, { role: 'user', content: caseText(r) }], { maxTokens: 1800 });
+          const res = await caller(2200)([{ role: 'system', content: SYS }, { role: 'user', content: caseText(r) }], { maxTokens: 2200 });
           if (myGen !== gen) continue;
           calls++; if (res.usage) tokens += (res.usage.prompt_tokens || 0) + (res.usage.completion_tokens || 0);
           const parsed = parse(P().stripThinking(res.text));

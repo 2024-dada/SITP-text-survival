@@ -39,7 +39,7 @@
     return { get: k => tx('readonly', s => s.get(k)), set: (k, v) => tx('readwrite', s => s.put(v, k)), del: k => tx('readwrite', s => s.delete(k)) };
   })();
 
-  let st = null, world = null, running = false, pauseReq = false, lastSave = 0, nodes = [], lastPercept = '';
+  let st = null, world = null, running = false, pauseReq = false, autoRetries = 0, lastSave = 0, nodes = [], lastPercept = '';
   const percepts = new Map();
 
   function readCfg() {
@@ -47,7 +47,8 @@
     const seed = autoSeed ? 1 + Math.floor(Math.random() * 2147483647) : +$('stSeed').value;
     const logMode = $('stLogMode') && $('stLogMode').value === 'prose' ? 'prose' : 'template';
     const allowCreate = !!($('allowCreate') && $('allowCreate').checked);
-    return { ...L.config({ scenario: 'last-human-v1', lives: +$('stLives').value, maxDays: +$('stDays').value, seed, autoSeed, seedMode: $('stVary').checked ? 'vary' : 'same', persona: $('stPersona').value.trim(), review: $('stReview').checked, control: false }), logMode, allowCreate };
+    const autoLoop = !!($('stAutoLoop') && $('stAutoLoop').checked);
+    return { ...L.config({ scenario: 'last-human-v1', lives: +$('stLives').value, maxDays: +$('stDays').value, seed, autoSeed, seedMode: $('stVary').checked ? 'vary' : 'same', persona: $('stPersona').value.trim(), review: autoLoop ? false : $('stReview').checked, control: false }), logMode, allowCreate, autoLoop };
   }
   function newState(cfg) {
     return { v: 1, created: new Date().toLocaleString(), cfg, life: 1, phase: 'live', finished: false, lib: { items: [] }, entries: [], open: -1, cur: { d: 0, l: 0 }, last: {}, day: 0, results: [], talk: [], think: { survivor: [], judge: [], island: [] }, curve: [], islandAt: -1, role: '', roleFor: '', read: { hash: '', done: 0, total: 0, rules: [] }, rulesSnap: [] };
@@ -528,7 +529,7 @@
     const title = s.body.alive ? '◆ 回顾这一条命' : '◆ 死后的反思';
     const i = push('reflect', `${title}\n${text || '（想了很久，什么也没想明白。）'}`);
     Object.assign(st.entries[i], { life: st.life, title, draft: text, state: text ? 'pending' : 'none' });
-    if (text && st.cfg.review === false) settleReflect(i, true);
+    if (text && (st.cfg.review === false || st.cfg.autoLoop)) settleReflect(i, true);
     else paint(i);
   }
   function settleReflect(i, add) {
@@ -544,7 +545,7 @@
     else await persist(false);
   }
   function advance() {
-    if (st.life >= st.cfg.lives) finish();
+    if (!st.cfg.autoLoop && st.life >= st.cfg.lives) finish();
     else { st.life++; st.phase = 'live'; world = null; drawCurve(); }
   }
   function finish() {
@@ -629,15 +630,30 @@
             world = restored;
           }
           if (!st.cfg.scenario) await reflect(call); else await reflectSolo(call);
-          if (st.cfg.review !== false && st.life < st.cfg.lives && st.entries.some(e => e.state === 'pending' && e.life === st.life)) { st.phase = 'review'; await persist(); break; }
+          if (st.cfg.autoLoop && G.BehaviorPack && typeof G.BehaviorPack.downloadPack === 'function') {
+            try {
+              const res = G.BehaviorPack.downloadPack({ page: 'story' });
+              if (res && res.fname) setStatus(`第 ${st.life} 条命已结束，已自动下载行为包：${res.fname}，正在继续下一条命……`);
+            } catch { }
+          }
+          if (!st.cfg.autoLoop && st.cfg.review !== false && st.life < st.cfg.lives && st.entries.some(e => e.state === 'pending' && e.life === st.life)) { st.phase = 'review'; await persist(); break; }
           advance();
           await persist();
+          autoRetries = 0;
         }
       }
     } catch (e) {
+      if (st && st.cfg && st.cfg.autoLoop && !pauseReq && autoRetries < 3) {
+        autoRetries++;
+        const waitSec = autoRetries === 1 ? 5 : autoRetries === 2 ? 15 : 30;
+        await persist(!!world);
+        setStatus(`全自动连跑遇到报错（${String(e.message || e).slice(0, 80)}），${waitSec} 秒后第 ${autoRetries}/3 次自动重试……`);
+        await new Promise(r => setTimeout(r, waitSec * 1000));
+        if (!pauseReq) { running = false; return loop(); }
+      }
       if (!c.local && G.CostMeter) G.CostMeter.endRun(); balance();
       running = false; await persist(!!world); ui();
-      setStatus('出错停下了：' + String(e.message || e).slice(0, 120) + '。进度已保存，检查连接后点“继续”。');
+      setStatus((st && st.cfg && st.cfg.autoLoop && autoRetries >= 3 ? `全自动连跑连续重试 3 次仍失败，已自动暂停：` : '出错停下了：') + String(e.message || e).slice(0, 120) + '。进度已保存，检查连接后点“继续”。');
       return;
     }
     if (!c.local && G.CostMeter) G.CostMeter.endRun(); balance();
@@ -689,7 +705,7 @@
     $('stClear').disabled = running || (!has && !hasOutsideRunData());
     const lockMode = running || (has && st.entries.length > 0 && !done);
     const lockOpts = running || (has && !done);
-    for (const id of ['stLives', 'stDays', 'stSeed', 'stVary', 'stPersona', 'stReview', 'freeform', 'thinking', 'iOn', 'iEvery', 'iSame', 'iThink']) {
+    for (const id of ['stLives', 'stDays', 'stSeed', 'stVary', 'stPersona', 'stReview', 'freeform', 'thinking', 'iOn', 'iEvery', 'iSame', 'iThink', 'stAutoLoop']) {
       if ($(id)) $(id).disabled = lockOpts;
     }
     if ($('stLogMode')) {
@@ -743,6 +759,7 @@
       $('stLives').value = c.lives; $('stDays').value = c.maxDays; $('stSeed').value = c.autoSeed ? '' : c.seed; $('stVary').checked = c.seedMode === 'vary'; $('stPersona').value = c.persona || ''; $('stReview').checked = c.review !== false;
       if ($('stLogMode')) $('stLogMode').value = c.logMode === 'prose' ? 'prose' : 'template';
       if ($('allowCreate')) $('allowCreate').checked = !!c.allowCreate;
+      if ($('stAutoLoop')) $('stAutoLoop').checked = !!c.autoLoop;
     }
     paintAll(); paintTalkAll(); drawCurve(); paintLives(); ui();
     showMap(st?.map || null);
@@ -757,7 +774,7 @@
       const ic = agentConn('i');
       if ($('iOn').checked && ic === undefined) { $('islandSettings').open = true; setStatus('岛屿的连接没填好（或勾选“和求生者用同一个连接”，或关掉岛屿 AI）。'); return; }
       if (st && !st.finished && st.entries.length && !confirm('当前故事还没结束。重新开始会清掉它（已导出的文件不受影响）。继续？')) return;
-      $('stStart').disabled = true;
+      $('stStart').disabled = true; autoRetries = 0;
       st = newState(readCfg()); world = null; percepts.clear(); lastPercept = '';
       showMap(null);
       await db.del('world').catch(e => setStatus('提示：清理旧世界存档失败：' + (e.message || e)));
