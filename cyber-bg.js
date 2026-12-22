@@ -479,8 +479,8 @@
   }
 
   function orbitByPixels(dx, dy) {
-    view.yaw = (view.yaw - dx * 0.0065) % (Math.PI * 2);
-    view.pitch = clamp(view.pitch + dy * 0.0055, MIN_PITCH, MAX_PITCH);
+    view.yaw = (view.yaw + dx * 0.0065) % (Math.PI * 2);
+    view.pitch = clamp(view.pitch - dy * 0.0055, MIN_PITCH, MAX_PITCH);
     requestDraw();
   }
 

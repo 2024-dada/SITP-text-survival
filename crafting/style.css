@@ -458,29 +458,31 @@ html { scroll-padding-top: 90px; }
 }
 :root[data-ui-theme="slate"] {
   color-scheme: dark;
-  --bg: #141517;
-  --topbar-bg: #191b1e;
-  --surface: #1e2024;
-  --card-bg: #23262b;
-  --sub-bg: #181a1d;
-  --input-bg: #141619;
-  --btn-bg: #2b2f36;
-  --btn-hover: #363b44;
-  --line: #373c45;
-  --text: #eceef2;
-  --muted: #a6adb8;
-  --faint: #7f8794;
-  --accent: #f0c674;
-  --accent-ink: #1e180c;
-  --accent-soft: #312a1d;
-  --danger-text: #fca5a5;
-  --warn-bg: #3a311e;
-  --warn-text: #f5d384;
+  --bg: #141618;
+  --topbar-bg: #181a1d;
+  --surface: #1d2023;
+  --card-bg: #202327;
+  --sub-bg: #16181b;
+  --input-bg: #121417;
+  --btn-bg: #272b30;
+  --btn-hover: #32373e;
+  --line: #343940;
+  --text: #e6e8ec;
+  --muted: #9da4af;
+  --faint: #78808c;
+  --accent: #9bb8aa;
+  --accent-dark: #222926;
+  --accent-ink: #111614;
+  --accent-soft: #222926;
+  --warm: #d4b074;
+  --danger-text: #e89b8d;
+  --warn-bg: #2d261d;
+  --warn-text: #e0c389;
 }
 
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; }
 .theme-picker { flex: 0 0 auto; }
-.theme-picker select { min-height: 34px; padding: 5px 10px; font-size: 12px; border-radius: 999px; background: var(--btn-bg); color: var(--text); border: 1px solid var(--line); cursor: pointer; width: auto; }
+.theme-picker select { min-height: 32px; padding: 4px 10px; font-size: 12px; border-radius: 4px; background: var(--btn-bg); color: var(--text); border: 1px solid var(--line); cursor: pointer; width: auto; }
 
 /* 统一全站颜色变量映射，消除杂乱硬编码色块 */
 body { background: var(--bg); color: var(--text); }
@@ -700,11 +702,11 @@ html { scroll-padding-top: 100px; }
 .bench h1 { font-size: clamp(22px, 2.1vw, 28px); letter-spacing: -.02em; margin-bottom: 8px; }
 .bench #guide { padding: 6px 0 10px; }
 .bench #guide p { font-size: 14px; line-height: 1.7; color: var(--muted); max-width: 1040px; }
-.step-ribbon { margin: 12px 0 16px; gap: 10px; }
-.step-ribbon a { padding: 11px 14px; border-radius: 10px; background: var(--card-bg); }
-.step-ribbon b { font-size: 11px; letter-spacing: .1em; }
+.step-ribbon { margin: 12px 0 16px; gap: 8px; }
+.step-ribbon a { padding: 10px 13px; border-radius: 4px; background: var(--card-bg); }
+.step-ribbon b { font-size: 11px; letter-spacing: .04em; }
 .step-ribbon span { font-size: 13.5px; }
-.step-banner { padding: 12px 16px; gap: 14px; margin: 8px 0 12px; border-radius: 10px; }
+.step-banner { padding: 11px 15px; gap: 12px; margin: 8px 0 12px; border-radius: 4px; background: var(--surface); border: 1px solid var(--line); }
 .step-banner h2, .step-banner h3 { font-size: 17px; line-height: 1.4; }
 .step-banner p { font-size: 12.5px; line-height: 1.65; }
 .step-badge { padding: 5px 11px; font-size: 11.5px; }
@@ -725,10 +727,11 @@ html { scroll-padding-top: 100px; }
 
 /* 本地练习和材料架 */
 .bench #guide {
-  padding:clamp(16px,3vw,32px);
-  background:linear-gradient(115deg,var(--surface),var(--accent-dark));
-  border:1px solid var(--line);
-  border-radius:16px;
+  padding: 18px 0 20px;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
 }
 #guide h1 {font-size:clamp(22px,3vw,34px);letter-spacing:-.02em}
 .start-actions {display:flex;align-items:center;gap:12px 22px;flex-wrap:wrap;margin-top:18px}
@@ -753,7 +756,7 @@ body:has(#studio[open]) {overflow:hidden}
 #messages {overflow-y:auto;overscroll-behavior:contain;padding:24px max(4vw,calc((100% - 960px)/2))}
 #messages article {white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.9;font-size:16px;margin:0 0 24px}
 #messages .user {margin-left:auto;width:fit-content;max-width:88%;padding:12px 18px;background:var(--accent-dark);border-radius:16px}
-#messages .assistant:before {content:"✦  审查员";display:block;font-size:13px;color:var(--accent);font-weight:700;margin-bottom:6px}
+#messages .assistant:before {content:"审查员";display:block;font-size:12.5px;color:var(--accent);font-weight:700;margin-bottom:4px}
 #composer {margin:auto;width:min(960px,94vw);padding:10px 0 max(14px,env(safe-area-inset-bottom));max-height:54dvh;overflow:auto}
 #thought {width:100%;margin:10px 0;font-size:16px;line-height:1.6;resize:vertical;max-height:28dvh;padding:14px}
 #composer small,#reply-status {display:block;color:var(--muted);font-size:12px;overflow-wrap:anywhere;margin-top:5px}

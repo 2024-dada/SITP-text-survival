@@ -268,19 +268,21 @@
       listEl.appendChild(head);
       for (const p of items) {
         const row = doc.createElement('div');
-        row.style.cssText = 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--sunk);margin:6px 0';
-        const info = doc.createElement('div');
-        info.style.cssText = 'flex:1;min-width:180px;font-size:.9rem';
+        row.style.cssText = 'display:flex;flex-direction:column;gap:5px;padding:10px 12px;border:1px solid var(--line);border-radius:4px;background:var(--sunk);margin:8px 0';
         const title = doc.createElement('b');
+        title.style.cssText = 'font-size:.94rem;color:var(--ink);line-height:1.35;word-break:break-word';
         title.textContent = p.name;
-        const meta = doc.createElement('span');
-        meta.className = 'hint';
-        meta.style.marginLeft = '8px';
-        meta.textContent = [p.model, p.base, p.provider === 'ollama' ? '本地免 Key' : p.keep ? (p.key ? '已记住 Key' : '无 Key') : '仅本次会话'].filter(Boolean).join(' · ');
-        info.append(title, meta);
+        const url = doc.createElement('div');
+        url.className = 'hint';
+        url.style.cssText = 'font-size:.8rem;line-height:1.45;word-break:break-all';
+        const status = p.provider === 'ollama' ? '本地免 Key' : p.keep ? (p.key ? '已记住 Key' : '无 Key') : '仅本次会话';
+        url.textContent = [p.base, p.model, status].filter(Boolean).join(' · ');
+        const actions = doc.createElement('div');
+        actions.style.cssText = 'display:flex;gap:8px;align-items:center;margin-top:3px';
         const editBtn = doc.createElement('button');
         editBtn.type = 'button';
         editBtn.textContent = '编辑';
+        editBtn.style.cssText = 'padding:3px 10px;font-size:.82rem';
         editBtn.onclick = () => {
           editingName = p.name;
           editingModel = p.model || '';
@@ -292,19 +294,21 @@
           delete keyEl.dataset.providerPending;
           keepEl.checked = !!p.keep;
           keyEl.disabled = p.provider === 'ollama';
-          msgEl.textContent = `正在编辑「${p.name}」，修改后点“保存配置”即可更新；点“＋ 新建配置”可再加一个。`;
+          msgEl.textContent = `正在编辑「${p.name}」，修改后点“保存”。`;
           nameEl.focus();
         };
         const delBtn = doc.createElement('button');
         delBtn.type = 'button';
         delBtn.textContent = '删除';
+        delBtn.style.cssText = 'padding:3px 10px;font-size:.82rem';
         delBtn.onclick = () => {
           if (!confirm(`删除配置“${p.name}”？`)) return;
           remove(p.name);
           if (editingName === p.name) editingName = '';
           msgEl.textContent = `已删除 ${p.name}。`;
         };
-        row.append(info, editBtn, delBtn);
+        actions.append(editBtn, delBtn);
+        row.append(title, url, actions);
         listEl.appendChild(row);
       }
     }

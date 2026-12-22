@@ -779,8 +779,8 @@
         view.tx = clamp(view.tx - (dx * cy - dy * syaw) * s, -340, 340);
         view.tz = clamp(view.tz + (dx * syaw + dy * cy) * s, -420, 420);
       } else {
-        view.yaw += dx * 0.008;
-        view.pitch = clamp(view.pitch + dy * 0.007, 0.22, 1.48);
+        view.yaw -= dx * 0.008;
+        view.pitch = clamp(view.pitch - dy * 0.007, 0.22, 1.48);
       }
       requestDraw();
     });
