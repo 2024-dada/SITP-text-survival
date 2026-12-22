@@ -55,9 +55,9 @@ ol.rules .del{padding:3px 9px}
 #story .reflect .row{margin:4px 0 0}
 #story .setup{color:var(--mute);border-left:2px solid var(--acc);padding-left:12px}
 </style>
-<script defer src="crafting/balance.js?v=20261220"></script><script defer src="provider-autofill.js?v=20261222e"></script>
+<script defer src="crafting/balance.js?v=20261220"></script><script defer src="api-profiles.js?v=20261222f"></script><script defer src="provider-autofill.js?v=20261222f"></script>
 </head><body>
-<header><a class="brand" href="./">◈ Olorua 荒岛 <small>荒岛生存日记 · v8.1.0</small></a><nav aria-label="站点导航"><a href="./">主页</a><a href="rules.html">规则说明</a><a href="story.html" aria-current="page">生存日记</a><a href="multi.html">单局观察</a><a href="crafting/">Crafting</a><a href="effects/">效果资料站</a><a href="source.html">看源码</a><a href="https://github.com/2024-dada/SITP-text-survival" target="_blank" rel="noopener">代码仓库 ↗</a></nav></header>
+<header><a class="brand" href="./">◈ Olorua 荒岛 <small>荒岛生存日记 · v8.1.0</small></a><nav aria-label="站点导航"><a href="./">主页</a><a href="https://github.com/2024-dada/SITP-text-survival" target="_blank" rel="noopener">进入仓库 ↗</a><a href="https://agi.tongji.edu.cn" target="_blank" rel="noopener">同济 AGI ↗</a></nav></header>
 <main>
 <nav class="subnav" aria-label="本页"><a href="#trainConn">1 连接</a><a href="#experiment">2 运行</a><a href="#dialogues">3 对话</a><a href="#journal">4 日志</a></nav>
 <section class="card" id="trainConn">
@@ -136,8 +136,9 @@ ol.rules .del{padding:3px 9px}
     <ol id="rulesList" class="rules"></ol>
     <div class="row"><button type="button" id="ruleNew">＋ 新建规则</button><button type="button" id="ruleImportBtn">导入…</button><button type="button" id="ruleExport">导出</button><input type="file" id="ruleImport" accept=".txt,.rules" multiple hidden><span id="rulesMsg" class="hint"></span></div>
   </details>
-  <details id="recallBox" hidden><summary><b>下一轮记忆</b> <span id="recallCount" class="hint"></span></summary>
-    <p class="hint">研究者审过的死后反思，下一条命开始时带给求生者。可以直接改，点 × 不再带。</p>
+  <details id="recallBox" hidden><summary><b>下一轮记忆（反思）</b> <span id="recallCount" class="hint"></span></summary>
+    <p class="hint">研究者审过的死后反思，下一条命开始时带给求生者。可以直接改，点 × 不再带，也可导出或灵活并入规则栏。</p>
+    <div class="row" style="margin:6px 0"><button type="button" id="recallExport">导出反思 txt</button><button type="button" id="recallToRules">将反思加入规则栏</button></div>
     <ol id="recallList" class="rules recall"></ol>
   </details>
   <div id="story" tabindex="0" aria-label="生存日志"></div>

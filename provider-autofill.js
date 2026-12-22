@@ -5,6 +5,7 @@
   if (!doc || !providers) return;
   const groups = [
     ['apiKey','baseUrl','modelName','主模型'],
+    ['apKey','apBase','apModel','主页 API 配置'],
     ['iKey','iBase','iModel','岛屿模型'],
     ['monKey','monBase','monModel','监管裁判'],
     ['resKey','resBase','resModel','资源记录 AI'],
@@ -98,7 +99,7 @@
     key.dataset.pd = '1';
     const source = id === 'monKey' ? doc.querySelector('#monPanel [data-k="prov"]') :
       id === 'resKey' ? doc.querySelector('#resPanel [data-k="prov"]') :
-      doc.getElementById(id === 'apiKey' ? 'provider' : id === 'iKey' ? 'iProvider' : '');
+      doc.getElementById(id === 'apiKey' ? 'provider' : id === 'iKey' ? 'iProvider' : id === 'apKey' ? 'apProv' : '');
     const button = doc.createElement('button');
     button.type = 'button'; button.className = 'pd-open'; button.textContent = '选服务商';
     (key.closest('label') || key).after(button);
@@ -117,13 +118,14 @@
     button.onclick = open;
     key.addEventListener('input',e=>{
       clearTimeout(timer);
+      if (key.dataset.apiProfileApplying === '1') { delete key.dataset.providerPending; return; }
       if (!key.value.trim()) { delete key.dataset.providerPending; return; }
       key.dataset.providerPending = '1';
       if (e.inputType === 'insertFromPaste' || e.inputType === 'insertReplacementText') open();
       else if (!e.inputType || (e.data && e.data.length > 1)) timer = setTimeout(open,50);
     },true);
-    key.addEventListener('blur',()=>{ if (key.dataset.providerPending && key.value.trim()) open(); });
-    key.addEventListener('change',()=>{ if (key.dataset.providerPending) open(); });
+    key.addEventListener('blur',()=>{ if (key.dataset.apiProfileApplying !== '1' && key.dataset.providerPending && key.value.trim()) open(); });
+    key.addEventListener('change',()=>{ if (key.dataset.apiProfileApplying !== '1' && key.dataset.providerPending) open(); });
     key.addEventListener('keydown',e=>{ if (e.key === 'Enter' && key.dataset.providerPending) {e.preventDefault(); open();} });
     base.addEventListener('input',()=>{
       const match = providers.CATALOG.find(p=>p.base===base.value.trim());

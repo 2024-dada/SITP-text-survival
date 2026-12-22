@@ -13,13 +13,12 @@ if (!chrome) { console.error('未找到 Chrome/Edge（可用环境变量 CHROME 
 const BASE = process.env.LAB_BASE || 'https://2024-dada.github.io/SITP-text-survival';
 /* 每页检查的关键元素 id 与就绪标志集中列在这里；页面改了 id 要同步改这里（浏览器检查一跑就能发现）。 */
 const PAGES = [
-  { path: '/', name: '主页', ids: ['start', 'trainConn', 'brEstimate', 'apiKey'], ready: 'window.SimBatchRun' },
-  { path: '/multi.html', name: '单局观察', ids: ['setup', 'seed', 'addSurvivor', 'survivorRows', 'apiKey'], ready: 'window.SimEngine' },
-  { path: '/story.html', name: '生存日记', ids: ['trainConn', 'modelName', 'apiKey'], ready: 'document.readyState === "complete"' },
+  { path: '/', name: '主页', ids: ['apiProfilesCard', 'apName', 'apSave', 'start'], ready: 'window.ApiProfiles' },
+  { path: '/multi.html', name: '单局观察', ids: ['setup', 'seed', 'addSurvivor', 'survivorRows', 'apiKey', 'exportLessons'], ready: 'window.SimEngine' },
+  { path: '/story.html', name: '生存日记', ids: ['trainConn', 'modelName', 'apiKey', 'stLogMode', 'stExportPdf'], ready: 'document.readyState === "complete"' },
+  { path: '/batch.html', name: '批量跑局', ids: ['trainConn', 'batchRun', 'brEstimate', 'apiKey', 'brPersona'], ready: 'window.SimBatchRun' },
   { path: '/rules.html', name: '规则说明', ids: ['tldr', 'ver', 'actTable'], ready: 'document.readyState === "complete"' },
-  { path: '/source.html', name: '推理框架源码', ids: ['rulesVer', 'flow', 'demo'], ready: 'document.readyState === "complete"' },
-  { path: '/crafting/', name: 'Crafting', ids: ['hero-title', 'tour', 'begin-tour', 'skip-tour', 'finish-tour', 'verify-design', 'verify-moisture', 'verify-run', 'field-export', 'craft-candidate', 'plan-next', 'plan-repair', 'plan-use-recipe', 'craft-bonus', 'plan-edit', 'craft-picker', 'start-btn', 'step-btn', 'report-generate-btn', 'daily-output', 'material-properties', 'facility-status-detail', 'old-save-export-btn', 'survivor-api-key', 'dedup-flow', 'dedup-search', 'dedup-check', 'dedup-export'], ready: 'window.LabCore && window.LabAI && window.LabReport && window.OloruaDedup' },
-  { path: '/effects/', name: '效果情景资料站', ids: ['search','kind','structure','count','list','download'], ready: "document.getElementById('count').textContent.includes('7200')" }
+  { path: '/crafting/', name: 'Crafting', ids: ['hero-title', 'tour', 'begin-tour', 'skip-tour', 'finish-tour', 'step-1', 'judge-api-key', 'survivor-api-key', 'dedup-flow', 'dedup-search', 'dedup-check', 'dedup-export'], ready: 'window.LabCore && window.LabAI && window.LabReport && window.OloruaDedup' }
 ];
 const profile = mkdtempSync(path.join(tmpdir(), 'olorua-online-'));
 const child = spawn(chrome, ['--headless=new', '--disable-gpu', '--no-sandbox', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
@@ -67,10 +66,9 @@ for (const page of PAGES) {
   const title = await evaluate('document.title').catch(() => '');
   ok(!!title, '标题存在：' + title);
   if (page.path === '/crafting/') {
-    // Crafting 已恢复完整工作台（含查重补缺四步），不再是暂停页。
     ok(await evaluate("document.title.includes('Crafting') && !document.body.textContent.includes('Crafting 暂停使用')"),'Crafting 品牌与标题');
-  } else if (page.path !== '/effects/') {
-    ok(await evaluate("!!document.querySelector('a[href=\"crafting/\"]')"),'导航指向 Crafting');
+  } else {
+    ok(await evaluate("document.querySelectorAll('header nav a').length === 3"),'顶部导航精简为 3 项');
   }
   const missing = [];
   for (const el of page.ids) if (!(await evaluate(`!!document.getElementById(${JSON.stringify(el)})`).catch(() => false))) missing.push(el);
@@ -87,12 +85,10 @@ for (const page of PAGES) {
         const el = id => document.getElementById(id);
         if (!el('tour')?.open) return false;
         el('begin-tour').click();
-        const example = document.querySelector('#tour-screen [data-field="craft-id"]');
-        const ready = example?.textContent === 'mat' && el('finish-tour').offsetWidth > 0 &&
-          document.querySelectorAll('#tour-screen .step-banner').length === 5;
+        const ready = document.querySelectorAll('#tour-screen .dedup-tour-demo .dedup-card').length === 4 && el('finish-tour').offsetWidth > 0;
         el('finish-tour').click();
-        return ready && !el('tour').open && el('craft-id').value === '';
-      })()`).catch(() => false), '进站选择、五步范例和从页底进入空白创作');
+        return ready && !el('tour').open;
+      })()`).catch(() => false), '进站选择、4 步查漏范例并进入工作台');
       ok(await evaluate("window.LabCrafting && /^lab-crafting-/.test(window.LabCrafting.VERSION) && !!document.getElementById('learn') && !!document.getElementById('studio') && !document.querySelector('#craft-simulate-btn,#trial-load-harpoon,#trial-run-btn') && !!document.getElementById('craft-preview-btn') && !!document.getElementById('craft-graph')").catch(() => false), 'crafting 教程/自由对话/预览/依赖图已接入（版本号不写死，避免升级就误报）');
       ok(await evaluate("!!document.getElementById('judge-onboard-btn') && !!document.getElementById('advanced-settings') && !!document.getElementById('judge-onboarding-status')").catch(() => false), '审查员认识环节与折叠高级设置已接入');
     }

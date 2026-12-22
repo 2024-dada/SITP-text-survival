@@ -305,7 +305,7 @@
     f('base').value = cfg.base; f('model').value = cfg.model; f('key').value = key;
     const syncProv = () => { const b = f('base').value.trim(); f('prov').value = P() && P().isLocalEndpoint(b) ? 'ollama' : /agi\.tongji\.edu\.cn/i.test(b) ? 'tongji' : 'remote'; f('key').disabled = f('prov').value === 'ollama'; };
     const store = () => { cfg.base = f('base').value.trim(); cfg.model = f('model').value.trim(); key = f('key').dataset.providerPending ? '' : f('key').value.trim(); for (const k of ['on', 'keep', 'fixed', 'free', 'onlyBad']) cfg[k] = f(k).checked; save(LS, cfg); try { if (cfg.keep && key) localStorage.setItem(LSK, key); else localStorage.removeItem(LSK); } catch { } };
-    p.addEventListener('change', e => { const k = e.target.dataset.k; if (k === 'log') { const lastId = logs.length ? logs[logs.length - 1].id : 0; pick = +e.target.value === lastId ? 0 : +e.target.value; saveData(); return paint(); } if (k === 'prov') { const v = PROV[e.target.value]; f('base').value = v[0]; f('model').value = v[1]; } store(); syncProv(); if (k === 'onlyBad') paint(); if (k === 'on' && cfg.on) pump(); });
+    p.addEventListener('change', e => { const k = e.target.dataset.k; if (k === 'log') { const lastId = logs.length ? logs[logs.length - 1].id : 0; pick = +e.target.value === lastId ? 0 : +e.target.value; saveData(); return paint(); } if (k === 'prov') { const v = PROV[e.target.value]; if (v) { f('base').value = v[0]; f('model').value = v[1]; } } store(); syncProv(); if (k === 'onlyBad') paint(); if (k === 'on' && cfg.on) pump(); });
     f('key').addEventListener('input', store);
     f('key').addEventListener('providerselected', store);
     p.addEventListener('click', async e => {

@@ -498,6 +498,13 @@
       $('viewLessons').textContent = v.hidden ? '查看已存经验' : '收起经验';
       if (!v.hidden) renderLessonsInfo();
     };
+    if ($('exportLessons')) $('exportLessons').onclick = () => {
+      const lessons = readJSON(LESSONS_KEY, {});
+      const keys = Object.keys(lessons);
+      if (!keys.length) { $('setupMsg').textContent = '还没有已存的反思经验可导出。'; return; }
+      const txt = keys.map(k => `# ${k}\n${(lessons[k] && lessons[k].text) || lessons[k] || ''}`).join('\n\n');
+      download(`olorua-多人反思经验-${new Date().toISOString().slice(0, 10)}.txt`, '\uFEFF' + txt + '\n', 'text/plain;charset=utf-8');
+    };
     if ($('clearLessons')) $('clearLessons').onclick = () => {
       if (confirm('清空所有 AI 已存的反思经验？')) { writeJSON(LESSONS_KEY, {}); renderLessonsInfo(); }
     };

@@ -9,7 +9,9 @@
   - 右侧 **`monitor.js`（监管裁判）**：独立 Key、刷新持久化、可导出 `.md` bug 清单。
   - 宽屏 `≥1600px` 左右两侧栏可同时展开推挤正文；`1300–1599px` 仅单侧推挤；`≤1100px` 双标签整齐停靠 `<header>`。
 - **Crafting（`crafting/`）**：精简聚焦为 **4 步查重补缺工作台**（`① 查重 → ② 创造 → ③ 检查 → ④ 导出`）及对应的 4 步示范教程（`tour.js`），与审查员模型连接共用平台选择弹窗（`provider-autofill.js`）。
-- **页面导航（7 个活跃页面）**：`index.html`（主页）、`rules.html`（规则说明）、`story.html`（生存日记）、`multi.html`（单局观察）、`crafting/`（查重补缺）、`effects/`（预研效果情景矩阵）、`source.html`（看源码）。旧入口 `lab/` 跳转 `crafting/`。
+- **页面导航（统一简洁 3 项顶栏：主页 / 进入仓库 / 同济 AGI）**：
+  - `index.html`（主页）：统一 API 配置库（`api-profiles.js`）+ 四大板块入口卡片与说明。
+  - `story.html`（生存日记）、`multi.html`（单局观察 / 多人实验）、`batch.html`（批量跑局）、`crafting/`（4 步查重补缺）、`rules.html`（规则说明）。已移除 `source.html`、`effects/` 与原主页「轮回试验」板块。
 
 ## 2026-12-21 · 统一结果记录（result-record v1，历史记录，已并入主线）
 

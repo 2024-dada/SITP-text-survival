@@ -1,0 +1,298 @@
+/* 共享 API 配置档案库（api-profiles.js）：
+   在主页统一创建命名配置（如 api1、api2、同济主力、本地 Ollama），
+   进入生存日记 / 单局观察 / 批量跑局 / Crafting / 左右侧栏监管时，
+   在任意连接区选择配置名即可一键填入地址、模型与 Key（不合并各处已填值，按需主动选用）。
+   Key 仅在用户勾选“记住 Key（仅本机浏览器）”时写入 localStorage；否则仅保留在当前浏览器会话（sessionStorage）。 */
+(function (G) {
+  'use strict';
+  const LS = 'olorua.api.profiles.v1';
+  const SS_KEYS = 'olorua.api.sessionKeys.v1';
+  const PROV = {
+    tongji: ['https://agi.tongji.edu.cn/v1', 'DeepSeek-V4.1-Flash', '同济大学 AGI'],
+    remote: ['https://api.deepseek.com/v1', 'deepseek-chat', '在线 API（DeepSeek 等）'],
+    ollama: ['http://127.0.0.1:11434/v1', 'qwen3:8b', '本地 Ollama（免费）']
+  };
+  const loadLS = () => { try { const v = JSON.parse(G.localStorage.getItem(LS) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };
+  const saveLS = a => { try { G.localStorage.setItem(LS, JSON.stringify(a)); } catch { } };
+  const loadSS = () => { try { const v = JSON.parse(G.sessionStorage.getItem(SS_KEYS) || '{}'); return v && typeof v === 'object' ? v : {}; } catch { return {}; } };
+  const saveSS = o => { try { G.sessionStorage.setItem(SS_KEYS, JSON.stringify(o)); } catch { } };
+
+  function list() {
+    const ss = loadSS();
+    return loadLS().filter(p => p && p.name).map(p => ({
+      name: String(p.name),
+      provider: p.provider || 'remote',
+      base: String(p.base || ''),
+      model: String(p.model || ''),
+      keep: !!p.keep,
+      key: p.keep ? String(p.key || '') : String(ss[p.name] || '')
+    }));
+  }
+
+  function upsert(prof) {
+    const name = String((prof && prof.name) || '').trim();
+    if (!name) throw Error('请填写配置名称（如 api1）');
+    const base = String(prof.base || '').trim();
+    const model = String(prof.model || '').trim();
+    if (!base || !model) throw Error('请填写接口地址和模型名');
+    const provider = prof.provider || (/127\.0\.0\.1|localhost/i.test(base) ? 'ollama' : /agi\.tongji\.edu\.cn/i.test(base) ? 'tongji' : 'remote');
+    const keep = !!prof.keep;
+    const key = provider === 'ollama' ? '' : String(prof.key || '').trim();
+    const arr = loadLS().filter(p => p && p.name && p.name !== name);
+    arr.push({ name, provider, base, model, keep, key: keep ? key : '' });
+    arr.sort((a, b) => a.name.localeCompare(b.name, 'zh-CN', { numeric: true }));
+    saveLS(arr);
+    const ss = loadSS();
+    if (!keep && key) ss[name] = key; else delete ss[name];
+    saveSS(ss);
+    notify();
+    return list();
+  }
+
+  function remove(name) {
+    const arr = loadLS().filter(p => p && p.name !== name);
+    saveLS(arr);
+    const ss = loadSS();
+    delete ss[name];
+    saveSS(ss);
+    notify();
+    return list();
+  }
+
+  function get(name) {
+    return list().find(p => p.name === name) || null;
+  }
+
+  function notify() {
+    try { if (typeof G.dispatchEvent === 'function') G.dispatchEvent(new Event('olorua:profiles-change')); } catch { }
+  }
+
+  /* 把指定档案填入目标控件组，并触发监听事件使各模块立即同步保存 */
+  function applyTo(name, ids) {
+    const p = get(name);
+    if (!p || !G.document) return false;
+    const doc = G.document;
+    const el = id => typeof id === 'string' ? (doc.getElementById(id) || doc.querySelector(id)) : id;
+    const provEl = ids.provider ? el(ids.provider) : null;
+    const baseEl = ids.base ? el(ids.base) : null;
+    const modelEl = ids.model ? el(ids.model) : null;
+    const keyEl = ids.key ? el(ids.key) : null;
+    if (provEl) {
+      provEl.value = p.provider;
+      provEl.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    if (baseEl) {
+      baseEl.value = p.base;
+      baseEl.dispatchEvent(new Event('input', { bubbles: true }));
+      baseEl.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    if (modelEl) {
+      modelEl.value = p.model;
+      modelEl.dispatchEvent(new Event('input', { bubbles: true }));
+      modelEl.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    if (keyEl) {
+      delete keyEl.dataset.providerPending;
+      keyEl.dataset.apiProfileApplying = '1';
+      try {
+        keyEl.value = p.key || '';
+        keyEl.dispatchEvent(new Event('input', { bubbles: true }));
+        keyEl.dispatchEvent(new Event('change', { bubbles: true }));
+        keyEl.dispatchEvent(new Event('providerselected', { bubbles: true }));
+      } finally {
+        delete keyEl.dataset.apiProfileApplying;
+      }
+    }
+    return true;
+  }
+
+  /* 为任意连接区挂载一个“从 API 配置库选择”下拉框 */
+  function attachPicker(container, ids, labelText) {
+    if (!G.document) return null;
+    const doc = G.document;
+    const host = typeof container === 'string' ? doc.querySelector(container) : container;
+    if (!host || host.querySelector('[data-api-picker]')) return null;
+    const wrap = doc.createElement('div');
+    wrap.className = 'row apiPickerRow';
+    wrap.dataset.apiPicker = '1';
+    wrap.style.cssText = 'margin:4px 0 6px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:.86rem';
+    const lab = doc.createElement('label');
+    lab.textContent = labelText || '选用已存 API ';
+    lab.style.cssText = 'display:flex;align-items:center;gap:6px;flex-wrap:wrap';
+    const sel = doc.createElement('select');
+    sel.style.cssText = 'min-width:140px';
+    const note = doc.createElement('span');
+    note.className = 'hint';
+    note.style.cssText = 'font-size:.78rem';
+    function fill() {
+      const prev = sel.value;
+      const items = list();
+      sel.textContent = '';
+      const def = doc.createElement('option');
+      def.value = '';
+      def.textContent = items.length ? '— 选择主页配置 —' : '（去主页创建 API 配置）';
+      sel.appendChild(def);
+      for (const p of items) {
+        const o = doc.createElement('option');
+        o.value = p.name;
+        o.textContent = `${p.name}（${p.model}${p.provider === 'ollama' ? ' · 本地' : p.key ? '' : ' · 未存Key'}）`;
+        sel.appendChild(o);
+      }
+      if (prev && items.some(x => x.name === prev)) sel.value = prev;
+    }
+    sel.addEventListener('change', () => {
+      if (!sel.value) { note.textContent = ''; return; }
+      const p = get(sel.value);
+      if (applyTo(sel.value, ids)) {
+        note.textContent = p && p.provider !== 'ollama' && !p.key ? `已填入 ${p.name} 的地址与模型（未记住 Key，请补填）` : `已应用 ${sel.value}`;
+      }
+    });
+    fill();
+    lab.appendChild(sel);
+    wrap.append(lab, note);
+    const firstEl = host.firstElementChild;
+    if (host.tagName === 'DETAILS' && firstEl && firstEl.tagName === 'SUMMARY') firstEl.after(wrap);
+    else if (firstEl && /^H[1-6]$/.test(firstEl.tagName)) firstEl.after(wrap);
+    else if (host.firstChild) host.insertBefore(wrap, host.firstChild);
+    else host.appendChild(wrap);
+    G.addEventListener('olorua:profiles-change', fill);
+    G.addEventListener('storage', e => { if (e.key === LS || e.key === null) fill(); });
+    return sel;
+  }
+
+  /* 在页面中自动扫描常见连接区并挂载选择器 */
+  function autoAttach() {
+    if (!G.document) return;
+    const doc = G.document;
+    // story.html：求生者与岛屿
+    if (doc.getElementById('apiKey') && doc.getElementById('modelName') && doc.getElementById('baseUrl')) {
+      const host = doc.querySelector('#trainConn .agent') || doc.getElementById('trainConn') || doc.getElementById('conn');
+      if (host && !host.closest('#apiProfilesCard')) {
+        attachPicker(host, { provider: 'provider', base: 'baseUrl', model: 'modelName', key: 'apiKey' }, '快速选用 API ');
+      }
+    }
+    if (doc.getElementById('iKey') && doc.getElementById('iModel') && doc.getElementById('iBase')) {
+      const host = doc.querySelector('#islandSettings .sub');
+      if (host) attachPicker(host, { provider: 'iProvider', base: 'iBase', model: 'iModel', key: 'iKey' }, '快速选用 API ');
+    }
+    // crafting/index.html：审查员与求生者
+    if (doc.getElementById('judge-api-key') && doc.getElementById('judge-model') && doc.getElementById('judge-base-url')) {
+      const card = doc.getElementById('judge-api-key').closest('.model-card');
+      if (card) attachPicker(card, { base: 'judge-base-url', model: 'judge-model', key: 'judge-api-key' }, '快速选用 API ');
+    }
+    if (doc.getElementById('survivor-api-key') && doc.getElementById('survivor-model') && doc.getElementById('survivor-base-url')) {
+      const card = doc.getElementById('survivor-api-key').closest('.model-card');
+      if (card) attachPicker(card, { base: 'survivor-base-url', model: 'survivor-model', key: 'survivor-api-key' }, '快速选用 API ');
+    }
+    // monitor.js 与 resource-monitor.js
+    const monSet = doc.querySelector('#monPanel .set');
+    if (monSet && doc.getElementById('monKey')) {
+      attachPicker(monSet, { provider: '#monPanel [data-k="prov"]', base: 'monBase', model: 'monModel', key: 'monKey' }, '选用 API ');
+    }
+    const resSet = doc.querySelector('#resPanel .set');
+    if (resSet && doc.getElementById('resKey')) {
+      attachPicker(resSet, { provider: '#resPanel [data-k="prov"]', base: 'resBase', model: 'resModel', key: 'resKey' }, '选用 API ');
+    }
+  }
+
+  /* 主页 API 配置库管理界面（#apiProfilesCard） */
+  function mountManager() {
+    if (!G.document) return;
+    const root = G.document.getElementById('apiProfilesCard');
+    if (!root) return;
+    const doc = G.document;
+    const el = id => doc.getElementById(id);
+    const provSel = el('apProv'), baseEl = el('apBase'), modelEl = el('apModel'), keyEl = el('apKey'), nameEl = el('apName'), keepEl = el('apKeep'), msgEl = el('apMsg'), listEl = el('apList');
+
+    function syncProv() {
+      const v = PROV[provSel.value];
+      if (v) { baseEl.value = v[0]; modelEl.value = v[1]; }
+      keyEl.disabled = provSel.value === 'ollama';
+    }
+    function render() {
+      const items = list();
+      listEl.textContent = '';
+      if (!items.length) {
+        const d = doc.createElement('p');
+        d.className = 'hint';
+        d.textContent = '还没有保存的 API 配置。在上方填一个名字（如 api1）并保存后，进入任意实验板块都能直接一键选用。';
+        listEl.appendChild(d);
+        return;
+      }
+      for (const p of items) {
+        const row = doc.createElement('div');
+        row.style.cssText = 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--sunk);margin:6px 0';
+        const info = doc.createElement('div');
+        info.style.cssText = 'flex:1;min-width:180px;font-size:.9rem';
+        const title = doc.createElement('b');
+        title.textContent = p.name;
+        const meta = doc.createElement('span');
+        meta.className = 'hint';
+        meta.style.marginLeft = '8px';
+        meta.textContent = `${p.model} · ${p.base} · ${p.provider === 'ollama' ? '本地免 Key' : p.keep ? (p.key ? '已记住 Key' : '无 Key') : '仅本次会话'}`;
+        info.append(title, meta);
+        const editBtn = doc.createElement('button');
+        editBtn.type = 'button';
+        editBtn.textContent = '编辑';
+        editBtn.onclick = () => {
+          nameEl.value = p.name;
+          provSel.value = p.provider;
+          baseEl.value = p.base;
+          modelEl.value = p.model;
+          keyEl.value = p.key || '';
+          keepEl.checked = !!p.keep;
+          keyEl.disabled = p.provider === 'ollama';
+          msgEl.textContent = `正在编辑 ${p.name}，修改后点“保存配置”即可更新。`;
+          nameEl.focus();
+        };
+        const delBtn = doc.createElement('button');
+        delBtn.type = 'button';
+        delBtn.textContent = '删除';
+        delBtn.onclick = () => {
+          if (!confirm(`删除配置“${p.name}”？`)) return;
+          remove(p.name);
+          msgEl.textContent = `已删除 ${p.name}。`;
+        };
+        row.append(info, editBtn, delBtn);
+        listEl.appendChild(row);
+      }
+    }
+    provSel.addEventListener('change', syncProv);
+    el('apSave').addEventListener('click', () => {
+      try {
+        upsert({
+          name: nameEl.value,
+          provider: provSel.value,
+          base: baseEl.value,
+          model: modelEl.value,
+          key: keyEl.value,
+          keep: keepEl.checked
+        });
+        msgEl.textContent = `已保存配置「${nameEl.value.trim()}」。进入任意板块选择这个名字即可自动填入。`;
+        render();
+      } catch (e) {
+        msgEl.textContent = '保存失败：' + e.message;
+      }
+    });
+    if (el('apClearAll')) el('apClearAll').addEventListener('click', () => {
+      if (!confirm('清空所有已保存的 API 配置（含本地记住的 Key）？')) return;
+      saveLS([]); saveSS({}); notify(); render();
+      msgEl.textContent = '已清空所有 API 配置。';
+    });
+    G.addEventListener('olorua:profiles-change', render);
+    syncProv();
+    render();
+  }
+
+  G.ApiProfiles = { list, get, upsert, remove, applyTo, attachPicker, autoAttach, PROV };
+  if (G.document) {
+    const boot = () => {
+      mountManager();
+      autoAttach();
+      // monitor.js / resource-monitor.js 可能在 defer 顺序稍后挂载 DOM，补扫一次
+      setTimeout(autoAttach, 150);
+    };
+    if (G.document.readyState === 'loading') G.document.addEventListener('DOMContentLoaded', boot);
+    else boot();
+  }
+})(globalThis);

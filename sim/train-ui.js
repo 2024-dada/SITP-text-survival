@@ -1,4 +1,4 @@
-/* “模型训练（高阶）”页 train.html 的公共部分：模型连接、花费表。
+/* 批量跑局页（batch.html）和生存日记页的公共部分：模型连接、花费表。
    给批量跑局器（sim/batchrun.js）和轮回实验（sim/lives.js）提供 G.MultiUI = { conn, download, isLocal }。
    Key 只从本机浏览器读（与主页面/多人页同一处），不写进任何进度、记录或导出。 */
 (function (G) {

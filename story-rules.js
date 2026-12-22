@@ -41,7 +41,7 @@
   const LS_RULES = 'olorua.story.rules', LS_RECALL = 'olorua.story.recall';
   const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return Array.isArray(v) ? v : d; } catch { return d; } };
   let rules = load(LS_RULES, []).map(String);
-  let recall = load(LS_RECALL, []).filter(x => x && x.text);
+  let recall = load(LS_RECALL, []).filter(x => x && String(x.text || '').trim());
   const saveRules = () => { try { localStorage.setItem(LS_RULES, JSON.stringify(rules)); } catch { } paintHead(); G.dispatchEvent(new Event('story-rules-change')); };
   const saveRecall = () => { try { localStorage.setItem(LS_RECALL, JSON.stringify(recall)); } catch { } paintRecallHead(); G.dispatchEvent(new Event('story-rules-change')); };
 
@@ -153,6 +153,28 @@
     $('ruleExport').onclick = exportRules;
     $('ruleImportBtn').onclick = () => $('ruleImport').click();
     $('ruleImport').onchange = async e => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) await importRules(fs); };
+    if ($('recallExport')) $('recallExport').onclick = () => {
+      const list = recall.filter(x => String(x.text || '').trim());
+      if (!list.length) return;
+      const body = list.map(x => x.from ? `# ${x.from}\n${x.text.trim()}` : x.text.trim()).join('\n\n');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob(['\uFEFF' + body + '\n'], { type: 'text/plain;charset=utf-8' }));
+      a.download = `olorua-反思经验-${new Date().toISOString().slice(0, 10)}.txt`;
+      a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    };
+    if ($('recallToRules')) $('recallToRules').onclick = () => {
+      const list = recall.map(x => String(x.text || '').trim()).filter(Boolean);
+      if (!list.length) return;
+      const exist = new Set(rules.map(t => t.trim()));
+      const fresh = list.filter(t => !exist.has(t));
+      if (!fresh.length) { if ($('rulesBox')) $('rulesBox').open = true; msg('这些反思已经在规则栏里了，没有重复添加。'); return; }
+      if (!confirm(`把 ${fresh.length} 段新反思加入规则栏末尾（已去重）？之后每条命都会按规则读入。`)) return;
+      for (const t of fresh) rules.push(t);
+      rules = rules.filter(t => t.trim());
+      saveRules(); paintRules();
+      if ($('rulesBox')) $('rulesBox').open = true;
+      msg(`已把 ${fresh.length} 段新反思加入规则栏（共去重保留）。`);
+    };
   }
 
   Object.assign(api, {

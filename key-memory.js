@@ -39,8 +39,13 @@
   function fill() {
     const input = document.getElementById('apiKey');
     if (!input || !page) return;
-    input.value = ls.get(KEY);
-    input.dispatchEvent(new Event('input'));   // 让依赖输入框的部分（如多人页余额查询）按本页的 Key 刷新
+    input.dataset.apiProfileApplying = '1';
+    try {
+      input.value = ls.get(KEY);
+      input.dispatchEvent(new Event('input'));   // 让依赖输入框的部分（如多人页余额查询）按本页的 Key 刷新
+    } finally {
+      delete input.dataset.apiProfileApplying;
+    }
   }
   if (document.readyState === 'complete') { init(); fill(); }
   else if (document.readyState === 'interactive') { init(); document.addEventListener('DOMContentLoaded', fill); }
