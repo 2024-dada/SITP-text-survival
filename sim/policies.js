@@ -608,7 +608,7 @@
         } catch (e) { tr = { action: { type: 'improvise', intent: out.intent }, kind: 'free', why: '翻译没成功，整句交给裁判（' + String(e.message || e).slice(0, 60) + '）' }; }
         const TN = { move: '走动', goto: '前往', approach: '走近', forage: '采集', drink: '喝水', eat: '吃', build_collector: '搭集雨器', distill: '蒸馏海水', rest: '休息', sleep: '睡觉', wait: '等待', say: '说话', give: '给东西' };
         const desc = a => (TN[a.type] || a.type) + Object.entries(a).filter(([k]) => !['type','observeFirst','resource'].includes(k)).map(([, v]) => ' ' + v).join('');
-        judgeEvent({ kind: 'translate', who: s.name, hour: ctx && ctx.world ? ctx.world.island.hour : null, step: s.decisions, world: ctx && ctx.world, seed: ctx && ctx.world ? ctx.world.seed : null, tag: ctx && ctx.world ? ctx.world.rules_tag : '', intent: out.intent, thought: out.thought, view, result: tr.kind, action: tr.action, why: tr.why || '' });
+        judgeEvent({ kind: 'translate', who: s.name, sid: s.id, hour: ctx && ctx.world ? ctx.world.island.hour : null, step: (s.decisions || 0) + 1, world: ctx && ctx.world, seed: ctx && ctx.world ? ctx.world.seed : null, run_id: ctx && ctx.world ? (ctx.world.run_id || 'seed-' + ctx.world.seed) : '', tag: ctx && ctx.world ? ctx.world.rules_tag : '', rules_tag: ctx && ctx.world ? (ctx.world.rules_tag || '') : '', intent: out.intent, thought: out.thought, view, result: tr.kind, action: tr.action, why: tr.why || '' });
         talk({ from: 'judge', to: 'survivor', text: tr.kind === 'fixed' ? `按固定动作结算：${desc(tr.action)}${tr.why ? '（' + tr.why + '）' : ''}` : `不是固定动作，按自由做法裁决${tr.why ? '（' + tr.why + '）' : ''}` });
         if (!s.agentLog) s.agentLog = [];
         s.agentLog.push({ p: compactPercept(p.text), a: JSON.stringify({ 想法: out.thought, 做什么: out.intent }) });

@@ -234,8 +234,9 @@
 
   function caseText(r) {
     const prev = r.prev || {}, cur = r.cur || {}, rec = r.record || {};
-    const stepNo = cur.step != null && isFinite(cur.step) ? cur.step + 1 : '?';
+    const stepNo = cur.step != null && isFinite(cur.step) ? cur.step : '?';
     const L = [
+      `【索引】run_id=${r.run_id || cur.run_id || '?'} / sid=${r.sid || cur.sid || '?'} / step=${stepNo} / rules_tag=${r.rules_tag || cur.rules_tag || r.tag || '?'}`,
       `【时间】${when(cur.hour)}　【求生者】${cur.who || ''}　【步骤】第 ${stepNo} 步`,
       `【位置变化】${prev.pos ? `(${Math.round(prev.pos[0])},${Math.round(prev.pos[1])})` : '（开局）'} → (${Math.round((cur.pos || [0, 0])[0])},${Math.round((cur.pos || [0, 0])[1])})`,
       `【动作】${rec.verb || ''}　【结果】${rec.outcome || ''}${rec.reason ? '（' + rec.reason + '）' : ''}　${rec.text || ''}`
@@ -369,14 +370,16 @@
     const d = e.detail || {};
     const sk = snapKey(d), prev = prevSnap.get(sk) || null;
     const cur = {
+      run_id: d.run_id || (d.seed != null ? 'seed-' + d.seed : ''),
+      sid: d.sid || '', rules_tag: d.rules_tag || d.tag || '',
       hour: d.hour, step: d.step, who: d.who, pos: d.pos,
       inventory: d.inventory || {}, crafted: d.crafted || {},
       water_L: d.water_L || 0, wood_wet: d.wood_wet || 0,
       structures: d.structures || []
     };
     prevSnap.set(sk, cur);
-    latestSnap = { ...cur, log: logOf(d), seed: d.seed, tag: d.tag || '' };
-    const r = { id: ++seq, log: latestSnap.log, seed: d.seed, tag: d.tag || '', hour: d.hour, step: d.step, who: d.who, prev, cur, record: d.record || {}, status: 'wait' };
+    latestSnap = { ...cur, log: logOf(d), seed: d.seed, tag: cur.rules_tag };
+    const r = { id: ++seq, log: latestSnap.log, run_id: cur.run_id, sid: cur.sid, rules_tag: cur.rules_tag, seed: d.seed, tag: cur.rules_tag, hour: d.hour, step: d.step, who: d.who, prev, cur, record: d.record || {}, status: 'wait' };
     recs.push(r);
     if (recs.length > 2000) { const i = recs.findIndex(x => !isBad(x)); recs.splice(i < 0 ? 0 : i, 1); }
     saveData();
@@ -408,7 +411,8 @@
     }
     if (!bad.length) L.push('本局没有标成“错误”或“可疑”的资源异常。');
     bad.forEach((r, i) => {
-      L.push(`## ${i + 1}. 【${LABEL[r.status]}】第 ${(r.step ?? 0) + 1} 步 · ${when(r.hour)} · ${r.who || ''}`,
+      L.push(`## ${i + 1}. 【${LABEL[r.status]}】第 ${r.step ?? '?'} 步 · ${when(r.hour)} · ${r.who || ''}`,
+        `- 索引键：\`run_id=${r.run_id || (r.seed != null ? 'seed-' + r.seed : '?')}\` / \`sid=${r.sid || '?'}\` / \`step=${r.step ?? '?'}\` / \`rules_tag=${r.rules_tag || r.tag || '?'}\``,
         `- 动作：${(r.record && r.record.verb) || ''}（${(r.record && r.record.outcome) || ''}）`,
         `- 位置摘要：${r.loc || '（未填）'}`,
         `- 问题：${r.problem || '（未填）'}`,
@@ -676,7 +680,7 @@
       const d = document.createElement('div'); d.className = 'it ' + r.status;
       const h = document.createElement('div');
       const bd = document.createElement('span'); bd.className = 'bd'; bd.textContent = LABEL[r.status] + (r.cached ? '（沿用）' : '');
-      const m = document.createElement('span'); m.className = 'meta'; m.textContent = `第${(r.step ?? 0) + 1}步 · ${when(r.hour)} · ${r.who || ''}`;
+      const m = document.createElement('span'); m.className = 'meta'; m.textContent = `第${r.step ?? '?'}步 · ${when(r.hour)} · ${r.who || ''}`;
       h.append(bd, m);
       const q = document.createElement('div'); q.textContent = '动作：' + ((r.record && r.record.verb) || '') + '（' + ((r.record && r.record.outcome) || '') + '）';
       d.append(h, q);

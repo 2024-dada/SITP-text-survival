@@ -23,7 +23,7 @@
   let pick = 0;   // 选中的生存日志编号；0 = 跟着最新的一局
   let busy = false, seq = 0, calls = 0, tokens = 0, el = null, saveTimer = 0, gen = 0;
   function slimRec(r) {
-    const o = { id: r.id, at: r.at, status: r.status, step: r.step, seed: r.seed, tag: r.tag, log: r.log, who: r.who, hour: r.hour, type: r.type, intent: r.intent, problem: r.problem, advice: r.advice, cached: r.cached, fromLibrary: r.fromLibrary, fromCache: r.fromCache, crafts: r.crafts, tr: r.tr, ruling: r.ruling };
+    const o = { id: r.id, at: r.at, status: r.status, run_id: r.run_id, sid: r.sid, step: r.step, seed: r.seed, tag: r.tag, rules_tag: r.rules_tag, log: r.log, who: r.who, hour: r.hour, type: r.type, intent: r.intent, problem: r.problem, advice: r.advice, cached: r.cached, fromLibrary: r.fromLibrary, fromCache: r.fromCache, crafts: r.crafts, tr: r.tr, ruling: r.ruling };
     if (r.thought) o.thought = String(r.thought).slice(0, 300);
     if (r.view) o.view = String(r.view).slice(0, 1200);
     if (r.raw) o.raw = JSON.stringify(r.raw).slice(0, 600);
@@ -143,7 +143,7 @@
     if (typeof G.dispatchEvent === 'function') G.dispatchEvent(new Event('olorua:monitor-change'));
     return r;
   }
-  const meta = d => ({ step: d.step, seed: d.seed, tag: d.tag || '', log: logOf(d) });
+  const meta = d => ({ run_id: d.run_id || (d.seed != null ? 'seed-' + d.seed : ''), sid: d.sid || '', step: d.step, seed: d.seed, tag: d.rules_tag || d.tag || '', rules_tag: d.rules_tag || d.tag || '', log: logOf(d) });
   const strHash = s => { let h = 2166136261; const t = String(s || ''); for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); };
   const ckey = r => (cfg.model || '') + '|' + (r.tag || '') + '|' + r.type + '|' + (r.fromLibrary ? 'L' : '') + '|' + (r.intent || '') + '|' + strHash(r.view) + '|' + strHash((r.crafts || []).join(',')) + '|' + JSON.stringify(r.ruling ? lean(r.ruling) : r.tr && r.tr.action);
   const ready = () => !!(cfg.base && cfg.model && (key || (P() && P().isLocalEndpoint(cfg.base))));
@@ -203,13 +203,13 @@
   });
 
   /* ---------- bug 清单（给负责修复的 AI 看） ---------- */
-  const stepText = r => r.step != null && isFinite(r.step) ? `第 ${r.step + 1} 步` : '步数不详';
+  const stepText = r => r.step != null && isFinite(r.step) ? `第 ${r.step} 步` : '步数不详';
   function bugReport(id) {
     const lg = logs.find(x => x.id === id); if (!lg) return '';
     const all = recs.filter(r => r.log === id), bad = all.filter(isBad).sort((a, b) => (a.step ?? 0) - (b.step ?? 0) || a.id - b.id);
     const n = s => all.filter(r => r.status === s).length, unchecked = all.filter(r => ['skip', 'error', 'wait', 'queue', 'checking'].includes(r.status)).length;
     const L = ['# 裁判 bug 清单（监管员 AI 初筛，待核对）', '',
-      `- 生存日志：第 ${lg.id} 局，种子 ${lg.seed ?? '不详'}，规则 ${lg.tag || '不详'}，本页开始记录于 ${lg.at}`,
+      `- 生存日志：第 ${lg.id} 局（\`run_id: ${lg.seed != null ? 'seed-' + lg.seed : '?'}\`），种子 ${lg.seed ?? '不详'}，\`rules_tag: ${lg.tag || '不详'}\`，本页开始记录于 ${lg.at}`,
       `- 监管模型：${cfg.model}；导出时间：${new Date().toLocaleString()}`,
       `- 这一局共记下 ${all.length} 次裁判判定：错误 ${n('wrong')}、可疑 ${n('doubt')}、合理 ${n('ok')}、没检查或还在等 ${unchecked}${unchecked ? '（没填 Key、关了这类检查、出错，或同一做法本局已裁决过、正在等；可点“补查未检查”）' : ''}`,
       '- 代码位置（网站仓库）：固定动作翻译 → `sim/policies.js` 的 translatorMessages / parseTranslation / firstFieldAction；自由做法裁决 → `sim/referee.js` 的 refereePrompt / normalize / HARD，效果基 → `sim/effects.js`（按编号找）。',
@@ -217,6 +217,7 @@
     if (!bad.length) L.push('这一局没有标成“错误”或“可疑”的判定。');
     bad.forEach((r, i) => {
       L.push(`## ${i + 1}. 【${LABEL[r.status]}】${stepText(r)} · ${when(r.hour)} · ${r.type === 'fixed' ? '固定动作翻译' : '自由做法裁决'}${r.cached ? '（沿用之前同样判定的结论）' : ''}`, '');
+      L.push(`- 索引键：\`run_id=${r.run_id || (r.seed != null ? 'seed-' + r.seed : '?')}\` / \`sid=${r.sid || '?'}\` / \`step=${r.step ?? '?'}\` / \`rules_tag=${r.rules_tag || r.tag || '?'}\``);
       L.push(`- 求生者原话：${r.intent || '（没有）'}`);
       if (r.thought) L.push(`- 求生者的想法：${String(r.thought).slice(0, 200)}`);
       if (r.view) L.push(`- 求生者当时看到的（节选）：${String(r.view).replace(/\s+/g, ' ').slice(0, 400)}`);
@@ -328,7 +329,7 @@
       else if (a === 'clear') { clearAll(); }
       else if (a === 'forget') { for (const k in cache) delete cache[k]; save(LSV, cache); el.msg.textContent = '已忘掉旧结论。'; }
       else if (a === 'export') {
-        const out = recs.map(r => ({ 时间: when(r.hour), 求生者: r.who, 类型: r.type === 'fixed' ? '固定动作翻译' : '自由做法裁决', 想做: r.intent, 裁判: judgeText(r), 裁决: r.ruling ? lean(r.ruling) : undefined, 监管结论: LABEL[r.status], 问题: r.problem || '', 建议: r.advice || '' }));
+        const out = recs.map(r => ({ run_id: r.run_id || (r.seed != null ? 'seed-' + r.seed : ''), sid: r.sid || '', step: r.step, rules_tag: r.rules_tag || r.tag || '', 时间: when(r.hour), 求生者: r.who, 类型: r.type === 'fixed' ? '固定动作翻译' : '自由做法裁决', 想做: r.intent, 裁判: judgeText(r), 裁决: r.ruling ? lean(r.ruling) : undefined, 监管结论: LABEL[r.status], 问题: r.problem || '', 建议: r.advice || '' }));
         const url = URL.createObjectURL(new Blob([JSON.stringify({ 导出时间: new Date().toLocaleString(), 监管模型: cfg.model, 记录: out }, null, 2)], { type: 'application/json' }));
         const link = document.createElement('a'); link.href = url; link.download = `监管裁判记录_${new Date().toISOString().slice(0, 10)}.json`; link.click(); setTimeout(() => URL.revokeObjectURL(url), 2000);
       } else if (a === 'test') {

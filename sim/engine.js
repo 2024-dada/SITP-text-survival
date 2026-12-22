@@ -902,6 +902,12 @@
   function pushResult(world, s, rec) {
     if (!rec || rec.recorded) return;
     rec.recorded = true;
+    const run_id = world.run_id || ('seed-' + world.seed);
+    const rules_tag = world.rules_tag || '';
+    const step = s.decisions || 0;   // pushResult 在 s.decisions++ 之后调用，已为 1 起步
+    if (!rec.run_id) rec.run_id = run_id;
+    if (!rec.rules_tag) rec.rules_tag = rules_tag;
+    if (rec.step == null) rec.step = step;
     if (!Array.isArray(world.results)) world.results = [];
     world.results.push(rec);
     try {
@@ -917,7 +923,7 @@
         const waterSnap = world.island && world.island.water ? Object.fromEntries(Object.entries(world.island.water).map(([k, v]) => [k, v && typeof v === 'object' ? { ...v } : v])) : null;
         const cp = world.island ? collectorPos(world.island) : null;
         G.dispatchEvent(new G.CustomEvent('olorua:step', { detail: {
-          world, seed: world.seed, tag: world.rules_tag || '', hour: world.island.hour, step: s.decisions, who: s.name, sid: s.id,
+          world, run_id, seed: world.seed, tag: rules_tag, rules_tag, hour: world.island.hour, step, who: s.name, sid: s.id,
           pos: s.pos ? s.pos.slice() : [0, 0], inventory: inv, crafted: cr,
           coconut_young: s.coconut_young > 0 ? s.coconut_young : 0,
           todo: s.todo && Array.isArray(s.todo.bases) ? { verb: s.todo.verb || '', bases: s.todo.bases.map(x => ({ id: x.id, times: x.times })) } : null,
@@ -925,7 +931,7 @@
           wood_wet: s.wood_wet > 1e-6 ? +Number(s.wood_wet).toFixed(3) : 0,
           structures: sts, water: waterSnap,
           collector: cp ? { pos: cp.slice() } : null,
-          record: { outcome: rec.outcome, verb: rec.verb, text: rec.text, reason: rec.reason, ledger: rec.ledger, state: rec.state }
+          record: { run_id, sid: s.id, step, rules_tag, outcome: rec.outcome, verb: rec.verb, text: rec.text, reason: rec.reason, ledger: rec.ledger, state: rec.state }
         } }));
       }
     } catch { }
