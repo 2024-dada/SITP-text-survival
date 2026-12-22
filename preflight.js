@@ -1,0 +1,163 @@
+/* 启动前勾选确认弹窗（preflight.js）：
+   不管在哪个实验页面（生存日记 / 单局观察 / 批量跑局），点“开始 / 新建”之前都会弹窗列出
+   全部关键勾选框与模式选项的当前状态，研究者可在弹窗里直接改好，点“我已确认，开始运行”后才真正启动。
+   通过捕获阶段拦截点击，零侵入现有运行逻辑。 */
+(function (G) {
+  'use strict';
+  if (typeof document === 'undefined') return;
+
+  const PRESETS = [
+    {
+      btn: 'stStart',
+      title: '启动前确认 · 生存日记',
+      items: [
+        { id: 'freeform', label: '允许自由行动', note: '求生者用一句话描述动作，由裁判翻译或按效果基判定' },
+        { id: 'allowCreate', label: '允许求生者自由创造', note: '默认关闭（防演示缺物失败）；开启后开始即锁定，便于收集行为包真缺口' },
+        { id: 'iOn', label: '启用岛屿 AI 描述', note: '定期由岛屿 AI 用文字描述天气与环境变化' },
+        { id: 'thinking', label: '先思考再行动', note: '保留模型思考过程（更慢、更费 token）' },
+        { id: 'stVary', label: '每条命换种子', note: '多条命时每条换不同日期与资源分布' },
+        { id: 'stReview', label: '每条命反思后先暂停审阅', note: '不勾选则反思原文自动加入下一轮记忆' },
+        { id: 'stLogMode', label: '日志模式', note: '开始后不可切换' }
+      ]
+    },
+    {
+      btn: 'newWorld',
+      title: '启动前确认 · 单局观察 / 多人实验',
+      items: [
+        { id: 'improvise', label: '允许清单外行动', note: '开启后允许自由行动并由裁判结算（sim-rules-2.6.0+referee-v3）' },
+        { id: 'thinking', label: '先思考再行动', note: '保留模型思考过程' },
+        { id: 'useLessons', label: 'AI 带上自己上一局的反思', note: '按名字读取本机已存反思经验' },
+        { id: 'guardStuck', label: 'AI 原地打转时由规则接管一步', note: '研究 AI 本身行为时建议关闭' }
+      ]
+    },
+    {
+      btn: 'brStart',
+      title: '启动前确认 · 批量跑局',
+      items: [
+        { id: 'improvise', label: '允许清单外行动', note: '开启后按 sim-rules-2.6.0+referee-v3 标记规则版本' },
+        { id: 'thinking', label: '先思考再行动', note: '保留模型思考过程（会增加耗时与花费）' },
+        { id: 'brRandom', label: '参数随机化', note: '每个种子在合理范围内抽一组参数' },
+        { id: 'brHints', label: '感知里写入参数估计', note: '让角色看到“每小时大约失水”等估计值' },
+        { id: 'brSkipFailed', label: '导出时去掉失败或不合法动作', note: '仅影响后续训练 JSONL 导出' }
+      ]
+    }
+  ];
+
+  const CSS = `
+#preflightDialog{box-sizing:border-box;width:min(520px,94vw);max-height:88dvh;overflow:auto;margin:auto;padding:20px 22px;border:1px solid var(--line,#47645e);border-radius:14px;background:var(--card,#141d22);color:var(--ink,#eef4f2);box-shadow:0 16px 40px rgba(0,0,0,.4);font-size:.92rem;line-height:1.55}
+#preflightDialog::backdrop{background:rgba(0,0,0,.55)}
+#preflightDialog h3{margin:0 0 6px;font-size:1.08rem}
+#preflightDialog .pf-sub{margin:0 0 12px;font-size:.84rem;color:var(--mute,#9ab)}
+#preflightDialog .pf-list{display:flex;flex-direction:column;gap:8px;margin-bottom:14px}
+#preflightDialog .pf-row{display:flex;align-items:flex-start;gap:8px;padding:8px 10px;border:1px solid var(--line,#354844);border-radius:9px;background:var(--sunk,rgba(255,255,255,.03))}
+#preflightDialog .pf-row.on{border-color:var(--acc,#2d9d78)}
+#preflightDialog .pf-row input[type=checkbox]{margin-top:3px;transform:scale(1.1)}
+#preflightDialog .pf-body{flex:1;min-width:0}
+#preflightDialog .pf-note{display:block;font-size:.78rem;color:var(--mute,#9ab);margin-top:2px}
+#preflightDialog .pf-badge{font-size:.74rem;padding:1px 6px;border-radius:999px;background:rgba(128,128,128,.2);color:var(--mute,#9ab);white-space:nowrap}
+#preflightDialog .pf-row.on .pf-badge{background:rgba(45,157,120,.2);color:#5bd1a2;font-weight:600}
+#preflightDialog .pf-actions{display:flex;justify-content:flex-end;gap:10px}`;
+
+  let dlg = null, bypass = false;
+
+  function ensureDialog() {
+    if (dlg) return dlg;
+    const st = document.createElement('style');
+    st.textContent = CSS;
+    document.head.appendChild(st);
+    dlg = document.createElement('dialog');
+    dlg.id = 'preflightDialog';
+    dlg.setAttribute('aria-labelledby', 'pf-title');
+    dlg.innerHTML = `<h3 id="pf-title">启动前确认</h3><p class="pf-sub">请先确认以下勾选状态（可直接在这里修改），确认后才开始运行。</p><div class="pf-list"></div><div class="pf-actions"><button type="button" id="pf-cancel">返回检查</button><button type="button" id="pf-go" class="primary">我已确认，开始运行</button></div>`;
+    document.body.appendChild(dlg);
+    return dlg;
+  }
+
+  function openFor(preset, targetBtn) {
+    const d = ensureDialog();
+    d.querySelector('#pf-title').textContent = preset.title;
+    const list = d.querySelector('.pf-list');
+    list.textContent = '';
+    const controls = [];
+
+    for (const item of preset.items) {
+      const real = document.getElementById(item.id);
+      if (!real) continue;
+      const row = document.createElement('label');
+      row.className = 'pf-row';
+      const body = document.createElement('div');
+      body.className = 'pf-body';
+      const title = document.createElement('b');
+      title.textContent = item.label;
+      const note = document.createElement('span');
+      note.className = 'pf-note';
+      note.textContent = item.note || '';
+      body.append(title, note);
+
+      if (real.tagName === 'SELECT') {
+        const sel = real.cloneNode(true);
+        sel.removeAttribute('id');
+        sel.value = real.value;
+        sel.disabled = real.disabled;
+        const badge = document.createElement('span');
+        badge.className = 'pf-badge';
+        const sync = () => { row.classList.add('on'); badge.textContent = sel.options[sel.selectedIndex]?.textContent || sel.value; };
+        sel.addEventListener('change', sync);
+        sync();
+        row.append(body, sel, badge);
+        controls.push({ real, proxy: sel, type: 'select' });
+      } else {
+        const ck = document.createElement('input');
+        ck.type = 'checkbox';
+        ck.checked = !!real.checked;
+        ck.disabled = real.disabled;
+        const badge = document.createElement('span');
+        badge.className = 'pf-badge';
+        const sync = () => { row.classList.toggle('on', ck.checked); badge.textContent = ck.checked ? '已开启' : '未开启'; };
+        ck.addEventListener('change', sync);
+        sync();
+        row.append(ck, body, badge);
+        controls.push({ real, proxy: ck, type: 'checkbox' });
+      }
+      list.appendChild(row);
+    }
+
+    if (!controls.length) { bypass = true; targetBtn.click(); bypass = false; return; }
+
+    d.querySelector('#pf-cancel').onclick = () => d.close();
+    d.querySelector('#pf-go').onclick = () => {
+      for (const c of controls) {
+        if (c.real.disabled) continue;
+        if (c.type === 'checkbox' && c.real.checked !== c.proxy.checked) {
+          c.real.checked = c.proxy.checked;
+          c.real.dispatchEvent(new Event('change', { bubbles: true }));
+        } else if (c.type === 'select' && c.real.value !== c.proxy.value) {
+          c.real.value = c.proxy.value;
+          c.real.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+      }
+      d.close();
+      bypass = true;
+      try { targetBtn.click(); } finally { bypass = false; }
+    };
+    if (!d.open) d.showModal();
+  }
+
+  function wire() {
+    for (const preset of PRESETS) {
+      const btn = document.getElementById(preset.btn);
+      if (!btn || btn.dataset.preflightWired) continue;
+      btn.dataset.preflightWired = '1';
+      btn.addEventListener('click', e => {
+        if (bypass || btn.disabled) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        openFor(preset, btn);
+      }, true);
+    }
+  }
+
+  G.OloruaPreflight = { PRESETS, wire };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wire);
+  else wire();
+})(globalThis);
