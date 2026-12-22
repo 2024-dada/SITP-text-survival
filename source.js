@@ -12,6 +12,7 @@
     ['sim/engine.js', '世界主循环', '世界每 15 分钟走一步：拼感知、问决策、结算动作、更新身体', ['async function step(', 'function perceive(', 'function resolve(', 'function create(']],
     ['sim/policies.js', '提示词与 AI 调用', '拼提示词、调用模型、读懂回答、答错时规则兜底、导出训练数据', ['const ACTION_GUIDE', 'function buildMessages(', 'function makeCaller(', 'function parseAction(', 'function llmPolicy(', 'const RULES', 'async function trainingExamples(']],
     ['sim/referee.js', 'AI 裁判（自由行动）', '清单以外的做法：请 AI 裁判翻成统一格式、按硬上限截住、结算时检查条件并掷骰（勾选“允许 AI 自由行动”才用）', ['const HARD', 'function refereePrompt(', 'function normalize(', 'function settle(']],
+    ['sim/effects.js', '效果基与物品库', '主站所有基础效果基（G/M/S/U/F/E/H 等）、物品定义与设施定义（当前 sim-rules-2.6.0）', ['const ITEMS', 'const STRUCTS', 'const BASES']],
     ['sim/rules.js', '参数表', '全部规则数字，每个都标了来源（岛屿数据 / 一般参考 / 模拟设定）', ['const BODY', 'const HARVEST', 'const EAT', 'const ACTION']],
     ['sim/body.js', '身体（网站接口）', '把天气和动作送进身体模型，再把身体数字翻成“有点渴”这样的感觉（计算核心在 body_v1_core.js）', ['function step(', 'function feelings(', 'function capacity(', 'function collapseAction(']],
     ['observation.js', '观察文字', '把世界状态翻成六个方向的中文描述', ['function observe(']],
@@ -20,7 +21,10 @@
     ['sim/lives.js', '轮回实验', '经验库的合并与精简、一条命接一条命地跑', ['function addLessons(', 'function mergeMessages(', 'function newWorld(', 'async function runJob(']],
     ['sim/explain.js', '运行透明', '单局页“这一步怎么算的”：前后两张快照相减写成白话（只读，不参与结算）', ['function snap(', 'function explain(']],
     ['sim/params.js', '参数随机化', '批量跑局时每个种子抽一组参数', []],
-    ['sim/batchrun.js', '批量跑局', '批量单人跑局、并行和限流重试', []]
+    ['sim/batchrun.js', '批量跑局', '批量单人跑局、并行和限流重试', []],
+    ['monitor.js', '监管裁判（右侧栏）', '独立 AI 审查裁判判定，支持刷新持久化、导出 bug 清单 .md', []],
+    ['resource-monitor.js', '资源记录 AI（左侧栏）', '独立 AI 监控资源位置与异常，含“异常监管 / 实时分类”双小卡片与无限滚动分类列表', []],
+    ['story-pdf.js', '生存日记 PDF 导出', '小说排版矢量 PDF 导出与实验复核附录（零外部依赖）', []]
   ];
   /* 关键函数的大白话说明：跳到函数时显示在代码上方。 */
   const NOTES = {

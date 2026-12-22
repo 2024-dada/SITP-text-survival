@@ -16,7 +16,7 @@
   <script defer src="island3d.js?v=20261220"></script>
   <script defer src="verification.js?v=1"></script>
   <script defer src="verification-ui.js?v=1"></script>
-  <script defer src="tour.js?v=20261220e"></script>
+  <script defer src="tour.js?v=20261222"></script>
   <script defer src="shared/validate.js?v=20261221"></script>
   <script defer src="shared/dedupe.js?v=20261221"></script>
   <script defer src="dedup-ui.js?v=20261221"></script>
@@ -27,31 +27,31 @@
 <dialog id="tour" aria-labelledby="welcome-title">
   <section id="welcome">
     <small>OLORUA　 /　 CRAFTING</small>
-    <h1 id="welcome-title">需要先看教程吗？</h1>
-    <p>看看一份填好的编织垫设计，或直接进入自己的工作台。</p>
-    <div class="tour-actions"><button class="primary" id="begin-tour">查看完整范例</button><button id="skip-tour">直接进入创作</button></div>
+    <h1 id="welcome-title">需要先看 4 步查漏教程吗？</h1>
+    <p>快速了解“查重 → 创造 → 检查 → 导出”补缺流程，或直接进入工作台。</p>
+    <div class="tour-actions"><button class="primary" id="begin-tour">查看 4 步范例</button><button id="skip-tour">直接开始查重</button></div>
   </section>
   <section id="lesson" hidden>
-    <header class="tour-top"><strong>Olorua　/　只读范例</strong><span>浅红色为示范填写内容</span><button id="tour-back">返回入口</button></header>
+    <header class="tour-top"><strong>Olorua　/　4 步查漏范例</strong><span>浅红色为示范内容</span><button id="tour-back">返回入口</button></header>
     <div class="shell bench">
-      <h1 id="lesson-title" tabindex="-1">编织垫 · 完整创作范例</h1>
-      <p>以下是同一件作品从连接模型到导出的完整页面。材料与参数为模拟设定，模型配置和双方意见仅作示意。不会调用模型或写入你的存档。</p>
+      <h1 id="lesson-title" tabindex="-1">竹筒水壶 · 4 步查漏补缺范例</h1>
+      <p>以下是给主站补一件新物品的完整 4 步流程。材料与参数均为模拟设定，不会调用模型或写入你的存档。</p>
       <div id="tour-screen"></div>
-      <footer class="tour-actions"><button id="finish-tour" class="primary">进入创作 →</button></footer>
+      <footer class="tour-actions"><button id="finish-tour" class="primary">开始查重 →</button></footer>
     </div>
   </section>
 </dialog>
   <header class="topbar">
     <a class="brand" href="#top" aria-label="Olorua Crafting 首页"><span class="brand-mark" aria-hidden="true">O<span>✳</span></span><span>OLORUA <strong>Crafting</strong></span></a>
-    <nav class="top-nav" aria-label="页面导航"><a href="../index.html">← 生存主站</a><a href="#island-3d-lab">3D 主视图</a><a href="#crafting">工作台</a><a href="#controls">日志</a><a href="#records">导出</a></nav>
+    <nav class="top-nav" aria-label="页面导航"><a href="../index.html">← 生存主站</a><a href="../effects/">效果资料站</a><a href="#dedup-flow">查重补缺</a><a href="#step-1">连接审查员</a><a href="#dedup-step-4">导出</a></nav>
     <div class="theme-picker"><label for="ui-theme-select" class="sr-only">配色主题</label><select id="ui-theme-select" aria-label="界面配色"><option value="forest">🌲 深海松林</option><option value="paper">☀️ 晨岛浅色</option><option value="ocean">🌊 夜海蓝调</option><option value="slate">🪵 极简暖炭</option></select></div>
     <div class="top-meta"><span class="status-dot"></span> <span id="header-status">等待开始</span><br><span id="header-metrics">实验 — · 模拟时间 — · 调用 0 · Token 未知 · 费用未知 · 未保存</span></div>  </header>
 
 <main id="top"><div class="shell bench">
 <section id="guide">
-<h1 id="hero-title">Olorua 物品创作工作台</h1>
-<p>从一个想法开始。自己设计物品，或和审查员一起想想还能做什么。</p>
-<div class="start-actions"><button class="primary" type="button" data-ask>和审查员自由聊</button><button type="button" id="learn">查看完整范例 · 编织垫</button><a href="#verification">验证一个想法 →</a><a href="#craft-recipe-title">编辑配方</a></div>
+<h1 id="hero-title">Olorua 物品查重与补缺工作台</h1>
+<p>先查重主站与候选库，再给确实没有的物品按主站格式补缺、检查并导出。</p>
+<div class="start-actions"><button class="primary" type="button" data-ask>和审查员自由聊</button><button type="button" id="learn">查看 4 步查漏教程</button><a href="#dedup-step-1">开始查重 →</a><a href="#step-1">连接审查员</a></div>
 <dialog id="studio" aria-labelledby="studio-title">
   <header><strong id="studio-title">审查员 · 自由对话</strong><button type="button" id="forget">清空对话</button><button type="button" id="studio-close">返回工作台 ×</button></header>
   <div id="messages" role="log" aria-live="polite"></div>
@@ -64,12 +64,11 @@
 </dialog>
 </section>
 <nav class="step-ribbon dedup-entry" aria-label="使用流程">
-  <a href="#dedup-flow" class="dedup-entry-link"><b>补缺</b><span>查重 → 创造 → 检查 → 导出</span></a>
-  <a href="#step-1"><b>STEP 1</b><span>连接模型</span></a>
-  <a href="#step-2"><b>STEP 2</b><span>3D 选点看原料</span></a>
-  <a href="#step-3"><b>STEP 3</b><span>设计物品</span></a>
-  <a href="#step-4"><b>STEP 4</b><span>AI 实战与日志</span></a>
-  <a href="#step-5"><b>STEP 5</b><span>双方定稿 &amp; 导出</span></a>
+  <a href="#dedup-step-1" class="dedup-entry-link"><b>① 查重</b><span>搜主站与候选库</span></a>
+  <a href="#dedup-step-2"><b>② 创造</b><span>按主站格式补缺</span></a>
+  <a href="#dedup-step-3"><b>③ 检查</b><span>格式、常理与试玩</span></a>
+  <a href="#dedup-step-4"><b>④ 导出</b><span>候选 JSON 与代码</span></a>
+  <a href="#step-1"><b>连接</b><span>审查员模型与 Key</span></a>
 </nav>
 <!-- A 任务新流程：查重 → 创造 → 检查 → 导出。由 dedup-ui.js 驱动，独立存档键，不动原有实验/存档。
      内容由 dedup-ui.js 在加载时插入本页（保持 index.html 可读）。此文件是 DOM 模板参考，不直接被页面加载。 -->
@@ -154,7 +153,7 @@
   </section>
 </section>
 <section class="panel step-section" id="step-1" aria-labelledby="step-1-title">
-  <div class="step-banner"><span class="step-badge">STEP 1</span><div><h2 id="step-1-title">连接模型 · 阅读教程可跳过</h2><p>讨论只需审查员，AI 实战再填求生者。粘贴 Key 后在弹窗选平台；Kimi 官方选 Kimi，通过同济调用选同济 AGI。</p></div></div>
+  <div class="step-banner"><span class="step-badge">连接</span><div><h2 id="step-1-title">连接审查员模型（仅语义查重 / 拟参数需要）</h2><p>本地查重和检查不花钱；想让审查员帮你查重、拟参数或自由聊，再填下方“审查员 AI”。粘贴 Key 后在弹窗选平台。</p></div></div>
   <p class="hint models-help" hidden>粘贴 Key 后，在弹窗中选择发放密钥的平台。Kimi 官方选 Kimi，通过同济调用就选同济 AGI。Kimi 使用模型默认温度。</p>
   <div id="models" class="pair"><section class="panel model-card"><h3>求生者 AI · 选择行动</h3><div class="connections"><div><label for="survivor-api-key">API Key</label><input id="survivor-api-key" type="password" autocomplete="off" spellcheck="false" placeholder="仅当前页面使用"></div><div><label for="survivor-base-url">接口地址</label><input id="survivor-base-url" type="url" placeholder="填写服务商接口地址" autocomplete="url"></div><div><label for="survivor-model">模型名称</label><input id="survivor-model" type="text" list="survivor-model-list" placeholder="手动填写或获取列表"><datalist id="survivor-model-list"></datalist></div></div><div class="button-row"><button id="survivor-test-btn" type="button">测试连接</button><button id="survivor-models-btn" type="button">获取列表</button></div><p class="hint" id="survivor-connection-status" role="status" aria-live="polite">尚未测试连接。</p></section><section class="panel model-card"><h3>审查员 AI · 检查结果</h3><div class="connections"><div><label for="judge-api-key">API Key</label><input id="judge-api-key" type="password" autocomplete="off" spellcheck="false" placeholder="仅当前页面使用"></div><div><label for="judge-base-url">接口地址</label><input id="judge-base-url" type="url" placeholder="填写服务商接口地址" autocomplete="url"></div><div><label for="judge-model">模型名称</label><input id="judge-model" type="text" list="judge-model-list" placeholder="手动填写或获取列表"><datalist id="judge-model-list"></datalist></div></div><div class="button-row"><button id="judge-test-btn" type="button">测试连接</button><button id="judge-models-btn" type="button">获取列表</button><button id="judge-onboard-btn" type="button">先认识环节</button></div><p class="hint" id="judge-connection-status" role="status" aria-live="polite">尚未测试连接。</p><p class="hint" id="judge-onboarding-status" role="status" aria-live="polite">审查员尚未完成认识环节；首次审查或讨论时会先读取 crafting 与环境说明。</p></section></div>
   <div class="remember-keys-bar">
@@ -164,6 +163,7 @@
   </div>
 </section>
 
+<div id="crafting-legacy-hidden" hidden aria-hidden="true">
 <section class="panel stage-split-panel step-section" id="island-3d-lab" aria-labelledby="island-3d-title">
   <div id="step-2" class="step-banner"><span class="step-badge">STEP 2</span><div><h2 id="island-3d-title">在三维 Olorua 岛上选点并查看周边原料</h2><p>左键拖动旋转、Shift/右键平移、滚轮缩放、单击岛屿插旗选点（聚焦画布后也可用方向键旋转、Shift+方向键平移、＋－缩放、0 重置）；选好点后再点右侧按钮找审查员定配方或进入 STEP 3。</p></div><span class="crafting-version">3D 主视图</span></div>
   <div class="stage-split">
@@ -517,5 +517,6 @@
   <p class="hint" id="success-history-status" role="status" aria-live="polite">暂无成功实验记录。</p>
   <div id="success-history-list" class="success-history-list"></div>
 </section>
+</div>
 </div>
 </main></body></html>
