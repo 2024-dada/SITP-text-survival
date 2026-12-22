@@ -510,7 +510,7 @@
 <label><input type="checkbox" data-k="keep"> 记住 Key（仅本机浏览器）</label>
 </details>
 <label><input type="checkbox" data-k="onlyBad"> 只显示可疑和错误</label>
-<div><button type="button" data-a="export">导出 JSON</button> <button type="button" data-a="clear">清空列表</button> <button type="button" data-a="forget">忘掉旧结论</button></div>
+<div><button type="button" data-a="export">导出 JSON</button> <button type="button" data-a="clear">清空列表</button> <button type="button" data-a="forget" title="清空检查结果缓存，下次遇到相同情况会重新调用 AI 检查（不删当前列表）">清空缓存</button></div>
 <div class="msg meta"></div></div>
 <div class="tabs" role="tablist">
   <button type="button" role="tab" data-tab="audit">异常监管</button>

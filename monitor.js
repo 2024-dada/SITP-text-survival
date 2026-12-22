@@ -298,7 +298,7 @@
 <label><input type="checkbox" data-k="fixed"> 检查固定动作翻译（每步一次，调用较多）</label>
 <label><input type="checkbox" data-k="free"> 检查自由做法裁决</label>
 <label><input type="checkbox" data-k="onlyBad"> 只显示可疑和错误</label>
-<div><button type="button" data-a="export">导出记录</button> <button type="button" data-a="clear">清空列表</button> <button type="button" data-a="forget" title="同样的判定以前检查过会直接沿用结论；点这里忘掉，下次重新检查">忘掉旧结论</button></div>
+<div><button type="button" data-a="export">导出记录</button> <button type="button" data-a="clear">清空列表</button> <button type="button" data-a="forget" title="清空检查结果缓存，下次遇到相同情况会重新调用 AI 检查（不删当前列表）">清空缓存</button></div>
 <div class="msg meta"></div></div>
 <div class="cnt"></div>
 <div class="lg"><select data-k="log" title="选一份生存日志（一局）"></select><button type="button" data-a="copyBugs" title="复制这一局所有错误和可疑判定的清单，直接贴给修复的 AI">复制 bug 清单</button><button type="button" data-a="saveBugs">导出 .md</button><button type="button" data-a="recheck" title="这一局里没检查的判定（没填 Key、出错等）现在补查">补查未检查</button><div class="lm"></div></div>
