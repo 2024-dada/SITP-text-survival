@@ -1,9 +1,9 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%227%22%20fill%3D%22%2312685b%22/%3E%3Cpath%20fill%3D%22white%22%20fill-rule%3D%22evenodd%22%20d%3D%22M16%202%2030%2016%2016%2030%202%2016ZM16%206%206%2016%2016%2026%2026%2016Z%20M16%2010%2022%2016%2016%2022%2010%2016Z%22/%3E%3C/svg%3E"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SITP · 荒岛生存日记</title>
-<link rel="stylesheet" href="sim/multi.css?v=20261223a">
-<script src="theme.js?v=20261223a"></script>
+<link rel="stylesheet" href="sim/multi.css?v=20261223b">
+<script src="theme.js?v=20261223b"></script>
 <!-- 生存日记页复用主站 sim/ 共用模块，本页只加一层显示 story.js。 -->
 <script defer src="data.js?v=20261220"></script><script defer src="model.js?v=20261220"></script><script defer src="sim/vendor/tide-predictor.js?v=20261220"></script><script defer src="sim/weather-skills.js?v=20261220"></script><script defer src="sim/weather-lookup.js?v=20261220"></script><script defer src="sim/weather-data.js?v=20261220"></script><script defer src="sim/weather-boundary.js?v=20261220"></script><script defer src="sim/weather-monitor.js?v=20261222e"></script><script defer src="sim/weather-local.js?v=20261220"></script><script defer src="observation.js?v=20261220"></script>
-<script defer src="sim/rules.js?v=20261220"></script><script defer src="sim/body_v1_core.js?v=20261220"></script><script defer src="sim/body.js?v=20261222e"></script><script defer src="sim/params.js?v=20261220"></script><script defer src="sim/result.js?v=20261220"></script><script defer src="sim/engine.js?v=20261222e"></script><script defer src="sim/effects.js?v=20261220"></script><script defer src="sim/referee.js?v=20261222e"></script><script defer src="provider-detect.js?v=20261220"></script><script defer src="sim/policies.js?v=20261220"></script><script defer src="model-picker.js?v=20261220"></script><script defer src="keep-alive.js?v=20261220"></script><script defer src="sim/review.js?v=20261220"></script><script defer src="cost-meter.js?v=20261220"></script><script defer src="sim/train-ui.js?v=20261220"></script><script defer src="sim/lives.js?v=20261220"></script><script defer src="key-memory.js?v=20261220"></script><script defer src="monitor.js?v=20261222e"></script><script defer src="resource-monitor.js?v=20261222e"></script><script defer src="story-rules.js?v=20261222c"></script><script defer src="story-pdf.js?v=20261222c"></script><script defer src="story.js?v=20261222c"></script><script defer src="behavior-pack.js?v=20261223a"></script><script defer src="preflight.js?v=20261222i"></script>
+<script defer src="sim/rules.js?v=20261220"></script><script defer src="sim/body_v1_core.js?v=20261220"></script><script defer src="sim/body.js?v=20261222e"></script><script defer src="sim/params.js?v=20261220"></script><script defer src="sim/result.js?v=20261220"></script><script defer src="sim/engine.js?v=20261222e"></script><script defer src="sim/effects.js?v=20261220"></script><script defer src="sim/referee.js?v=20261222e"></script><script defer src="provider-detect.js?v=20261220"></script><script defer src="sim/policies.js?v=20261220"></script><script defer src="model-picker.js?v=20261220"></script><script defer src="keep-alive.js?v=20261220"></script><script defer src="sim/review.js?v=20261220"></script><script defer src="cost-meter.js?v=20261220"></script><script defer src="sim/train-ui.js?v=20261220"></script><script defer src="sim/lives.js?v=20261220"></script><script defer src="key-memory.js?v=20261220"></script><script defer src="monitor.js?v=20261222e"></script><script defer src="resource-monitor.js?v=20261222e"></script><script defer src="story-rules.js?v=20261222c"></script><script defer src="story-pdf.js?v=20261222c"></script><script defer src="story.js?v=20261222c"></script><script defer src="behavior-pack.js?v=20261223b"></script><script defer src="preflight.js?v=20261222i"></script>
 <style>
 main{max-width:1100px}
 #trainConn .row label{flex-wrap:wrap}
@@ -55,15 +55,15 @@ ol.rules .del{padding:3px 9px}
 #story .reflect .row{margin:4px 0 0}
 #story .setup{color:var(--mute);border-left:2px solid var(--acc);padding-left:12px}
 </style>
-<script defer src="crafting/balance.js?v=20261220"></script><script defer src="api-profiles.js?v=20261223a"></script><script defer src="provider-autofill.js?v=20261223a"></script>
+<script defer src="crafting/balance.js?v=20261220"></script><script defer src="api-profiles.js?v=20261223b"></script><script defer src="provider-autofill.js?v=20261223b"></script>
 </head><body>
 <header><a class="brand" href="./">Olorua 荒岛 <small>生存日记</small></a><nav aria-label="站点导航"><a href="./">主页</a><a href="https://github.com/2024-dada/SITP-text-survival" target="_blank" rel="noopener">仓库</a><a href="https://agi.tongji.edu.cn" target="_blank" rel="noopener">同济 AGI</a></nav></header>
 <main>
-<nav class="subnav" aria-label="本页"><a href="#trainConn">1 连接</a><a href="#experiment">2 运行</a><a href="#dialogues">3 对话</a><a href="#journal">4 日志</a></nav>
+<nav class="subnav" aria-label="本页"><a href="#trainConn">1. 连接</a><a href="#experiment">2. 设置</a><a href="#dialogues">3. 对话</a><a href="#journal">4. 日志</a><a href="#behaviorPackCard">5. 导出</a></nav>
 <section class="card" id="trainConn">
   <h2><span class="n">1</span>模型连接</h2>
-  <p class="hint">同一个试验里，求生者、岛屿（取消勾选“和求生者用同一个连接”即可）、左侧「资源记录 AI」和右侧「监管裁判」可分别选用主页配置库里<b>不同的 API 配置</b>（如 <code>api1</code> / <code>api2</code> / <code>api3</code>）。动作翻译默认复用求生者的模型连接。点下方按钮可直接打开左右侧栏配置：</p>
-  <div class="row" style="margin:4px 0 8px"><button type="button" onclick="window.ResourceMonitor&&window.ResourceMonitor.open(true)">打开左侧资源记录 AI 设置</button><button type="button" onclick="window.Monitor&&window.Monitor.open(true)">打开右侧监管裁判设置</button></div>
+  <p class="hint">求生者、岛屿、左侧资源核对和右侧裁判检查，可以各自选用主页保存的不同 API 配置。动作翻译默认复用求生者连接。</p>
+  <div class="row" style="margin:4px 0 8px"><button type="button" onclick="window.ResourceMonitor&&window.ResourceMonitor.open(true)">资源核对设置</button><button type="button" onclick="window.Monitor&&window.Monitor.open(true)">裁判检查设置</button></div>
   <div class="agents">
     <div class="agent">
       <h3>求生者</h3>
@@ -108,13 +108,13 @@ ol.rules .del{padding:3px 9px}
   <label class="persona">性格特长（可选）<textarea id="stPersona" rows="3" placeholder="写给求生者的人物设定：性格、特长、你给它的指示。例如：谨慎、动手能力强，会打绳结；先找水源，不要冒险下海。"></textarea></label>
   <p class="hint">开始前求生者会先读这段文字，写下自己的角色设定，再读规则栏里的规则，然后才上岸。</p>
   <details><summary>种子与反思设置</summary><div class="row"><label>种子 <input id="stSeed" type="number" placeholder="留空随机" step="1"></label><label><input id="stVary" type="checkbox" checked> 每条命换种子（岛屿与天气）</label></div>种子决定五年资料中的起始日。底板提供区域边界，岛上各处的天气由局地模型推算。导出日记可查看各条命的种子和底板。固定环境对照请填入种子并取消勾选。<div class="row"><label><input id="stReview" type="checkbox" checked> 每条命的反思写好后先暂停，等我改完再开下一条命</label></div>不勾选时，反思原文自动加入下一轮记忆。</details>
-  <div class="row"><button id="stStart" class="primary" type="button">开始实验</button><button id="stPause" type="button" disabled>暂停</button><button id="stResume" type="button" disabled>继续</button><button id="stExport" type="button" disabled>导出全文 txt</button><button id="stExportPdf" type="button" disabled>导出 PDF（小说排版）</button><button id="stClear" type="button" disabled>清空</button></div>
+  <div class="row"><button id="stStart" class="primary" type="button">开始实验</button><button id="stPause" type="button" disabled>暂停</button><button id="stResume" type="button" disabled>继续</button><button id="stExport" type="button" disabled>导出 TXT</button><button id="stExportPdf" type="button" disabled>导出 PDF</button><button id="stClear" type="button" disabled>清空</button></div>
   <p id="stStatus" class="hint" aria-live="polite"></p>
 </section>
 
 <section class="card" id="dialogues">
   <h2><span class="n">3</span>角色对话与思考</h2>
-  <p class="hint">每个框只留最近 3 段思考（更早的自动删掉）。沟通框是三方之间的来往：求生者说要做什么 → 裁判怎么翻译、怎么判 → 岛屿报告变化。</p>
+  <p class="hint">三个框各留最近 3 段思考；下面按顺序记下求生者、裁判、岛屿三方来往。</p>
   <div class="boxes">
     <div><b>求生者的思考</b><div id="thinkSurvivor" class="think"></div></div>
     <div><b>裁判的思考与理由</b><div id="thinkJudge" class="think"></div></div>
@@ -138,7 +138,7 @@ ol.rules .del{padding:3px 9px}
     <div id="readBar" class="readbar" hidden><div></div></div>
     <p class="hint">研究者给求生者的规则，序号小的优先，按住左边 ⠿ 上下拖动调整顺序。每条命开始前求生者会先读入；跑的时候改了，下一条命开始前重新读入。</p>
     <ol id="rulesList" class="rules"></ol>
-    <div class="row"><button type="button" id="ruleNew">＋ 新建规则</button><button type="button" id="ruleImportBtn">导入…</button><button type="button" id="ruleExport">导出</button><input type="file" id="ruleImport" accept=".txt,.rules" multiple hidden><span id="rulesMsg" class="hint"></span></div>
+    <div class="row"><button type="button" id="ruleNew">新建规则</button><button type="button" id="ruleImportBtn">导入</button><button type="button" id="ruleExport">导出</button><input type="file" id="ruleImport" accept=".txt,.rules" multiple hidden><span id="rulesMsg" class="hint"></span></div>
   </details>
   <details id="recallBox" hidden><summary><b>下一轮记忆（反思）</b> <span id="recallCount" class="hint"></span></summary>
     <p class="hint">研究者审过的死后反思，下一条命开始时带给求生者。可以直接改，点 × 不再带，也可导出或灵活并入规则栏。</p>
@@ -146,7 +146,7 @@ ol.rules .del{padding:3px 9px}
     <ol id="recallList" class="rules recall"></ol>
   </details>
   <div id="story" tabindex="0" aria-label="生存日志"></div>
-  <button id="latestEntry" type="button">跳到最新日志 ↓</button>
+  <button id="latestEntry" type="button">回到最新</button>
   <h3 style="margin:18px 0 4px">生存曲线（当前这条命）</h3>
   <div class="legend"><span><i style="background:#338ced"></i>口渴（0 不渴 – 100 极渴）</span><span><i style="background:#e76624"></i>饥饿（0–100）</span><span><i style="background:#00a888"></i>行动能力（100 正常）</span></div>
   <div class="chartWrap"><canvas id="curve"></canvas><div id="curveTip"></div></div>
