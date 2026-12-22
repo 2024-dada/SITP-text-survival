@@ -985,7 +985,12 @@
     for (let i = 0; i < list.length; i++) {
       const b0 = EF.BY_ID[list[i].id];
       // 12-17 修：要做的工具身上已经有了（日记里拿着钻火弓还在做钻火弓），先跳过再补采，避免白捡材料
-      if (b0 && b0.op === 'make' && Object.keys(b0.out).every(k => EF.ITEMS[k] && EF.ITEMS[k].kind === 'tool' && amt(k) >= 1)) {
+      // 12-22 修（seed-133983060）：除非原话明确说“再做/再折/新做/多做”，已有容器（如叶片水兜）也跳过，避免一局白折 7 个
+      const wantMore = /再做|再折|新做|多做|再编|再搓|额外做|补做|另做|再造|做一个新|折一个新|多折/.test(String(ru.intent || ''));
+      if (b0 && b0.op === 'make' && Object.keys(b0.out).every(k => {
+        const it = EF.ITEMS[k];
+        return it && (it.kind === 'tool' || (!wantMore && it.kind === 'container')) && amt(k) >= 1;
+      })) {
         const names = Object.keys(b0.out);
         rec.steps.push({ id: list[i].id, name: b0.name, outcome: 'skipped', skipped: true, events: [{ type: 'skip', names }], rate: null, variance: [], checks: [], ledger: { consume: [], produce: [], waste: [] }, state: [] });
         continue;
