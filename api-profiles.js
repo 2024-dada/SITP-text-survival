@@ -115,12 +115,17 @@
     return true;
   }
 
-  /* 为任意连接区挂载一个“从 API 配置库选择”下拉框 */
+  const PICK_LS = 'olorua.api-picker.last.v1';
+  const loadPicks = () => { try { const v = JSON.parse(localStorage.getItem(PICK_LS) || '{}'); return v && typeof v === 'object' ? v : {}; } catch { return {}; } };
+  const savePicks = m => { try { localStorage.setItem(PICK_LS, JSON.stringify(m)); } catch { } };
+
+  /* 为任意连接区挂载一个“从 API 配置库选择”下拉框（自动记住上次选用的配置名） */
   function attachPicker(container, ids, labelText) {
     if (!G.document) return null;
     const doc = G.document;
     const host = typeof container === 'string' ? doc.querySelector(container) : container;
     if (!host || host.querySelector('[data-api-picker]')) return null;
+    const pickKey = ((G.location && G.location.pathname) || '/') + '|' + (ids && (ids.base || ids.key || ids.model) || (typeof container === 'string' ? container : host.id || 'default'));
     const wrap = doc.createElement('div');
     wrap.className = 'row apiPickerRow';
     wrap.dataset.apiPicker = '1';
@@ -150,18 +155,31 @@
       }
       if (prev && items.some(x => x.name === prev)) sel.value = prev;
     }
-    sel.addEventListener('change', () => {
-      if (!sel.value) { note.textContent = ''; return; }
-      const p = get(sel.value);
-      if (applyTo(sel.value, ids)) {
+    function selectProfile(name, persist) {
+      const picks = loadPicks();
+      if (!name) {
+        note.textContent = '';
+        if (persist) { delete picks[pickKey]; savePicks(picks); }
+        return;
+      }
+      if (persist) { picks[pickKey] = name; savePicks(picks); }
+      const p = get(name);
+      if (applyTo(name, ids)) {
         note.textContent = p && p.provider !== 'ollama' && !p.key
           ? `已填入 ${p.name} 的地址${p.model ? '与模型' : ''}（未记住 Key，请补填）`
-          : `已应用 ${sel.value}，可在下方选择或获取可用模型`;
+          : `已应用 ${name}，可在下方选择或获取可用模型`;
       } else {
-        note.textContent = `未找到配置「${sel.value}」，可能已在主页删除。`;
+        note.textContent = `未找到配置「${name}」，可能已在主页删除。`;
       }
-    });
+    }
+    sel.addEventListener('change', () => selectProfile(sel.value, true));
     fill();
+    // 刷新页面后自动恢复上次选用的配置名（仅记住配置名，不另存 Key）
+    const saved = loadPicks()[pickKey];
+    if (saved && list().some(x => x.name === saved)) {
+      sel.value = saved;
+      selectProfile(saved, false);
+    }
     lab.appendChild(sel);
     const manageLink = doc.createElement('a');
     manageLink.href = G.location && /\/crafting(\/|$)/.test(G.location.pathname) ? '../' : './';

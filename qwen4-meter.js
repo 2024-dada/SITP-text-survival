@@ -29,10 +29,15 @@
   } catch { }
 
   const save = () => { try { localStorage.setItem(LS, JSON.stringify(state)); } catch { } };
+  const MODEL_IDS = ['modelName', 'iModel', 'monModel', 'resModel'];
   const activeModel = () => {
     const el = document.getElementById('modelName');
     return el ? String(el.value || '').trim() : '';
   };
+  const anyQwen4Selected = () => MODEL_IDS.some(id => {
+    const el = document.getElementById(id);
+    return el && MATCH.test(String(el.value || '').trim());
+  });
   const isQwen4 = name => MATCH.test(String(name || activeModel()));
   const fmtCny = usd => {
     const v = (usd || 0) * FX_CNY;
@@ -44,7 +49,7 @@
 
   function render() {
     if (!wrap) return;
-    const show = isQwen4() || state.calls > 0;
+    const show = anyQwen4Selected() || state.calls > 0;
     wrap.hidden = !show;
     if (!show) return;
     const totalTok = state.prompt + state.completion;
@@ -157,11 +162,20 @@
       if (e.key === 'Escape' && !pop.hidden) { pop.hidden = true; btn.setAttribute('aria-expanded', 'false'); btn.focus(); }
     });
 
-    const modelEl = document.getElementById('modelName');
-    if (modelEl) {
-      modelEl.addEventListener('input', render);
-      modelEl.addEventListener('change', render);
-    }
+    const bindModels = () => {
+      for (const id of MODEL_IDS) {
+        const el = document.getElementById(id);
+        if (!el || el.dataset.qwen4Bound) continue;
+        el.dataset.qwen4Bound = '1';
+        el.addEventListener('input', render);
+        el.addEventListener('change', render);
+        el.addEventListener('blur', render);
+      }
+      render();
+    };
+    bindModels();
+    setTimeout(bindModels, 250);
+    document.addEventListener('click', () => setTimeout(render, 60));
     hookCostMeter();
     render();
   }
