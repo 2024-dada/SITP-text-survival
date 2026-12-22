@@ -63,14 +63,14 @@ main{max-width:1040px;padding-top:34px}
 <div class="homeGrid">
   <aside class="connPane" id="apiProfilesCard">
     <h2 class="secHead"><span class="idx">一、</span>配置模型连接</h2>
-    <p class="hint">给常用 API 起个名字保存，不必在这里选模型。勾选“记住 Key”时，密钥只存在当前浏览器里。</p>
+    <p class="hint">给常用 API 起个名字保存，不必在这里选模型。Key 随配置保存在本机浏览器里，不随导出或存档上传。</p>
     <div class="apForm">
       <label>1. 配置名称<input id="apName" type="text" placeholder="例如：api1"></label>
       <label>2. 来源<select id="apProv"><option value="tongji">同济大学 AGI</option><option value="remote">在线 API</option><option value="ollama">本地 Ollama</option></select></label>
       <label>3. API Key<input id="apKey" type="password" autocomplete="new-password" placeholder="本地 Ollama 可留空"></label>
       <label>4. 接口地址<input id="apBase" type="url" placeholder="https://agi.tongji.edu.cn/v1"></label>
     </div>
-    <div class="keepRow"><label><input id="apKeep" type="checkbox"> 记住 Key</label></div>
+    <div class="keepRow"><label><input id="apKeep" type="checkbox" checked> 随配置保存 Key（公用电脑请取消）</label></div>
     <div class="btnRow">
       <button id="apNew" type="button">新建</button>
       <button id="apSave" type="button" class="primary">保存</button>
