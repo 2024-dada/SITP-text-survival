@@ -687,8 +687,11 @@
     $('stExport').disabled = !has || !st.entries.length;
     if ($('stExportPdf')) $('stExportPdf').disabled = !has || !st.entries.length;
     $('stClear').disabled = running || (!has && !hasOutsideRunData());
-    for (const id of ['stLives', 'stDays', 'stSeed', 'stVary', 'stPersona', 'stReview']) $(id).disabled = running;
     const lockMode = running || (has && st.entries.length > 0 && !done);
+    const lockOpts = running || (has && !done);
+    for (const id of ['stLives', 'stDays', 'stSeed', 'stVary', 'stPersona', 'stReview', 'freeform', 'thinking', 'iOn', 'iEvery', 'iSame', 'iThink']) {
+      if ($(id)) $(id).disabled = lockOpts;
+    }
     if ($('stLogMode')) {
       $('stLogMode').disabled = lockMode;
       if (lockMode && st && st.cfg && st.cfg.logMode) $('stLogMode').value = st.cfg.logMode;
@@ -697,7 +700,7 @@
       $('allowCreate').disabled = lockMode;
       if (lockMode && st && st.cfg) $('allowCreate').checked = !!st.cfg.allowCreate;
     }
-    if ($('stLogModeHint')) $('stLogModeHint').textContent = lockMode ? `已锁定为「${st && st.cfg && st.cfg.logMode === 'prose' ? '散文模式' : '固定模板'}」（运行中不可切换；结束后或清空后可重选）。` : '运行前选定；当前故事开始后不可切换。';
+    if ($('stLogModeHint')) $('stLogModeHint').textContent = lockMode ? `已锁定为「${st && st.cfg && st.cfg.logMode === 'prose' ? '散文模式' : '固定模板'}」（结束或清空前全部勾选项已锁定）。` : '运行前选定；当前故事开始后至结束前全部勾选项均锁定。';
     paintRead();
     if (!running && has && st.phase === 'review') { setStatus(`第 ${st.life} 条命的反思写好了：在生存日志里改好后点“加入下一轮记忆”或“不加入”，下一条命就会开始。`); return; }
     if (!running) setStatus(!has ? '准备好了。' : done ? `全部 ${st.cfg.lives} 条命已结束。可以导出全文。` : `已暂停：第 ${st.life}/${st.cfg.lives} 条命${world ? ' · ' + timeLabel(world.island.hour) : ''}。点“继续”接着看。`);

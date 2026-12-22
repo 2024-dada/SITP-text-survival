@@ -143,9 +143,14 @@
   function render() {
     showEstimate();
     const has = !!exp;
+    const allDone = has && exp.status.every(st => st === 'done');
+    const lockOpts = running || (has && !allDone);
+    for (const id of ['improvise', 'thinking', 'brRandom', 'brHints', 'brSeeds', 'brDays', 'brConc', 'brPersona', 'brSalt']) {
+      if ($(id)) $(id).disabled = lockOpts;
+    }
     ['brPause'].forEach(id => $(id).disabled = !running || pauseReq);
     $('brPause').textContent = pauseReq ? '正在停下…' : '暂停';
-    $('brResume').disabled = running || !has || exp.status.every(st => st === 'done');
+    $('brResume').disabled = running || !has || allDone;
     $('brStart').disabled = running;
     ['brCsv', 'brRecords', 'brExport'].forEach(id => $(id).disabled = !has || !exp.rows.length);
     $('brClear').disabled = running || !has;

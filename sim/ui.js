@@ -303,6 +303,10 @@
   function hourLabel(h) { const d = E.dayIndex(h) - E.dayIndex(0) + 1, hh = ((h + 9) % 24 + 24) % 24; return `第${d}天 ${String(Math.floor(hh)).padStart(2, '0')}:${String(Math.round(hh % 1 * 60)).padStart(2, '0')}`; }
   function render() {
     drawMap();
+    const lockOpts = running || (!!world && !world.finished);
+    for (const id of ['improvise', 'thinking', 'useLessons', 'guardStuck']) {
+      if ($(id)) $(id).disabled = lockOpts;
+    }
     if (!world) { $('cards').innerHTML = '<p class="hint">还没有实验。先在上方设置并点“新建这一局”。</p>'; return; }
     if (XP && xpWorld !== world) { XP.reset(); XP.record(world); xpWorld = world; }
     const w = M.weather(world.island.hour, world.seed, world.survivors[0].pos);
