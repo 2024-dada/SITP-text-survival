@@ -312,7 +312,7 @@
       saveData(); return paint();
     }
     if (!cfg.on) { r.status = 'skip'; r.problem = '资源监管已暂停'; saveData(); return paint(); }
-    if (!ready()) { r.status = 'skip'; r.problem = '还没配置资源 AI（点 ⚙ 设置选用主页 API，或展开手动填写）'; saveData(); return paint(); }
+    if (!ready()) { r.status = 'skip'; r.problem = '还没配置资源 AI（点设置选用主页 API，或展开手动填写）'; saveData(); return paint(); }
     r.status = 'queue'; queue.push(r);
     while (queue.length > 30) { const x = queue.shift(); x.status = 'skip'; x.problem = '排队太多，跳过'; }
     saveData(); paint(); pump();

@@ -169,7 +169,7 @@
     const hit = cache[ckey(r)];
     if (hit) { Object.assign(r, hit, { cached: true }); saveData(); return paint(); }
     if (!cfg.on) { r.status = 'skip'; r.problem = '监管已暂停'; saveData(); return paint(); }
-    if (!ready()) { r.status = 'skip'; r.problem = '还没配置监管员（点 ⚙ 设置选用主页 API，或展开手动填写）'; saveData(); return paint(); }
+    if (!ready()) { r.status = 'skip'; r.problem = '还没配置监管员（点设置选用主页 API，或展开手动填写）'; saveData(); return paint(); }
     r.status = 'queue'; queue.push(r);
     while (queue.length > 40) { const x = queue.shift(); x.status = 'skip'; x.problem = '排队太多，跳过'; }
     saveData(); paint(); pump();
@@ -406,7 +406,7 @@
     const follow = el.list.scrollTop < 30;
     el.list.textContent = '';
     const show = recs.filter(r => (!cur || r.log === cur) && (!cfg.onlyBad || r.status === 'doubt' || r.status === 'wrong')).slice(-80).reverse();
-    if (!show.length) { const d = document.createElement('div'); d.className = 'empty'; d.textContent = recs.length ? '没有可疑或错误的判定。' : (ready() ? '还没有判定。开始跑局后，裁判的每次判定都会出现在这里。' : '点 ⚙ 设置，填监管员的模型和 Key。开始跑局后，裁判的每次判定会出现在这里。'); el.list.appendChild(d); return; }
+    if (!show.length) { const d = document.createElement('div'); d.className = 'empty'; d.textContent = recs.length ? '没有可疑或错误的判定。' : (ready() ? '还没有判定。开始跑局后，裁判的每次判定都会出现在这里。' : '点设置，填监管员的模型和 Key。开始跑局后，裁判的每次判定会出现在这里。'); el.list.appendChild(d); return; }
     for (const r of show) {
       const d = document.createElement('div'); d.className = 'it ' + r.status;
       const h = document.createElement('div'); const bd = document.createElement('span'); bd.className = 'bd'; bd.textContent = LABEL[r.status] + (r.cached ? '（沿用）' : r.fromCache ? '（本局缓存）' : '');
