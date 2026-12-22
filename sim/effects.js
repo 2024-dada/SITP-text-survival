@@ -1241,6 +1241,26 @@
   add("M143", "make", "凿木盘", {"hours":0.75,"met":2,"success":0.75,"injury":0.01,"in":{"wood":0.5},"out":{"木盘":1},"tools":["石凿"],"needs":[],"note":"把木块凿成浅盘，约装 0.3 L，放东西或接水；模拟设定。"});
   add("U32", "use", "用木盘装水", {"hours":0.25,"met":1.5,"success":0.95,"injury":0,"in":{},"out":{},"tools":["木盘"],"needs":[],"kind":"fill","note":"用木盘舀水，约装 0.3 L；模拟设定。"});
 
+  // 2026-12-22（sim-rules-2.7.0，组长定）：过滤器与蒸馏装置（可选使用；水质/致病风险未模拟，待疾病系统接入后生效）
+  Object.assign(ITEMS, {
+    "炭砂滤水器": { kind: "tool", kg: 1.2, note: "用椰壳碗、木炭、草叶纤维和碎石做的简易过滤器，可选择在喝雨水/岩池水前过滤一遍；当前水质与致病风险未模拟，待疾病系统接入后生效。模拟设定。" },
+    "简易过滤袋": { kind: "tool", kg: 0.4, note: "用草叶纤维和木炭编的便携过滤袋，滤渣除杂用；当前水质与致病风险未模拟，待疾病系统接入后生效。模拟设定。" },
+    "海水蒸馏套件": { kind: "tool", kg: 1.5, note: "用椰壳水罐、椰壳碗、木板和纤维绳拼成的导汽冷凝套件，配合火堆蒸海水，比临时热石法省柴、产水略稳。模拟设定。" }
+  });
+  Object.assign(STRUCTS, {
+    "简易蒸馏灶": { effect: "hearth", note: "搭在岸边配合火堆蒸海水或煮沸原水的固定灶台（模拟设定；杀菌/水质风险未模拟，待疾病系统接入后生效）。" },
+    "炭砂滤水架": { effect: "catch", area_m2: 0.3, cap_L: 1.0, leak_h: 0.02, note: "架在原地接雨并逐层过滤的滤水架，约 0.3 m² 接雨、存 1 L、每小时渗漏约 2%（模拟设定；水质净化收益待疾病系统接入后生效）。" }
+  });
+  add("M144", "make", "做炭砂滤水器", {"hours":1,"met":2.5,"success":0.85,"injury":0.01,"in":{"椰壳碗":1,"木炭":0.2,"fiber":0.2,"stone":0.3},"out":{"炭砂滤水器":1},"tools":["石刀"],"needs":[],"note":"椰壳碗分层装碎石、木炭和草叶纤维制成过滤器；水质/致病未模拟，可选择喝前过滤。模拟设定。"});
+  add("M145", "make", "编简易过滤袋", {"hours":0.75,"met":2,"success":0.85,"injury":0,"in":{"fiber":0.3,"木炭":0.1},"out":{"简易过滤袋":1},"tools":["骨针"],"needs":[],"note":"便携草纤维炭过滤袋；水质/致病未模拟，可选择喝前过滤。模拟设定。"});
+  add("M146", "make", "拼海水蒸馏套件", {"hours":1.5,"met":2.5,"success":0.75,"injury":0.01,"in":{"椰壳水罐":1,"椰壳碗":1,"木板":1,"纤维绳":1},"out":{"海水蒸馏套件":1},"tools":["石刀","石凿"],"needs":[],"note":"导汽冷凝套件，配合火堆蒸海水比临时热石法更省柴；模拟设定。"});
+  add("S47", "build", "搭简易蒸馏灶", {"hours":1.5,"met":3.5,"success":0.8,"injury":0.02,"in":{"stone":2,"wood":1},"out":{},"tools":[],"needs":["shore"],"struct":"简易蒸馏灶","note":"岸边固定蒸馏灶台，配合火堆蒸海水更稳；模拟设定。"});
+  add("S48", "build", "搭炭砂滤水架", {"hours":1,"met":3,"success":0.8,"injury":0.01,"in":{"炭砂滤水器":1,"wood":1,"纤维绳":0.5},"out":{},"tools":[],"needs":[],"struct":"炭砂滤水架","note":"原地接雨过滤设施，存 1 L；模拟设定。"});
+  add("U33", "use", "用炭砂滤水器过滤取水", {"hours":0.25,"met":1.5,"success":0.95,"injury":0,"in":{},"out":{},"tools":["炭砂滤水器"],"needs":[],"kind":"fill","note":"可选在喝雨水/岩池水前过滤一遍并装进随身容器；当前水质与致病风险未模拟，待疾病系统接入后生效。模拟设定。"});
+  add("U34", "use", "用简易过滤袋过滤取水", {"hours":0.25,"met":1.5,"success":0.95,"injury":0,"in":{},"out":{},"tools":["简易过滤袋"],"needs":[],"kind":"fill","note":"可选在喝雨水/岩池水前滤渣除杂并装进随身容器；当前水质与致病风险未模拟，待疾病系统接入后生效。模拟设定。"});
+  add("W08", "water", "用海水蒸馏套件在火边蒸海水", {"hours":1,"met":2.2,"success":0.92,"injury":0,"in":{"wood":0.6},"out":{},"tools":["海水蒸馏套件"],"needs":["shore","fire"],"L":0.35,"note":"导汽冷凝蒸海水，比热石法（W02，1 kg 柴得 0.25 L）省柴 0.4 kg、多出 0.1 L；模拟设定。"});
+  add("W09", "water", "用简易蒸馏灶在火边蒸海水", {"hours":1,"met":2,"success":0.94,"injury":0,"in":{"wood":0.5},"out":{},"tools":[],"needs":["shore","fire","hearth"],"L":0.4,"note":"岸边固定蒸馏灶导热更稳，烧 0.5 kg 柴约得 0.4 L 淡水；模拟设定。"});
+
   const BY_ID = Object.fromEntries(B.map(b => [b.id, b]));
   G.SimEffects = { ITEMS, STRUCTS, ANIMALS, TRAPPED_GOAT, BASES: B, BY_ID, version: 'basis-2', count: B.length };
 })(globalThis);
