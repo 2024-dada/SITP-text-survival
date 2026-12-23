@@ -39,10 +39,11 @@
     const setMany = async pairs => {
       const d = await open();
       return new Promise((res, rej) => {
-        const t = d.transaction(STORE, 'readwrite');
+        const t = d.transaction('kv', 'readwrite');
         let done = false;
-        const finish = fn => { if (!done) { done = true; fn(); } };
-        const s = t.objectStore(STORE);
+        const finish = fn => { if (done) return; done = true; clearTimeout(timer); fn(); };
+        const timer = setTimeout(() => { try { t.abort(); } catch { } finish(() => rej(new Error('浏览器存储响应超时'))); }, 10000);
+        const s = t.objectStore('kv');
         for (const [k, v] of pairs) { if (v === undefined) s.delete(k); else s.put(v, k); }
         t.oncomplete = () => finish(() => res());
         t.onerror = () => finish(() => rej(t.error || new Error('浏览器存储写入失败')));
@@ -491,7 +492,8 @@
     const list = R.list(), h = R.hash(R.promptText(list)), rd = st && st.read;
     if (!rd || !rd.hash) { R.setProgress(0, 0, list.length ? '开始模拟时先读入' : ''); return; }
     const changed = rd.hash !== h;
-    if (rd.done < rd.total) R.setProgress(rd.done, rd.total, running ? '正在读……' : '已暂停，点“继续”接着读');
+    if (changed && rd.done < rd.total) R.setProgress(rd.done, rd.total, '规则有改动，下一条命开始前重新读入');
+    else if (rd.done < rd.total) R.setProgress(rd.done, rd.total, running ? '正在读……' : '已暂停，点“继续”接着读');
     else R.setProgress(rd.total, rd.total, rd.total ? (changed ? '规则有改动，下一条命开始前重新读入' : (rd.at || '')) : (changed ? '新加了规则，下一条命开始前读入' : ''));
   }
   async function prepare(call) {

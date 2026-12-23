@@ -27,7 +27,7 @@ await send('Page.navigate',{url});await waitFor("document.readyState==='complete
 try{
   console.log('## 新建与运行');
   await ev("localStorage.clear()");
-  await ev("document.getElementById('newWorld').click()");
+  await ev("document.getElementById('newWorld').click();if(document.getElementById('preflightDialog')?.open)document.getElementById('pf-go')?.click()");
   ok(await waitFor("document.querySelectorAll('.sv').length===3"),'新建默认三人局，显示三张求生者卡片');
   await ev("document.getElementById('day').click()");
   ok(await waitFor("/第2天 09:00/.test(document.getElementById('clock').textContent)",120000),'点“跑完 1 个模拟日”后时钟到第2天 09:00');
@@ -44,7 +44,7 @@ try{
   ok(await ev("!document.getElementById('batchCsv').disabled"),'批量结果可导出 CSV');
   ok(await ev("document.querySelectorAll('#ruleTable tr').length>40"),'规则参数表显示所有参数和来源');
   console.log('## 暂停与继续');
-  await ev("localStorage.removeItem('olorua.multi.world.'+SimRules.version);document.getElementById('newWorld').click();true");
+  await ev("localStorage.removeItem('olorua.multi.world.'+SimRules.version);document.getElementById('newWorld').click();if(document.getElementById('preflightDialog')?.open)document.getElementById('pf-go')?.click();true");
   await waitFor("/已新建/.test(document.getElementById('setupMsg').textContent)");
   const h0=await ev("SimEngine&&JSON.parse(localStorage.getItem('olorua.multi.world.'+SimRules.version)).island.hour");
   await ev("document.getElementById('day').click();true");
@@ -87,11 +87,11 @@ try{
   console.log('## AI 反思带入下一局');
   await ev(`(()=>{window.__realFetch2=window.fetch;window.fetch=async(u,o)=>{if(String(u).startsWith('https://mock.invalid/')){return new Response(JSON.stringify({choices:[{message:{content:'- 渴了先找椰果，不在一个地方打转\\n- 涨潮和天黑别去礁岸'},finish_reason:'stop'}],usage:{prompt_tokens:50,completion_tokens:20}}),{status:200});}return window.__realFetch2(u,o);};
     const set=(id,v)=>{const e=document.getElementById(id);e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}));};set('baseUrl','https://mock.invalid/v1');set('modelName','mock');set('apiKey','reflect-check-key');document.getElementById('apiKey').dispatchEvent(new Event('change',{bubbles:true}));const choice=document.getElementById('pd-provider');choice.value='custom';choice.dispatchEvent(new Event('change'));document.getElementById('pd-apply').click();
-    document.getElementById('survivorRows').innerHTML='';document.getElementById('presetAI').click();document.getElementById('newWorld').click();return true;})()`);
+    document.getElementById('survivorRows').innerHTML='';document.getElementById('presetAI').click();document.getElementById('newWorld').click();if(document.getElementById('preflightDialog')?.open)document.getElementById('pf-go')?.click();return true;})()`);
   await waitFor("/已新建：5 人/.test(document.getElementById('setupMsg').textContent)");
   await ev("document.getElementById('reflectBtn').click();true");
   ok(await waitFor("/反思完成：阿岩、小林、海生/.test(document.getElementById('reviewMsg').textContent)",10000),'让 AI 写反思：每个 AI 一次调用，结果显示在复盘里');
-  await ev("document.getElementById('newWorld').click();true");
+  await ev("document.getElementById('newWorld').click();if(document.getElementById('preflightDialog')?.open)document.getElementById('pf-go')?.click();true");
   ok(await waitFor("/带上了上一局反思：阿岩、小林、海生/.test(document.getElementById('setupMsg').textContent)",5000),'新一局的 AI 带上自己上一局的反思');
   ok(!(await ev("JSON.stringify(localStorage).includes('reflect-check-key')")),'反思与对比记录不保存 Key');
   await ev("(()=>{const k=document.getElementById('apiKey');k.value='';k.dispatchEvent(new Event('input',{bubbles:true}));window.fetch=window.__realFetch2;return true;})()");
@@ -102,7 +102,7 @@ try{
   ok(await ev("/OLLAMA_ORIGINS/.test(document.getElementById('ollamaHelp').textContent)&&/setx/.test(document.getElementById('ollamaHelp').textContent)"),'设置步骤里有 setx OLLAMA_ORIGINS');
   await ev("document.getElementById('testConn').click();true");
   ok(await waitFor("/连接正常/.test(document.getElementById('connMsg').textContent)&&/不花钱/.test(document.getElementById('connMsg').textContent)",5000),'测试本地连接成功（不要 Key）');
-  await ev("(()=>{document.getElementById('survivorRows').innerHTML='';document.getElementById('presetAI').click();document.getElementById('useLessons').checked=false;document.getElementById('newWorld').click();return true;})()");
+  await ev("(()=>{document.getElementById('survivorRows').innerHTML='';document.getElementById('presetAI').click();document.getElementById('useLessons').checked=false;document.getElementById('newWorld').click();if(document.getElementById('preflightDialog')?.open)document.getElementById('pf-go')?.click();return true;})()");
   await waitFor("/已新建：5 人/.test(document.getElementById('setupMsg').textContent)");
   await ev("document.getElementById('hour').click();true");
   ok(await waitFor("!document.getElementById('hour').disabled&&/第 1 小时|1 小时|01:/.test(document.getElementById('clock').textContent)||window.__calls.length>3",15000)&&await waitFor("!document.getElementById('hour').disabled",15000),'用本地模型跑 1 小时');

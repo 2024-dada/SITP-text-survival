@@ -63,7 +63,7 @@ try{
     return b.value==='https://api.moonshot.cn/v1'&&document.getElementById('baseUrl').value===main;})()`),'岛屿模型可独立选择 Kimi');
   console.log('## 开局：性格特长 → 角色设定 → 读规则');
   await ev("window.__missRule=true");
-  await ev(`(()=>{const $=id=>document.getElementById(id);$('provider').value='remote';$('baseUrl').value='https://example.invalid/v1';$('modelName').value='fake';$('apiKey').value='k';$('thinking').checked=false;$('creativeMode').checked=false;$('iOn').checked=true;$('stLives').value=2;$('stDays').value=1;$('stSeed').value=7;$('stPersona').value='谨慎，会打绳结。先找水源，不要冒险下海。';$('stReview').checked=true;$('stStart').click();})()`);
+  await ev(`(()=>{const $=id=>document.getElementById(id);$('provider').value='remote';$('baseUrl').value='https://example.invalid/v1';$('modelName').value='fake';$('apiKey').value='k';$('thinking').checked=false;$('creativeMode').checked=false;$('iOn').checked=true;$('stLives').value=2;$('stDays').value=1;$('stSeed').value=7;$('stPersona').value='谨慎，会打绳结。先找水源，不要冒险下海。';$('stReview').checked=true;$('stStart').click();const go=$('pf-go');if($('preflightDialog')?.open&&go)go.click();})()`);
   ok(await waitFor("StoryPage.state?.read.done===0 && /复述不完整/.test(document.getElementById('stStatus').textContent) && !window.__sys.length",5000),'漏读规则不会计入进度或提前行动');
   await ev("document.getElementById('stResume').click()");
   ok(await waitFor("StoryPage.state&&StoryPage.state.phase==='review'",120000),'第一条命结束后停在“等研究者审反思”');
