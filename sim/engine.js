@@ -662,7 +662,12 @@
         // v8.0.3：身上没有、脚边就有（岛上描述过的东西），先捡起来再吃，不用另说一句
         if (have < rule.per - 1e-9 && R.ITEMS[item].from && R.HARVEST[R.ITEMS[item].from]) {
           const rid = R.ITEMS[item].from, fr = R.HARVEST[rid], spot = harvestSpot(world, s, rid, fr.yield, w, h);
-          if (spot.err) return fail('进食', spot.err.startsWith('脚边没找到') ? '身上没有' + R.ITEMS[item].name + '，脚边也没有' : spot.err, STEP, R.MET.rest.value, { code: spot.code || 'resource', key: spot.key || 'not_here' });
+          if (spot.err) {
+            const msg = spot.err.startsWith('脚边没找到')
+              ? (have > 1e-4 ? `身上只剩${+have.toFixed(3)}${R.ITEMS[item].unit}${R.ITEMS[item].name}，不够一份（${rule.per}${R.ITEMS[item].unit}），脚边也没有` : '身上没有' + R.ITEMS[item].name + '，脚边也没有')
+              : spot.err;
+            return fail('进食', msg, STEP, R.MET.rest.value, { code: spot.code || 'resource', key: spot.key || 'not_here' });
+          }
           const rollKey = `pick:${s.id}:${s.decisions}`, roll = rng(world, rollKey);
           const mult = PX(world, 'harvest_success_mult', 1), cap = Body.capacity(s.body), p = Math.min(1, fr.success * mult) * cap;
           const pickRate = SR.rate({ base: fr.success, base_label: '基础成功率（规则表 ' + rid + '）', factors: [
@@ -683,7 +688,10 @@
           if (rid === 'R03') { const f = youngFrac(world, spot.site); pick.young = Array.from({ length: Math.round(pick.qty) }, (_, i) => rng(world, `young:${s.id}:${s.decisions}:${i}`) < f).filter(Boolean).length; }
           have += pick.qty;
         }
-        if (have < rule.per - 1e-9) return fail('进食', '身上没有' + R.ITEMS[item].name + '，脚边也没有', STEP, R.MET.rest.value, { code: 'material', key: 'item' });
+        if (have < rule.per - 1e-9) {
+          const msg = have > 1e-4 ? `身上只剩${+have.toFixed(3)}${R.ITEMS[item].unit}${R.ITEMS[item].name}，不够一份（${rule.per}${R.ITEMS[item].unit}），脚边也没有` : '身上没有' + R.ITEMS[item].name + '，脚边也没有';
+          return fail('进食', msg, STEP, R.MET.rest.value, { code: 'material', key: 'item' });
+        }
         const units = Math.max(1, Math.min(Math.floor(have / rule.per + 1e-9), Math.floor((Number(action.amount) || rule.per) / rule.per + 1e-9) || 1, 4));
         if (item === 'coconut') {
           const hard = hasHardTool(s);

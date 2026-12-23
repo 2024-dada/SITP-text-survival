@@ -137,12 +137,12 @@
         hint: (meta && meta.use) || (meta && meta.desc) || ''
       });
     }
-    if ((snap.water_L || 0) > 1e-9) {
+    if ((snap.water_L || 0) > 1e-4) {
       out.push({
         key: 'water:carry',
         rawKey: 'water_L',
         name: '随身容器水',
-        qty: `${+Number(snap.water_L).toFixed(2)}L`,
+        qty: `${fmtQty(snap.water_L)}L`,
         loc: `随身容器 · ${posStr}`,
         extra: '装在随身容器中，可直接饮用',
         hint: ''
@@ -152,8 +152,8 @@
       const x = snap.structures[i];
       const sp = x.pos ? `(${Math.round(x.pos[0])},${Math.round(x.pos[1])})` : posStr;
       const extra = [
-        x.effect === 'fire' ? `剩余燃料 ${+(x.fuel || 0).toFixed(2)}kg` : '',
-        x.effect === 'catch' ? `当前存水 ${+(x.water || 0).toFixed(2)}L` : '',
+        x.effect === 'fire' ? `剩余燃料 ${fmtQty(x.fuel || 0)}kg` : '',
+        x.effect === 'catch' ? `当前存水 ${fmtQty(x.water || 0)}L` : '',
         x.effect === 'trap' ? `暂存猎物 ${x.hold || 0} 份` : ''
       ].filter(Boolean).join('，');
       out.push({
