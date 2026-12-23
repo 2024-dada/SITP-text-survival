@@ -627,6 +627,7 @@
       }
     };
     const _reqTimer = setInterval(_tickLabel, 1000);
+    _tickLabel();
     try {
       const chatOpts = { fetch:async (url, init, owner = 'chat') => {
         if (preparing || freeChat) return prepareFetch(url, init);
@@ -2025,8 +2026,8 @@
       historyFree.push(turn,{role:'assistant',content:answer});
       bubble('user',turn.content);
       bubble('assistant',answer);
-      const autoFilled = (G.OloruaPack && typeof G.OloruaPack.applyReplyText === 'function')
-        ? G.OloruaPack.applyReplyText(answer, { closeAndScroll: false })
+      const autoFilled = (window.OloruaPack && typeof window.OloruaPack.applyReplyText === 'function')
+        ? window.OloruaPack.applyReplyText(answer, { closeAndScroll: false })
         : null;
       thought.value = '';
       plain('reply-status', (autoFilled ? `已自动将「${autoFilled.name || autoFilled.物品名称 || '参数草案'}」填入创造表单（关闭弹窗即可查看/检查） · ` : '') + (out && out._turnTokenText ? out._turnTokenText : ''));
