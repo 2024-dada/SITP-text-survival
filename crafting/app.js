@@ -2002,8 +2002,11 @@
       historyFree.push(turn,{role:'assistant',content:answer});
       bubble('user',turn.content);
       bubble('assistant',answer);
+      const autoFilled = (G.OloruaPack && typeof G.OloruaPack.applyReplyText === 'function')
+        ? G.OloruaPack.applyReplyText(answer, { closeAndScroll: false })
+        : null;
       thought.value = '';
-      plain('reply-status','');
+      plain('reply-status', autoFilled ? `已自动将「${autoFilled.name || autoFilled.物品名称 || '参数草案'}」填入创造表单（关闭弹窗即可查看/检查）。` : '');
     } catch (err) { plain('reply-status','发送失败，输入已保留。' + secretClean(err.message)); }
     finally {
       busy = false;

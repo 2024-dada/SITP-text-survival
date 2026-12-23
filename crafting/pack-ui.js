@@ -212,27 +212,33 @@
     };
   }
 
+  function applyReplyText(rawText, opts) {
+    const o = opts || {};
+    const j = extractJsonBlock(rawText || '');
+    if (!j || !(j.name || j.物品名称 || j.op || j.效果类型 || j.in || j.原料)) return null;
+    if (G.OloruaDedup && typeof G.OloruaDedup.applyDraftFields === 'function') {
+      G.OloruaDedup.applyDraftFields(j);
+      const hint = $('pack-progress-text');
+      if (hint) hint.textContent = `已自动将审查员参数（${j.name || j.物品名称 || '草案'}）填入下方创造区！`;
+      if (o.closeAndScroll) {
+        const studio = $('studio');
+        if (studio && studio.open && typeof studio.close === 'function') studio.close();
+        const target = $('dedup-step-2');
+        if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+      return j;
+    }
+    return null;
+  }
+
   function applyLatestReplyToForm() {
     const msgs = G.document.querySelectorAll('#messages article.assistant, #messages .bubble.assistant, #messages [data-role="assistant"], #messages > div');
-    let lastJson = null;
     for (let i = msgs.length - 1; i >= 0; i--) {
-      const j = extractJsonBlock(msgs[i].textContent || '');
-      if (j && (j.name || j.物品名称 || j.op || j.效果类型 || j.in || j.原料)) { lastJson = j; break; }
+      const applied = applyReplyText(msgs[i].textContent || '', { closeAndScroll: true });
+      if (applied) return true;
     }
     const hint = $('pack-progress-text');
-    if (!lastJson) {
-      if (hint) hint.textContent = '最新对话回复里没有找到可填入的 JSON 参数，先请审查员给出 JSON 参数再试。';
-      return false;
-    }
-    if (G.OloruaDedup && typeof G.OloruaDedup.applyDraftFields === 'function') {
-      G.OloruaDedup.applyDraftFields(lastJson);
-      if (hint) hint.textContent = '已将审查员回复里的参数一键填入下方创造区！';
-      const studio = $('studio');
-      if (studio && studio.open && typeof studio.close === 'function') studio.close();
-      const target = $('dedup-step-2');
-      if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      return true;
-    }
+    if (hint) hint.textContent = '最新对话回复里没有找到可填入的 JSON 参数，先请审查员给出 JSON 参数再试。';
     return false;
   }
 
@@ -329,7 +335,7 @@
     render();
   }
 
-  G.OloruaPack = { extractLocal, isNormalFailure, parseFile, applyLatestReplyToForm };
+  G.OloruaPack = { extractLocal, isNormalFailure, parseFile, applyReplyText, applyLatestReplyToForm };
   if (G.document) {
     if (G.document.readyState === 'loading') G.document.addEventListener('DOMContentLoaded', init);
     else init();
