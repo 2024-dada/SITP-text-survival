@@ -104,7 +104,7 @@
     const EF = G.SimEffects; if (!EF) return '（没有载入基表 sim/effects.js）';
     const nm = k => R.ITEMS[k] ? R.ITEMS[k].name : k, q = o => Object.entries(o || {}).map(([k, v]) => nm(k) + v).join('+');
     const NEED = { fire: '火边', sun: '白天晴', dry: '不下雨', daylight: '白天', shore: '海边', woods: '树林', camp: '营地', hearth: '火塘边', 'rack:dry': '晾晒架边', 'rack:smoke': '熏架边', rain: '正下雨', dawn: '清晨' };
-    const USE_TEXT = { fuel: '添柴续火', collect: '收笼/套子', fill: '装水进随身容器', rain_fill: '雨中接水装容器', drink_carried: '喝随身水', drink_catch: '喝集雨设施水', dry_clothes: '火边烘干衣服', soak: '下海降温', dry_wood: '降柴湿' };
+    const USE_TEXT = { fuel: '添柴续火', collect: '收笼/套子', fill: '装水进随身容器', rain_fill: '雨中接水装容器', drink_carried: '喝随身水', drink_catch: '喝集雨设施水', dry_clothes: '火边烘干衣服', soak: '下海降温', dry_wood: '降柴湿', dismantle: '拆回容器', pour_catch: '水倒进集雨设施', dew_catch: '露水挤进集雨设施' };
     const GROUP = [
       ['M', '【工具与加工 M】'], ['F', '【烹饪晒熏 F】'], ['S', '【设施与生火 S】'],
       ['U', '【使用与容器 U】'], ['G', '【采集 G】'], ['E', '【进食 E】'],
@@ -742,9 +742,25 @@
       if ((b.op === 'hunt' || (b.op === 'gather' && R.HARVEST[b.rid].shore)) && night && !b.night_ok) return { err: '天黑了看不清', code: 'condition', key: 'night' };
       const lackT = (b.tools || []).filter(t => !(amt(t) >= 1 - 1e-9 || (t === 'stone' && ['石刀', '石锤', '手斧'].some(x => amt(x) >= 1)) || (isRaw(t) && amt(t) > 1e-9) || near(x => x.name === t, 10) || built.includes(t))).map(itemLabel);
       if (lackT.length) return { err: '身上没有' + lackT.join('、'), code: 'tool', key: 'missing_tool' };
-      const lackC = Object.entries(b.in || {}).filter(([k, a]) => amt(k) < a * times - 1e-9).map(([k, a]) => `${itemLabel(k)}${+(a * times).toFixed(2)}${unit(k)}（身上有${+amt(k).toFixed(2)}）`);
+      const lackC = Object.entries(b.in || {}).filter(([k, a]) => {
+        const need = a * times;
+        if (amt(k) >= need - 1e-9) return false;
+        if (k === '纤维绳' && amt('纤维绳') + amt('vine') >= need - 1e-9) return false;
+        return true;
+      }).map(([k, a]) => `${itemLabel(k)}${+(a * times).toFixed(2)}${unit(k)}（身上有${+amt(k).toFixed(2)}${k === '纤维绳' && amt('vine') > 0 ? '，天然藤蔓' + +amt('vine').toFixed(2) : ''}）`);
       if (lackC.length) return { err: '材料不够，需要' + lackC.join('、'), code: 'material', key: 'missing_material' };
-      const useIn = () => { for (const [k, a] of Object.entries(b.in || {})) take(k, a * times); };
+      const useIn = () => {
+        for (const [k, a] of Object.entries(b.in || {})) {
+          const need = a * times;
+          if (k === '纤维绳' && amt(k) < need - 1e-9 && amt('vine') >= need - amt(k) - 1e-9) {
+            const haveRope = amt(k);
+            const useVine = need - haveRope;
+            if (haveRope > 0) take(k, haveRope);
+            take('vine', useVine);
+            st.altIn = st.altIn || []; st.altIn.push({ from: k, to: 'vine', qty: useVine });
+          } else take(k, need);
+        }
+      };
       if (b.op === 'make') {
         // 12-17 修：劈椰壳要用掉椰果时，先用老椰；身上只有嫩椰就按嫩椰的水和肉算（日记里嫩椰被当成老椰，只喝到 0.12 L）
         const outs = Object.fromEntries(Object.entries(b.out).map(([k, a]) => [k, a * times]));
@@ -877,6 +893,43 @@
           SR.state(step, 'body', '身体', 'wetness', '湿润度', s.body.wetness, 1, '0–1', '下海全身湿透');
           SR.ev(step, 'soak', {});
           return { st, step, bit: '下海泡了一会儿，全身湿透，凉快了', commit: useIn };
+        }
+        if (b.kind === 'dismantle') {
+          const recLeft = x => Number.isFinite(x.reclaim_left) ? x.reclaim_left : (EF.STRUCTS[x.name] && EF.STRUCTS[x.name].reclaim ? EF.STRUCTS[x.name].reclaim.total : 0);
+          const recItem = x => x.reclaim || (EF.STRUCTS[x.name] && EF.STRUCTS[x.name].reclaim && EF.STRUCTS[x.name].reclaim.item) || '';
+          const cc = near(x => x.effect === 'catch' && recLeft(x) > 0 && recItem(x), 10);
+          if (!cc) return { err: '身边 10 米内没有可拆回容器的集雨设施', code: 'condition', key: 'no_dismantle' };
+          const item = recItem(cc), left = recLeft(cc);
+          st.struct = cc.id; st.reclaimItem = item;
+          addIn();
+          SR.produce(step, item, itemLabel(item), 1, unit(item), `从${cc.name}拆回`);
+          SR.state(step, 'structure', cc.name, 'reclaim_left', '剩余组件', left, left - 1, '个', left - 1 <= 0 ? '已全部拆除' : '接水面积与容量已按比例下调');
+          SR.ev(step, 'dismantle', { name: cc.name, item });
+          return { st, step, bit: `从${cc.name}拆回了 1 个${itemLabel(item)}${left - 1 <= 0 ? '（该设施已拆除）' : '（设施接水能力已下调）'}`, commit: () => { useIn(); give(item, 1); } };
+        }
+        if (b.kind === 'pour_catch') {
+          if (carried < 0.01) return { err: '随身容器里没有水可倒', code: 'resource', key: 'empty' };
+          const cc = near(x => x.effect === 'catch' && (x.cap_L || 0) - (x.water || 0) > 0.01, 10);
+          if (!cc) return { err: '身边 10 米内没有未满的集雨设施', code: 'condition', key: 'no_catch' };
+          const space = Math.max(0, (cc.cap_L || 0) - (cc.water || 0));
+          st.struct = cc.id; st.L = Math.min(carried, space);
+          addIn();
+          SR.consume(step, 'water', '随身水', st.L, 'L', `倒入${cc.name}`);
+          SR.state(step, 'inventory', '随身容器', 'water_L', '随身水量', carried, carried - st.L, 'L');
+          SR.state(step, 'water_collector', cc.name, 'water', '存水', cc.water || 0, (cc.water || 0) + st.L, 'L');
+          SR.ev(step, 'pour_catch', { name: cc.name, L: st.L });
+          return { st, step, bit: `把约${st.L.toFixed(2)}升随身水倒进了${cc.name}`, commit: () => { useIn(); carried -= st.L; } };
+        }
+        if (b.kind === 'dew_catch') {
+          const cc = near(x => x.effect === 'catch' && (x.cap_L || 0) - (x.water || 0) > 0.01, 10);
+          if (!cc) return { err: '身边 10 米内没有未满的集雨设施', code: 'condition', key: 'no_catch' };
+          const space = Math.max(0, (cc.cap_L || 0) - (cc.water || 0));
+          st.struct = cc.id; st.L = Math.min(space, (b.L || 0.15) * times * vrF('dw' + i, '挤出的露水'));
+          addIn();
+          SR.produce(step, 'water', '露水', st.L, 'L', `挤入${cc.name}`);
+          SR.state(step, 'water_collector', cc.name, 'water', '存水', cc.water || 0, (cc.water || 0) + st.L, 'L');
+          SR.ev(step, 'dew_catch', { name: cc.name, L: st.L });
+          return { st, step, bit: `清晨吸取叶上露水挤入${cc.name}，约${st.L.toFixed(2)}升`, commit: useIn };
         }
       }
       if (b.op === 'gather') {
@@ -1101,12 +1154,22 @@
   function applyBases(world, s, steps, Body, pos) {
     const EF = G.SimEffects, I = world.island;
     const isRaw = k => !!R.ITEMS[k];
+    const amt = k => isRaw(k) ? (s.inventory[k] || 0) : ((s.crafted && s.crafted[k]) || 0);
     const take = (k, a) => { if (isRaw(k)) s.inventory[k] = Math.max(0, (s.inventory[k] || 0) - a); else { s.crafted[k] = Math.max(0, (s.crafted[k] || 0) - a); if (s.crafted[k] < 1e-9) delete s.crafted[k]; } };
     const give = (k, a) => { if (isRaw(k)) s.inventory[k] = (s.inventory[k] || 0) + a; else s.crafted[k] = (s.crafted[k] || 0) + a; };
     const drink = L => { if (L > 0) { Body.drink(s.body, L); s.stats.drunk_L += L; } };
     for (const st of steps) {
       const b = EF.BY_ID[st.id]; if (!b) continue;
-      for (const [k, a] of Object.entries(b.in || {})) take(k, a * st.times);
+      if (Array.isArray(st.altIn) && st.altIn.length) {
+        const altMap = Object.fromEntries(st.altIn.map(x => [x.from, x]));
+        for (const [k, a] of Object.entries(b.in || {})) {
+          const need = a * st.times, alt = altMap[k];
+          if (alt) { const have = amt(k); if (have > 0) take(k, Math.min(have, need)); take(alt.to, alt.qty); }
+          else take(k, need);
+        }
+      } else {
+        for (const [k, a] of Object.entries(b.in || {})) take(k, a * st.times);
+      }
       if (b.op === 'make') {
         for (const [k, a] of Object.entries(st.out || Object.fromEntries(Object.entries(b.out).map(([k2, a2]) => [k2, a2 * st.times])))) give(k, a);
         if (st.youngUsed) s.coconut_young = Math.max(0, (s.coconut_young || 0) - st.youngUsed);
@@ -1120,7 +1183,7 @@
         if (S.effect === 'hearth') x.effect = 'hearth';
         if (S.effect === 'trap') Object.assign(x, { effect: 'trap', rid: S.rid, site: st.site, hold: 0, p_h: Math.min(S.p_h || 0, 0.15), hold_max: Math.min(S.hold_max || H('trap_hold_max'), 6) });
         if (S.sleep_bonus) x.sleep_bonus = Math.min(S.sleep_bonus, 0.3);
-        if (S.effect === 'catch') Object.assign(x, { effect: 'catch', area_m2: S.area_m2, cap_L: S.cap_L, leak_h: S.leak_h || 0, water: 0 });
+        if (S.effect === 'catch') Object.assign(x, { effect: 'catch', area_m2: S.area_m2, cap_L: S.cap_L, leak_h: S.leak_h || 0, water: 0, ...(S.reclaim ? { reclaim: S.reclaim.item, reclaim_left: S.reclaim.total, reclaim_total: S.reclaim.total } : {}) });
         if (S.rack) x.rack = S.rack;
         world.structures.push(x);
       } else if (b.op === 'use') {
@@ -1143,6 +1206,36 @@
         else if (b.kind === 'dry_clothes') s.body.wetness = Math.max(0, (Number.isFinite(s.body.wetness) ? s.body.wetness : 0) - (Number.isFinite(st.dry) && st.dry > 0 ? st.dry : 0));
         else if (b.kind === 'soak') s.body.wetness = 1;
         else if (b.kind === 'dry_wood') { s.wood_wet = Math.max(0, (Number.isFinite(s.wood_wet) ? s.wood_wet : 0) - (Number.isFinite(st.dry) && st.dry > 0 ? st.dry : 0)); if (!(s.wood_wet > 1e-6)) delete s.wood_wet; }
+        else if (b.kind === 'dismantle') {
+          const idx = (world.structures || []).findIndex(x => x.id === st.struct); if (idx < 0) continue;
+          const c = world.structures[idx], def = EF.STRUCTS[c.name];
+          const total = Number.isFinite(c.reclaim_total) ? c.reclaim_total : (def && def.reclaim ? def.reclaim.total : 0);
+          const left = Number.isFinite(c.reclaim_left) ? c.reclaim_left : total;
+          const item = c.reclaim || (def && def.reclaim && def.reclaim.item);
+          if (!item || left <= 0) continue;
+          const next = left - 1;
+          give(item, 1);
+          if (next <= 0) world.structures.splice(idx, 1);
+          else {
+            const ratio = next / left;
+            c.reclaim_total = total; c.reclaim_left = next;
+            c.area_m2 = +((c.area_m2 || 0) * ratio).toFixed(4);
+            c.cap_L = +((c.cap_L || 0) * ratio).toFixed(4);
+            c.water = Math.min(c.water || 0, c.cap_L);
+          }
+        }
+        else if (b.kind === 'pour_catch') {
+          const c = (world.structures || []).find(x => x.id === st.struct); if (!c) continue;
+          const space = Math.max(0, (c.cap_L || 0) - (c.water || 0));
+          const L = Math.min(Number.isFinite(st.L) && st.L > 0 ? st.L : 0, Math.max(0, s.water_L || 0), space);
+          if (L > 0) { s.water_L = Math.max(0, (s.water_L || 0) - L); c.water = Math.min(c.cap_L || 0, (c.water || 0) + L); }
+        }
+        else if (b.kind === 'dew_catch') {
+          const c = (world.structures || []).find(x => x.id === st.struct); if (!c) continue;
+          const space = Math.max(0, (c.cap_L || 0) - (c.water || 0));
+          const L = Math.min(Number.isFinite(st.L) && st.L > 0 ? st.L : 0, space);
+          if (L > 0) c.water = Math.min(c.cap_L || 0, (c.water || 0) + L);
+        }
       } else if (b.op === 'hunt') {
         const A = st.trapped ? EF.TRAPPED_GOAT : EF.ANIMALS[b.rid], site = I.sites.find(x => x.id === st.site), pool = site && site.pools.find(a => a.resource === b.rid);
         if (st.trapped && !(world.goat_trap && world.goat_trap.id === st.trapped)) continue;   // 宰之前羊已经挣脱跑了

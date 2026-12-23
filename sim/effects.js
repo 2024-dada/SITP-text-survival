@@ -59,7 +59,7 @@
     贝类石围: { effect: 'trap', rid: 'R06', p_h: 0.06, hold_max: 3, note: '在礁岸垒小石圈，退潮时圈里留下的贝（模拟设定）' },
     石砌鱼梁: { effect: 'trap', rid: 'R05', p_h: 0.10, hold_max: 6, note: '退潮时困住鱼的石墙，太平洋岛屿传统做法；进货率无本岛资料' },
     晾晒架: { rack: 'dry' }, 熏架: { rack: 'smoke' },
-    椰壳集雨阵: { effect: 'catch', area_m2: 0.06, cap_L: 0.6, note: '2 个椰壳碗摆开，接雨面约 0.06 m²；1 mm 雨落在 1 m² 上是 1 L（劈 1 个老椰即够）' },
+    椰壳集雨阵: { effect: 'catch', area_m2: 0.06, cap_L: 0.6, reclaim: { item: '椰壳碗', total: 2 }, note: '2 个椰壳碗摆开，接雨面约 0.06 m²；1 mm 雨落在 1 m² 上是 1 L（劈 1 个老椰即够）；支持拆回椰壳碗' },
     树叶集雨坑: { effect: 'catch', area_m2: 1.5, cap_L: 2, leak_h: 0.03, note: '挖浅坑铺几层大叶子、四周用枯枝撑起斜叶面导雨，约 1.5 m² 接雨、存 2 L，叶缝每小时渗掉约 3%（模拟设定）' },
     叶片集雨槽: { effect: 'catch', area_m2: 1.0, cap_L: 0.6, note: '叶子搭成斜槽把雨导进椰壳水罐，接雨面约 1 m²，装满 0.6 L' },
     大叶集雨坑: { effect: 'catch', area_m2: 2.0, cap_L: 3.0, note: '沙坑里铺多层大叶和纤维，接雨约 2 m²，存 3 L；会渗漏，每小时少 5%' , leak_h: 0.05 },
@@ -1277,6 +1277,15 @@
   add("M147", "make", "打磨大贝壳碗", { in: { large_shell: 1 }, out: { "大贝壳碗": 1 }, tools: ["stone"], hours: 0.5, met: 2, success: 0.85, note: "用石块略磨大贝壳边缘做成小容器（约 0.25 L）；模拟设定。" });
   add("S49", "build", "挖并涂抹泥衬集雨坑", { hours: 2.0, met: 3.5, success: 0.8, injury: 0.01, in: { clay: 2, fiber: 0.5 }, out: {}, tools: [], needs: ["woods"], struct: "泥衬集雨坑", note: "黏土衬底减少渗漏至约 1%/h，存 2.5 L；未模拟水质风险（模拟设定）。" });
   add("W10", "water", "在内陆林地低洼处挖浅渗水坑", { needs: ["woods"], hours: 1.5, met: 3.5, success: 0.4, L: 0.2, note: "仅雨后或湿润林地低洼处可尝试，低产不稳定且未过滤（致病风险暂属身体组边界，仅提示风险），模拟设定，不可无限刷水。" });
+
+  // 2026-12-23（sim-rules-2.9.0，组长拍板）：单碗接雨器、通用拆返、随身水/露水定向转入集雨设施（均标模拟设定）
+  Object.assign(STRUCTS, {
+    "单碗接雨器": { effect: "catch", area_m2: 0.08, cap_L: 0.25, leak_h: 0.01, reclaim: { item: "椰壳碗", total: 1 }, note: "单椰壳碗入门级摆地接雨设施；小承接面、低容量，建造成功不直接产水，后续沿用既有降雨/catch 结算；支持拆回椰壳碗（模拟设定）。" }
+  });
+  add("S50", "build", "摆单碗接雨器", { hours: 0.25, met: 1.5, success: 0.95, injury: 0, in: { "椰壳碗": 1 }, out: {}, tools: [], needs: [], struct: "单碗接雨器", note: "1 个椰壳碗摆在平缓地面接雨（0.08 m²、0.25 L、渗漏约 1%/h）；建造不直接产水（模拟设定）。" });
+  add("U35", "use", "从集雨设施拆回容器", { hours: 0.25, met: 1.5, success: 0.95, injury: 0, in: {}, out: {}, tools: [], needs: [], kind: "dismantle", note: "从身边 10m 内可拆的集雨设施取回 1 个容器（如椰壳碗），同步降低设施面积/容量，拆光移除；不能无限刷碗（模拟设定）。" });
+  add("U36", "use", "把随身水倒进集雨设施", { hours: 0.25, met: 1.2, success: 0.95, injury: 0, in: {}, out: {}, tools: [], needs: [], kind: "pour_catch", note: "把随身容器里的水等量转入身边 10m 内未满的集雨设施，不凭空产水（模拟设定）。" });
+  add("W11", "use", "吸露水挤进集雨设施", { hours: 0.5, met: 1.8, success: 0.85, injury: 0, in: {}, out: {}, tools: [], needs: ["dawn"], kind: "dew_catch", L: 0.15, note: "清晨把叶上露水吸取后挤入身边 10m 内未满的集雨设施（受设施剩余容量限制，模拟设定）。" });
 
   const BY_ID = Object.fromEntries(B.map(b => [b.id, b]));
   G.SimEffects = { ITEMS, STRUCTS, ANIMALS, TRAPPED_GOAT, BASES: B, BY_ID, version: 'basis-2', count: B.length };

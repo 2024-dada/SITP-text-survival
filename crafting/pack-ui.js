@@ -9,13 +9,74 @@
   const LS_KEY = 'olorua.crafting.pack.v1';
   const $ = id => G.document && G.document.getElementById(id);
 
-  let state = { fileName: '', summary: '', items: [], activeId: '' };
+  let state = { fileName: '', summary: '', rulesTag: '', runId: '', items: [], activeId: '' };
+  let undoStack = [];
+  let catalogSnap = null;
   try {
     const saved = JSON.parse(G.localStorage.getItem(LS_KEY) || 'null');
     if (saved && Array.isArray(saved.items)) {
-      state = { fileName: String(saved.fileName || ''), summary: String(saved.summary || ''), activeId: String(saved.activeId || ''), items: saved.items.filter(x => x && typeof x === 'object' && x.name) };
+      state = {
+        fileName: String(saved.fileName || ''),
+        summary: String(saved.summary || ''),
+        rulesTag: String(saved.rulesTag || ''),
+        runId: String(saved.runId || ''),
+        activeId: String(saved.activeId || ''),
+        items: saved.items.filter(x => x && typeof x === 'object' && x.name).map(normItem)
+      };
     }
   } catch (_) {}
+
+  const CAT_LABEL = { new_item: '新物品/设施', mechanic: '通用机制', bug: 'Bug/误判', drop: '排除/暂缓' };
+  const DEC_LABEL = { pending: '待审', approved: '同意做', hold: '暂缓', rejected: '拒绝' };
+
+  function normItem(x, idx) {
+    const cat = ['new_item', 'mechanic', 'bug', 'drop'].includes(x.category) ? x.category : 'new_item';
+    const dec = ['pending', 'approved', 'hold', 'rejected'].includes(x.decision) ? x.decision : 'pending';
+    return {
+      id: String(x.id || ('pk-' + ((idx || 0) + 1))),
+      name: String(x.name || '').trim().slice(0, 60),
+      category: cat,
+      decision: dec,
+      userNote: String(x.userNote || '').slice(0, 300),
+      op: String(x.op || 'make'),
+      kind: String(x.kind || 'tool'),
+      reason: String(x.reason || '').slice(0, 500),
+      source: String(x.source || '').slice(0, 120),
+      suggestion: String(x.suggestion || '').slice(0, 500),
+      needsVersionBump: typeof x.needsVersionBump === 'boolean' ? x.needsVersionBump : (cat === 'new_item' || cat === 'mechanic'),
+      fields: x.fields && typeof x.fields === 'object' ? x.fields : null,
+      done: !!x.done
+    };
+  }
+
+  function pushUndo() {
+    undoStack.push(JSON.stringify(state));
+    if (undoStack.length > 10) undoStack.shift();
+  }
+
+  async function loadCatalogSummary() {
+    if (catalogSnap !== null) return catalogSnap;
+    try {
+      const r = await fetch('shared/catalog.json', { cache: 'no-cache' });
+      if (!r.ok) throw Error('HTTP ' + r.status);
+      const c = await r.json();
+      const items = Object.keys(c.items || {});
+      const structs = Object.keys(c.structs || {});
+      const bases = (c.bases || []).map(b => `${b.id}:${b.name}`);
+      catalogSnap = {
+        rules_version: (c.rules && c.rules.version) || (G.SimRules && G.SimRules.version) || '',
+        item_count: items.length,
+        struct_count: structs.length,
+        base_count: bases.length,
+        structs,
+        items_sample: items,
+        bases_list: bases.join('；')
+      };
+    } catch (_) {
+      catalogSnap = { rules_version: (G.SimRules && G.SimRules.version) || '', error: '无法读取 shared/catalog.json' };
+    }
+    return catalogSnap;
+  }
 
   const save = () => { try { G.localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch (_) {} };
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -31,7 +92,19 @@
 #pack-flow .pack-item.done .pack-ck{background:#2d9d78;border-color:#2d9d78;color:#fff}
 #pack-flow .pack-active{margin-top:10px;padding:12px;border:1px solid rgba(127,209,168,.45);border-radius:10px;background:rgba(45,157,120,.08)}
 #pack-flow .pack-active h4{margin:0 0 6px}
-#pack-flow .pack-meta{font-size:.82rem;opacity:.82;line-height:1.55;margin:4px 0}`;
+#pack-flow .pack-meta{font-size:.82rem;opacity:.82;line-height:1.55;margin:4px 0}
+#pack-flow .pk-badge{display:inline-block;font-size:.7rem;padding:1px 6px;border-radius:999px;margin-right:4px;font-weight:600}
+#pack-flow .pk-cat-new_item{background:rgba(45,157,120,.22);color:#7fd1a8}
+#pack-flow .pk-cat-mechanic{background:rgba(51,140,237,.22);color:#8ac2ff}
+#pack-flow .pk-cat-bug{background:rgba(223,130,105,.24);color:#ffb09c}
+#pack-flow .pk-cat-drop{background:rgba(150,150,150,.22);color:inherit;opacity:.75}
+#pack-flow .pk-dec-approved{background:rgba(45,157,120,.28);color:#b7f0d3}
+#pack-flow .pk-dec-hold{background:rgba(214,171,101,.25);color:#f2d18c}
+#pack-flow .pk-dec-rejected{background:rgba(180,60,60,.25);color:#ffa8a8}
+#pack-flow .pack-toolbar{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 6px;align-items:center}
+#pack-flow .pk-dec-bar{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+#pack-flow .pk-dec-bar button.on{outline:2px solid var(--acc,#2d9d78);font-weight:700}
+#pack-flow .pk-note{width:100%;box-sizing:border-box;margin-top:4px;font-size:.84rem}`;
 
   function setProgress(pct, label) {
     const bar = $('pack-bar'), txt = $('pack-progress-text');
@@ -70,16 +143,19 @@
       const clean = String(name || '').trim().slice(0, 40);
       if (!clean || seen.has(clean)) return;
       seen.add(clean);
-      items.push({
+      items.push(normItem({
         id: 'pk-' + (items.length + 1),
         name: clean,
+        category: meta.category || 'new_item',
+        decision: 'pending',
         op: meta.op || 'make',
         kind: meta.kind || 'tool',
-        reason: String(meta.reason || '').slice(0, 260),
+        reason: String(meta.reason || '').slice(0, 400),
         source: meta.source || '',
+        suggestion: meta.suggestion || '',
         fields: meta.fields || null,
         done: false
-      });
+      }, items.length));
     };
 
     const jRecs = (pack && pack.judge_monitor && Array.isArray(pack.judge_monitor.records)) ? pack.judge_monitor.records : [];
@@ -141,14 +217,39 @@
   function render() {
     const listEl = $('pack-list'), activeEl = $('pack-active'), sumEl = $('pack-summary');
     if (!listEl) return;
+    const approvedCnt = state.items.filter(x => x.decision === 'approved').length;
     if (sumEl) {
       const doneCnt = state.items.filter(x => x.done).length;
       sumEl.textContent = state.fileName
-        ? `当前数据包：${state.fileName}　|　初筛出 ${state.items.length} 项候选（已完成 ${doneCnt} 项）${state.summary ? '　·　' + state.summary : ''}　·　注意：本地规则仅做粗筛，可能含裁判翻译/姿态记录；要精准挑出真正缺的新物品，请点「请审查员深度分析（会调用模型）」。`
-        : '还没有导入行为包。去「生存日记」页面最底部点“一键导出本局行为包 JSON”，再在这里上传解析。';
+        ? `当前数据包：${state.fileName}　|　共 ${state.items.length} 项（已同意 ${approvedCnt} / 已完成 ${doneCnt}）${state.summary ? '　·　' + state.summary : ''}`
+        : '还没有导入行为包。去「生存日记」页面最底部点“导出行为包 JSON”，再在这里上传解析。';
+    }
+    let toolbar = $('pack-export-bar');
+    if (!toolbar && listEl.parentElement) {
+      toolbar = G.document.createElement('div');
+      toolbar.id = 'pack-export-bar';
+      toolbar.className = 'pack-toolbar';
+      listEl.parentElement.insertBefore(toolbar, listEl);
+    }
+    if (toolbar) {
+      toolbar.hidden = !state.items.length;
+      toolbar.innerHTML = state.items.length ? `
+        <button type="button" class="primary" id="pk-export-json">导出维护工单包 JSON（${approvedCnt} 项已同意）</button>
+        <button type="button" id="pk-export-md">导出 Markdown 摘要</button>
+        <button type="button" id="pk-undo-btn"${undoStack.length ? '' : ' disabled'}>撤销上次修改</button>
+        <button type="button" id="pk-chat-edit-btn">找审查员继续讨论/直接改清单</button>
+      ` : '';
+      const ej = $('pk-export-json'), em = $('pk-export-md'), ub = $('pk-undo-btn'), cb = $('pk-chat-edit-btn');
+      if (ej) ej.onclick = () => exportMaintenancePack('json');
+      if (em) em.onclick = () => exportMaintenancePack('md');
+      if (ub) ub.onclick = () => {
+        if (!undoStack.length) return;
+        try { state = JSON.parse(undoStack.pop()); save(); render(); setProgress(100, '已撤销上一次清单修改。'); } catch (_) {}
+      };
+      if (cb) cb.onclick = () => openTriageChat(false);
     }
     listEl.textContent = '';
-    if (!state.items.length) return;
+    if (!state.items.length) { if (activeEl) activeEl.hidden = true; return; }
 
     for (const it of state.items) {
       const btn = G.document.createElement('button');
@@ -156,10 +257,10 @@
       btn.className = 'pack-item' + (it.done ? ' done' : '') + (state.activeId === it.id ? ' active' : '');
       const ck = G.document.createElement('span');
       ck.className = 'pack-ck';
-      ck.textContent = it.done ? '✓' : '';
+      ck.textContent = it.done ? '✓' : (it.decision === 'approved' ? '●' : '');
       const body = G.document.createElement('div');
       const nm = G.document.createElement('div');
-      nm.innerHTML = `<b>${esc(it.name)}</b> <small style="opacity:.75">[${esc(it.op)} / ${esc(it.kind)}]</small>`;
+      nm.innerHTML = `<span class="pk-badge pk-cat-${esc(it.category)}">${esc(CAT_LABEL[it.category] || it.category)}</span><span class="pk-badge pk-dec-${esc(it.decision)}">${esc(DEC_LABEL[it.decision] || it.decision)}</span><b>${esc(it.name)}</b>`;
       const sr = G.document.createElement('div');
       sr.className = 'pack-meta';
       sr.textContent = it.source || '';
@@ -178,16 +279,31 @@
     if (!cur) { activeEl.hidden = true; return; }
     activeEl.hidden = false;
     activeEl.innerHTML = `
-      <h4>当前处理：${esc(cur.name)} ${cur.done ? '<span style="color:#2d9d78">（✓ 已导出）</span>' : ''}</h4>
-      <div class="pack-meta">${esc(cur.source)}｜类型：${esc(cur.op)} / ${esc(cur.kind)}</div>
+      <h4><span class="pk-badge pk-cat-${esc(cur.category)}">${esc(CAT_LABEL[cur.category])}</span> ${esc(cur.name)} ${cur.done ? '<span style="color:#2d9d78">（✓ 已导出）</span>' : ''}</h4>
+      <div class="pack-meta">${esc(cur.source)}｜建议类型：${esc(cur.op)} / ${esc(cur.kind)}｜${cur.needsVersionBump ? '建议升规则版本号' : '无需升规则版本号'}</div>
       <div class="pack-meta">${esc(cur.reason)}</div>
+      ${cur.suggestion ? `<div class="pack-meta"><b>建议改法：</b>${esc(cur.suggestion)}</div>` : ''}
+      <div class="pk-dec-bar" role="group" aria-label="人工拍板">
+        <button type="button" data-dec="approved" class="${cur.decision === 'approved' ? 'on' : ''}">✓ 同意做</button>
+        <button type="button" data-dec="hold" class="${cur.decision === 'hold' ? 'on' : ''}">⏸ 暂缓</button>
+        <button type="button" data-dec="rejected" class="${cur.decision === 'rejected' ? 'on' : ''}">✕ 拒绝</button>
+      </div>
+      <textarea class="pk-note" id="pk-user-note" rows="2" placeholder="可选：写一句你的批注或修改要求…"></textarea>
       <div class="button-row" style="margin-top:8px">
         <button type="button" class="primary" id="pack-fill-btn">填入下方创造区</button>
-        <button type="button" id="pack-discuss-btn">请审查员讨论并拟参数</button>
-        <button type="button" id="pack-apply-reply-btn">应用审查员最新回复参数</button>
+        <button type="button" id="pack-discuss-btn">让审查员讨论/直接改这条</button>
+        <button type="button" id="pack-apply-reply-btn">应用审查员最新回复</button>
         <button type="button" id="pack-toggle-done-btn">${cur.done ? '取消打勾' : '标记为已导出 ✓'}</button>
       </div>`;
 
+    const noteEl = $('pk-user-note');
+    if (noteEl) {
+      noteEl.value = cur.userNote || '';
+      noteEl.addEventListener('input', () => { cur.userNote = noteEl.value.slice(0, 300); save(); });
+    }
+    activeEl.querySelectorAll('[data-dec]').forEach(b => {
+      b.onclick = () => { cur.decision = b.dataset.dec; save(); render(); };
+    });
     $('pack-fill-btn').onclick = () => {
       const f = Object.assign({ name: cur.name, op: cur.op, kind: cur.kind, note: String(cur.reason || '').slice(0, 120) + '（模拟设定）' }, cur.fields || {});
       if (G.OloruaDedup && typeof G.OloruaDedup.applyDraftFields === 'function') {
@@ -196,15 +312,10 @@
       const target = $('dedup-step-2');
       if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
     };
-    $('pack-discuss-btn').onclick = () => {
-      const studio = $('studio'), thought = $('thought');
-      if (studio && !studio.open && typeof studio.showModal === 'function') studio.showModal();
-      if (thought) {
-        thought.value = `我想处理生存日志行为包里的待补缺项「${cur.name}」：\n来源：${cur.source}\n说明：${cur.reason}\n请先用大白话和我讨论它该怎么设计，如果你觉得可以补进主站，请在回复末尾附上一个 \`\`\`json 代码块（包含 name/kind/unit/op/in/out/tools/needs/hours/met/success/injury/note 字段，不要自创公式），方便我一键填入创造表单。`;
-        thought.focus();
-      }
+    $('pack-discuss-btn').onclick = () => openTriageChat(false, cur);
+    $('pack-apply-reply-btn').onclick = () => {
+      if (!applyLatestPatch()) applyLatestReplyToForm();
     };
-    $('pack-apply-reply-btn').onclick = applyLatestReplyToForm;
     $('pack-toggle-done-btn').onclick = () => {
       cur.done = !cur.done;
       save();
@@ -263,9 +374,12 @@
     state = {
       fileName: file.name,
       summary: `来源 ${pack.run_id || '未知'} / ${pack.rules_tag || '未知规则'}`,
+      rulesTag: String(pack.rules_tag || ''),
+      runId: String(pack.run_id || ''),
       items,
       activeId: items[0] ? items[0].id : ''
     };
+    undoStack = [];
     save();
     render();
     setProgress(100, items.length
@@ -273,10 +387,153 @@
       : '4/4 解析完成：未发现明显的系统缺口（可能多为正常失败或本局记录较短）。也可点“请审查员深度分析”。');
   }
 
+  function applyPatchObject(j) {
+    if (!j || typeof j !== 'object') return null;
+    if (!Array.isArray(j.replace) && !Array.isArray(j.add) && !Array.isArray(j.update) && !Array.isArray(j.remove)) return null;
+    pushUndo();
+    let changed = 0;
+    if (Array.isArray(j.replace)) {
+      state.items = j.replace.map((x, idx) => normItem(x, idx));
+      state.activeId = state.items[0] ? state.items[0].id : '';
+      changed = state.items.length;
+    } else {
+      if (Array.isArray(j.remove)) {
+        const rm = new Set(j.remove.map(String));
+        const before = state.items.length;
+        state.items = state.items.filter(x => !rm.has(x.id) && !rm.has(x.name));
+        changed += before - state.items.length;
+      }
+      if (Array.isArray(j.update)) {
+        for (const u of j.update) {
+          if (!u || typeof u !== 'object') continue;
+          const idx = state.items.findIndex(x => (u.id && x.id === u.id) || (u.name && x.name === u.name));
+          if (idx >= 0) {
+            state.items[idx] = normItem({ ...state.items[idx], ...u }, idx);
+            changed++;
+          }
+        }
+      }
+      if (Array.isArray(j.add)) {
+        for (const a of j.add) {
+          if (!a || typeof a !== 'object' || !a.name) continue;
+          const id = a.id || ('pk-' + (state.items.length + 1 + Math.floor(Math.random() * 900)));
+          state.items.push(normItem({ ...a, id }, state.items.length));
+          changed++;
+        }
+      }
+      if (!state.items.some(x => x.id === state.activeId)) state.activeId = state.items[0] ? state.items[0].id : '';
+    }
+    save();
+    render();
+    setProgress(100, `已应用审查员修改（共变动 ${changed} 项；不满意可继续聊或点“撤销上次修改”）。`);
+    return { changed };
+  }
+
+  function applyLatestPatch() {
+    const msgs = G.document.querySelectorAll('#messages article.assistant, #messages .bubble.assistant, #messages [data-role="assistant"], #messages > div');
+    for (let i = msgs.length - 1; i >= 0; i--) {
+      const j = extractJsonBlock(msgs[i].textContent || '');
+      if (j && (Array.isArray(j.replace) || Array.isArray(j.add) || Array.isArray(j.update) || Array.isArray(j.remove))) {
+        return applyPatchObject(j);
+      }
+    }
+    return null;
+  }
+
+  function buildMaintenancePack() {
+    const approved = state.items.filter(x => x.decision === 'approved');
+    const grouped = {
+      bugs: approved.filter(x => x.category === 'bug'),
+      mechanics: approved.filter(x => x.category === 'mechanic'),
+      new_items: approved.filter(x => x.category === 'new_item'),
+      dropped_notes: approved.filter(x => x.category === 'drop')
+    };
+    const needBump = approved.some(x => x.needsVersionBump);
+    return {
+      schema: 'olorua-maintenance-pack-1',
+      exported_at: new Date().toISOString(),
+      source_file: state.fileName || '',
+      run_id: state.runId || '',
+      source_rules_tag: state.rulesTag || '',
+      current_rules_version: (G.SimRules && G.SimRules.version) || '',
+      bump_rules_recommended: needBump,
+      guide_for_maintainer: [
+        '这是一份已经由人类审核拍板（decision=approved）的 Olorua 维护工单包，分为 bugs / mechanics / new_items 三块。',
+        '请按模块严格落地：new_items 加进 sim/effects.js 并运行 node tools/build-catalog.cjs；mechanics 改通用引擎/裁判逻辑不硬造冗余配方；bugs 修复根因并补验证。',
+        '只要包含 new_items 或 mechanics，必须升规则版本号（sim-rules-x.y.z），新旧跑局不能混训，并同步改动记录、AI快速交接、readme、PROJECT_CONTEXT。'
+      ].join('\n'),
+      summary: {
+        total_approved: approved.length,
+        bugs: grouped.bugs.length,
+        mechanics: grouped.mechanics.length,
+        new_items: grouped.new_items.length
+      },
+      ...grouped
+    };
+  }
+
+  function exportMaintenancePack(fmt) {
+    const pack = buildMaintenancePack();
+    const date = new Date().toISOString().slice(0, 10);
+    if (!pack.summary.total_approved) {
+      setProgress(100, '还没有标为“✓ 同意做”的条目。请先在每条卡片下点“同意做”，再导出。');
+      return;
+    }
+    if (fmt === 'md') {
+      const lines = [
+        `# Olorua 维护工单包（${date}）`,
+        `- 来源：\`${pack.source_file || '—'}\` / \`${pack.source_rules_tag || pack.current_rules_version || '—'}\``,
+        `- 已同意：${pack.summary.total_approved} 项（Bug ${pack.summary.bugs} / 机制 ${pack.summary.mechanics} / 新物品或设施 ${pack.summary.new_items}）`,
+        `- 建议升规则版本号：${pack.bump_rules_recommended ? '是' : '否'}`,
+        ''
+      ];
+      for (const [k, label] of [['bugs', '一、Bug 修复清单'], ['mechanics', '二、通用机制改造'], ['new_items', '三、新增物品/设施']]) {
+        lines.push(`## ${label}（${pack[k].length} 项）`);
+        for (const it of pack[k]) {
+          lines.push(`- **${it.name}**（${it.source || '—'}）\n  - 说明：${it.reason}${it.suggestion ? '\n  - 建议：' + it.suggestion : ''}${it.userNote ? '\n  - 人工批注：' + it.userNote : ''}`);
+        }
+        lines.push('');
+      }
+      const a = G.document.createElement('a');
+      a.href = URL.createObjectURL(new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/markdown;charset=utf-8' }));
+      a.download = `olorua-维护工单-${date}.md`; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+      setProgress(100, `已导出 Markdown 维护摘要（${pack.summary.total_approved} 项）。`);
+      return;
+    }
+    const a = G.document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(pack, null, 2)], { type: 'application/json;charset=utf-8' }));
+    a.download = `olorua-maintenance-pack-${date}.json`; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    setProgress(100, `已导出维护工单包 JSON（${pack.summary.total_approved} 项已同意），可直接交给维护 AI 执行。`);
+  }
+
+  async function openTriageChat(fullAudit, focusItem) {
+    const studio = $('studio'), thought = $('thought');
+    if (studio && !studio.open && typeof studio.showModal === 'function') studio.showModal();
+    const cat = await loadCatalogSummary();
+    const catLine = cat && !cat.error
+      ? `主站当前规则 ${cat.rules_version}，已有 ITEMS ${cat.item_count} 项、STRUCTS ${cat.struct_count} 项（${cat.structs.join('、')}）、基 ${cat.base_count} 条。已有基列表：${cat.bases_list}`
+      : `主站当前规则 ${(G.SimRules && G.SimRules.version) || '未知'}`;
+    const curJson = JSON.stringify(state.items.map(({ id, name, category, decision, userNote, source, reason, suggestion }) => ({ id, name, category, decision, userNote, source, reason, suggestion })));
+    const head = fullAudit
+      ? `请帮我把当前行为包清单做一次【四类分流审查】（先对照下方主站真实基表查重，不要推荐已有功能）：`
+      : (focusItem ? `我想讨论并修改当前清单里的「${focusItem.name}」（id=${focusItem.id}）：` : `我想和你继续讨论并直接修改当前这份审核清单：`);
+    const proto = [
+      '请先用大白话向我解释你的判断和修改理由，然后在回复末尾附上一个 ```json 代码块，用来直接修改界面上的清单（支持 replace / add / update / remove 四种键之一或多个）：',
+      '{"update":[{"id":"pk-1","category":"new_item|mechanic|bug|drop","decision":"approved|hold|rejected","reason":"...","suggestion":"...","needsVersionBump":true}]}',
+      '如果是全量重分类，请用 {"replace":[{id,name,category,decision,reason,suggestion,source,op,kind,needsVersionBump,fields}]}。',
+      'category 只能是：new_item（真新物品/设施）、mechanic（通用机制改造，不硬造重复配方）、bug（程序/裁判/提示词 Bug）、drop（正常失败或已有能力，应排除）。'
+    ].join('\n');
+    if (thought) {
+      thought.value = `${head}\n\n【主站真实能力快照（防盲审）】\n${catLine}\n\n【当前清单（${state.fileName || '未上传'}）】\n${curJson}\n\n${proto}`;
+      thought.focus();
+    }
+  }
+
   function injectStudioApplyBtn() {
     const composer = $('composer');
     if (!composer || $('studio-apply-fields')) return;
-    const ideas = composer.querySelector('.ideas:last-of-type') || composer;
     const btn = G.document.createElement('button');
     btn.type = 'button';
     btn.id = 'studio-apply-fields';
@@ -287,10 +544,21 @@
       const rs = $('reply-status');
       if (rs) rs.textContent = ok ? '已填入创造表单！' : '未找到可填入的 JSON 参数。';
     });
+    const patchBtn = G.document.createElement('button');
+    patchBtn.type = 'button';
+    patchBtn.id = 'studio-apply-patch';
+    patchBtn.className = 'primary';
+    patchBtn.textContent = '应用审查员修改到清单';
+    patchBtn.title = '把审查员最新回复中的 replace/add/update/remove JSON 直接改到顶部维护清单（可撤销）';
+    patchBtn.addEventListener('click', () => {
+      const res = applyLatestPatch();
+      const rs = $('reply-status');
+      if (rs) rs.textContent = res ? `已直接修改顶部清单（变动 ${res.changed} 项）！` : '未在最新回复中找到清单修改补丁（replace/add/update/remove）。';
+    });
     const status = $('reply-status');
     const parent = (status && status.parentElement) || composer.querySelector('.ideas:last-of-type') || composer;
-    if (status && status.parentElement === parent) parent.insertBefore(btn, status);
-    else parent.appendChild(btn);
+    if (status && status.parentElement === parent) { parent.insertBefore(patchBtn, status); parent.insertBefore(btn, status); }
+    else { parent.append(patchBtn, btn); }
   }
 
   function init() {
@@ -304,18 +572,11 @@
     const clearBtn = $('pack-clear-btn');
     if (parseBtn) parseBtn.addEventListener('click', () => parseFile(fileIn && fileIn.files && fileIn.files[0]));
     if (fileIn) fileIn.addEventListener('change', () => { if (fileIn.files && fileIn.files[0]) parseFile(fileIn.files[0]); });
-    if (aiBtn) aiBtn.addEventListener('click', () => {
-      const studio = $('studio'), thought = $('thought');
-      if (studio && !studio.open && typeof studio.showModal === 'function') studio.showModal();
-      const digest = state.items.map((x, i) => `${i + 1}. ${x.name}（${x.source}）：${x.reason}`).join('\n');
-      if (thought) {
-        thought.value = `请帮我深度分析这份行为包初筛出来的待补缺清单（当前文件：${state.fileName || '未上传'}）：\n${digest || '（尚未提取到条目）'}\n请严格剔除正常失败，排出真正需要补进主站的 Top 10 缺口；如果要我先造其中一件，请给出它的 JSON 参数块（name/kind/unit/op/in/out/tools/needs/hours/met/success/injury/note）。`;
-        thought.focus();
-      }
-    });
+    if (aiBtn) aiBtn.addEventListener('click', () => openTriageChat(true));
     if (clearBtn) clearBtn.addEventListener('click', () => {
       if (!confirm('清空当前行为包清单与打勾进度？')) return;
-      state = { fileName: '', summary: '', items: [], activeId: '' };
+      state = { fileName: '', summary: '', rulesTag: '', runId: '', items: [], activeId: '' };
+      undoStack = [];
       save();
       setProgress(0, '已清空。');
       render();

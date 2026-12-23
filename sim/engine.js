@@ -591,8 +591,8 @@
         const src = String(action.source || '').trim();
         const near = id => { const x = siteById.get(id); return dist([x.east_m, x.north_m], s.pos) <= (x.radius_m || 24) + 5; };
         const catchList = (world.structures || []).filter(x => x.effect === 'catch' && x.pos && dist(x.pos, s.pos) <= 10);
-        const matchCatch = (src && catchList.find(x => x.name && (src.includes(x.name) || x.name.includes(src) || (/集雨|坑|阵|槽|滤水/.test(src) && !/集雨器/.test(src)))))
-          || (/集雨坑|集雨阵|集雨槽|滤水架/.test(src) ? catchList[0] : null)
+        const matchCatch = (src && catchList.find(x => x.name && (src.includes(x.name) || x.name.includes(src) || (/集雨|坑|阵|槽|滤水|单碗/.test(src) && !/集雨器/.test(src)))))
+          || (/集雨坑|集雨阵|集雨槽|滤水架|单碗接雨器/.test(src) ? catchList[0] : null)
           || null;
         let key = null, stCatch = null;
         if (/岩池|水池|积水|W01/.test(src)) key = 'W01';
