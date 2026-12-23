@@ -148,7 +148,7 @@
       basisTable(),
       '用基时只返回：{"feasible":true,"reason":"一句话依据","verb":"四到六个字的动作名","bases":[{"id":"编号","times":份数}],"success_text":"成功时的一句描述","fail_text":"失败时的一句描述"}',
       '例：“砸块石头做刀，再削根矛” → {"feasible":true,"verb":"做刀削矛","bases":[{"id":"M01","times":1},{"id":"M05","times":1}]}；“生火把鱼烤了” → bases 依次是 S01、F01。前一个基得到的东西，后一个基可以接着用；已经有火就不用再生火。',
-      '选基原则（重要）：① 目的优先——只想观察/查看/确认周围有什么时，选 X01（原地张望）/X02（登高），不要误选采集或进食；想喝椰水吃肉砸椰子→E01；想留椰壳做碗（兼得肉和水）→M17（石块）/M18（石刀）；下雨时用随身碗/容器接雨优先选 U08（不消耗容器，1 个就能接），想把碗留置原地做接雨阵才选 S18（2 个椰壳碗）；找白蚁不要选 G30（G30 是甲虫幼虫），应选白蚁基（G32/G40）；用引火绒生火选 S30，用火绒团（含木炭粉）生火才选 S33，两者不要混用。② 工具与环境贴合——句中提到特定工具或设施时选对应专用基（如钻火弓→S02、石刀劈椰→M18、晾晒架→F09）；未提工具选最简基；普通石块不是石刀，求生者没说有石刀时不要选要求石刀的基（如 M11）；W05/W06 仅限海边沙岸，内陆林下不要选；X01/X02 仅限白天，夜里不要选；搭棚子/地铺不要塞无关的 S06 火塘。③ 你看不到玩家当前背包/位置/火堆：引擎结算时会自动跳过已有工具、自动从脚边补采缺的原料，所以除非玩家明确说“先捡/采/再搓”，不必硬塞 G21–G34 或多余的 G27（捡石块）/M13（搓纤维绳）。④ **第一步先查基表（99% 动作都应返回 bases）**；只有表里实在没有的新做法，才用下面的兜底通用格式（数字会被硬上限截住）：',
+      '选基原则（重要）：① 目的优先——只想观察/查看/确认周围有什么时，选 X01（原地张望）/X02（登高），不要误选采集或进食；只想休息/静坐/静息/睡觉/在已有棚子下歇着时，不要选 E01/E04/U06/S07；想喝椰水吃肉砸椰子→E01；想留椰壳做碗（兼得肉和水）→M17（石块）/M18（石刀）；下雨时用随身碗/容器接雨优先选 U08（不消耗容器，1 个就能接），想把碗留置原地做接雨阵才选 S18（2 个椰壳碗）；找白蚁不要选 G30（G30 是甲虫幼虫），应选白蚁基（G32/G40）；用引火绒生火选 S30，用火绒团（含木炭粉）生火才选 S33，两者不要混用。② 工具、材料与环境贴合——句中提到特定工具或设施时选对应专用基（如钻火弓→S02、石刀劈椰→M18、晾晒架→F09）；未提工具选最简基；普通石块不是石刀/石锤，没有对应工具或材料时不要硬选要求它们的基（无石刀不选 M04/M11/M76/M111、无石锤不选 M35/M110、无挖掘棒不选 S20、无椰壳碗不选 S18/W02、无火不选 U06/F24、数量不足不选 F23 需10只蜗牛）；W05/W06 仅限海边沙岸，内陆林下不要选；X01/X02 仅限白天，夜里不要选；搭棚子/地铺/集雨坑不要塞无关的 S06 火塘；M17 仅用于完整老椰（不能用于修整已开空椰壳或拆集雨阵）；U03 是装水进容器（不能用于拆椰壳）；S02 是完整生火（不是空钻试手感）。③ 你看不到玩家当前背包/位置/火堆：引擎结算时会自动跳过已有工具、自动从脚边补采缺的原料，所以除非玩家明确说“先捡/采/再搓”，不必硬塞 G21–G34 或多余的 G27（捡石块）/M13（搓纤维绳）/M78（引火绒）/M76（火犁）；求生者明确说吃身上已有食物（如“生吃野生块茎”）时直接选 E 基，不要先插采集基（如 G59）。④ **第一步先查基表（99% 动作都应返回 bases）**；只有表里实在没有的新做法，才用下面的兜底通用格式（数字会被硬上限截住）。若判 feasible=false，不要填 bases，也不要编造“没有某材料”去否定求生者身上/眼前明确有的东西。',
       '“背包里的东西”和“固定在原地的东西”要分清：鱼笼、石刀、长竿这类能带走的，makes.placed=false；棚子、晾架、大陷阱这类搭在原地的，placed=true，以后只有走到它旁边才能用。',
       '岛上没有：金属、塑料、布、玻璃、锅碗瓶罐等现成容器、火柴打火机、绳子（只能用纤维搓）。用到这些东西的做法 feasible=false。生火只能钻木，干燥时也常失败。注意：篮子（M15）、石砧（M41）、引火绒（M78）、火绒团（M85）等都是可自制工具/材料，不要以“岛上没有”拒绝。',
       made.length ? `求生者们已经做出过的东西（可以当工具或材料）：${made.join('、')}。` : '还没有人做出过别的东西。',
@@ -224,14 +224,23 @@
       if (unknown.length) clamped.push('不存在的基已去掉：' + unknown.join('、'));
       if (!ok.length) { bad('裁判挑的基编号都不存在'); out.clamped = []; return out; }
       const bs = ok.map(x => EF.BY_ID[x.id]);
+      if (!out.feasible) {
+        Object.assign(out, { hours: 0, met: R.MET.rest.value, where: 'any', needs_daylight: false, needs_dry: false, tools: [], consumes: {}, success: 0, injury_risk: 0, success_text: '', fail_text: '', clamped: [] });
+        if (!out.reason) out.reason = '裁判认为这样做行不通';
+        return out;
+      }
       // 下面几项只是估计（显示、记录用）；真正结算时每个基按顺序单独掷骰（settleBases）
+      // needs_daylight / needs_dry / where 从所选基的 needs 推导，避免模型填 false 覆盖基表前置条件
+      const allNeeds = bs.flatMap(b => Array.isArray(b.needs) ? b.needs : []);
+      const needDaylight = allNeeds.some(n => n === 'daylight' || n === 'sun' || n === 'dawn');
+      const needDry = allNeeds.some(n => n === 'dry' || n === 'sun');
+      const needWhere = allNeeds.includes('shore') ? 'shore' : allNeeds.includes('woodland') ? 'woodland' : 'any';
       const hrs = ok.map(x => EF.BY_ID[x.id].hours * x.times), hours = hrs.reduce((t, h) => t + h, 0);
-      Object.assign(out, { bases: ok, hours: q4(hours), met: hours > 0 ? +(ok.reduce((t, x, i) => t + EF.BY_ID[x.id].met * hrs[i], 0) / hours).toFixed(2) : R.MET.rest.value, where: 'any', needs_daylight: false, needs_dry: false, tools: [], consumes: {},
+      Object.assign(out, { bases: ok, hours: q4(hours), met: hours > 0 ? +(ok.reduce((t, x, i) => t + EF.BY_ID[x.id].met * hrs[i], 0) / hours).toFixed(2) : R.MET.rest.value, where: needWhere, needs_daylight: needDaylight, needs_dry: needDry, tools: [], consumes: {},
         success: +bs.reduce((t, b) => t * b.success, 1).toFixed(3), injury_risk: +(1 - bs.reduce((t, b) => t * (1 - (b.injury || 0)), 1)).toFixed(3) });
       if (!str(r.verb, 12)) out.verb = bs[0].name.slice(0, 12);
       out.success_text = noId(str(r.success_text, 80)).replace(/[。.！!]+$/, ''); out.fail_text = noId(str(r.fail_text, 80)).replace(/[。.！!]+$/, '');
-      out.clamped = out.feasible ? clamped : [];
-      if (!out.feasible && !out.reason) out.reason = '裁判认为这样做行不通';
+      out.clamped = clamped;
       return out;
     }
 
@@ -330,7 +339,10 @@
     out.success_text = str(r.success_text, 80).replace(/[。.！!]+$/, ''); out.fail_text = str(r.fail_text, 80).replace(/[。.！!]+$/, '');
     if (out.harvest) delete out.harvest.scap;
     out.clamped = out.feasible ? clamped : [];
-    if (!out.feasible && !out.reason) out.reason = '裁判认为这样做行不通';
+    if (!out.feasible) {
+      out.hours = 0; out.success = 0; out.injury_risk = 0; out.success_text = ''; out.fail_text = '';
+      if (!out.reason) out.reason = '裁判认为这样做行不通';
+    }
     return out;
   }
 
