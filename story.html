@@ -33,7 +33,7 @@ main{max-width:1100px}
 #story .island{color:var(--mute);font-style:italic;border-left:2px solid var(--c-cap);padding-left:12px}
 #story .end{color:var(--acc);text-align:center;margin-top:30px}
 #story .empty{color:var(--mute);text-align:center;padding:64px 16px}
-#latestEntry{position:absolute;right:18px;bottom:14px;z-index:2;border-radius:999px;padding:5px 14px;font-size:.84rem;box-shadow:0 4px 14px #00000024;background:var(--card);border:1px solid var(--acc);color:var(--acc)}
+#latestEntry{position:absolute;right:18px;bottom:14px;z-index:2;border-radius:var(--radius);padding:4px 12px;font-size:.82rem;background:var(--card);border:1px solid var(--acc);color:var(--acc)}
 #latestEntry[hidden]{display:none}
 #stStatus{margin:8px 2px}
 .chartWrap{position:relative}
@@ -67,35 +67,35 @@ ol.rules .del{padding:3px 9px}
 <nav class="subnav" aria-label="本页"><a href="#trainConn">1. 连接</a><a href="#experiment">2. 设置</a><a href="#dialogues">3. 对话</a><a href="#journal">4. 日志</a><a href="#behaviorPackCard">5. 导出</a></nav>
 <section class="card" id="trainConn">
   <h2><span class="n">1</span>模型连接</h2>
-  <p class="hint">求生者、岛屿、左侧资源核对和右侧裁判检查，可以各自选用主页保存的不同 API 配置。动作翻译默认复用求生者连接。</p>
+  <p class="hint">求生者、岛屿及两侧核对面板各自选择主页保存的配置；动作翻译复用求生者连接。</p>
   <div class="row" style="margin:4px 0 8px"><button type="button" onclick="window.ResourceMonitor&&(window.ResourceMonitor.openSettings?window.ResourceMonitor.openSettings():window.ResourceMonitor.open(true))">资源核对设置</button><button type="button" onclick="window.Monitor&&(window.Monitor.openSettings?window.Monitor.openSettings():window.Monitor.open(true))">裁判检查设置</button></div>
   <div class="agents">
     <div class="agent">
       <h3>求生者</h3>
-      <div class="row"><label>模型 <input id="modelName" type="text" placeholder="点这里选模型" list="modelList"><datalist id="modelList"></datalist></label><button id="listModels" type="button">获取可用模型</button></div>
+      <div class="row"><label>模型 <input id="modelName" type="text" placeholder="选择或输入模型名" list="modelList"><datalist id="modelList"></datalist></label><button id="listModels" type="button">获取模型列表</button></div>
       <div class="row"><button id="testConn" type="button" class="primary">测试连接</button> <span id="connMsg" class="hint"></span></div>
       <div class="row"><label><input id="thinking" type="checkbox" checked> 先思考再行动</label></div>
-      <details class="tuning"><summary>手动填写 Key / 改来源或地址（已用主页配置时不用开）</summary>
-        <div class="row"><label>来源 <select id="provider"><option value="remote">在线 API（DeepSeek 等）</option><option value="tongji">同济大学 AGI</option><option value="ollama">本地 Ollama（免费）</option></select></label></div>
+      <details class="tuning"><summary>手动填写接口与密钥</summary>
+        <div class="row"><label>来源 <select id="provider"><option value="remote">在线 API</option><option value="tongji">同济大学 AGI</option><option value="ollama">本地 Ollama</option></select></label></div>
         <div class="row"><label>Key <input id="apiKey" type="password" autocomplete="off"></label></div>
         <div class="row"><label>接口地址 <input id="baseUrl" type="text" size="30"></label></div>
-        <div id="ollamaHelp" class="hint" hidden>本地 Ollama 不用 Key，模型名填 <code>ollama list</code> 里的名字。首次使用需在本地设置允许当前网站跨域的 OLLAMA_ORIGINS。</div>
+        <div id="ollamaHelp" class="hint" hidden>本地 Ollama 无需密钥，模型名填 <code>ollama list</code> 中的名称；首次使用需配置 <code>OLLAMA_ORIGINS</code> 允许跨域。</div>
       </details>
     </div>
     <div class="agent" data-role="i">
       <h3>岛屿</h3>
       <div class="row"><label><input id="iOn" type="checkbox" checked> 启用岛屿描述</label><label>每 <input id="iEvery" type="number" value="6" min="1" max="24" style="width:52px"> 小时一次</label></div>
       <details class="tuning" id="islandSettings"><summary>岛屿连接设置</summary>
-      <div class="row"><label><input id="iSame" type="checkbox" checked> 和求生者用同一个连接</label></div>
+      <div class="row"><label><input id="iSame" type="checkbox" checked> 复用求生者连接</label></div>
       <div class="sub">
-        <div class="row"><label>模型 <input id="iModel" type="text" placeholder="点这里选模型"></label><button id="iTest" type="button">测试连接</button></div>
+        <div class="row"><label>模型 <input id="iModel" type="text" placeholder="选择或输入模型名"></label><button id="iTest" type="button">测试连接</button></div>
         <div class="row"><label><input id="iThink" type="checkbox"> 先思考</label></div>
         <p id="iMsg" class="hint"></p>
-        <details class="tuning"><summary>手动填写 Key / 改来源或地址（已用主页配置时不用开）</summary>
-          <div class="row"><label>来源 <select id="iProvider"><option value="remote">在线 API（DeepSeek 等）</option><option value="tongji">同济大学 AGI</option><option value="ollama">本地 Ollama（免费）</option></select></label></div>
+        <details class="tuning"><summary>手动填写接口与密钥</summary>
+          <div class="row"><label>来源 <select id="iProvider"><option value="remote">在线 API</option><option value="tongji">同济大学 AGI</option><option value="ollama">本地 Ollama</option></select></label></div>
           <div class="row"><label>Key <input id="iKey" type="password" autocomplete="off"></label></div>
           <div class="row"><label>接口地址 <input id="iBase" type="text" size="30"></label></div>
-          <div class="row"><label><input id="keepKeys" type="checkbox"> 记住岛屿的 Key（仅本机浏览器）</label></div>
+          <div class="row"><label><input id="keepKeys" type="checkbox"> 记住岛屿密钥（仅本机）</label></div>
         </details>
       </div>
       </details>
@@ -107,19 +107,19 @@ ol.rules .del{padding:3px 9px}
 
 <section class="card" id="experiment">
   <h2><span class="n">2</span>实验设置</h2>
-  <div class="row"><label title="默认勾选。开启后求生者不受固定动作菜单限制，用自然中文直接行动，并鼓励组合现有材料试做新工具/容器/设施，或在遇到瓶颈时提出岛上合理缺失的自然基础物资；由裁判翻译和结算（sim-rules-2.9.0+referee-v3+free-v1+create-v1）。取消勾选则退回固定动作清单对照模式。开始后锁定不可改。"><input id="creativeMode" type="checkbox" checked> 创造模式（自由行动 · 尝试新做法 · 提物资诉求）</label><label title="勾选后每条命结束并写好反思，会自动把反思加入记忆、自动下载一份本局行为包 JSON，然后继续开下一条命，日志与数据包不断流，直到你主动点暂停或清空。"><input id="stAutoLoop" type="checkbox"> 全自动连跑（带记忆续跑，每局自动下载行为包）</label></div>
-  <p>新故事 · 最后一个人类。没有救援或外部补给，每次实验独立开始。观察期只供研究者使用，最长 365 天，长局会增加模型调用量。旧故事续跑保留原情景。</p>
+  <div class="row"><label title="默认勾选。开启后求生者不受固定动作菜单限制，用自然中文直接行动，并鼓励组合现有材料试做新工具/容器/设施，或在遇到瓶颈时提出岛上合理缺失的自然基础物资；由裁判翻译和结算（sim-rules-2.9.0+referee-v3+free-v1+create-v1）。取消勾选则退回固定动作清单对照模式。开始后锁定不可改。"><input id="creativeMode" type="checkbox" checked> 创造模式</label><label title="勾选后每条命结束并写好反思，会自动把反思加入记忆、自动下载一份本局行为包 JSON，然后继续开下一条命，直到主动暂停或清空。"><input id="stAutoLoop" type="checkbox"> 全自动连跑</label></div>
+  <p>独立荒岛情景：无救援、无外部补给。观察期仅研究者可见（最长 365 天）。</p>
   <div class="row"><label>独立实验次数 <input id="stLives" type="number" value="1" min="1" max="50"></label><label>每次观察 <input id="stDays" type="number" value="10" min="1" max="365"> 天</label></div>
-  <label class="persona">性格特长（可选）<textarea id="stPersona" rows="3" placeholder="写给求生者的人物设定：性格、特长、你给它的指示。例如：谨慎、动手能力强，会打绳结；先找水源，不要冒险下海。"></textarea></label>
-  <p class="hint">开始前求生者会先读这段文字，写下自己的角色设定，再读规则栏里的规则，然后才上岸。</p>
-  <details><summary>种子与反思设置</summary><div class="row"><label>种子 <input id="stSeed" type="number" placeholder="留空随机" step="1"></label><label><input id="stVary" type="checkbox" checked> 每条命换种子（岛屿与天气）</label></div>种子决定五年资料中的起始日。底板提供区域边界，岛上各处的天气由局地模型推算。导出日记可查看各条命的种子和底板。固定环境对照请填入种子并取消勾选。<div class="row"><label><input id="stReview" type="checkbox" checked> 每条命的反思写好后先暂停，等我改完再开下一条命</label></div>不勾选时，反思原文自动加入下一轮记忆。</details>
+  <label class="persona">性格与特长<textarea id="stPersona" rows="3" placeholder="例如：谨慎、熟悉绳结，优先找水源。"></textarea></label>
+  <p class="hint">开局前先读取此设定与规则栏。</p>
+  <details><summary>种子与反思设置</summary><div class="row"><label>种子 <input id="stSeed" type="number" placeholder="留空随机" step="1"></label><label><input id="stVary" type="checkbox" checked> 每条命换种子</label></div>种子决定五年气象底板的起始日。固定环境对照请填入种子并取消勾选。<div class="row"><label><input id="stReview" type="checkbox" checked> 反思完成后暂停审阅</label></div>不勾选则自动加入下一轮记忆。</details>
   <div class="row"><button id="stStart" class="primary" type="button">开始实验</button><button id="stPause" type="button" disabled>暂停</button><button id="stResume" type="button" disabled>继续</button><button id="stExport" type="button" disabled>导出 TXT</button><button id="stExportPdf" type="button" disabled>导出 PDF</button><button id="stClear" type="button" disabled>清空</button></div>
   <p id="stStatus" class="hint" aria-live="polite"></p>
 </section>
 
 <section class="card" id="dialogues">
   <h2><span class="n">3</span>角色对话与思考</h2>
-  <p class="hint">三个框各留最近 3 段思考；下面按顺序记下求生者、裁判、岛屿三方来往。</p>
+  <p class="hint">各保留最近 3 段思考；下方按时间记录三方来往。</p>
   <p id="stLiveTokenBar" class="hint" style="margin:4px 0 8px;font-variant-numeric:tabular-nums" aria-live="polite">待机 · 输入 0 / 输出 0 tokens</p>
   <div class="boxes">
     <div><b>求生者的思考</b><div id="thinkSurvivor" class="think" tabindex="0" aria-label="求生者的思考"></div></div>
@@ -132,17 +132,17 @@ ol.rules .del{padding:3px 9px}
 
 <section class="card" id="journal">
   <h2><span class="n">4</span>生存日志与生存曲线</h2>
-  <div class="row" style="margin:6px 0 10px"><label>日志模式 <select id="stLogMode"><option value="template">固定模板（结构化）</option><option value="prose">散文模式（小说风）</option></select></label><span id="stLogModeHint" class="hint">运行前选定；当前故事开始后不可切换。</span></div>
+  <div class="row" style="margin:6px 0 10px"><label>日志模式 <select id="stLogMode"><option value="template">固定模板</option><option value="prose">散文模式</option></select></label><span id="stLogModeHint" class="hint">开始后锁定。</span></div>
   <div id="weatherMonitor"></div>
   <details id="weatherPanel" hidden style="margin:12px 0">
-    <summary>区域天气与人物所在地 · 仅研究者可见</summary>
+    <summary>区域天气与人物所在地（仅研究者可见）</summary>
     <div id="weatherReadout" style="line-height:1.9;white-space:pre-line;font-variant-numeric:tabular-nums"></div>
-    <p class="hint">区域资料来自 ERA5，潮位参考 Suva。人物所在地的数值由模型推算。体感与礁坪浪供观察，不直接判定伤害。</p>
+    <p class="hint">区域资料来自 ERA5，潮位参考 Suva，人物所在处由局地模型推算。</p>
   </details>
-  <div id="mapBar" hidden><button type="button" id="mapOpen">定位人物 ↗</button> <span class="hint" id="mapSummary"></span></div>
+  <div id="mapBar" hidden><button type="button" id="mapOpen">定位人物</button> <span class="hint" id="mapSummary"></span></div>
   <details id="rulesBox"><summary><b>规则栏</b> <span id="rulesCount" class="hint"></span>　<span id="readLabel" class="hint"></span></summary>
     <div id="readBar" class="readbar" hidden><div></div></div>
-    <p class="hint">研究者给求生者的规则，序号小的优先，按住左边 ⠿ 上下拖动调整顺序。每条命开始前求生者会先读入；跑的时候改了，下一条命开始前重新读入。</p>
+    <p class="hint">序号小者优先；拖动左侧 ⠿ 或按 Alt+↑/↓ 调整顺序。</p>
     <ol id="rulesList" class="rules"></ol>
     <div class="row"><button type="button" id="ruleNew">新建规则</button><button type="button" id="ruleImportBtn">导入</button><button type="button" id="ruleExport">导出</button><input type="file" id="ruleImport" accept=".txt,.rules" multiple hidden><span id="rulesMsg" class="hint" aria-live="polite"></span></div>
   </details>
@@ -151,16 +151,16 @@ ol.rules .del{padding:3px 9px}
     <div class="row" style="margin:6px 0"><button type="button" id="recallExport">导出反思 txt</button><button type="button" id="recallToRules">将反思加入规则栏</button></div>
     <ol id="recallList" class="rules recall"></ol>
   </details>
-  <div class="storyWrap"><div id="story" tabindex="0" aria-label="生存日志"></div><button id="latestEntry" type="button" hidden>回到最新 ↓</button></div>
-  <h3 style="margin:18px 0 4px">生存曲线（当前这条命）</h3>
-  <div class="legend"><span><i style="background:var(--c-thirst)"></i>口渴（0 不渴 – 100 极渴）</span><span><i style="background:var(--c-hunger)"></i>饥饿（0–100）</span><span><i style="background:var(--c-cap)"></i>行动能力（100 正常）</span></div>
+  <div class="storyWrap"><div id="story" tabindex="0" aria-label="生存日志"></div><button id="latestEntry" type="button" hidden>回到最新</button></div>
+  <h3 style="margin:18px 0 4px">生存曲线</h3>
+  <div class="legend"><span><i style="background:var(--c-thirst)"></i>口渴 (0–100)</span><span><i style="background:var(--c-hunger)"></i>饥饿 (0–100)</span><span><i style="background:var(--c-cap)"></i>行动能力 (0–100)</span></div>
   <div class="chartWrap"><canvas id="curve" role="img" aria-label="当前这条命的口渴、饥饿与行动能力曲线"></canvas><div id="curveTip"></div></div>
   <div id="lifeTable"></div>
 </section>
 
 <section class="card" id="behaviorPackCard">
-  <h2><span class="n">5</span>导出本局行为包</h2>
-  <p class="hint">合并<b>生存日志、监管裁判记录与资源记录</b>为一个 JSON 文件。不调模型，不含 API Key，自带 <code>run_id</code>、<code>sid</code>、<code>step</code>、<code>rules_tag</code>。</p>
+  <h2><span class="n">5</span>导出行为包</h2>
+  <p class="hint">合并生存日志、裁判与资源记录为单个 JSON 文件，不调模型，不含密钥（含 <code>run_id</code> / <code>sid</code> / <code>step</code> / <code>rules_tag</code>）。</p>
   <div class="row"><button id="exportBehaviorPack" type="button" class="primary">导出行为包 JSON</button><span id="behaviorPackMsg" class="hint" role="status" aria-live="polite"></span></div>
 </section>
 </main>

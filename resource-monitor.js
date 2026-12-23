@@ -513,7 +513,7 @@
 #resPanel .ok .bd{background:var(--green-soft,#e3f1e7);color:var(--green,#2b7a4b)}#resPanel .doubt .bd{background:var(--gold-soft,#f8eed8);color:var(--gold,#9a6400)}#resPanel .wrong .bd{background:var(--warn-soft,#fbe9e1);color:var(--warn,#c4552f)}
 #resPanel .meta{color:var(--mute,#678);font-size:.76rem}#resPanel .pb{margin-top:3px}#resPanel .empty{color:var(--mute,#678);text-align:center;margin-top:24px}
 #resTab{position:fixed;left:0;top:45%;z-index:900;writing-mode:vertical-rl;padding:10px 5px;border:1px solid var(--line,#ccd);border-left:0;border-radius:0 8px 8px 0;background:var(--card,#fff);color:var(--ink,#123);cursor:pointer;font-size:.85rem;box-shadow:var(--shadow,0 4px 12px #0002)}
-#resTab .n{writing-mode:horizontal-tb;display:inline-block;margin-top:6px;background:var(--warn,#c4552f);color:#fff;border-radius:9px;padding:0 5px;font-size:.72rem}
+#resTab .n{writing-mode:horizontal-tb;display:inline-block;margin-top:6px;background:var(--warn,#c4552f);color:var(--acc-ink,#fff);border-radius:var(--radius,3px);padding:0 5px;font-size:.72rem;font-weight:700}
 @media (min-width:1300px) and (max-width:1599px){body.res-open:not(.mon-open){padding-left:380px}}
 @media (min-width:1600px){body.res-open{padding-left:380px}}
 @media(max-width:1299px){
@@ -601,7 +601,7 @@
       else if (a === 'classify') classifyNow();
       else if (a === 'copyBugs') {
         const id = curLog(); if (!id) { el.lm.textContent = '还没有资源记录：开始跑局后才有。'; return; }
-        const ok = await copyText(bugReport(id)); el.lm.textContent = ok ? '已复制资源 bug 清单（可直接贴给 AI 修复）。' : '复制失败，请点“导出 .md”。';
+        const ok = await copyText(bugReport(id)); el.lm.textContent = ok ? '已复制资源记录清单。' : '复制失败，请点“导出 .md”。';
       } else if (a === 'saveBugs') {
         const id = curLog(); if (!id) { el.lm.textContent = '还没有资源记录：开始跑局后才有。'; return; }
         const md = bugReport(id), lg = logs.find(x => x.id === id);

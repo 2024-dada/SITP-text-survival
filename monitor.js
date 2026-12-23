@@ -291,7 +291,7 @@
 #monPanel .ok .bd{background:var(--green-soft,#e3f1e7);color:var(--green,#2b7a4b)}#monPanel .doubt .bd{background:var(--gold-soft,#f8eed8);color:var(--gold,#9a6400)}#monPanel .wrong .bd{background:var(--warn-soft,#fbe9e1);color:var(--warn,#c4552f)}
 #monPanel .meta{color:var(--mute,#678);font-size:.76rem}#monPanel .pb{margin-top:3px}#monPanel .empty{color:var(--mute,#678);text-align:center;margin-top:30px}
 #monTab{position:fixed;right:0;top:45%;z-index:900;writing-mode:vertical-rl;padding:10px 5px;border:1px solid var(--line,#ccd);border-right:0;border-radius:8px 0 0 8px;background:var(--card,#fff);color:var(--ink,#123);cursor:pointer;font-size:.85rem;box-shadow:var(--shadow,0 4px 12px #0002)}
-#monTab .n{writing-mode:horizontal-tb;display:inline-block;margin-top:6px;background:var(--warn,#c4552f);color:var(--acc-ink,#fff);border-radius:9px;padding:0 5px;font-size:.72rem;font-weight:700}
+#monTab .n{writing-mode:horizontal-tb;display:inline-block;margin-top:6px;background:var(--warn,#c4552f);color:var(--acc-ink,#fff);border-radius:var(--radius,3px);padding:0 5px;font-size:.72rem;font-weight:700}
 @media (min-width:1300px) and (max-width:1599px){body.mon-open:not(.res-open){padding-right:380px}}
 @media (min-width:1600px){body.mon-open{padding-right:380px}}
 @media(max-width:1299px){
@@ -356,7 +356,7 @@
       }
       else if (a === 'recheck') {
         const id = curLog(), todo = recs.filter(r => r.log === id && (r.status === 'skip' || r.status === 'error') && r.type);
-        if (!ready()) { el.lm.textContent = '先点 ⚙ 设置选用主页 API（或展开手动填写）。'; return; }
+        if (!ready()) { el.lm.textContent = '先打开设置并选用主页 API（或展开手动填写）。'; return; }
         if (!cfg.on) { el.lm.textContent = '监管已暂停，先在设置里打开。'; return; }
         for (const r of todo) { r.status = 'wait'; r.problem = ''; r.advice = ''; enqueue(r, r.type); }
         el.lm.textContent = todo.length ? `已把 ${todo.length} 条加进检查队列。` : '这一局没有未检查的判定。';

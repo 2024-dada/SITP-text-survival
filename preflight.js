@@ -51,12 +51,12 @@
 #preflightDialog h3{margin:0 0 6px;font-size:1.08rem}
 #preflightDialog .pf-sub{margin:0 0 12px;font-size:.84rem;color:var(--mute,#9ab)}
 #preflightDialog .pf-list{display:flex;flex-direction:column;gap:8px;margin-bottom:14px}
-#preflightDialog .pf-row{display:flex;align-items:flex-start;gap:8px;padding:8px 10px;border:1px solid var(--line,#354844);border-radius:9px;background:var(--sunk,rgba(255,255,255,.03))}
+#preflightDialog .pf-row{display:flex;align-items:flex-start;gap:8px;padding:8px 10px;border:1px solid var(--line,#354844);border-radius:var(--radius,3px);background:var(--sunk,rgba(255,255,255,.03))}
 #preflightDialog .pf-row.on{border-color:var(--acc,#2d9d78)}
 #preflightDialog .pf-row input[type=checkbox]{margin-top:3px;transform:scale(1.1)}
 #preflightDialog .pf-body{flex:1;min-width:0}
 #preflightDialog .pf-note{display:block;font-size:.78rem;color:var(--mute,#9ab);margin-top:2px}
-#preflightDialog .pf-badge{font-size:.74rem;padding:1px 6px;border-radius:999px;background:rgba(128,128,128,.2);color:var(--mute,#9ab);white-space:nowrap}
+#preflightDialog .pf-badge{font-size:.74rem;padding:1px 6px;border-radius:var(--radius,3px);background:rgba(128,128,128,.2);color:var(--mute,#9ab);white-space:nowrap}
 #preflightDialog .pf-row.on .pf-badge{background:var(--green-soft,rgba(45,157,120,.2));color:var(--green,#5bd1a2);font-weight:600}
 #preflightDialog .pf-actions{display:flex;justify-content:flex-end;gap:10px}`;
 
@@ -70,7 +70,7 @@
     dlg = document.createElement('dialog');
     dlg.id = 'preflightDialog';
     dlg.setAttribute('aria-labelledby', 'pf-title');
-    dlg.innerHTML = `<h3 id="pf-title">启动前确认</h3><p class="pf-sub">请先确认以下勾选状态（可直接在这里修改），确认后才开始运行。</p><div class="pf-list"></div><div class="pf-actions"><button type="button" id="pf-cancel">返回检查</button><button type="button" id="pf-go" class="primary">我已确认，开始运行</button></div>`;
+    dlg.innerHTML = `<h3 id="pf-title">启动前确认</h3><p class="pf-sub">核对以下选项后开始，可直接在此修改。</p><div class="pf-list"></div><div class="pf-actions"><button type="button" id="pf-cancel">取消</button><button type="button" id="pf-go" class="primary">确认并开始</button></div>`;
     document.body.appendChild(dlg);
     return dlg;
   }

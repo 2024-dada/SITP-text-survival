@@ -145,7 +145,7 @@
         if (msg) {
           msg.textContent = empty
             ? `已导出空行为包 ${fname}（${sizeLabel}；当前还没有日志或侧栏记录，先跑几步再导出更有用）。`
-            : `已导出 ${fname}（${sizeLabel}）：日志 ${s.story_entries} 条 · 监管裁判 ${s.judge_monitor.total} 条（问题 ${s.judge_monitor.doubt + s.judge_monitor.wrong}）· 资源记录 ${s.resource_monitor.total} 条（分类 ${s.resource_categories} 类）。可直接发给 AI 筛选 Top 10 真缺口。`;
+            : `已导出 ${fname}（${sizeLabel}）：日志 ${s.story_entries} 条 · 裁判 ${s.judge_monitor.total} 条（异常 ${s.judge_monitor.doubt + s.judge_monitor.wrong}）· 资源 ${s.resource_monitor.total} 条（${s.resource_categories} 类）。可导入 Crafting 分流审查。`;
         }
       } catch (e) {
         if (msg) msg.textContent = '导出失败：' + (e.message || e);
