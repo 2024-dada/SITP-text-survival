@@ -616,27 +616,49 @@
     if (!freeChat && (!Number.isInteger(Number($('call-budget').value)) || (preparing ? pendingCount() >= Number(value('call-budget')) : callLeft() <= 0))) throw Error('模型调用次数预算已用完，实验已暂停；可调整预算后继续。');
     const caller = requestSeq;
     try { if (heldRequest || inFlight()?.owner === WORKER_ID) { const error = new Error('本页已有调用正在进行；请等待其结束。'); error.code = 'LAB_CONTROL'; throw error; } } catch (e) { throw errorSafeControl(e); }
-    flag(role === 'survivor' ? 'survivor' : 'review', 'pending', '等待响应');
+    flag(role === 'survivor' ? 'survivor' : 'review', 'pending', '等待响应 0s');
+    const _reqStart = Date.now();
+    const _tickLabel = () => {
+      const sec = Math.max(0, Math.floor((Date.now() - _reqStart) / 1000));
+      const mm = String(Math.floor(sec / 60)).padStart(2, '0'), ss = String(sec % 60).padStart(2, '0');
+      flag(role === 'survivor' ? 'survivor' : 'review', 'pending', `等待响应 ${mm}:${ss}`);
+      if (freeChat) {
+        plain('reply-status', `审查员思考中 · 已等待 ${mm}:${ss} · 累计 输入 ${freeChatUsage.prompt.toLocaleString()} / 输出 ${freeChatUsage.completion.toLocaleString()} tok`);
+      }
+    };
+    const _reqTimer = setInterval(_tickLabel, 1000);
     try {
       const chatOpts = { fetch:async (url, init, owner = 'chat') => {
         if (preparing || freeChat) return prepareFetch(url, init);
         const sent = await budgetedFetch(url, init, caller);
         return sent.response;
       }, credentials: Object.fromEntries(modes.map(key => [key, readModel(key).key])), onStatus: s => {
-        if (s === 'start') flag(role === 'survivor' ? 'survivor' : 'review', 'pending', '等待响应');
+        if (s === 'start') _tickLabel();
       } };
       if (freeChat) { chatOpts.timeoutMs = 0; chatOpts.noMaxTokens = true; }
       const result = await LabAI.chat(conf, secretClean(messages), chatOpts);
+      clearInterval(_reqTimer);
+      const _sec = ((Date.now() - _reqStart) / 1000).toFixed(1);
       releaseRequest(heldRequest);
+      if (freeChat && result) {
+        const u = result.usage || {};
+        const pTok = Number(u.prompt_tokens) || 0, cTok = Number(u.completion_tokens) || 0;
+        freeChatUsage.calls += 1;
+        freeChatUsage.prompt += pTok;
+        freeChatUsage.completion += cTok;
+        result._turnTokenText = (u.prompt_tokens != null || u.completion_tokens != null)
+          ? `完成 ${_sec}s · 本轮 输入 ${pTok.toLocaleString()} / 输出 ${cTok.toLocaleString()} tok · 累计 输入 ${freeChatUsage.prompt.toLocaleString()} / 输出 ${freeChatUsage.completion.toLocaleString()} tok`
+          : `完成 ${_sec}s · 本轮 tok 未知（接口未返回） · 累计 输入 ${freeChatUsage.prompt.toLocaleString()} / 输出 ${freeChatUsage.completion.toLocaleString()} tok`;
+      }
       if (preparing || freeChat) {
-        flag(role === 'survivor' ? 'survivor' : 'review', 'idle', '待机');
+        flag(role === 'survivor' ? 'survivor' : 'review', 'idle', `待机 · 上次 ${_sec}s`);
         return result;
       }
       addUsage(result, conf);
       if (session && inFlight()) throw Error('另一个 Crafting 页面正在调用模型；此结果未保存或推进世界，请等该调用结束并核对记录。');
       if (session && !save()) throw Error('模型用量未能保存，已暂停，未进行后续结算');
-      flag(role === 'survivor' ? 'survivor' : 'review', 'idle', '待机'); return result;
-    } catch (e) { releaseRequest(heldRequest); flag(role === 'survivor' ? 'survivor' : 'review', 'error', '请求失败'); throw errorSafeControl(e); }
+      flag(role === 'survivor' ? 'survivor' : 'review', 'idle', `待机 · 上次 ${_sec}s`); return result;
+    } catch (e) { clearInterval(_reqTimer); releaseRequest(heldRequest); flag(role === 'survivor' ? 'survivor' : 'review', 'error', '请求失败'); throw errorSafeControl(e); }
   }
   function perception() {
     const p = LabCore.perceive(session.world);
@@ -1922,6 +1944,7 @@
     };
   }
   const studio = $('studio'), thought = $('thought'), historyFree = [];
+  const freeChatUsage = { calls: 0, prompt: 0, completion: 0 };
   let conversationEndpoint;
   function bubble(role,content) {
     const item = document.createElement('article');
@@ -2006,7 +2029,7 @@
         ? G.OloruaPack.applyReplyText(answer, { closeAndScroll: false })
         : null;
       thought.value = '';
-      plain('reply-status', autoFilled ? `已自动将「${autoFilled.name || autoFilled.物品名称 || '参数草案'}」填入创造表单（关闭弹窗即可查看/检查）。` : '');
+      plain('reply-status', (autoFilled ? `已自动将「${autoFilled.name || autoFilled.物品名称 || '参数草案'}」填入创造表单（关闭弹窗即可查看/检查） · ` : '') + (out && out._turnTokenText ? out._turnTokenText : ''));
     } catch (err) { plain('reply-status','发送失败，输入已保留。' + secretClean(err.message)); }
     finally {
       busy = false;

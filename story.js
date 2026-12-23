@@ -623,7 +623,33 @@
   }
 
   /* ---------- 花费与余额（复用 cost-meter.js；DeepSeek 查余额，同济只记 tokens，本地 Ollama 免费） ---------- */
-  function meter(r) { if (r && G.CostMeter) G.CostMeter.addUsage(r.usage ? { ...r.usage, calls: 1 } : null, { local: !!r.local }); }
+  const liveTok = { prompt: 0, completion: 0, calls: 0, lastP: 0, lastC: 0, timer: null, startedAt: 0 };
+  function paintLiveTok(stateText) {
+    const el = $('stLiveTokenBar'); if (!el) return;
+    if (stateText) { el.textContent = stateText; return; }
+    el.textContent = `最近完成（第 ${liveTok.calls} 次）· 本次 输入 ${liveTok.lastP.toLocaleString()} / 输出 ${liveTok.lastC.toLocaleString()} tok · 本页累计 输入 ${liveTok.prompt.toLocaleString()} / 输出 ${liveTok.completion.toLocaleString()} tok`;
+  }
+  function startLiveTimer(label) {
+    stopLiveTimer();
+    liveTok.startedAt = Date.now();
+    const tick = () => {
+      const s = Math.max(0, Math.floor((Date.now() - liveTok.startedAt) / 1000));
+      const mm = String(Math.floor(s / 60)).padStart(2, '0'), ss = String(s % 60).padStart(2, '0');
+      paintLiveTok(`${label} · 已等待 ${mm}:${ss} · 本页累计 输入 ${liveTok.prompt.toLocaleString()} / 输出 ${liveTok.completion.toLocaleString()} tok`);
+    };
+    tick();
+    liveTok.timer = setInterval(tick, 1000);
+  }
+  function stopLiveTimer() { if (liveTok.timer) { clearInterval(liveTok.timer); liveTok.timer = null; } }
+  function meter(r) {
+    if (!r) return;
+    const u = r.usage || {};
+    const p = Number(u.prompt_tokens) || 0, c = Number(u.completion_tokens) || 0;
+    liveTok.calls += 1; liveTok.lastP = p; liveTok.lastC = c; liveTok.prompt += p; liveTok.completion += c;
+    stopLiveTimer();
+    paintLiveTok();
+    if (G.CostMeter) G.CostMeter.addUsage(r.usage ? { ...r.usage, calls: 1 } : null, { local: !!r.local });
+  }
   const balance = () => G.KeyBalance?.refresh();
 
   /* ---------- 运行 ---------- */
@@ -649,7 +675,8 @@
     const decide = async (s, p, ctx) => {
       percepts.set(s.decisions, p.text); lastPercept = p.text; st.lastPercept = String(p.text || '').slice(0, 1500);
       setStatus(`第 ${st.life} 条命 · ${timeLabel(world.island.hour)} · ${NAME}在想下一步……`);
-      return llm(s, p, ctx);
+      startLiveTimer(`${NAME}思考/调用中`);
+      try { return await llm(s, p, ctx); } finally { stopLiveTimer(); }
     };
     try {
       while (!st.finished && !pauseReq) {
