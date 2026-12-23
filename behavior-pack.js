@@ -29,8 +29,9 @@
     const cfg = (st && st.cfg) || {};
     const seed = cfg.seed ?? null;
     const run_id = seed != null ? 'seed-' + seed : (o.run_id || 'unknown');
-    const rules_tag = (st && st.entries && st.entries.map(e => (String(e && e.environment || '').match(/sim-rules-[\w.+-]+/) || [])[0]).find(Boolean))
+    let rules_tag = (st && st.entries && st.entries.map(e => (String(e && e.environment || '').match(/sim-rules-[\w.+-]+/) || [])[0]).find(Boolean))
       || (G.SimRules && G.SimRules.version) || '';
+    if (cfg.allowCreate && rules_tag && !/\+create-v1(?:\+|$)/.test(rules_tag)) rules_tag += '+create-v1';
 
     const entries = st && Array.isArray(st.entries) ? st.entries : [];
     const talk = st && Array.isArray(st.talk) ? st.talk : [];
