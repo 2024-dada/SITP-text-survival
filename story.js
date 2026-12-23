@@ -46,15 +46,15 @@
     const autoSeed = $('stSeed').value === '';
     const seed = autoSeed ? 1 + Math.floor(Math.random() * 2147483647) : +$('stSeed').value;
     const logMode = $('stLogMode') && $('stLogMode').value === 'prose' ? 'prose' : 'template';
-    const allowCreate = !!($('allowCreate') && $('allowCreate').checked);
+    const creativeMode = !!($('creativeMode') && $('creativeMode').checked);
     const autoLoop = !!($('stAutoLoop') && $('stAutoLoop').checked);
-    return { ...L.config({ scenario: 'last-human-v1', lives: +$('stLives').value, maxDays: +$('stDays').value, seed, autoSeed, seedMode: $('stVary').checked ? 'vary' : 'same', persona: $('stPersona').value.trim(), review: autoLoop ? false : $('stReview').checked, control: false }), logMode, allowCreate, autoLoop };
+    return { ...L.config({ scenario: 'last-human-v1', lives: +$('stLives').value, maxDays: +$('stDays').value, seed, autoSeed, seedMode: $('stVary').checked ? 'vary' : 'same', persona: $('stPersona').value.trim(), review: autoLoop ? false : $('stReview').checked, control: false }), logMode, creativeMode, allowCreate: creativeMode, autoLoop };
   }
   function newState(cfg) {
     return { v: 1, created: new Date().toLocaleString(), cfg, life: 1, phase: 'live', finished: false, lib: { items: [] }, entries: [], open: -1, cur: { d: 0, l: 0 }, last: {}, day: 0, results: [], talk: [], think: { survivor: [], judge: [], island: [] }, curve: [], islandAt: -1, role: '', roleFor: '', read: { hash: '', done: 0, total: 0, rules: [] }, rulesSnap: [] };
   }
   /* v8.0.0：旧存档没有这些字段，补上空的。 */
-  function upgrade(s) { if (!s) return s; s.talk = s.talk || []; s.think = s.think || { survivor: [], judge: [], island: [] }; s.curve = s.curve || []; if (s.islandAt == null) s.islandAt = -1; if (s.role == null) { s.role = ''; s.roleFor = ''; } s.read = s.read || { hash: '', done: 0, total: 0, rules: [] }; s.rulesSnap = s.rulesSnap || []; if (s.cfg && !s.cfg.logMode) s.cfg.logMode = 'template'; if (s.cfg && s.cfg.allowCreate == null) s.cfg.allowCreate = false; return s; }
+  function upgrade(s) { if (!s) return s; s.talk = s.talk || []; s.think = s.think || { survivor: [], judge: [], island: [] }; s.curve = s.curve || []; if (s.islandAt == null) s.islandAt = -1; if (s.role == null) { s.role = ''; s.roleFor = ''; } s.read = s.read || { hash: '', done: 0, total: 0, rules: [] }; s.rulesSnap = s.rulesSnap || []; if (s.cfg && !s.cfg.logMode) s.cfg.logMode = 'template'; if (s.cfg && s.cfg.allowCreate == null) s.cfg.allowCreate = false; if (s.cfg && s.cfg.creativeMode == null) s.cfg.creativeMode = !!s.cfg.allowCreate; return s; }
 
   /* ---------- v8.0.0：岛屿可配置独立连接，动作翻译默认沿用求生者连接 ---------- */
   const PROV = { remote: ['https://api.deepseek.com/v1', 'deepseek-chat'], tongji: ['https://agi.tongji.edu.cn/v1', 'DeepSeek-V4.1-Flash'], ollama: ['http://127.0.0.1:11434/v1', 'qwen3:8b'] };
@@ -69,8 +69,8 @@
     const o = {};
     const r = 'i';
     o.i = { same: $(r + 'Same').checked, base: $(r + 'Base').value.trim(), model: $(r + 'Model').value.trim(), think: $(r + 'Think').checked, key: $('keepKeys').checked && !$(r + 'Key').dataset.providerPending ? $(r + 'Key').value.trim() : '' };
-    o.iOn = $('iOn').checked; o.iEvery = +$('iEvery').value || 6; o.keep = $('keepKeys').checked; o.free = $('freeform').checked;
-    if ($('allowCreate')) o.allowCreate = $('allowCreate').checked;
+    o.iOn = $('iOn').checked; o.iEvery = +$('iEvery').value || 6; o.keep = $('keepKeys').checked;
+    if ($('creativeMode')) { o.creativeMode = $('creativeMode').checked; o.free = o.creativeMode; o.allowCreate = o.creativeMode; }
     if ($('stLogMode')) o.logMode = $('stLogMode').value === 'prose' ? 'prose' : 'template';
     try { localStorage.setItem(LSK, JSON.stringify(o)); } catch { }
   }
@@ -79,8 +79,7 @@
     if (o.keep) $('keepKeys').checked = true;
     if (o.iOn === false) $('iOn').checked = false;
     if (o.iEvery) $('iEvery').value = o.iEvery;
-    if (o.free === false) $('freeform').checked = false;
-    if (typeof o.allowCreate === 'boolean' && $('allowCreate')) $('allowCreate').checked = o.allowCreate;
+    if (typeof o.creativeMode === 'boolean' && $('creativeMode')) $('creativeMode').checked = o.creativeMode;
     if ((o.logMode === 'prose' || o.logMode === 'template') && $('stLogMode')) $('stLogMode').value = o.logMode;
     {
       const r = 'i';
@@ -106,7 +105,7 @@
     $('iOn').addEventListener('change', syncIsland);
     $('iSame').addEventListener('change', syncIsland);
     syncIsland();
-    for (const id of ['keepKeys', 'iOn', 'iEvery', 'freeform', 'allowCreate', 'stLogMode']) { const node = $(id); if (node) node.addEventListener('change', saveAgents); }
+    for (const id of ['keepKeys', 'iOn', 'iEvery', 'creativeMode', 'stLogMode']) { const node = $(id); if (node) node.addEventListener('change', saveAgents); }
   }
   async function testAgent(r) {
     const c = agentConn(r), msg = $(r + 'Msg');
@@ -568,7 +567,8 @@
     const ic = agentConn('i'), islandOn = $('iOn').checked;
     if (islandOn && ic === undefined) { $('islandSettings').open = true; setStatus('岛屿的连接没填好（或勾选“和求生者用同一个连接”，或关掉岛屿 AI）。'); return; }
     c.scenario = st.cfg.scenario;
-    c.freeform = $('freeform').checked; c.improvise = c.freeform; c.allowCreate = !!(st && st.cfg && st.cfg.allowCreate);
+    const cm = st && st.cfg && typeof st.cfg.creativeMode === 'boolean' ? st.cfg.creativeMode : !!($('creativeMode') && $('creativeMode').checked);
+    c.freeform = cm; c.improvise = cm; c.allowCreate = cm;
     c.onTalk = t => { addTalk(t); if (t.from === 'judge') addThink('judge', t.text); };   // 裁判不开思考时，框里放它的理由
     c.onThink = (role, text) => addThink(role, text);
     const islandCall = islandOn ? P.makeCaller(ic ? ic : { ...c, thinking: c.thinking }) : null;
@@ -705,16 +705,15 @@
     $('stClear').disabled = running || (!has && !hasOutsideRunData());
     const lockMode = running || (has && st.entries.length > 0 && !done);
     const lockOpts = running || (has && !done);
-    for (const id of ['stLives', 'stDays', 'stSeed', 'stVary', 'stPersona', 'stReview', 'freeform', 'thinking', 'iOn', 'iEvery', 'iSame', 'iThink', 'stAutoLoop']) {
+    for (const id of ['stLives', 'stDays', 'stSeed', 'stVary', 'stPersona', 'stReview', 'creativeMode', 'thinking', 'iOn', 'iEvery', 'iSame', 'iThink', 'stAutoLoop']) {
       if ($(id)) $(id).disabled = lockOpts;
     }
     if ($('stLogMode')) {
       $('stLogMode').disabled = lockMode;
       if (lockMode && st && st.cfg && st.cfg.logMode) $('stLogMode').value = st.cfg.logMode;
     }
-    if ($('allowCreate')) {
-      $('allowCreate').disabled = lockMode;
-      if (lockMode && st && st.cfg) $('allowCreate').checked = !!st.cfg.allowCreate;
+    if ($('creativeMode') && lockOpts && st && st.cfg) {
+      $('creativeMode').checked = typeof st.cfg.creativeMode === 'boolean' ? st.cfg.creativeMode : !!st.cfg.allowCreate;
     }
     if ($('stLogModeHint')) $('stLogModeHint').textContent = lockMode ? `已锁定为「${st && st.cfg && st.cfg.logMode === 'prose' ? '散文模式' : '固定模板'}」（结束或清空前全部勾选项已锁定）。` : '运行前选定；当前故事开始后至结束前全部勾选项均锁定。';
     paintRead();
@@ -758,7 +757,7 @@
       lastPercept = st.lastPercept || '';
       $('stLives').value = c.lives; $('stDays').value = c.maxDays; $('stSeed').value = c.autoSeed ? '' : c.seed; $('stVary').checked = c.seedMode === 'vary'; $('stPersona').value = c.persona || ''; $('stReview').checked = c.review !== false;
       if ($('stLogMode')) $('stLogMode').value = c.logMode === 'prose' ? 'prose' : 'template';
-      if ($('allowCreate')) $('allowCreate').checked = !!c.allowCreate;
+      if ($('creativeMode')) $('creativeMode').checked = typeof c.creativeMode === 'boolean' ? c.creativeMode : !!c.allowCreate;
       if ($('stAutoLoop')) $('stAutoLoop').checked = !!c.autoLoop;
     }
     paintAll(); paintTalkAll(); drawCurve(); paintLives(); ui();

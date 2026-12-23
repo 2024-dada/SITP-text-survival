@@ -11,8 +11,7 @@
       btn: 'stStart',
       title: '启动前确认 · 生存日记',
       items: [
-        { id: 'freeform', label: '允许自由行动', note: '求生者用一句话描述动作，由裁判翻译或按效果基判定' },
-        { id: 'allowCreate', label: '允许尝试新做法（+create-v1）', note: '开启后引导求生者用现有材料尝试新工具/物品/设施，便于 Crafting 补缺；开始即锁定' },
+        { id: 'creativeMode', label: '创造模式（+free-v1+create-v1）', note: '自由行动、组合材料试做新物品/设施、提出合理缺失的自然物资；取消则退回固定动作清单；开始即锁定' },
         { id: 'stAutoLoop', label: '全自动连跑', note: '每条命自动带记忆续跑并自动下载行为包，不设上限，直到手动暂停/清空' },
         { id: 'iOn', label: '启用岛屿 AI 描述', note: '定期由岛屿 AI 用文字描述天气与环境变化' },
         { id: 'thinking', label: '先思考再行动', note: '保留模型思考过程（更慢、更费 token）' },

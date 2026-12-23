@@ -13,7 +13,7 @@ const BASE = process.env.LAB_BASE || 'https://2024-dada.github.io/SITP-text-surv
 const PAGES = [
   { path: '/', name: '主页', ids: ['apiProfilesCard', 'apName', 'apSave', 'start'], ready: 'window.ApiProfiles' },
   { path: '/multi.html', name: '单局观察', ids: ['setup', 'seed', 'addSurvivor', 'survivorRows', 'apiKey', 'exportLessons'], ready: 'window.SimEngine && window.OloruaPreflight' },
-  { path: '/story.html', name: '生存日记', ids: ['trainConn', 'modelName', 'apiKey', 'stLogMode', 'stExportPdf', 'allowCreate', 'exportBehaviorPack'], ready: 'document.readyState === "complete" && window.BehaviorPack && window.OloruaPreflight' },
+  { path: '/story.html', name: '生存日记', ids: ['trainConn', 'modelName', 'apiKey', 'stLogMode', 'stExportPdf', 'creativeMode', 'exportBehaviorPack'], ready: 'document.readyState === "complete" && window.BehaviorPack && window.OloruaPreflight' },
   { path: '/batch.html', name: '批量跑局', ids: ['trainConn', 'batchRun', 'brEstimate', 'apiKey', 'brPersona'], ready: 'window.SimBatchRun && window.OloruaPreflight' },
   { path: '/rules.html', name: '规则说明', ids: ['tldr', 'ver', 'actTable'], ready: 'document.readyState === "complete"' },
   { path: '/crafting/', name: 'Crafting', ids: ['hero-title', 'tour', 'begin-tour', 'skip-tour', 'finish-tour', 'step-1', 'pack-flow', 'pack-parse-btn', 'judge-api-key', 'survivor-api-key', 'dedup-flow', 'dedup-search', 'dedup-check', 'dedup-export'], ready: 'window.LabCore && window.LabAI && window.LabReport && window.OloruaDedup && window.OloruaPack' }
