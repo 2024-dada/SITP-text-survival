@@ -6,6 +6,7 @@
   'use strict';
   if (typeof document === 'undefined') return;
 
+  const VER = () => (G.SimRules && G.SimRules.version) || 'sim-rules-2.8.0';
   const PRESETS = [
     {
       btn: 'stStart',
@@ -24,7 +25,7 @@
       btn: 'newWorld',
       title: '启动前确认 · 单局观察 / 多人实验',
       items: [
-        { id: 'improvise', label: '允许清单外行动', note: '开启后允许自由行动并由裁判结算（sim-rules-2.8.0+referee-v3）' },
+        { id: 'improvise', label: '允许清单外行动', note: () => `开启后允许自由行动并由裁判结算（${VER()}+referee-v3）` },
         { id: 'thinking', label: '先思考再行动', note: '保留模型思考过程' },
         { id: 'useLessons', label: 'AI 带上自己上一局的反思', note: '按名字读取本机已存反思经验' },
         { id: 'guardStuck', label: 'AI 原地打转时由规则接管一步', note: '研究 AI 本身行为时建议关闭' }
@@ -34,7 +35,7 @@
       btn: 'brStart',
       title: '启动前确认 · 批量跑局',
       items: [
-        { id: 'improvise', label: '允许清单外行动', note: '开启后按 sim-rules-2.8.0+referee-v3 标记规则版本' },
+        { id: 'improvise', label: '允许清单外行动', note: () => `开启后按 ${VER()}+referee-v3 标记规则版本` },
         { id: 'thinking', label: '先思考再行动', note: '保留模型思考过程（会增加耗时与花费）' },
         { id: 'brRandom', label: '参数随机化', note: '每个种子在合理范围内抽一组参数' },
         { id: 'brHints', label: '感知里写入参数估计', note: '让角色看到“每小时大约失水”等估计值' },
@@ -44,7 +45,8 @@
   ];
 
   const CSS = `
-#preflightDialog{box-sizing:border-box;width:min(520px,94vw);max-height:88dvh;overflow:auto;margin:auto;padding:20px 22px;border:1px solid var(--line,#47645e);border-radius:14px;background:var(--card,#141d22);color:var(--ink,#eef4f2);box-shadow:0 16px 40px rgba(0,0,0,.4);font-size:.92rem;line-height:1.55}
+#preflightDialog{box-sizing:border-box;width:min(520px,94vw);max-height:88dvh;overflow:auto;margin:auto;padding:20px 22px;border:1px solid var(--line,#47645e);border-radius:var(--radius,10px);background:var(--card,#141d22);color:var(--ink,#eef4f2);box-shadow:0 16px 40px rgba(0,0,0,.4);font-size:.92rem;line-height:1.55}
+:root[data-theme="cyber"] #preflightDialog{background:rgba(4,12,28,.94);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
 #preflightDialog::backdrop{background:rgba(0,0,0,.55)}
 #preflightDialog h3{margin:0 0 6px;font-size:1.08rem}
 #preflightDialog .pf-sub{margin:0 0 12px;font-size:.84rem;color:var(--mute,#9ab)}
@@ -83,7 +85,7 @@
     for (const item of preset.items) {
       const real = document.getElementById(item.id);
       if (!real) continue;
-      const row = document.createElement('label');
+      const row = document.createElement(real.tagName === 'SELECT' ? 'div' : 'label');
       row.className = 'pf-row';
       const body = document.createElement('div');
       body.className = 'pf-body';
@@ -91,7 +93,7 @@
       title.textContent = item.label;
       const note = document.createElement('span');
       note.className = 'pf-note';
-      note.textContent = item.note || '';
+      note.textContent = typeof item.note === 'function' ? item.note() : (item.note || '');
       body.append(title, note);
 
       if (real.tagName === 'SELECT') {
@@ -126,7 +128,28 @@
     }
 
     if (!controls.length) { bypass = true; try { targetBtn.click(); } finally { bypass = false; } return; }
+    const autoCtrl = controls.find(c => c.real.id === 'stAutoLoop');
+    const revCtrl = controls.find(c => c.real.id === 'stReview');
+    if (autoCtrl && revCtrl) {
+      const syncAuto = () => {
+        if (autoCtrl.proxy.checked) {
+          revCtrl.proxy.disabled = true;
+          revCtrl.proxy.checked = false;
+          revCtrl.proxy.dispatchEvent(new Event('change'));
+        } else {
+          revCtrl.proxy.disabled = revCtrl.real.disabled;
+        }
+      };
+      autoCtrl.proxy.addEventListener('change', syncAuto);
+      syncAuto();
+    }
+    const allLocked = controls.every(c => c.real.disabled);
+    const sub = d.querySelector('.pf-sub');
+    if (sub) sub.textContent = allLocked
+      ? '当前故事尚未结束，所有设置已锁定；点“我已确认，开始运行”后将弹出重开确认。'
+      : '请先确认以下勾选状态（可直接在这里修改），确认后才开始运行。';
 
+    d.onclose = () => { try { targetBtn.focus(); } catch { } };
     d.querySelector('#pf-cancel').onclick = () => d.close();
     d.querySelector('#pf-go').onclick = () => {
       for (const c of controls) {

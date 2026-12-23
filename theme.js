@@ -6,8 +6,8 @@
   var KEY = 'olorua.ui.v1';
   var RELEASE = '20261223g';   // 与各页 HTML 里的 ?v= 保持一致，发版时一起改
   var THEMES = [
-    { id: 'auto', name: '跟随系统', note: '日间纸白，夜间炭灰', sw: ['#f6f4ef', '#141715', '#155e50'] },
-    { id: 'light', name: '纸白', note: '档案浅色', sw: ['#f6f4ef', '#ffffff', '#155e50'] },
+    { id: 'auto', name: '跟随系统', note: '日间纸白，夜间炭灰', sw: ['#f5f2ea', '#141715', '#155e50'] },
+    { id: 'light', name: '纸白', note: '档案浅色', sw: ['#f5f2ea', '#fbfaf6', '#155e50'] },
     { id: 'dark', name: '炭灰', note: '夜间深色', sw: ['#141715', '#1b201d', '#6fb8a4'] },
     { id: 'cyber', name: '赛博朋克', note: '夜海全息（动态）', sw: ['#07040f', '#ff2bd6', '#00f0ff'] },
     { id: 'terminal', name: '绿屏终端', note: '老式荧光终端', sw: ['#030803', '#0b170b', '#39ff14'] }

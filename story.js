@@ -36,7 +36,20 @@
         t.onabort = () => finish(() => rej(t.error || new Error('浏览器存储事务被中止')));
       });
     };
-    return { get: k => tx('readonly', s => s.get(k)), set: (k, v) => tx('readwrite', s => s.put(v, k)), del: k => tx('readwrite', s => s.delete(k)) };
+    const setMany = async pairs => {
+      const d = await open();
+      return new Promise((res, rej) => {
+        const t = d.transaction(STORE, 'readwrite');
+        let done = false;
+        const finish = fn => { if (!done) { done = true; fn(); } };
+        const s = t.objectStore(STORE);
+        for (const [k, v] of pairs) { if (v === undefined) s.delete(k); else s.put(v, k); }
+        t.oncomplete = () => finish(() => res());
+        t.onerror = () => finish(() => rej(t.error || new Error('浏览器存储写入失败')));
+        t.onabort = () => finish(() => rej(t.error || new Error('浏览器存储事务被中止')));
+      });
+    };
+    return { get: k => tx('readonly', s => s.get(k)), set: (k, v) => tx('readwrite', s => s.put(v, k)), setMany, del: k => tx('readwrite', s => s.delete(k)) };
   })();
 
   let st = null, world = null, running = false, pauseReq = false, autoRetries = 0, lastSave = 0, nodes = [], lastPercept = '';
@@ -173,15 +186,16 @@
   /* ---------- v8.0.0：生存曲线 ---------- */
   function sampleCurve() {
     if (!world || !G.SimBody) return;
-    const b = world.survivors[0].body, h = world.island.hour;
+    const b = world.survivors[0].body, h = world.island.hour, ended = !b.alive || world.finished;
     const last = st.curve[st.curve.length - 1];
-    if (last && last.life === st.life && h - last.h < 0.99) return;   // 每小时取一个点
+    if (last && last.life === st.life && !ended && h - last.h < 0.99) return;   // 每小时取一个点，死亡/结束必记
+    if (last && last.life === st.life && Math.abs(h - last.h) < 1e-6 && last.alive === b.alive) return;
     st.curve.push({ life: st.life, h, thirst: G.SimBody.thirst(b), hunger: G.SimBody.hunger(b), cap: Math.round(100 * G.SimBody.capacity(b)), alive: b.alive });
-    if (st.curve.length > 4000) st.curve.splice(0, st.curve.length - 4000);
+    if (st.curve.length > 10000) st.curve.splice(0, st.curve.length - 10000);
     drawCurve();
   }
-  const SERIES = [['thirst', '口渴', '#338ced'], ['hunger', '饥饿', '#e76624'], ['cap', '行动能力', '#00a888']];
-  let curvePts = [];
+  const SERIES = [['thirst', '口渴', '--c-thirst', '#338ced'], ['hunger', '饥饿', '--c-hunger', '#e76624'], ['cap', '行动能力', '--c-cap', '#00a888']];
+  let curvePts = [], curveRaf = 0;
   function drawCurve() {
     const cv = $('curve'); if (!cv) return;
     const dpr = G.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
@@ -191,17 +205,38 @@
     const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
     const life = st ? st.life : 1, pts = st ? st.curve.filter(p => p.life === life) : [];
     curvePts = pts;
-    const css = getComputedStyle(document.body), ink = css.getPropertyValue('--mute').trim() || '#999', line = css.getPropertyValue('--line').trim() || '#444';
+    const css = getComputedStyle(document.documentElement), ink = css.getPropertyValue('--mute').trim() || '#999', line = css.getPropertyValue('--line').trim() || '#444';
     const L = 40, R = 12, T = 12, B = 26, x0 = pts.length ? pts[0].h : 0, x1 = Math.max(x0 + 6, pts.length ? pts[pts.length - 1].h : 6);
     const X = h => L + (W - L - R) * (h - x0) / (x1 - x0), Y = v => T + (H - T - B) * (1 - v / 100);
     g.font = '12px sans-serif'; g.fillStyle = ink; g.strokeStyle = line; g.lineWidth = 1;
-    for (const v of [0, 50, 100]) { g.beginPath(); g.moveTo(L, Y(v)); g.lineTo(W - R, Y(v)); g.stroke(); g.fillText(String(v), 8, Y(v) + 4); }
+    for (const v of [0, 50, 100]) { const yy = Math.round(Y(v)) + 0.5; g.beginPath(); g.moveTo(L, yy); g.lineTo(W - R, yy); g.stroke(); g.fillText(String(v), 8, Y(v) + 4); }
     const span = x1 - x0, stepH = span > 120 ? 24 : span > 48 ? 12 : 6;
     for (let h = Math.ceil(x0 / stepH) * stepH; h <= x1; h += stepH) g.fillText(`${Math.round(h - x0)}h`, X(h) - 8, H - 8);
-    if (!pts.length) { cv._map = null; g.fillText('开始模拟后，这里每过 1 小时画一个点', L + 10, T + 20); return; }
+    if (!pts.length) {
+      cv._map = null;
+      const tip = $('curveTip'); if (tip) tip.style.display = 'none';
+      g.fillText('开始模拟后，这里每过 1 小时画一个点', L + 10, T + 20);
+      return;
+    }
+    const maxDraw = Math.max(200, Math.round(W * 2));
+    const drawPts = pts.length <= maxDraw ? pts : (() => {
+      const out = [], stride = Math.ceil(pts.length / maxDraw);
+      for (let i = 0; i < pts.length; i += stride) out.push(pts[i]);
+      if (out[out.length - 1] !== pts[pts.length - 1]) out.push(pts[pts.length - 1]);
+      return out;
+    })();
     g.lineWidth = 2; g.lineJoin = 'round';
-    for (const [k, , col] of SERIES) { g.strokeStyle = col; g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(X(p.h), Y(p[k])) : g.moveTo(X(p.h), Y(p[k]))); g.stroke(); }
+    for (const [k, , cssVar, fallback] of SERIES) {
+      g.strokeStyle = css.getPropertyValue(cssVar).trim() || fallback;
+      g.beginPath();
+      drawPts.forEach((p, i) => i ? g.lineTo(X(p.h), Y(p[k])) : g.moveTo(X(p.h), Y(p[k])));
+      g.stroke();
+    }
     cv._map = { X, x0, x1, L, R, W };
+  }
+  function scheduleCurveDraw() {
+    if (curveRaf) return;
+    curveRaf = requestAnimationFrame(() => { curveRaf = 0; drawCurve(); });
   }
   function curveHover(e) {
     const cv = $('curve'), tip = $('curveTip'); if (!cv || !tip) return;
@@ -211,25 +246,45 @@
     tip.textContent = ''; tip.style.display = 'block';
     tip.append(`${timeLabel(best.h)}（第 ${Math.round(best.h - m.x0)} 小时）`);
     for (const [k, n] of SERIES) { tip.append(document.createElement('br'), `${n}：${best[k]}`); }
-    tip.style.left = Math.max(0, Math.min(m.X(best.h) + 10, r.width - 170)) + 'px'; tip.style.top = '8px';
+    const tw = tip.offsetWidth || 160;
+    tip.style.left = Math.max(4, Math.min(m.X(best.h) + 10, r.width - tw - 4)) + 'px'; tip.style.top = '8px';
   }
   function paintLives() {
     const el = $('lifeTable'); if (!el) return;
-    el.textContent = st && st.results.length ? '每条命：' + st.results.map(r => `第${r.life}条 ${r.alive ? '活满' : '活了'} ${fmtHours(r.hours)}${r.alive ? '' : '（' + r.cause + '）'}`).join('；') : '';
+    const list = st && Array.isArray(st.results) ? st.results : [];
+    if (!list.length) { el.textContent = ''; return; }
+    const avg = list.length >= 2 ? list.reduce((a, r) => a + (Number(r.hours) || 0), 0) / list.length : null;
+    const esc = x => String(x == null ? '' : x).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    el.innerHTML = `<table class="agg"><thead><tr><th>命数</th><th>结局</th><th>存活时长</th><th>死因 / 备注</th></tr></thead><tbody>` +
+      list.map(r => `<tr><td>第 ${esc(r.life)} 条</td><td>${r.alive ? '期满存活' : '死亡'}</td><td>${esc(fmtHours(r.hours))}</td><td>${r.alive ? '观察期满' : esc(r.cause || '未知')}</td></tr>`).join('') +
+      (avg != null ? `<tr><td colspan="2"><b>平均（${list.length} 条）</b></td><td colspan="2"><b>${esc(fmtHours(avg))}</b></td></tr>` : '') +
+      `</tbody></table>`;
   }
-  let saveWarned = false, saveWarnMsg = '';
+  let saveWarned = false, saveWarnMsg = '', saving = null, saveQueued = false, saveWithWorldQueued = false;
   async function persist(withWorld = true) {
+    if (saving) { saveQueued = true; saveWithWorldQueued = saveWithWorldQueued || withWorld; return saving; }
     lastSave = Date.now();
-    try {
-      await db.set('state', JSON.parse(JSON.stringify(st)));
-      if (withWorld) { if (world) await db.set('world', E.serialize(world)); else await db.del('world'); }
-      if (saveWarned) { saveWarned = false; saveWarnMsg = ''; const el = $('stStatus'); if (el) el.textContent = ''; }
-    } catch (e) {
-      // 以前这里静默吞掉错误，刷新会丢档；现在明确告警（只在第一次失败时更新提示）
-      if (!saveWarned) {
-        saveWarned = true;
-        saveWarnMsg = '⚠ 自动保存失败（' + ((e && e.message) || '浏览器存储不可用或已满') + '）。请先导出日志；现在刷新页面可能丢失进度。';
-        const el = $('stStatus'); if (el) el.textContent = saveWarnMsg;
+    saving = (async () => {
+      try {
+        const snap = typeof structuredClone === 'function' ? structuredClone(st) : JSON.parse(JSON.stringify(st));
+        const pairs = [['state', snap]];
+        if (withWorld) pairs.push(['world', world ? E.serialize(world) : undefined]);
+        await db.setMany(pairs);
+        if (saveWarned) { saveWarned = false; saveWarnMsg = ''; const el = $('stStatus'); if (el) el.textContent = ''; }
+      } catch (e) {
+        if (!saveWarned) {
+          saveWarned = true;
+          saveWarnMsg = '⚠ 自动保存失败（' + ((e && e.message) || '浏览器存储不可用或已满') + '）。请先导出日志；现在刷新页面可能丢失进度。';
+          const el = $('stStatus'); if (el) el.textContent = saveWarnMsg;
+        }
+      }
+    })();
+    try { await saving; } finally {
+      saving = null;
+      if (saveQueued) {
+        const nextWithWorld = saveWithWorldQueued;
+        saveQueued = false; saveWithWorldQueued = false;
+        return persist(nextWithWorld);
       }
     }
   }
@@ -349,6 +404,7 @@
         st.last.foot = isEmptyHint(fClean) ? '' : foot;
         st.last.inv = inv;
         st.open = push('prose', text);
+        Object.assign(st.entries[st.open], { sid: s.id, step: d.n + 1, life: st.life });
         continue;
       }
       const lines = [`${timeLabel(d.hour)}　｜　${bodyShort(sec['身体'])}`];
@@ -368,6 +424,17 @@
       if (d.intent && d.action && d.action.type !== 'improvise') lines.push(`说要：${d.intent}`);
       lines.push('于是' + actionPhrase(d.action) + '。');
       st.open = push('step', lines.join('\n'));
+      Object.assign(st.entries[st.open], { sid: s.id, step: d.n + 1, life: st.life });
+    }
+    // 同步当前命的 life 条目 environment，避免 policies.js 追加 +referee-v3/+free-v1/+create-v1 后 tags 落后
+    if (world.rules_tag) {
+      for (let k = st.entries.length - 1; k >= 0; k--) {
+        if (st.entries[k] && st.entries[k].k === 'life') {
+          const base = G.IslandModel.weather(world.island.hour, world.seed).weatherBase;
+          st.entries[k].environment = `${world.rules_tag} · 种子 ${world.seed} · 天气底板 ${base ? base.id + ' · 起始行 ' + base.startIndex + ' · 数据指纹 ' + world.weather_source : '旧日历'}`;
+          break;
+        }
+      }
     }
     while (st.cur.l < world.log.length) {
       const e = world.log[st.cur.l++];
@@ -545,7 +612,7 @@
   }
   function advance() {
     if (!st.cfg.autoLoop && st.life >= st.cfg.lives) finish();
-    else { st.life++; st.phase = 'live'; world = null; drawCurve(); }
+    else { st.life++; st.phase = 'live'; world = null; st.curve = []; drawCurve(); }
   }
   function finish() {
     st.finished = true;
@@ -558,7 +625,7 @@
   const balance = () => G.KeyBalance?.refresh();
 
   /* ---------- 运行 ---------- */
-  async function loop() {
+  async function loop(isRetry = false) {
     if (running || !st || st.finished || st.phase === 'review') return;
     const c = G.MultiUI && G.MultiUI.conn();
     if (!c) { setStatus(G.MultiUI && G.MultiUI.isLocal() ? '请先填模型名（如 qwen3-olorua）。' : '请先填好模型和 API Key。'); return; }
@@ -575,7 +642,7 @@
     const islandEvery = Math.max(1, +$('iEvery').value || 6);
     const llm = P.llmPolicy(c), call = P.makeCaller(c);
     running = true; pauseReq = false; ui();
-    if (!c.local && G.CostMeter) G.CostMeter.startRun('本次故事');
+    if (!isRetry && !c.local && G.CostMeter) G.CostMeter.startRun('本次故事');
     balance();
     const decide = async (s, p, ctx) => {
       percepts.set(s.decisions, p.text); lastPercept = p.text; st.lastPercept = String(p.text || '').slice(0, 1500);
@@ -632,9 +699,11 @@
           if (!st.cfg.scenario) await reflect(call); else await reflectSolo(call);
           if (st.cfg.autoLoop && G.BehaviorPack && typeof G.BehaviorPack.downloadPack === 'function') {
             try {
-              const res = G.BehaviorPack.downloadPack({ page: 'story' });
+              const res = G.BehaviorPack.downloadPack({ page: 'story', life: st.life });
               if (res && res.fname) setStatus(`第 ${st.life} 条命已结束，已自动下载行为包：${res.fname}，正在继续下一条命……`);
-            } catch { }
+            } catch (dlErr) {
+              setStatus(`第 ${st.life} 条命行为包自动下载失败（${String(dlErr && dlErr.message || dlErr).slice(0, 60)}），继续下一条命……`);
+            }
           }
           if (!st.cfg.autoLoop && st.cfg.review !== false && st.life < st.cfg.lives && st.entries.some(e => e.state === 'pending' && e.life === st.life)) { st.phase = 'review'; await persist(); break; }
           advance();
@@ -648,8 +717,9 @@
         const waitSec = autoRetries === 1 ? 5 : autoRetries === 2 ? 15 : 30;
         await persist(!!world);
         setStatus(`全自动连跑遇到报错（${String(e.message || e).slice(0, 80)}），${waitSec} 秒后第 ${autoRetries}/3 次自动重试……`);
-        await new Promise(r => setTimeout(r, waitSec * 1000));
-        if (!pauseReq) { running = false; return loop(); }
+        const endAt = Date.now() + waitSec * 1000;
+        while (!pauseReq && Date.now() < endAt) await new Promise(r => setTimeout(r, 250));
+        if (!pauseReq) { running = false; return loop(true); }
       }
       if (!c.local && G.CostMeter) G.CostMeter.endRun(); balance();
       running = false; await persist(!!world); ui();
@@ -662,31 +732,57 @@
 
   /* ---------- 页面 ---------- */
   function setStatus(t) { const el = $('stStatus'); if (el) el.textContent = saveWarned ? (saveWarnMsg + (t ? ' ' + t : '')) : t; }
+  let scrollRaf = 0, reflectSaveTimer = 0;
+  function updateLatestBtn() {
+    const btn = $('latestEntry'), box = $('story');
+    if (!btn || !box) return;
+    const hasContent = !!(st && st.entries && st.entries.length);
+    const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+    btn.hidden = !hasContent || nearBottom;
+  }
+  function scheduleScrollBottom() {
+    if (scrollRaf) return;
+    scrollRaf = requestAnimationFrame(() => {
+      scrollRaf = 0;
+      const box = $('story');
+      if (box) box.scrollTop = box.scrollHeight;
+      updateLatestBtn();
+    });
+  }
   function paint(i, fragment) {
     const box = $('story'), e = st.entries[i];
     const follow = !fragment && box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+    if (!fragment) { const emp = box.querySelector('.empty'); if (emp) emp.remove(); }
     let n = nodes[i];
     if (!n) { n = document.createElement('div'); nodes[i] = n; (fragment || box).appendChild(n); }
     n.className = 'e ' + e.k; n.textContent = e.t;
     if (e.k === 'reflect' && e.state === 'pending') {
-      n.textContent = e.title + '（可以改，改好后点“加入下一轮记忆”）';
+      n.textContent = e.title + '（可以改，改好后点“加入下一轮记忆”，或按 Ctrl+Enter）';
       const ta = document.createElement('textarea'); ta.value = e.draft || ''; ta.rows = Math.min(10, ta.value.split('\n').length + 1);
-      ta.addEventListener('input', () => { e.draft = ta.value; });
-      ta.addEventListener('change', () => persist(false));
+      ta.setAttribute('aria-label', '编辑反思内容');
+      ta.addEventListener('input', () => {
+        e.draft = ta.value;
+        ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight + 2, 360) + 'px';
+        clearTimeout(reflectSaveTimer); reflectSaveTimer = setTimeout(() => persist(false), 400);
+      });
+      ta.addEventListener('change', () => { clearTimeout(reflectSaveTimer); persist(false); });
+      ta.addEventListener('keydown', ev => { if ((ev.ctrlKey || ev.metaKey) && ev.key === 'Enter') { ev.preventDefault(); resolveReflect(i, true); } });
       const row = document.createElement('div'); row.className = 'row';
       const add = document.createElement('button'); add.type = 'button'; add.className = 'primary'; add.textContent = '加入下一轮记忆'; add.onclick = () => resolveReflect(i, true);
       const skip = document.createElement('button'); skip.type = 'button'; skip.textContent = '不加入'; skip.onclick = () => resolveReflect(i, false);
       row.append(add, skip); n.append(ta, row);
     }
-    if (follow) box.scrollTop = box.scrollHeight;
+    if (follow) scheduleScrollBottom();
+    else if (!fragment) updateLatestBtn();
   }
   function paintAll() {
     $('story').innerHTML = ''; nodes = [];
-    if (!st || !st.entries.length) { $('story').innerHTML = '<div class="empty">还没有故事。填好模型，点“开始”。</div>'; return; }
+    if (!st || !st.entries.length) { $('story').innerHTML = '<div class="empty">还没有故事。填好模型，点“开始”。</div>'; updateLatestBtn(); return; }
     const fragment = document.createDocumentFragment();
     st.entries.forEach((_, i) => paint(i, fragment));
     $('story').replaceChildren(fragment);
     $('story').scrollTop = $('story').scrollHeight;
+    updateLatestBtn();
   }
   function hasOutsideRunData() {
     const mon = G.Monitor && typeof G.Monitor.records === 'function' && G.Monitor.records().length > 0;
@@ -703,8 +799,8 @@
     $('stExport').disabled = !has || !st.entries.length;
     if ($('stExportPdf')) $('stExportPdf').disabled = !has || !st.entries.length;
     $('stClear').disabled = running || (!has && !hasOutsideRunData());
-    const lockMode = running || (has && st.entries.length > 0 && !done);
     const lockOpts = running || (has && !done);
+    const lockMode = lockOpts;
     for (const id of ['stLives', 'stDays', 'stSeed', 'stVary', 'stPersona', 'stReview', 'creativeMode', 'thinking', 'iOn', 'iEvery', 'iSame', 'iThink', 'stAutoLoop']) {
       if ($(id)) $(id).disabled = lockOpts;
     }
@@ -726,6 +822,7 @@
     const rulesText = rules.length ? (R && typeof R.promptText === 'function' ? R.promptText(rules) : rules.map((t, i) => `${i + 1}. ${t}`).join('\n')) : '';
     const mode = G.StoryPDF.exportPdf(st, NAME, rulesText);
     if (mode === 'downloaded') setStatus('浏览器拦截了新窗口，已下载排版好的 HTML 文件；双击打开后按 Ctrl+P 另存为 PDF 即可。');
+    else if (mode === 'opened') setStatus('已在新标签页打开小说排版预览，请在打印弹窗中选择“另存为 PDF”。');
   }
   function exportTxt() {
     if (!st || !st.entries || !st.entries.length) return;
@@ -751,7 +848,11 @@
     initAgents();
     $('curve').addEventListener('mousemove', curveHover);
     $('curve').addEventListener('mouseleave', () => { $('curveTip').style.display = 'none'; });
-    G.addEventListener('resize', () => drawCurve());
+    $('story').addEventListener('scroll', () => { if (!scrollRaf) scrollRaf = requestAnimationFrame(() => { scrollRaf = 0; updateLatestBtn(); }); }, { passive: true });
+    if (typeof ResizeObserver === 'function') new ResizeObserver(scheduleCurveDraw).observe($('curve'));
+    else G.addEventListener('resize', scheduleCurveDraw);
+    G.addEventListener('olorua-theme', scheduleCurveDraw);
+    G.addEventListener('pagehide', () => { if (reflectSaveTimer) { clearTimeout(reflectSaveTimer); reflectSaveTimer = 0; persist(false); } });
     if (st) {
       const c = st.cfg;
       lastPercept = st.lastPercept || '';

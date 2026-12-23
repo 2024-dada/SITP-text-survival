@@ -31,7 +31,8 @@
     const run_id = seed != null ? 'seed-' + seed : (o.run_id || 'unknown');
     let rules_tag = (st && st.entries && st.entries.map(e => (String(e && e.environment || '').match(/sim-rules-[\w.+-]+/) || [])[0]).find(Boolean))
       || (G.SimRules && G.SimRules.version) || '';
-    if (cfg.allowCreate && rules_tag && !/\+create-v1(?:\+|$)/.test(rules_tag)) rules_tag += '+create-v1';
+    const createOn = cfg.creativeMode ?? cfg.allowCreate;
+    if (createOn && rules_tag && !/\+create-v1(?:\+|$)/.test(rules_tag)) rules_tag += '+create-v1';
 
     const entries = st && Array.isArray(st.entries) ? st.entries : [];
     const talk = st && Array.isArray(st.talk) ? st.talk : [];
@@ -49,7 +50,7 @@
     const resLogs = (G.ResourceMonitor ? safeGet(() => G.ResourceMonitor.logs()) : []).filter(x => x && typeof x === 'object');
     const resCats = (G.ResourceMonitor ? safeGet(() => G.ResourceMonitor.categories()) : []).filter(x => x && typeof x === 'object');
 
-    const matchSeed = r => !seeds.size || r.seed == null || seeds.has(r.seed);
+    const matchSeed = r => st ? (seeds.size ? (r.seed != null && seeds.has(r.seed)) : false) : false;
     const jRecs = monRecs.filter(matchSeed);
     const rRecs = resRecs.filter(matchSeed);
 
@@ -83,18 +84,20 @@
         persona: cfg.persona || '',
         results: (st && Array.isArray(st.results)) ? st.results : [],
         entries: (() => {
-          let lifeNo = 0, stepNo = 0, curSeed = seed;
+          let lifeNo = 0, stepNo = 0, curSeed = seed, curTag = rules_tag;
           return entries.map((e, i) => {
             const ev = e || {};
             if (ev.k === 'life') {
               lifeNo++; stepNo = 0;
               const m = String(ev.environment || '').match(/种子\s*(-?\d+)/);
               if (m) curSeed = Number(m[1]);
+              const tm = String(ev.environment || '').match(/sim-rules-[\w.+-]+/);
+              if (tm) curTag = tm[0];
             }
             const isStep = ev.k === 'step' || ev.k === 'prose';
             if (isStep) stepNo++;
-            const rTag = (String(ev.environment || '').match(/sim-rules-[\w.+-]+/) || [])[0] || rules_tag;
-            return { idx: i + 1, k: ev.k || 'step', life: ev.life ?? (lifeNo || 1), run_id: curSeed != null ? 'seed-' + curSeed : run_id, sid: ev.sid || '', step: isStep ? stepNo : null, rules_tag: rTag, t: ev.t || '', environment: ev.environment || '' };
+            const rTag = (String(ev.environment || '').match(/sim-rules-[\w.+-]+/) || [])[0] || curTag;
+            return { idx: i + 1, k: ev.k || 'step', life: ev.life ?? (lifeNo || 1), run_id: curSeed != null ? 'seed-' + curSeed : run_id, sid: ev.sid || '', step: ev.step ?? (isStep ? stepNo : null), rules_tag: rTag, t: ev.t || '', environment: ev.environment || '' };
           });
         })(),
         talk: talk.slice(-300)
@@ -115,15 +118,17 @@
     const pack = build(opts);
     const json = JSON.stringify(pack, (k, v) => k === 'timer' ? undefined : v, 2);
     const date = new Date().toISOString().slice(0, 10);
-    const fname = `olorua-行为包-${pack.run_id}-${date}.json`;
+    const lifeTag = (opts && opts.life) ? `-L${opts.life}` : '';
+    const fname = `olorua-行为包-${pack.run_id}${lifeTag}-${date}.json`;
+    const bytes = new Blob([json], { type: 'application/json;charset=utf-8' });
     if (G.document) {
       const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob([json], { type: 'application/json;charset=utf-8' }));
+      a.href = URL.createObjectURL(bytes);
       a.download = fname;
       a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
     }
-    return { pack, fname };
+    return { pack, fname, size: bytes.size };
   }
 
   function init() {
@@ -133,13 +138,14 @@
     if (!btn) return;
     btn.addEventListener('click', () => {
       try {
-        const { pack, fname } = downloadPack({ page: 'story' });
+        const { pack, fname, size } = downloadPack({ page: 'story' });
+        const sizeLabel = size >= 1048576 ? (size / 1048576).toFixed(2) + ' MB' : Math.max(1, Math.round(size / 1024)) + ' KB';
         const s = pack.summary;
         const empty = !s.story_entries && !s.judge_monitor.total && !s.resource_monitor.total;
         if (msg) {
           msg.textContent = empty
-            ? `已导出空行为包 ${fname}（当前还没有日志或侧栏记录，先跑几步再导出更有用）。`
-            : `已导出 ${fname}：日志 ${s.story_entries} 条 · 监管裁判 ${s.judge_monitor.total} 条（问题 ${s.judge_monitor.doubt + s.judge_monitor.wrong}）· 资源记录 ${s.resource_monitor.total} 条（分类 ${s.resource_categories} 类）。可直接发给 AI 筛选 Top 10 真缺口。`;
+            ? `已导出空行为包 ${fname}（${sizeLabel}；当前还没有日志或侧栏记录，先跑几步再导出更有用）。`
+            : `已导出 ${fname}（${sizeLabel}）：日志 ${s.story_entries} 条 · 监管裁判 ${s.judge_monitor.total} 条（问题 ${s.judge_monitor.doubt + s.judge_monitor.wrong}）· 资源记录 ${s.resource_monitor.total} 条（分类 ${s.resource_categories} 类）。可直接发给 AI 筛选 Top 10 真缺口。`;
         }
       } catch (e) {
         if (msg) msg.textContent = '导出失败：' + (e.message || e);

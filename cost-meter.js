@@ -43,13 +43,16 @@
     container.classList.add('costMeter');
     container.innerHTML = '';
     const title = document.createElement('strong'); title.textContent = 'Key 花费';
-    const runEl = document.createElement('span'), totalEl = document.createElement('span');
+    const runEl = document.createElement('span'); runEl.setAttribute('aria-live', 'polite');
+    const totalEl = document.createElement('span');
     const reset = document.createElement('button'); reset.type = 'button'; reset.textContent = '累计清零';
     const note = document.createElement('small');
     note.textContent = '金额按 DeepSeek 或 Kimi 账户余额下降估算，人民币和美元分开显示（其他服务只显示 tokens；本地模型不花钱，记 0），运行中约每 30 秒更新一次。';
     reset.onclick = () => { if (confirm('把累计花费清零？“本次”不受影响。')) { store.cumulative = fresh(); store.since = new Date().toLocaleString(); save(); render(); } };
     container.append(title, runEl, totalEl, reset, note);
-    boxes.push({ run: runEl, total: totalEl });
+    const oldIdx = boxes.findIndex(b => b.container === container);
+    if (oldIdx >= 0) boxes[oldIdx] = { container, run: runEl, total: totalEl };
+    else boxes.push({ container, run: runEl, total: totalEl });
     render();
   }
 

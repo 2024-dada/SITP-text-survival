@@ -7,53 +7,58 @@
 <style>
 main{max-width:1100px}
 #trainConn .row label{flex-wrap:wrap}
-.agents{display:grid;grid-template-columns:repeat(auto-fit,minmax(310px,1fr));gap:12px;margin-top:8px}
-.agent{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--sunk)}
+.agents{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:12px;margin-top:8px}
+.agent{border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px;background:var(--sunk)}
 .agent h3{margin:0 0 6px;font-size:1rem}
 .agent .row{margin:6px 0}
-.agent input[type=text],.agent input[type=password]{width:170px}
-.boxes{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
-.think{height:190px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--sunk);font-size:.86rem;line-height:1.55;white-space:pre-wrap}
+.agent .row input[type=text],.agent .row input[type=password]{flex:1 1 160px;width:auto;max-width:100%}
+.boxes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px}
+.think{height:190px;overflow:auto;border:1px solid var(--line);border-radius:var(--radius);padding:8px 10px;background:var(--sunk);font-size:.86rem;line-height:1.58;white-space:pre-wrap}
 .think .t{margin-bottom:8px;border-bottom:1px dashed var(--line);padding-bottom:6px}
 .think .h{color:var(--mute);font-size:.78rem}
-#talk{height:220px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--sunk);font-size:.88rem;line-height:1.6}
+#talk{height:220px;overflow:auto;border:1px solid var(--line);border-radius:var(--radius);padding:8px 10px;background:var(--sunk);font-size:.88rem;line-height:1.6}
 #talk .m{margin:2px 0}
 #talk .who{font-weight:600;margin-right:6px}
-#talk .survivor .who{color:#338ced}#talk .judge .who{color:#e76624}#talk .island .who{color:#00a888}
-#story{height:calc(100vh - 300px);min-height:360px;overflow:auto;background:var(--sunk);border:1px solid var(--line);border-radius:10px;padding:20px 26px;font-family:"Songti SC","Noto Serif SC","SimSun",serif;font-size:1.03rem;line-height:1.9}
-#story .e{white-space:pre-wrap;margin:0 0 14px}
+#talk .survivor .who{color:var(--c-thirst)}#talk .judge .who{color:var(--c-hunger)}#talk .island .who{color:var(--c-cap)}
+.storyWrap{position:relative}
+#story{height:clamp(250px,62dvh,calc(100vh - 280px));overflow:auto;background:var(--sunk);border:1px solid var(--line);border-radius:var(--radius);padding:22px 28px;font-family:"Noto Serif SC","Source Han Serif SC","Songti SC","STSong","PingFang SC",Georgia,serif;font-size:1.03rem;line-height:1.92}
+#story .e{white-space:pre-wrap;margin:0 auto 14px;max-width:46em;content-visibility:auto;contain-intrinsic-size:auto 90px}
 #story .step{border-left:2px solid var(--line);padding-left:12px}
-#story .prose{text-indent:2em;line-height:1.95;margin:0 0 16px;padding-bottom:10px;border-bottom:1px dotted var(--line);text-align:justify}
-#story .day{color:var(--mute);text-align:center;margin:22px 0 12px}
-#story .life{color:var(--acc);text-align:center;font-weight:700;margin:30px 0 18px;line-height:2}
-#story .alive{color:var(--acc);font-weight:600;margin:16px 0}
-#story .death{color:var(--warn);font-weight:600;margin:16px 0}
-#story .reflect{background:var(--gold-soft);border:1px dashed var(--gold);border-radius:8px;padding:10px 14px;color:var(--gold)}
-#story .island{color:var(--mute);font-style:italic;border-left:2px solid #00a888;padding-left:12px}
+#story .prose{text-indent:2em;line-height:1.96;margin:0 auto 16px;padding-bottom:10px;border-bottom:1px dotted var(--line);text-align:justify;max-width:46em}
+#story .day{color:var(--mute);text-align:center;margin:22px auto 12px}
+#story .life{color:var(--acc);text-align:center;font-weight:700;margin:30px auto 18px;line-height:2}
+#story .alive{color:var(--acc);font-weight:600;margin:16px auto}
+#story .death{color:var(--warn);font-weight:600;margin:16px auto}
+#story .reflect{background:var(--gold-soft);border:1px dashed var(--gold);border-radius:var(--radius);padding:10px 14px;color:var(--ink)}
+#story .island{color:var(--mute);font-style:italic;border-left:2px solid var(--c-cap);padding-left:12px}
 #story .end{color:var(--acc);text-align:center;margin-top:30px}
-#story .empty{color:var(--mute);text-align:center;margin-top:20%}
+#story .empty{color:var(--mute);text-align:center;padding:64px 16px}
+#latestEntry{position:absolute;right:18px;bottom:14px;z-index:2;border-radius:999px;padding:5px 14px;font-size:.84rem;box-shadow:0 4px 14px #00000024;background:var(--card);border:1px solid var(--acc);color:var(--acc)}
+#latestEntry[hidden]{display:none}
 #stStatus{margin:8px 2px}
 .chartWrap{position:relative}
-#curve{width:100%;height:260px;display:block;background:var(--sunk);border:1px solid var(--line);border-radius:10px}
-#curveTip{position:absolute;pointer-events:none;background:var(--card,#1d2330);border:1px solid var(--line);border-radius:6px;padding:6px 9px;font-size:.84rem;line-height:1.5;display:none;white-space:nowrap}
+#curve{width:100%;height:260px;display:block;background:var(--chart-bg,var(--sunk));border:1px solid var(--line);border-radius:var(--radius)}
+#curveTip{position:absolute;pointer-events:none;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:var(--radius);padding:6px 9px;font-size:.84rem;line-height:1.5;display:none;max-width:calc(100% - 16px);box-shadow:0 4px 14px #00000028;z-index:2;white-space:normal}
 .legend{display:flex;gap:16px;flex-wrap:wrap;font-size:.88rem;margin:6px 2px}
 .legend i{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-right:5px}
-#lifeTable{font-size:.88rem;margin-top:8px}
+#lifeTable{font-size:.88rem;margin-top:10px;overflow-x:auto}
 .persona{display:block;margin:6px 0 2px}.persona textarea{display:block;width:100%;margin-top:4px;resize:vertical}
-#rulesBox,#recallBox{border:1px solid var(--line);border-radius:10px;padding:6px 12px;margin:0 0 10px}
+#rulesBox,#recallBox{border:1px solid var(--line);border-radius:var(--radius);padding:6px 12px;margin:0 0 10px}
 #rulesBox summary,#recallBox summary{cursor:pointer}
 .readbar{height:6px;border-radius:3px;background:var(--sunk);border:1px solid var(--line);overflow:hidden;margin:8px 0 2px}.readbar>div{height:100%;width:0;background:var(--acc);transition:width .3s}
 ol.rules{list-style:none;margin:6px 0;padding:0}
-ol.rules li{display:flex;align-items:flex-start;gap:6px;margin:4px 0;padding:4px;border-radius:8px;background:var(--sunk)}
+ol.rules li{display:flex;align-items:flex-start;gap:6px;margin:4px 0;padding:4px;border-radius:var(--radius);background:var(--sunk)}
 ol.rules li.dragging{opacity:.5;outline:1px dashed var(--acc)}
 ol.rules .grip{cursor:grab;user-select:none;color:var(--mute);padding:6px 2px;line-height:1}
 ol.rules .no{min-width:2.2em;padding-top:6px;color:var(--mute);font-variant-numeric:tabular-nums}
 ol.recall .no{min-width:5.5em;font-size:.82rem}
 ol.rules textarea{flex:1;resize:none;overflow:auto;min-height:32px}
 ol.rules .del{padding:3px 9px}
-#story .reflect textarea{display:block;width:100%;margin:8px 0;font:inherit;font-size:.95rem;color:var(--ink);resize:vertical}
+#story .reflect textarea{display:block;width:100%;margin:8px 0;font:inherit;font-size:.95rem;color:var(--ink);background:var(--card);resize:vertical}
 #story .reflect .row{margin:4px 0 0}
 #story .setup{color:var(--mute);border-left:2px solid var(--acc);padding-left:12px}
+#stClear:hover:not(:disabled){border-color:var(--warn);color:var(--warn)}
+@media(max-width:760px){#story{padding:14px 14px;font-size:.98rem}#latestEntry{right:12px;bottom:10px}}
 </style>
 <script defer src="crafting/balance.js?v=20261220"></script><script defer src="api-profiles.js?v=20261223m"></script><script defer src="provider-autofill.js?v=20261223g"></script><script defer src="qwen4-meter.js?v=20261223j"></script>
 </head><body>
@@ -63,7 +68,7 @@ ol.rules .del{padding:3px 9px}
 <section class="card" id="trainConn">
   <h2><span class="n">1</span>模型连接</h2>
   <p class="hint">求生者、岛屿、左侧资源核对和右侧裁判检查，可以各自选用主页保存的不同 API 配置。动作翻译默认复用求生者连接。</p>
-  <div class="row" style="margin:4px 0 8px"><button type="button" onclick="window.ResourceMonitor&&window.ResourceMonitor.open(true)">资源核对设置</button><button type="button" onclick="window.Monitor&&window.Monitor.open(true)">裁判检查设置</button></div>
+  <div class="row" style="margin:4px 0 8px"><button type="button" onclick="window.ResourceMonitor&&(window.ResourceMonitor.openSettings?window.ResourceMonitor.openSettings():window.ResourceMonitor.open(true))">资源核对设置</button><button type="button" onclick="window.Monitor&&(window.Monitor.openSettings?window.Monitor.openSettings():window.Monitor.open(true))">裁判检查设置</button></div>
   <div class="agents">
     <div class="agent">
       <h3>求生者</h3>
@@ -97,7 +102,7 @@ ol.rules .del{padding:3px 9px}
     </div>
   </div>
 
-  <div id="costMeter" class="costMeter" aria-live="polite"></div>
+  <div id="costMeter" class="costMeter"></div>
 </section>
 
 <section class="card" id="experiment">
@@ -116,9 +121,9 @@ ol.rules .del{padding:3px 9px}
   <h2><span class="n">3</span>角色对话与思考</h2>
   <p class="hint">三个框各留最近 3 段思考；下面按顺序记下求生者、裁判、岛屿三方来往。</p>
   <div class="boxes">
-    <div><b>求生者的思考</b><div id="thinkSurvivor" class="think"></div></div>
-    <div><b>裁判的思考与理由</b><div id="thinkJudge" class="think"></div></div>
-    <div><b>岛屿的思考</b><div id="thinkIsland" class="think"></div></div>
+    <div><b>求生者的思考</b><div id="thinkSurvivor" class="think" tabindex="0" aria-label="求生者的思考"></div></div>
+    <div><b>裁判的思考与理由</b><div id="thinkJudge" class="think" tabindex="0" aria-label="裁判的思考与理由"></div></div>
+    <div><b>岛屿的思考</b><div id="thinkIsland" class="think" tabindex="0" aria-label="岛屿的思考"></div></div>
   </div>
   <p style="margin:12px 0 4px"><b>相互沟通</b></p>
   <div id="talk" tabindex="0" aria-label="角色对话"></div>
@@ -138,18 +143,17 @@ ol.rules .del{padding:3px 9px}
     <div id="readBar" class="readbar" hidden><div></div></div>
     <p class="hint">研究者给求生者的规则，序号小的优先，按住左边 ⠿ 上下拖动调整顺序。每条命开始前求生者会先读入；跑的时候改了，下一条命开始前重新读入。</p>
     <ol id="rulesList" class="rules"></ol>
-    <div class="row"><button type="button" id="ruleNew">新建规则</button><button type="button" id="ruleImportBtn">导入</button><button type="button" id="ruleExport">导出</button><input type="file" id="ruleImport" accept=".txt,.rules" multiple hidden><span id="rulesMsg" class="hint"></span></div>
+    <div class="row"><button type="button" id="ruleNew">新建规则</button><button type="button" id="ruleImportBtn">导入</button><button type="button" id="ruleExport">导出</button><input type="file" id="ruleImport" accept=".txt,.rules" multiple hidden><span id="rulesMsg" class="hint" aria-live="polite"></span></div>
   </details>
   <details id="recallBox" hidden><summary><b>下一轮记忆（反思）</b> <span id="recallCount" class="hint"></span></summary>
     <p class="hint">研究者审过的死后反思，下一条命开始时带给求生者。可以直接改，点 × 移除，也可以导出或加入规则栏。</p>
     <div class="row" style="margin:6px 0"><button type="button" id="recallExport">导出反思 txt</button><button type="button" id="recallToRules">将反思加入规则栏</button></div>
     <ol id="recallList" class="rules recall"></ol>
   </details>
-  <div id="story" tabindex="0" aria-label="生存日志"></div>
-  <button id="latestEntry" type="button">回到最新</button>
+  <div class="storyWrap"><div id="story" tabindex="0" aria-label="生存日志"></div><button id="latestEntry" type="button" hidden>回到最新 ↓</button></div>
   <h3 style="margin:18px 0 4px">生存曲线（当前这条命）</h3>
-  <div class="legend"><span><i style="background:#338ced"></i>口渴（0 不渴 – 100 极渴）</span><span><i style="background:#e76624"></i>饥饿（0–100）</span><span><i style="background:#00a888"></i>行动能力（100 正常）</span></div>
-  <div class="chartWrap"><canvas id="curve"></canvas><div id="curveTip"></div></div>
+  <div class="legend"><span><i style="background:var(--c-thirst)"></i>口渴（0 不渴 – 100 极渴）</span><span><i style="background:var(--c-hunger)"></i>饥饿（0–100）</span><span><i style="background:var(--c-cap)"></i>行动能力（100 正常）</span></div>
+  <div class="chartWrap"><canvas id="curve" role="img" aria-label="当前这条命的口渴、饥饿与行动能力曲线"></canvas><div id="curveTip"></div></div>
   <div id="lifeTable"></div>
 </section>
 

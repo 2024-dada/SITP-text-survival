@@ -42,8 +42,8 @@
   const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return Array.isArray(v) ? v : d; } catch { return d; } };
   let rules = load(LS_RULES, []).map(String);
   let recall = load(LS_RECALL, []).filter(x => x && String(x.text || '').trim());
-  const saveRules = () => { try { localStorage.setItem(LS_RULES, JSON.stringify(rules)); } catch (e) { if ($('rulesMsg')) msg('规则保存失败（浏览器存储已满或被禁用）：' + (e.message || e)); } paintHead(); G.dispatchEvent(new Event('story-rules-change')); };
-  const saveRecall = () => { try { localStorage.setItem(LS_RECALL, JSON.stringify(recall)); } catch (e) { if ($('rulesMsg')) msg('记忆保存失败（浏览器存储已满或被禁用）：' + (e.message || e)); } paintRecallHead(); G.dispatchEvent(new Event('story-rules-change')); };
+  const saveRules = () => { try { localStorage.setItem(LS_RULES, JSON.stringify(rules)); } catch (e) { if ($('rulesBox')) $('rulesBox').open = true; if ($('rulesMsg')) msg('规则保存失败（浏览器存储已满或被禁用）：' + (e.message || e)); } paintHead(); G.dispatchEvent(new Event('story-rules-change')); };
+  const saveRecall = () => { try { localStorage.setItem(LS_RECALL, JSON.stringify(recall)); } catch (e) { if ($('rulesBox')) $('rulesBox').open = true; if ($('rulesMsg')) msg('记忆保存失败（浏览器存储已满或被禁用）：' + (e.message || e)); } paintRecallHead(); G.dispatchEvent(new Event('story-rules-change')); };
 
   /* ---------- 规则栏 ---------- */
   let progress = { done: 0, total: 0, note: '' };
@@ -60,14 +60,27 @@
     lab.textContent = total ? `读入进度 ${pct}%（${done}/${total} 条）${note ? '　' + note : ''}` : (note || '');
   }
   function autosize(ta) { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight + 2, 320) + 'px'; }
+  function batchAutosize(ol) { requestAnimationFrame(() => ol.querySelectorAll('textarea').forEach(autosize)); }
+  function moveRule(i, delta) {
+    const j = i + delta; if (j < 0 || j >= rules.length) return;
+    [rules[i], rules[j]] = [rules[j], rules[i]];
+    saveRules(); paintRules();
+    const tas = $('rulesList').querySelectorAll('textarea');
+    if (tas[j]) tas[j].focus();
+  }
   function paintRules() {
     const ol = $('rulesList'); ol.innerHTML = '';
     rules.forEach((t, i) => {
       const li = document.createElement('li'); li.dataset.i = i;
-      li.innerHTML = '<span class="grip" title="按住拖动，调整顺序">⠿</span><span class="no"></span><textarea rows="1" placeholder="写一条规则"></textarea><button type="button" class="del" title="删除这条">×</button>';
+      li.innerHTML = '<span class="grip" title="按住拖动，调整顺序" aria-hidden="true">⠿</span><span class="no"></span><textarea rows="1" placeholder="写一条规则"></textarea><button type="button" class="del" title="删除这条">×</button>';
       li.querySelector('.no').textContent = (i + 1) + '.';
       const ta = li.querySelector('textarea'); ta.value = t;
+      ta.setAttribute('aria-label', `第 ${i + 1} 条规则`);
       ta.addEventListener('input', () => { rules[i] = ta.value; autosize(ta); saveRules(); });
+      ta.addEventListener('keydown', e => {
+        if (e.altKey && e.key === 'ArrowUp') { e.preventDefault(); moveRule(i, -1); }
+        else if (e.altKey && e.key === 'ArrowDown') { e.preventDefault(); moveRule(i, 1); }
+      });
       li.querySelector('.del').onclick = () => { if (ta.value.trim() && !confirm(`删除第 ${i + 1} 条规则？`)) return; rules.splice(i, 1); saveRules(); paintRules(); };
       const grip = li.querySelector('.grip');
       grip.addEventListener('mousedown', () => { li.draggable = true; });
@@ -76,13 +89,18 @@
       grip.addEventListener('touchend', () => { li.draggable = false; }, { passive: true });
       li.addEventListener('dragstart', e => { li.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(i)); });
       li.addEventListener('dragend', () => { li.draggable = false; li.classList.remove('dragging'); renumber(); });
-      ol.appendChild(li); setTimeout(() => autosize(ta), 0);
+      ol.appendChild(li);
     });
+    batchAutosize(ol);
     paintHead();
   }
   /* 拖动时实时移动节点，松手后按新顺序重写 rules。 */
   function initDrag() {
     const ol = $('rulesList');
+    const clearDrag = () => ol.querySelectorAll('li[draggable="true"]').forEach(li => { li.draggable = false; });
+    document.addEventListener('mouseup', clearDrag);
+    document.addEventListener('touchend', clearDrag, { passive: true });
+    document.addEventListener('touchcancel', clearDrag, { passive: true });
     ol.addEventListener('dragover', e => {
       const drag = ol.querySelector('.dragging'); if (!drag) return;
       e.preventDefault();
@@ -106,7 +124,7 @@
     if (!list.length) { msg('还没有规则可以导出。'); return; }
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob(['\uFEFF' + format(list)], { type: 'text/plain;charset=utf-8' }));
-    a.download = `olorua-规则-${new Date().toISOString().slice(0, 10)}.rules.txt`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    a.download = `olorua-规则-${new Date().toISOString().slice(0, 10)}.rules.txt`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
     msg(`已导出 ${list.length} 条。`);
   }
   async function importRules(files) {
@@ -120,7 +138,7 @@
     }
     rules = rules.filter(t => t.trim());   // 顺手去掉空着的栏
     saveRules(); paintRules();
-    msg(`导入 ${ok} 个文件，共 ${n} 条，接在原有规则后面。` + (bad.length ? `　${bad.length} 个文件不是规则格式（第一行应为“${HEAD}”），没导入：${bad.join('、')}` : ''));
+    msg((ok ? `导入 ${ok} 个文件，共 ${n} 条，接在原有规则后面。` : '未导入任何规则。') + (bad.length ? `　${bad.length} 个文件不是规则格式（第一行应为“${HEAD}”），没导入：${bad.join('、')}` : ''));
   }
   const msg = t => { $('rulesMsg').textContent = t; };
 
@@ -138,11 +156,13 @@
       li.innerHTML = '<span class="no"></span><textarea rows="2"></textarea><button type="button" class="del" title="不再带进下一轮">×</button>';
       li.querySelector('.no').textContent = x.from || '';
       const ta = li.querySelector('textarea'); ta.value = x.text;
+      ta.setAttribute('aria-label', `${x.from || '反思'} 记忆内容`);
       ta.addEventListener('input', () => { x.text = ta.value; autosize(ta); saveRecall(); });
       ta.addEventListener('change', () => { if (!x.text.trim()) { recall.splice(i, 1); saveRecall(); paintRecall(); } });
       li.querySelector('.del').onclick = () => { recall.splice(i, 1); saveRecall(); paintRecall(); };
-      ol.appendChild(li); setTimeout(() => autosize(ta), 0);
+      ol.appendChild(li);
     });
+    batchAutosize(ol);
     paintRecallHead();
   }
 

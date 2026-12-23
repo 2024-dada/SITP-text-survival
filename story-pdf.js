@@ -19,7 +19,7 @@
       if (!l) continue;
       if (/^[　\s]*→/.test(raw)) {
         const clean = raw.replace(/^[　\s]*→\s*/, '');
-        const bad = /没成|失败|采光了|做不到|不够|采不了|点不着|没找到/.test(clean);
+        const bad = /没成|失败|采光了|做不到|不够|采不了|点不着|没找到|倒下了|中断/.test(clean);
         out.push(`<p class="st-res${bad ? ' bad' : ''}"><span>→</span>${esc(clean)}</p>`);
       } else if (l.startsWith('心想：')) {
         out.push(`<blockquote class="st-thought">${esc(l.slice(3))}</blockquote>`);
@@ -29,7 +29,7 @@
         out.push(`<p class="st-plan"><em>计划：</em>${esc(l.slice(5))}</p>`);
       } else if (l.startsWith('于是')) {
         out.push(`<p class="st-act">${esc(l)}</p>`);
-      } else if (/^(看见|脚边|身上带着|看到有人|听到)：/.test(l)) {
+      } else if (/^(看见|脚边|身上带着|看到有人|听到|说要)：/.test(l)) {
         const idx = l.indexOf('：');
         out.push(`<p class="st-obs"><span class="lb">${esc(l.slice(0, idx))}</span>${esc(l.slice(idx + 1))}</p>`);
       } else {
@@ -188,7 +188,7 @@
     <div class="orn"></div>
     <div class="meta">
       记录条数：${total} 条（行动 ${stepCnt} 步）<br>
-      规划局数：${esc(cfg.lives || 1)} 条命　·　每条上限 ${esc(cfg.maxDays || '?')} 天<br>
+      规划局数：${cfg.autoLoop ? `全自动连跑（已跑 ${esc((st.results || []).length || st.life || 1)} 条命）` : `${esc(cfg.lives || 1)} 条命`}　·　每条上限 ${esc(cfg.maxDays || '?')} 天<br>
       结局统计：死亡 ${deathCnt} 次　·　期满存活 ${aliveCnt} 次<br>
       开局时间：${esc(st.created || '')}　·　导出日期：${dateStr}
     </div>
@@ -203,7 +203,7 @@
       <div class="rv-card"><b>求生者 / 情景</b>${esc(name)} · ${esc(scenario)}</div>
       <div class="rv-card"><b>规则版本</b>${esc([...new Set(envNotes.map(n => (String(n.text || '').match(/sim-rules-[\w.+-]+/) || [])[0]).filter(Boolean))].join(' / ') || (G.SimRules && G.SimRules.version) || '未知')}</div>
       <div class="rv-card"><b>日志模式</b>${cfg.logMode === 'prose' ? '散文模式（小说风）' : '固定模板（结构化）'}</div>
-      <div class="rv-card"><b>种子设置</b>${cfg.autoSeed ? '随机' : esc(cfg.seed)}（${cfg.seedMode === 'vary' ? '每命换种' : '固定种子'}）</div>
+      <div class="rv-card"><b>种子设置</b>${cfg.autoSeed ? `${esc(cfg.seed ?? '随机')}（随机生成）` : esc(cfg.seed)}（${cfg.seedMode === 'vary' ? '每命换种' : '固定种子'}）</div>
       <div class="rv-card"><b>日记条目</b>${total} 条 / ${stepCnt} 步行动</div>
       <div class="rv-card"><b>状态</b>${st.finished ? '已全部结束' : '进行中 / 暂停'}</div>
       <div class="rv-card"><b>导出时间</b>${esc(new Date().toLocaleString())}</div>

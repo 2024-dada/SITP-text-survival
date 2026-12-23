@@ -30,14 +30,23 @@
     if (r.raw) o.raw = JSON.stringify(r.raw).slice(0, 600);
     return o;
   }
+  function pickForSave(arr, cap) {
+    if (arr.length <= cap) return arr;
+    const bad = arr.filter(isBad), good = arr.filter(r => !isBad(r));
+    return bad.concat(good.slice(-Math.max(0, cap - bad.length))).sort((a, b) => (a.id || 0) - (b.id || 0));
+  }
   function saveDataNow() {
     clearTimeout(saveTimer); saveTimer = 0;
     try {
-      const keepLogs = logs.map(lg => ({ id: lg.id, seed: lg.seed, tag: lg.tag, at: lg.at, first: lg.first, obj: false }));
-      let slice = recs.slice(-400).map(slimRec);
-      while (slice.length >= 0) {
+      let keepLogs = logs.map(lg => ({ id: lg.id, seed: lg.seed, tag: lg.tag, at: lg.at, first: lg.first, obj: false }));
+      let slice = pickForSave(recs, 400).map(slimRec);
+      for (let attempt = 0; attempt < 24; attempt++) {
         try { localStorage.setItem(LSD, JSON.stringify({ logs: keepLogs, recs: slice, seq, pick, calls, tokens })); break; }
-        catch { if (!slice.length) break; slice = slice.slice(Math.ceil(slice.length / 2)); }
+        catch {
+          if (slice.length > 0) slice = slice.slice(Math.ceil(slice.length / 2));
+          else if (keepLogs.length > 1) keepLogs = keepLogs.slice(Math.ceil(keepLogs.length / 2));
+          else break;
+        }
       }
     } catch { }
   }
@@ -45,7 +54,13 @@
   function loadData() {
     const d = load(LSD, null); if (!d || typeof d !== 'object') return;
     if (Array.isArray(d.logs)) logs.push(...d.logs.map(lg => ({ ...lg, obj: false })));
-    if (Array.isArray(d.recs)) recs.push(...d.recs.map(r => r.status === 'checking' || r.status === 'queue' ? { ...r, status: 'skip', problem: r.problem || '页面刷新前尚未完成检查，可点“补查未检查”' } : r));
+    if (Array.isArray(d.recs)) recs.push(...d.recs.map(r => {
+      if (r.status === 'checking' || r.status === 'queue' || r.status === 'wait') {
+        const inferred = r.type || (r.ruling || (r.tr && r.tr.kind !== 'fixed') ? 'free' : 'fixed');
+        return { ...r, type: inferred, status: 'skip', problem: r.problem || '页面刷新前尚未完成检查，可点“补查未检查”' };
+      }
+      return r;
+    }));
     if (isFinite(d.seq)) seq = d.seq;
     if (isFinite(d.pick) && (d.pick === 0 || logs.some(x => x.id === d.pick))) pick = d.pick;
     if (isFinite(d.calls)) calls = d.calls;
@@ -257,7 +272,8 @@
 
   /* ---------- 界面 ---------- */
   const CSS = `
-#monPanel{position:fixed;top:64px;right:12px;bottom:12px;width:min(360px,calc(100vw - 24px));z-index:900;display:flex;flex-direction:column;background:var(--card,#fff);color:var(--ink,#123);border:1px solid var(--line,#ccd);border-radius:6px;box-shadow:0 4px 16px #0000001a;font-size:.86rem;line-height:1.5}
+#monPanel{position:fixed;top:64px;right:12px;bottom:12px;width:min(360px,calc(100vw - 24px));z-index:900;display:flex;flex-direction:column;background:var(--card,#fff);color:var(--ink,#123);border:1px solid var(--line,#ccd);border-radius:var(--radius,6px);box-shadow:0 4px 16px #0000001a;font-size:.86rem;line-height:1.5}
+:root[data-theme="cyber"] #monPanel{background:rgba(4,12,28,.93);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
 #monPanel[hidden],#monTab[hidden]{display:none}
 #monPanel .mh{display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid var(--line,#ccd)}
 #monPanel .mh b{font-size:.93rem}#monPanel .tag{font-size:.74rem;color:var(--mute,#678)}
@@ -275,15 +291,16 @@
 #monPanel .ok .bd{background:var(--green-soft,#e3f1e7);color:var(--green,#2b7a4b)}#monPanel .doubt .bd{background:var(--gold-soft,#f8eed8);color:var(--gold,#9a6400)}#monPanel .wrong .bd{background:var(--warn-soft,#fbe9e1);color:var(--warn,#c4552f)}
 #monPanel .meta{color:var(--mute,#678);font-size:.76rem}#monPanel .pb{margin-top:3px}#monPanel .empty{color:var(--mute,#678);text-align:center;margin-top:30px}
 #monTab{position:fixed;right:0;top:45%;z-index:900;writing-mode:vertical-rl;padding:10px 5px;border:1px solid var(--line,#ccd);border-right:0;border-radius:8px 0 0 8px;background:var(--card,#fff);color:var(--ink,#123);cursor:pointer;font-size:.85rem;box-shadow:var(--shadow,0 4px 12px #0002)}
-#monTab .n{writing-mode:horizontal-tb;display:inline-block;margin-top:6px;background:var(--warn,#c4552f);color:#fff;border-radius:9px;padding:0 5px;font-size:.72rem}
+#monTab .n{writing-mode:horizontal-tb;display:inline-block;margin-top:6px;background:var(--warn,#c4552f);color:var(--acc-ink,#fff);border-radius:9px;padding:0 5px;font-size:.72rem;font-weight:700}
 @media (min-width:1300px) and (max-width:1599px){body.mon-open:not(.res-open){padding-right:380px}}
 @media (min-width:1600px){body.mon-open{padding-right:380px}}
 @media(max-width:1299px){
   header #monTab{position:static;writing-mode:horizontal-tb;white-space:nowrap;padding:5px 8px;border:1px solid var(--line);border-radius:9px;box-shadow:none}
   #monTab .n{margin:0 0 0 4px}
-  #monPanel{top:10px;bottom:10px;right:10px;width:min(390px,calc(100% - 20px));overflow:auto}
-  #monPanel .mh{position:sticky;top:0;z-index:1;background:var(--card)}
-  #monPanel .list{min-height:96px}
+  #monPanel{top:10px;bottom:10px;right:10px;width:min(390px,calc(100% - 20px));overflow:hidden}
+  #monPanel .mh{flex-shrink:0;background:var(--card)}
+  #monPanel .set{flex-shrink:0;max-height:42dvh}
+  #monPanel .list{flex:1;min-height:0;overflow:auto}
   #monPanel button{min-height:34px}
 }
 @media(max-width:1100px){
@@ -335,7 +352,7 @@
         const id = curLog(); if (!id) { el.lm.textContent = '还没有生存日志：开始跑局后才有。'; return; }
         const t = bugReport(id), nb = recs.filter(r => r.log === id && isBad(r)).length;
         if (a === 'copyBugs') el.lm.textContent = (await copyText(t)) ? `已复制第 ${id} 局的 bug 清单（${nb} 条），可以直接贴给修复的 AI。` : '浏览器不让复制，请点“导出 .md”。';
-        else { const lg = logs.find(x => x.id === id); const url = URL.createObjectURL(new Blob([t], { type: 'text/markdown' })); const link = document.createElement('a'); link.href = url; link.download = `裁判bug清单_第${id}局_种子${lg && lg.seed != null ? lg.seed : ''}.md`; link.click(); setTimeout(() => URL.revokeObjectURL(url), 2000); el.lm.textContent = `已导出第 ${id} 局的 bug 清单（${nb} 条）。`; }
+        else { const lg = logs.find(x => x.id === id); const url = URL.createObjectURL(new Blob(['\uFEFF' + t], { type: 'text/markdown;charset=utf-8' })); const link = document.createElement('a'); link.href = url; link.download = `裁判bug清单_第${id}局_种子${lg && lg.seed != null ? lg.seed : ''}.md`; link.click(); setTimeout(() => URL.revokeObjectURL(url), 10000); el.lm.textContent = `已导出第 ${id} 局的 bug 清单（${nb} 条）。`; }
       }
       else if (a === 'recheck') {
         const id = curLog(), todo = recs.filter(r => r.log === id && (r.status === 'skip' || r.status === 'error') && r.type);
@@ -344,23 +361,28 @@
         for (const r of todo) { r.status = 'wait'; r.problem = ''; r.advice = ''; enqueue(r, r.type); }
         el.lm.textContent = todo.length ? `已把 ${todo.length} 条加进检查队列。` : '这一局没有未检查的判定。';
       }
-      else if (a === 'clear') { clearAll(); }
+      else if (a === 'clear') { if (!recs.length && !logs.length) return; if (!confirm('清空列表和已保存的监管裁判记录？')) return; clearAll(); }
       else if (a === 'forget') { for (const k in cache) delete cache[k]; save(LSV, cache); el.msg.textContent = '已忘掉旧结论。'; }
       else if (a === 'export') {
+        if (!recs.length) { el.msg.textContent = '还没有记录可导出。'; return; }
         const out = recs.map(r => ({ run_id: r.run_id || (r.seed != null ? 'seed-' + r.seed : ''), sid: r.sid || '', step: r.step, rules_tag: r.rules_tag || r.tag || '', 时间: when(r.hour), 求生者: r.who, 类型: r.type === 'fixed' ? '固定动作翻译' : '自由做法裁决', 想做: r.intent, 裁判: judgeText(r), 裁决: r.ruling ? lean(r.ruling) : undefined, 监管结论: LABEL[r.status], 问题: r.problem || '', 建议: r.advice || '' }));
-        const url = URL.createObjectURL(new Blob([JSON.stringify({ 导出时间: new Date().toLocaleString(), 监管模型: cfg.model, 记录: out }, null, 2)], { type: 'application/json' }));
-        const link = document.createElement('a'); link.href = url; link.download = `监管裁判记录_${new Date().toISOString().slice(0, 10)}.json`; link.click(); setTimeout(() => URL.revokeObjectURL(url), 2000);
+        const url = URL.createObjectURL(new Blob([JSON.stringify({ 导出时间: new Date().toLocaleString(), 监管模型: cfg.model, 记录: out }, null, 2)], { type: 'application/json;charset=utf-8' }));
+        const link = document.createElement('a'); link.href = url; link.download = `监管裁判记录_${new Date().toISOString().slice(0, 10)}.json`; link.click(); setTimeout(() => URL.revokeObjectURL(url), 10000);
+        el.msg.textContent = `已导出 ${out.length} 条监管裁判记录。`;
       } else if (a === 'test') {
         store(); if (!ready()) { el.msg.textContent = '请先填好地址、模型和 Key。'; return; }
+        if (!P()) { el.msg.textContent = '缺少策略模块 SimPolicies。'; return; }
+        const btn = p.querySelector('[data-a="test"]'); if (btn) btn.disabled = true;
         el.msg.textContent = '正在测试……';
         try { const res = await caller()([{ role: 'user', content: '只回答：好' }], { maxTokens: 20, json: false }); el.msg.textContent = '连接正常：' + String(P().stripThinking(res.text)).slice(0, 30); }
         catch (err) { el.msg.textContent = '连接失败：' + String(err.message || err).slice(0, 100); }
+        finally { if (btn) btn.disabled = false; }
       }
     });
     tab.setAttribute('aria-controls', 'monPanel');
     tab.addEventListener('click', () => { setOpen(true); p.querySelector('[data-a="hide"]').focus(); });
     document.addEventListener('keydown', e => {
-      if (e.key === 'Escape' && !el.p.hidden) { setOpen(false); tab.focus(); }
+      if (e.key === 'Escape' && !el.p.hidden && !e.defaultPrevented && !document.querySelector('dialog[open]')) { setOpen(false); tab.focus(); }
     });
     syncProv();
     if (G.ModelPicker) try { G.ModelPicker.attach('monModel', 'monBase'); } catch { }
@@ -376,9 +398,11 @@
   function setOpen(value, remember = true) {
     const open = !!value;
     const isNarrow = window.matchMedia('(max-width:1299px)').matches;
-    if (open && isNarrow && G.ResourceMonitor && typeof G.ResourceMonitor.open === 'function') {
+    const needMutex = window.matchMedia('(max-width:1599px)').matches;
+    if (open && needMutex && G.ResourceMonitor && typeof G.ResourceMonitor.open === 'function') {
       try { G.ResourceMonitor.open(false, false); } catch { }
     }
+    if (!open && el.p.contains(document.activeElement)) { try { el.tab.focus(); } catch { } }
     if (remember && !isNarrow) {
       cfg.open = open;
       save(LS, cfg);
@@ -389,18 +413,28 @@
     document.body.classList.toggle('mon-open', open);
     paint();
   }
+  function openSettings() {
+    setOpen(true);
+    if (el && el.set) el.set.hidden = false;
+  }
   function paint() {
     if (!el) return;
     const n = { ok: 0, doubt: 0, wrong: 0 }; for (const r of recs) if (n[r.status] != null) n[r.status]++;
     const bad = n.doubt + n.wrong;
     el.tab.textContent = '监管裁判'; if (bad) { const s = document.createElement('span'); s.className = 'n'; s.textContent = bad; el.tab.appendChild(s); }
+    el.tab.setAttribute('aria-label', bad ? `监管裁判（${bad} 条异常）` : '监管裁判');
     if (el.p.hidden) return;
     const cur = curLog();
-    if (el.sel.options.length !== logs.length || el.sel.dataset.cur != cur || el.sel.dataset.n != recs.length || el.sel.dataset.bad != bad) {
+    if (el.sel.dataset.logs != logs.length || el.sel.dataset.cur != cur || el.sel.dataset.n != recs.length || el.sel.dataset.bad != bad) {
       el.sel.textContent = '';
       if (!logs.length) { const o = document.createElement('option'); o.textContent = '（还没有生存日志）'; o.value = 0; el.sel.appendChild(o); }
-      for (const lg of logs) { const o = document.createElement('option'); const rs = recs.filter(r => r.log === lg.id); o.value = lg.id; o.textContent = `第 ${lg.id} 局 · 种子 ${lg.seed ?? '?'} · ${rs.length} 次判定 · 问题 ${rs.filter(isBad).length}${lg.id === logs.length ? '（最新）' : ''}`; el.sel.appendChild(o); }
-      el.sel.value = cur; el.sel.dataset.cur = cur; el.sel.dataset.n = recs.length; el.sel.dataset.bad = bad;
+      const byLog = new Map();
+      for (const r of recs) {
+        const x = byLog.get(r.log) || { total: 0, bad: 0 };
+        x.total++; if (isBad(r)) x.bad++; byLog.set(r.log, x);
+      }
+      for (const lg of logs) { const o = document.createElement('option'); const st = byLog.get(lg.id) || { total: 0, bad: 0 }; o.value = lg.id; o.textContent = `第 ${lg.id} 局 · 种子 ${lg.seed ?? '?'} · ${st.total} 次判定 · 问题 ${st.bad}${lg.id === logs.length ? '（最新）' : ''}`; el.sel.appendChild(o); }
+      el.sel.value = cur; el.sel.dataset.logs = logs.length; el.sel.dataset.cur = cur; el.sel.dataset.n = recs.length; el.sel.dataset.bad = bad;
     }
     el.cnt.textContent = `合理 ${n.ok} · 可疑 ${n.doubt} · 错误 ${n.wrong}${queue.length ? ` · 排队 ${queue.length}` : ''}　|　本页监管调用 ${calls} 次，约 ${tokens} tokens`;
     const follow = el.list.scrollTop < 30;
@@ -421,5 +455,5 @@
     if (follow) el.list.scrollTop = 0;
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', build); else build();
-  G.Monitor = { records: () => recs.slice(), logs: () => logs.slice(), bugReport, open: setOpen, clearAll };
+  G.Monitor = { records: () => recs.slice(), logs: () => logs.slice(), bugReport, open: setOpen, openSettings, clearAll };
 })(globalThis);

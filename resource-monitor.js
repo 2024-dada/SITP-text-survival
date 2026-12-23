@@ -26,11 +26,25 @@
   let categories = [];   // AI 维护的大类列表：[{ id: 'C1', name: '基础资源', items: { [key]: { name, desc } } }]
   let latestSnap = null, seq = 0, pick = 0, busy = false, catBusy = false, calls = 0, tokens = 0, el = null, saveTimer = 0, gen = 0, isOpen = false;
 
+  function slimRec(r) {
+    const o = { id: r.id, log: r.log, run_id: r.run_id, sid: r.sid, rules_tag: r.rules_tag, seed: r.seed, tag: r.tag, hour: r.hour, step: r.step, who: r.who, status: r.status, loc: r.loc, problem: r.problem, advice: r.advice, cached: r.cached };
+    if (r.record && typeof r.record === 'object') o.record = { verb: r.record.verb, outcome: r.record.outcome, reason: r.record.reason };
+    if (isBad(r)) {
+      if (r.prev) o.prev = r.prev;
+      if (r.cur) o.cur = r.cur;
+    }
+    return o;
+  }
+  function pickForSave(arr, cap) {
+    if (arr.length <= cap) return arr;
+    const bad = arr.filter(isBad), good = arr.filter(r => !isBad(r));
+    return bad.concat(good.slice(-Math.max(0, cap - bad.length))).sort((a, b) => (a.id || 0) - (b.id || 0));
+  }
   function saveDataNow() {
     clearTimeout(saveTimer); saveTimer = 0;
     try {
       let keepLogs = logs.map(lg => ({ id: lg.id, seed: lg.seed, tag: lg.tag, run_id: lg.run_id || (lg.seed != null ? 'seed-' + lg.seed : ''), at: lg.at, obj: false }));
-      let slice = recs.slice(-300);
+      let slice = pickForSave(recs, 300).map(slimRec);
       let prevArr = [...prevSnap.entries()].slice(-10);
       let keepCats = categories;
       let keepLatest = latestSnap;
@@ -461,7 +475,8 @@
 
   /* ---------- 界面（左侧栏，与右侧监管裁判对称；2 张可切换小卡片；分类栏无限向下延伸） ---------- */
   const CSS = `
-#resPanel{position:fixed;top:64px;left:12px;bottom:12px;width:min(360px,calc(100vw - 24px));z-index:900;display:flex;flex-direction:column;background:var(--card,#fff);color:var(--ink,#123);border:1px solid var(--line,#ccd);border-radius:6px;box-shadow:0 4px 16px #0000001a;font-size:.86rem;line-height:1.5}
+#resPanel{position:fixed;top:64px;left:12px;bottom:12px;width:min(360px,calc(100vw - 24px));z-index:900;display:flex;flex-direction:column;background:var(--card,#fff);color:var(--ink,#123);border:1px solid var(--line,#ccd);border-radius:var(--radius,6px);box-shadow:0 4px 16px #0000001a;font-size:.86rem;line-height:1.5}
+:root[data-theme="cyber"] #resPanel{background:rgba(4,12,28,.93);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
 #resPanel[hidden],#resTab[hidden]{display:none}
 #resPanel .rh{display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid var(--line,#ccd)}
 #resPanel .rh b{font-size:.93rem}#resPanel .tag{font-size:.74rem;color:var(--mute,#678)}
@@ -573,37 +588,47 @@
     f('key').addEventListener('input', store);
     f('key').addEventListener('providerselected', store);
     f('prov').addEventListener('change', () => { const v = PROV[f('prov').value]; if (v) { f('base').value = v[0]; f('model').value = v[1]; } store(); });
-    for (const k of ['on', 'keep', 'onlyBad', 'base', 'model', 'key']) f(k).addEventListener('change', () => { store(); paint(); });
-    f('log').addEventListener('change', () => { const lastId = logs.length ? logs[logs.length - 1].id : 0; pick = +f('log').value === lastId ? 0 : (+f('log').value || 0); saveData(); paint(); });
+    for (const k of ['on', 'keep', 'onlyBad', 'base', 'model', 'key']) f(k).addEventListener('change', () => { store(); paint(); if (cfg.on && ready() && queue.length) pump(); });
+    f('log').addEventListener('change', () => { const lastId = logs.length ? logs[logs.length - 1].id : 0; pick = +f('log').value === lastId ? 0 : (+f('log').value || 0); if (el && el.lm) el.lm.textContent = ''; saveData(); paint(); });
 
     p.addEventListener('click', async e => {
       const tb = e.target && e.target.closest && e.target.closest('[data-tab]');
       if (tb) { cfg.tab = tb.dataset.tab === 'catalog' ? 'catalog' : 'audit'; save(LS_CFG, cfg); return paint(); }
-      const a = e.target && e.target.dataset && e.target.dataset.a; if (!a) return;
+      const actBtn = e.target && e.target.closest && e.target.closest('[data-a]');
+      const a = actBtn && actBtn.dataset.a; if (!a) return;
       if (a === 'set') el.set.hidden = !el.set.hidden;
       else if (a === 'hide') { setOpen(false); tab.focus(); }
       else if (a === 'classify') classifyNow();
-      else if (a === 'copyBugs') { const ok = await copyText(bugReport(curLog())); el.lm.textContent = ok ? '已复制资源 bug 清单（可直接贴给 AI 修复）。' : '复制失败，请点“导出 .md”。'; }
-      else if (a === 'saveBugs') {
-        const md = bugReport(curLog()), lg = logs.find(x => x.id === curLog());
+      else if (a === 'copyBugs') {
+        const id = curLog(); if (!id) { el.lm.textContent = '还没有资源记录：开始跑局后才有。'; return; }
+        const ok = await copyText(bugReport(id)); el.lm.textContent = ok ? '已复制资源 bug 清单（可直接贴给 AI 修复）。' : '复制失败，请点“导出 .md”。';
+      } else if (a === 'saveBugs') {
+        const id = curLog(); if (!id) { el.lm.textContent = '还没有资源记录：开始跑局后才有。'; return; }
+        const md = bugReport(id), lg = logs.find(x => x.id === id);
         const url = URL.createObjectURL(new Blob(['\uFEFF' + md], { type: 'text/markdown;charset=utf-8' }));
         const link = document.createElement('a'); link.href = url; link.download = `资源监管bug清单_种子${lg ? lg.seed : 'x'}_${new Date().toISOString().slice(0, 10)}.md`; link.click();
-        setTimeout(() => URL.revokeObjectURL(url), 2000);
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+        el.lm.textContent = `已导出第 ${id} 局的资源 bug 清单。`;
       } else if (a === 'export') {
-        const url = URL.createObjectURL(new Blob([JSON.stringify({ 导出时间: new Date().toLocaleString(), 独立模型: cfg.model, 当前台账: latestSnap, 分类目录: categories, 记录: recs }, null, 2)], { type: 'application/json' }));
+        if (!recs.length && !categories.length) { el.msg.textContent = '还没有资源记录可导出。'; return; }
+        const url = URL.createObjectURL(new Blob([JSON.stringify({ 导出时间: new Date().toLocaleString(), 独立模型: cfg.model, 当前台账: latestSnap, 分类目录: categories, 记录: recs }, null, 2)], { type: 'application/json;charset=utf-8' }));
         const link = document.createElement('a'); link.href = url; link.download = `资源监管记录_${new Date().toISOString().slice(0, 10)}.json`; link.click();
-        setTimeout(() => URL.revokeObjectURL(url), 2000);
-      } else if (a === 'clear') { clearAll(); }
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+        el.msg.textContent = `已导出 ${recs.length} 条资源监管记录。`;
+      } else if (a === 'clear') { if (!recs.length && !logs.length && !categories.length) return; if (!confirm('清空列表和已保存的资源监管记录？')) return; clearAll(); }
       else if (a === 'forget') { for (const k in cache) delete cache[k]; save(LS_CACHE, cache); el.msg.textContent = '已忘掉旧结论。'; }
       else if (a === 'test') {
         store(); if (!ready()) { el.msg.textContent = '请先选用主页 API 并选好模型（或展开手动填写）。'; return; }
+        if (!P()) { el.msg.textContent = '缺少策略模块 SimPolicies。'; return; }
+        actBtn.disabled = true;
         el.msg.textContent = '正在测试……';
         try { const res = await caller(40)([{ role: 'user', content: '只回答：好' }], { maxTokens: 20, json: false }); el.msg.textContent = '连接正常：' + String(P().stripThinking(res.text)).slice(0, 30); }
         catch (err) { el.msg.textContent = '连接失败：' + String(err.message || err).slice(0, 100); }
+        finally { actBtn.disabled = false; }
       }
     });
     tab.addEventListener('click', () => { setOpen(true); p.querySelector('[data-a="hide"]').focus(); });
-    document.addEventListener('keydown', e => { if (e.key === 'Escape' && !el.p.hidden) { setOpen(false); tab.focus(); } });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && !el.p.hidden && !e.defaultPrevented && !document.querySelector('dialog[open]')) { setOpen(false); tab.focus(); } });
     syncProv();
     if (G.ModelPicker) try { G.ModelPicker.attach('resModel', 'resBase'); } catch { }
     const narrow = window.matchMedia('(max-width:1299px)');
@@ -619,9 +644,11 @@
   function setOpen(v, remember = true) {
     isOpen = !!v;
     const isNarrow = window.matchMedia('(max-width:1299px)').matches;
-    if (isOpen && isNarrow && G.Monitor && typeof G.Monitor.open === 'function') {
+    const needMutex = window.matchMedia('(max-width:1599px)').matches;
+    if (isOpen && needMutex && G.Monitor && typeof G.Monitor.open === 'function') {
       try { G.Monitor.open(false, false); } catch { }
     }
+    if (!isOpen && el && el.p && el.p.contains(document.activeElement)) { try { el.tab.focus(); } catch { } }
     if (remember && !isNarrow) { cfg.open = isOpen; save(LS_CFG, cfg); }
     if (!el) return;
     el.p.hidden = !isOpen;
@@ -629,6 +656,10 @@
     el.tab.setAttribute('aria-expanded', String(isOpen));
     document.body.classList.toggle('res-open', isOpen);
     paint();
+  }
+  function openSettings() {
+    setOpen(true);
+    if (el && el.set) el.set.hidden = false;
   }
 
   function paintCatalog() {
@@ -706,15 +737,21 @@
       el.ld.textContent = `位置 (${Math.round(lp[0])},${Math.round(lp[1])})｜随身原料：${invText(latestSnap.inventory)}｜自制：${invText(latestSnap.crafted)}｜水：${latestSnap.water_L || 0}L｜柴湿：${+(latestSnap.wood_wet || 0).toFixed(2)}｜原地设施：${structText(latestSnap.structures)}`;
     } else el.ld.textContent = '等待第一步结算…';
     const cur = curLog();
-    if (el.sel.options.length !== logs.length || el.sel.dataset.cur != cur || el.sel.dataset.n != recs.length || el.sel.dataset.bad != bad) {
+    if (el.sel.dataset.logs != logs.length || el.sel.dataset.cur != cur || el.sel.dataset.n != recs.length || el.sel.dataset.bad != bad) {
       el.sel.textContent = '';
       if (!logs.length) { const o = document.createElement('option'); o.textContent = '（还没有记录）'; o.value = 0; el.sel.appendChild(o); }
-      for (const lg of logs) { const o = document.createElement('option'); const rs = recs.filter(r => r.log === lg.id); o.value = lg.id; o.textContent = `第 ${lg.id} 局 · 种子 ${lg.seed ?? '?'} · ${rs.length} 步 · 问题 ${rs.filter(isBad).length}`; el.sel.appendChild(o); }
-      el.sel.value = cur; el.sel.dataset.cur = cur; el.sel.dataset.n = recs.length; el.sel.dataset.bad = bad;
+      const byLog = new Map();
+      for (const r of recs) {
+        const x = byLog.get(r.log) || { total: 0, bad: 0 };
+        x.total++; if (isBad(r)) x.bad++; byLog.set(r.log, x);
+      }
+      for (const lg of logs) { const o = document.createElement('option'); const st = byLog.get(lg.id) || { total: 0, bad: 0 }; o.value = lg.id; o.textContent = `第 ${lg.id} 局 · 种子 ${lg.seed ?? '?'} · ${st.total} 步 · 问题 ${st.bad}`; el.sel.appendChild(o); }
+      el.sel.value = cur; el.sel.dataset.logs = logs.length; el.sel.dataset.cur = cur; el.sel.dataset.n = recs.length; el.sel.dataset.bad = bad;
     }
     el.list.textContent = '';
-    const show = recs.filter(r => (!cur || r.log === cur) && (!cfg.onlyBad || isBad(r))).slice(-60).reverse();
+    const show = recs.filter(r => (!cur || r.log === cur) && (!cfg.onlyBad || isBad(r))).slice(-80).reverse();
     if (!show.length) { const d = document.createElement('div'); d.className = 'empty'; d.textContent = recs.length ? '没有可疑或错误的资源记录。' : '开始跑局后，每步资源位置与异常检查都会出现在这里。'; el.list.appendChild(d); return; }
+    const frag = document.createDocumentFragment();
     for (const r of show) {
       const d = document.createElement('div'); d.className = 'it ' + r.status;
       const h = document.createElement('div');
@@ -725,13 +762,14 @@
       d.append(h, q);
       if (r.loc) { const loc = document.createElement('div'); loc.className = 'meta'; loc.textContent = '位置：' + r.loc; d.appendChild(loc); }
       if (r.problem || r.advice) { const pb = document.createElement('div'); pb.className = 'pb'; pb.textContent = (r.problem ? '问题：' + r.problem : '') + (r.advice ? (r.problem ? '　' : '') + '建议：' + r.advice : ''); d.appendChild(pb); }
-      el.list.appendChild(d);
+      frag.appendChild(d);
     }
+    el.list.appendChild(frag);
   }
 
   if (G.document) {
     if (G.document.readyState === 'loading') G.document.addEventListener('DOMContentLoaded', build);
     else build();
   }
-  G.ResourceMonitor = { records: () => recs.slice(), logs: () => logs.slice(), categories: () => categories.slice(), liveEntries, bugReport, parse, caseText, open: setOpen, clearAll };
+  G.ResourceMonitor = { records: () => recs.slice(), logs: () => logs.slice(), categories: () => categories.slice(), liveEntries, bugReport, parse, caseText, open: setOpen, openSettings, clearAll };
 })(globalThis);

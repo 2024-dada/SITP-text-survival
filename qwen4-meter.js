@@ -109,9 +109,11 @@
     st.textContent = `
 #qwenMeter{position:relative;display:inline-flex;align-items:center;font-variant-numeric:tabular-nums}
 #qwenMeter[hidden]{display:none}
-#qwenMeterBtn{font-size:.82rem;padding:4px 9px;border:1px solid var(--line);border-radius:3px;background:var(--sunk);color:var(--ink);cursor:pointer;white-space:nowrap}
+#qwenMeterBtn{font-size:.82rem;padding:4px 9px;border:1px solid var(--line);border-radius:var(--radius);background:var(--sunk);color:var(--ink);cursor:pointer;white-space:nowrap}
 #qwenMeterBtn:hover{border-color:var(--acc);color:var(--acc)}
-#qwenMeterPop{position:absolute;right:0;top:calc(100% + 6px);width:min(320px,calc(100vw - 24px));z-index:950;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:4px;padding:12px;font-size:.82rem;line-height:1.65;box-shadow:0 6px 22px #00000024}
+#qwenMeterPop{position:absolute;right:0;top:calc(100% + 6px);width:min(320px,calc(100vw - 24px));z-index:970;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:var(--radius);padding:12px;font-size:.82rem;line-height:1.65;box-shadow:0 6px 22px #00000024}
+:root[data-theme="cyber"] #qwenMeterPop{background:rgba(4,12,28,.94);backdrop-filter:blur(10px);border-color:var(--acc)}
+@media(max-width:520px){#qwenMeterPop{position:fixed;left:12px;right:12px;top:56px;width:auto}}
 #qwenMeterPop[hidden]{display:none}
 #qwenMeterPop .qmFoot{margin-top:8px;padding-top:8px;border-top:1px solid var(--line);display:flex;justify-content:flex-end}
 #qwenMeterPop .qmFoot button{font-size:.8rem;padding:3px 10px}
@@ -124,10 +126,14 @@
     btn.type = 'button';
     btn.id = 'qwenMeterBtn';
     btn.title = '查看 Qwen4-35B-A3B 等效计价明细（不会自动清除）';
+    btn.setAttribute('aria-haspopup', 'dialog');
+    btn.setAttribute('aria-controls', 'qwenMeterPop');
     btn.setAttribute('aria-expanded', 'false');
 
     pop = document.createElement('div');
     pop.id = 'qwenMeterPop';
+    pop.setAttribute('role', 'dialog');
+    pop.setAttribute('aria-label', 'Qwen4-35B-A3B 等效计价明细');
     pop.hidden = true;
     body = document.createElement('div');
     const foot = document.createElement('div');
@@ -175,7 +181,7 @@
     };
     bindModels();
     setTimeout(bindModels, 250);
-    document.addEventListener('click', () => setTimeout(render, 60));
+    document.addEventListener('providerselected', render);
     hookCostMeter();
     render();
   }
