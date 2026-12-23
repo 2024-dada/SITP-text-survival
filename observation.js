@@ -276,6 +276,8 @@ function oddClauses(get,f,out){
   if(get('R20')>0)out.push({key:'R20',text:'树干与灌木间缠着韧性尚可的细长藤蔓。'});
   if(get('R21')>0)out.push({key:'R21',text:'几处破开的树皮边缘凝着黏稠发亮的树胶。'});
   if(get('R22')>0&&w.daylight)out.push({key:'R22',text:'浅滩石缝间飘着成束暗绿或褐色的海草。'});
+  if(get('R23')>0&&w.daylight)out.push({key:'R23',text:'退潮后的礁石边夹杂着少数完整厚实的大贝壳。'});
+  if(get('R24')>0)out.push({key:'R24',text:'林下坡脚露出一段细腻发黏的湿土，像是黏土层。'});
 }
 function blendClauses(a,f,limit){
   const out=[];

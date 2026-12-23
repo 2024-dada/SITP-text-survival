@@ -5,7 +5,7 @@
     "rules": "sim/rules.js",
     "referee": "sim/referee.js",
     "effectsVersion": "basis-2",
-    "rulesVersion": "sim-rules-2.7.0"
+    "rulesVersion": "sim-rules-2.8.0"
   },
   "generated": "2026-12-23",
   "items": {
@@ -864,6 +864,11 @@
       "kind": "tool",
       "unit": "",
       "kg": 1.5
+    },
+    "大贝壳碗": {
+      "kind": "container",
+      "unit": "个",
+      "L": 0.25
     }
   },
   "structs": {
@@ -1063,6 +1068,13 @@
       "cap_L": 1,
       "leak_h": 0.02,
       "note": "架在原地接雨并逐层过滤的滤水架，约 0.3 m² 接雨、存 1 L、每小时渗漏约 2%（模拟设定；水质净化收益待疾病系统接入后生效）。"
+    },
+    "泥衬集雨坑": {
+      "effect": "catch",
+      "area_m2": 1.5,
+      "cap_L": 2.5,
+      "leak_h": 0.01,
+      "note": "用黏土衬底的浅集雨坑，大幅降低渗漏（约 1%/h）；未模拟水质净化风险（模拟设定）。"
     }
   },
   "bases": [
@@ -8530,6 +8542,92 @@
         "hearth"
       ],
       "note": "岸边固定蒸馏灶导热更稳，烧 0.5 kg 柴约得 0.4 L 淡水；模拟设定。"
+    },
+    {
+      "id": "G64",
+      "op": "gather",
+      "name": "在礁岸捡拾完整大贝壳",
+      "hours": 0.3333333333333333,
+      "met": 4,
+      "success": 0.65,
+      "injury": 0,
+      "in": {},
+      "out": {},
+      "tools": [],
+      "needs": [],
+      "rid": "R23",
+      "mult": 1
+    },
+    {
+      "id": "G65",
+      "op": "gather",
+      "name": "用工具挖掘黏土",
+      "hours": 0.5,
+      "met": 3,
+      "success": 0.7,
+      "injury": 0,
+      "in": {},
+      "out": {},
+      "tools": [],
+      "needs": [],
+      "rid": "R24",
+      "mult": 1
+    },
+    {
+      "id": "M147",
+      "op": "make",
+      "name": "打磨大贝壳碗",
+      "hours": 0.5,
+      "met": 2,
+      "success": 0.85,
+      "injury": 0,
+      "in": {
+        "large_shell": 1
+      },
+      "out": {
+        "大贝壳碗": 1
+      },
+      "tools": [
+        "stone"
+      ],
+      "needs": [],
+      "note": "用石块略磨大贝壳边缘做成小容器（约 0.25 L）；模拟设定。"
+    },
+    {
+      "id": "S49",
+      "op": "build",
+      "name": "挖并涂抹泥衬集雨坑",
+      "hours": 2,
+      "met": 3.5,
+      "success": 0.8,
+      "injury": 0.01,
+      "in": {
+        "clay": 2,
+        "fiber": 0.5
+      },
+      "out": {},
+      "tools": [],
+      "needs": [
+        "woods"
+      ],
+      "struct": "泥衬集雨坑",
+      "note": "黏土衬底减少渗漏至约 1%/h，存 2.5 L；未模拟水质风险（模拟设定）。"
+    },
+    {
+      "id": "W10",
+      "op": "water",
+      "name": "在内陆林地低洼处挖浅渗水坑",
+      "hours": 1.5,
+      "met": 3.5,
+      "success": 0.4,
+      "injury": 0,
+      "in": {},
+      "out": {},
+      "tools": [],
+      "needs": [
+        "woods"
+      ],
+      "note": "仅雨后或湿润林地低洼处可尝试，低产不稳定且未过滤（致病风险暂属身体组边界，仅提示风险），模拟设定，不可无限刷水。"
     }
   ],
   "rawItems": {
@@ -8632,6 +8730,16 @@
       "name": "沿岸海草",
       "unit": "kg",
       "from": "R22"
+    },
+    "large_shell": {
+      "name": "完整大贝壳",
+      "unit": "个",
+      "from": "R23"
+    },
+    "clay": {
+      "name": "黏土",
+      "unit": "kg",
+      "from": "R24"
     }
   },
   "ops": [
@@ -8669,13 +8777,13 @@
     "soak"
   ],
   "prefixes": {
-    "M": 146,
+    "M": 147,
     "F": 43,
-    "S": 48,
+    "S": 49,
     "U": 34,
-    "G": 63,
+    "G": 65,
     "E": 40,
-    "W": 9,
+    "W": 10,
     "X": 3,
     "H": 19
   },
@@ -9734,6 +9842,12 @@
           "kind": "tool",
           "kg": 1.5,
           "note": "用椰壳水罐、椰壳碗、木板和纤维绳拼成的导汽冷凝套件，配合火堆蒸海水，比临时热石法省柴、产水略稳。模拟设定。"
+        },
+        "大贝壳碗": {
+          "kind": "container",
+          "unit": "个",
+          "L": 0.25,
+          "note": "完整大贝壳略加打磨可作小水碗/舀具，约装 0.25 L（模拟设定）。"
         }
       },
       "STRUCTS": {
@@ -9933,6 +10047,13 @@
           "cap_L": 1,
           "leak_h": 0.02,
           "note": "架在原地接雨并逐层过滤的滤水架，约 0.3 m² 接雨、存 1 L、每小时渗漏约 2%（模拟设定；水质净化收益待疾病系统接入后生效）。"
+        },
+        "泥衬集雨坑": {
+          "effect": "catch",
+          "area_m2": 1.5,
+          "cap_L": 2.5,
+          "leak_h": 0.01,
+          "note": "用黏土衬底的浅集雨坑，大幅降低渗漏（约 1%/h）；未模拟水质净化风险（模拟设定）。"
         }
       },
       "BASES": [
@@ -17494,6 +17615,93 @@
           ],
           "L": 0.4,
           "note": "岸边固定蒸馏灶导热更稳，烧 0.5 kg 柴约得 0.4 L 淡水；模拟设定。"
+        },
+        {
+          "id": "G64",
+          "op": "gather",
+          "name": "在礁岸捡拾完整大贝壳",
+          "hours": 0.3333333333333333,
+          "met": 4,
+          "success": 0.65,
+          "injury": 0,
+          "in": {},
+          "out": {},
+          "tools": [],
+          "needs": [],
+          "rid": "R23",
+          "mult": 1
+        },
+        {
+          "id": "G65",
+          "op": "gather",
+          "name": "用工具挖掘黏土",
+          "hours": 0.5,
+          "met": 3,
+          "success": 0.7,
+          "injury": 0,
+          "in": {},
+          "out": {},
+          "tools": [],
+          "needs": [],
+          "rid": "R24",
+          "mult": 1
+        },
+        {
+          "id": "M147",
+          "op": "make",
+          "name": "打磨大贝壳碗",
+          "hours": 0.5,
+          "met": 2,
+          "success": 0.85,
+          "injury": 0,
+          "in": {
+            "large_shell": 1
+          },
+          "out": {
+            "大贝壳碗": 1
+          },
+          "tools": [
+            "stone"
+          ],
+          "needs": [],
+          "note": "用石块略磨大贝壳边缘做成小容器（约 0.25 L）；模拟设定。"
+        },
+        {
+          "id": "S49",
+          "op": "build",
+          "name": "挖并涂抹泥衬集雨坑",
+          "hours": 2,
+          "met": 3.5,
+          "success": 0.8,
+          "injury": 0.01,
+          "in": {
+            "clay": 2,
+            "fiber": 0.5
+          },
+          "out": {},
+          "tools": [],
+          "needs": [
+            "woods"
+          ],
+          "struct": "泥衬集雨坑",
+          "note": "黏土衬底减少渗漏至约 1%/h，存 2.5 L；未模拟水质风险（模拟设定）。"
+        },
+        {
+          "id": "W10",
+          "op": "water",
+          "name": "在内陆林地低洼处挖浅渗水坑",
+          "hours": 1.5,
+          "met": 3.5,
+          "success": 0.4,
+          "injury": 0,
+          "in": {},
+          "out": {},
+          "tools": [],
+          "needs": [
+            "woods"
+          ],
+          "L": 0.2,
+          "note": "仅雨后或湿润林地低洼处可尝试，低产不稳定且未过滤（致病风险暂属身体组边界，仅提示风险），模拟设定，不可无限刷水。"
         }
       ],
       "BY_ID": {
@@ -25055,6 +25263,93 @@
           ],
           "L": 0.4,
           "note": "岸边固定蒸馏灶导热更稳，烧 0.5 kg 柴约得 0.4 L 淡水；模拟设定。"
+        },
+        "G64": {
+          "id": "G64",
+          "op": "gather",
+          "name": "在礁岸捡拾完整大贝壳",
+          "hours": 0.3333333333333333,
+          "met": 4,
+          "success": 0.65,
+          "injury": 0,
+          "in": {},
+          "out": {},
+          "tools": [],
+          "needs": [],
+          "rid": "R23",
+          "mult": 1
+        },
+        "G65": {
+          "id": "G65",
+          "op": "gather",
+          "name": "用工具挖掘黏土",
+          "hours": 0.5,
+          "met": 3,
+          "success": 0.7,
+          "injury": 0,
+          "in": {},
+          "out": {},
+          "tools": [],
+          "needs": [],
+          "rid": "R24",
+          "mult": 1
+        },
+        "M147": {
+          "id": "M147",
+          "op": "make",
+          "name": "打磨大贝壳碗",
+          "hours": 0.5,
+          "met": 2,
+          "success": 0.85,
+          "injury": 0,
+          "in": {
+            "large_shell": 1
+          },
+          "out": {
+            "大贝壳碗": 1
+          },
+          "tools": [
+            "stone"
+          ],
+          "needs": [],
+          "note": "用石块略磨大贝壳边缘做成小容器（约 0.25 L）；模拟设定。"
+        },
+        "S49": {
+          "id": "S49",
+          "op": "build",
+          "name": "挖并涂抹泥衬集雨坑",
+          "hours": 2,
+          "met": 3.5,
+          "success": 0.8,
+          "injury": 0.01,
+          "in": {
+            "clay": 2,
+            "fiber": 0.5
+          },
+          "out": {},
+          "tools": [],
+          "needs": [
+            "woods"
+          ],
+          "struct": "泥衬集雨坑",
+          "note": "黏土衬底减少渗漏至约 1%/h，存 2.5 L；未模拟水质风险（模拟设定）。"
+        },
+        "W10": {
+          "id": "W10",
+          "op": "water",
+          "name": "在内陆林地低洼处挖浅渗水坑",
+          "hours": 1.5,
+          "met": 3.5,
+          "success": 0.4,
+          "injury": 0,
+          "in": {},
+          "out": {},
+          "tools": [],
+          "needs": [
+            "woods"
+          ],
+          "L": 0.2,
+          "note": "仅雨后或湿润林地低洼处可尝试，低产不稳定且未过滤（致病风险暂属身体组边界，仅提示风险），模拟设定，不可无限刷水。"
         }
       },
       "ANIMALS": {
@@ -25294,6 +25589,28 @@
           "shore": true,
           "yieldKind": "模拟设定",
           "successKind": "模拟设定（白天退潮礁岸捞取）"
+        },
+        "R23": {
+          "label": "完整大贝壳",
+          "yield": 1,
+          "dayCap": 3,
+          "success": 0.65,
+          "minutes": 20,
+          "met": "forage_shore",
+          "shore": true,
+          "yieldKind": "模拟设定",
+          "successKind": "模拟设定（白天退潮礁岸捡拾）"
+        },
+        "R24": {
+          "label": "黏土",
+          "yield": 0.5,
+          "dayCap": 3,
+          "success": 0.7,
+          "minutes": 30,
+          "met": "forage_land",
+          "tool": true,
+          "yieldKind": "模拟设定",
+          "successKind": "模拟设定（需石块或挖掘工具）"
         }
       },
       "ITEMS": {
@@ -25396,6 +25713,16 @@
           "name": "沿岸海草",
           "unit": "kg",
           "from": "R22"
+        },
+        "large_shell": {
+          "name": "完整大贝壳",
+          "unit": "个",
+          "from": "R23"
+        },
+        "clay": {
+          "name": "黏土",
+          "unit": "kg",
+          "from": "R24"
         }
       },
       "EAT": {

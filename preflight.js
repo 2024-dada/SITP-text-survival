@@ -24,7 +24,7 @@
       btn: 'newWorld',
       title: '启动前确认 · 单局观察 / 多人实验',
       items: [
-        { id: 'improvise', label: '允许清单外行动', note: '开启后允许自由行动并由裁判结算（sim-rules-2.7.0+referee-v3）' },
+        { id: 'improvise', label: '允许清单外行动', note: '开启后允许自由行动并由裁判结算（sim-rules-2.8.0+referee-v3）' },
         { id: 'thinking', label: '先思考再行动', note: '保留模型思考过程' },
         { id: 'useLessons', label: 'AI 带上自己上一局的反思', note: '按名字读取本机已存反思经验' },
         { id: 'guardStuck', label: 'AI 原地打转时由规则接管一步', note: '研究 AI 本身行为时建议关闭' }
@@ -34,7 +34,7 @@
       btn: 'brStart',
       title: '启动前确认 · 批量跑局',
       items: [
-        { id: 'improvise', label: '允许清单外行动', note: '开启后按 sim-rules-2.7.0+referee-v3 标记规则版本' },
+        { id: 'improvise', label: '允许清单外行动', note: '开启后按 sim-rules-2.8.0+referee-v3 标记规则版本' },
         { id: 'thinking', label: '先思考再行动', note: '保留模型思考过程（会增加耗时与花费）' },
         { id: 'brRandom', label: '参数随机化', note: '每个种子在合理范围内抽一组参数' },
         { id: 'brHints', label: '感知里写入参数估计', note: '让角色看到“每小时大约失水”等估计值' },

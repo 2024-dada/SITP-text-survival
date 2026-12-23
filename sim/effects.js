@@ -1265,6 +1265,19 @@
   add("W08", "water", "用海水蒸馏套件在火边蒸海水", {"hours":1,"met":2.2,"success":0.92,"injury":0,"in":{"wood":0.6},"out":{},"tools":["海水蒸馏套件"],"needs":["shore","fire"],"L":0.35,"note":"导汽冷凝蒸海水，比热石法（W02，1 kg 柴得 0.25 L）省柴 0.4 kg、多出 0.1 L；模拟设定。"});
   add("W09", "water", "用简易蒸馏灶在火边蒸海水", {"hours":1,"met":2,"success":0.94,"injury":0,"in":{"wood":0.5},"out":{},"tools":[],"needs":["shore","fire","hearth"],"L":0.4,"note":"岸边固定蒸馏灶导热更稳，烧 0.5 kg 柴约得 0.4 L 淡水；模拟设定。"});
 
+  // 2026-12-23（sim-rules-2.8.0，组长拍板）：完整大贝壳、黏土、泥衬集雨坑、内陆林地浅渗水坑（均标模拟设定）
+  Object.assign(ITEMS, {
+    "大贝壳碗": { kind: "container", unit: "个", L: 0.25, note: "完整大贝壳略加打磨可作小水碗/舀具，约装 0.25 L（模拟设定）。" }
+  });
+  Object.assign(STRUCTS, {
+    "泥衬集雨坑": { effect: "catch", area_m2: 1.5, cap_L: 2.5, leak_h: 0.01, note: "用黏土衬底的浅集雨坑，大幅降低渗漏（约 1%/h）；未模拟水质净化风险（模拟设定）。" }
+  });
+  add("G64", "gather", "在礁岸捡拾完整大贝壳", { rid: "R23", tools: [], mult: 1, success: R.HARVEST.R23.success, hours: R.HARVEST.R23.minutes / 60, met: R.MET[R.HARVEST.R23.met].value });
+  add("G65", "gather", "用工具挖掘黏土", { rid: "R24", tools: [], mult: 1, success: R.HARVEST.R24.success, hours: R.HARVEST.R24.minutes / 60, met: R.MET[R.HARVEST.R24.met].value });
+  add("M147", "make", "打磨大贝壳碗", { in: { large_shell: 1 }, out: { "大贝壳碗": 1 }, tools: ["stone"], hours: 0.5, met: 2, success: 0.85, note: "用石块略磨大贝壳边缘做成小容器（约 0.25 L）；模拟设定。" });
+  add("S49", "build", "挖并涂抹泥衬集雨坑", { hours: 2.0, met: 3.5, success: 0.8, injury: 0.01, in: { clay: 2, fiber: 0.5 }, out: {}, tools: [], needs: ["woods"], struct: "泥衬集雨坑", note: "黏土衬底减少渗漏至约 1%/h，存 2.5 L；未模拟水质风险（模拟设定）。" });
+  add("W10", "water", "在内陆林地低洼处挖浅渗水坑", { needs: ["woods"], hours: 1.5, met: 3.5, success: 0.4, L: 0.2, note: "仅雨后或湿润林地低洼处可尝试，低产不稳定且未过滤（致病风险暂属身体组边界，仅提示风险），模拟设定，不可无限刷水。" });
+
   const BY_ID = Object.fromEntries(B.map(b => [b.id, b]));
   G.SimEffects = { ITEMS, STRUCTS, ANIMALS, TRAPPED_GOAT, BASES: B, BY_ID, version: 'basis-2', count: B.length };
 })(globalThis);

@@ -118,7 +118,7 @@
     const fname = `olorua-行为包-${pack.run_id}-${date}.json`;
     if (G.document) {
       const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob(['\uFEFF' + json], { type: 'application/json;charset=utf-8' }));
+      a.href = URL.createObjectURL(new Blob([json], { type: 'application/json;charset=utf-8' }));
       a.download = fname;
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 2000);
