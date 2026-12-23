@@ -64,8 +64,9 @@
     const controller = new AbortController();
     let cancelledBy = '';
     const timeoutMs = options.timeoutMs === undefined ? DEFAULT_TIMEOUT_MS : options.timeoutMs;
+    const noTimeout = timeoutMs === 0 || timeoutMs === null || timeoutMs === Infinity;
     try {
-      if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) throw failure('超时时间必须是正数（毫秒）。', 'INVALID_TIMEOUT');
+      if (!noTimeout && (!Number.isFinite(timeoutMs) || timeoutMs <= 0)) throw failure('超时时间必须是正数（毫秒）或 0（不限）。', 'INVALID_TIMEOUT');
       const url = baseURL(config.base);
       const encodedKey = encodeURIComponent(key);
       if (key && ((key.length >= 8 && (url.toString().includes(key) || url.toString().includes(encodedKey))) || url.pathname.split('/').includes(encodedKey))) {
@@ -83,7 +84,7 @@
           reject(failure(cancelledBy === 'TIMEOUT' ? '模型请求超时。' : '请求已取消。', cancelledBy));
         };
         if (externalAbort) externalAbort.addEventListener('abort', abortListener, { once: true });
-        timer = setTimeout(() => { cancelledBy = 'TIMEOUT'; abortListener(); }, timeoutMs);
+        if (!noTimeout) timer = setTimeout(() => { cancelledBy = 'TIMEOUT'; abortListener(); }, timeoutMs);
       });
       const headers = { Accept: 'application/json' };
       if (key) headers.Authorization = 'Bearer ' + key;
@@ -145,7 +146,7 @@
       /(?:^|[\/:])kimi(?:[-_.\/]|$)/i.test(body.model);
     const reasoningModel = kimi || config.thinking === true || /(?:reasoner|thinking|(?:^|[-_./:])(?:r1|o1|o3|o4|qwq)(?:[-_./]|$))/i.test(body.model);
     if (!kimi && config.temperature !== undefined) body.temperature = config.temperature;
-    if (typeof config.maxTokens === 'number' && Number.isFinite(config.maxTokens) && config.maxTokens > 0) {
+    if (!(options && options.noMaxTokens) && typeof config.maxTokens === 'number' && Number.isFinite(config.maxTokens) && config.maxTokens > 0) {
       // 思考模型不传过小的 max_tokens，避免思考过程耗尽额度导致正文为空。
       if (!reasoningModel || config.maxTokens >= REASONING_MIN_MAX_TOKENS) body.max_tokens = config.maxTokens;
     }
