@@ -53,6 +53,10 @@
     lizard_kcal_kg: P(1100, 'kcal/kg', '模拟设定', '待查：已查 USDA FoodData Central 与 FAO/SPC《The Pacific Islands Food Composition Tables》第2版（2004）均无石龙子（Scincidae）/壁虎（Gekkonidae）条目，权威热量与营养数据留空待查；程序运行暂用模拟设定占位值 1100 kcal/kg（仅参照新热带大型爬行类绿鬣蜥生肉文献约 115–120 kcal/100 g 量级，非石龙子实测）'),
     egg_kcal_kg: P(1430, 'kcal/kg', '一般参考', '出处：USDA FoodData Central FDC ID 171287（Egg, whole, raw, fresh，https://fdc.nal.usda.gov/fdc-app.html#/food-details/171287/nutrients ：每100 g可食全蛋 143 kcal、蛋白 12.56 g、脂肪 9.51 g、水分 76.15 g）；本岛野鸟蛋种类未知、实测成分待查，以生全鸡蛋作一般参考代理'),
     goat_offal_kcal_kg: P(1250, 'kcal/kg', '一般参考', '出处：USDA FoodData Central（https://fdc.nal.usda.gov/ ，无单独生山羊内脏条目，以绵羊/羔羊生内脏 Lamb, variety meats and by-products, raw 作一般参考代理：肝 FDC ID 172531 为 139 kcal/100 g、蛋白 20.38 g、脂肪 5.02 g、水分 71.37 g；心 122 kcal/100 g、蛋白 16.56 g、脂肪 5.68 g、水分 74.6 g；肾 97 kcal/100 g、蛋白 15.74 g、脂肪 2.95 g、水分 79.2 g）；山羊专属生内脏成分待查，按心肝肾混合食用取 1250 kcal/kg（混合比例为模拟设定）'),
+    /* 2026-12-23：丰富热带海岛植被（均标注为一般参考或模拟设定，不冒充本岛实测）。 */
+    tuber_kcal_kg: P(1180, 'kcal/kg', '一般参考', '参照生山药/薯蓣约 118 kcal/100 g（USDA/FAO 一般参考）；本岛野生块茎物种与毒性待查'),
+    wild_fruit_kcal_kg: P(430, 'kcal/kg', '一般参考', '参照生木瓜约 43 kcal/100 g（USDA 一般参考）；本岛野果种属与含水量待查'),
+    seaweed_kcal_kg: P(450, 'kcal/kg', '模拟设定', '参照常见食用海藻鲜重约 40–50 kcal/100 g 量级；本岛潮间带海草种属与盐分待查'),
     raw_risk: P(0, '—', '模拟设定', '未模拟：生食鱼贝蟹的致病风险和热带鱼毒素、原水水质都没有建模（记为 0 不代表安全），结果偏乐观')
   };
 
@@ -75,7 +79,14 @@
     R13: { label: '陆蟹', yield: 1, dayCap: 4, success: 0.3, minutes: 45, met: 'forage_shore', when: 'night', yieldKind: '模拟设定', successKind: '模拟设定，无依据（摸黑在岸边追蟹）' },
     R14: { label: '白蚁', yield: 0.05, dayCap: 0.3, success: 0.4, minutes: 45, met: 'forage_land', tool: true, cost: { R01: 0.2 }, yieldKind: '模拟设定', successKind: '模拟设定，无依据' },
     R15: { label: '石龙子', yield: 1, dayCap: 3, success: 0.12, minutes: 30, met: 'forage_shore', when: 'sun', yieldKind: '模拟设定', successKind: '模拟设定，无依据（徒手扑蜥蜴很难）' },
-    R16: { label: '鸟蛋', yield: 1, dayCap: 4, success: 0.3, minutes: 45, met: 'forage_shore', when: 'day', yieldKind: '模拟设定', successKind: '模拟设定，无依据（要爬树找窝）' }
+    R16: { label: '鸟蛋', yield: 1, dayCap: 4, success: 0.3, minutes: 45, met: 'forage_shore', when: 'day', yieldKind: '模拟设定', successKind: '模拟设定，无依据（要爬树找窝）' },
+    /* 2026-12-23：丰富岛上热带植被与天然植物基础物资（全部模拟设定，非本岛普查）。 */
+    R17: { label: '露兜树叶', yield: 2, dayCap: 12, success: 0.95, minutes: 15, met: 'forage_land', yieldKind: '模拟设定', successKind: '模拟设定（滨海长叶草本/露兜树属）' },
+    R18: { label: '野生块茎', yield: 0.3, dayCap: 2, success: 0.5, minutes: 45, met: 'forage_land', tool: true, yieldKind: '模拟设定', successKind: '模拟设定（需石块或挖掘工具）' },
+    R19: { label: '野生热带果', yield: 1, dayCap: 6, success: 0.65, minutes: 30, met: 'forage_land', when: 'day', yieldKind: '模拟设定', successKind: '模拟设定（白天采摘）' },
+    R20: { label: '天然藤蔓', yield: 1, dayCap: 6, success: 0.85, minutes: 20, met: 'forage_land', yieldKind: '模拟设定', successKind: '模拟设定（林下攀援藤本）' },
+    R21: { label: '树胶树脂', yield: 0.1, dayCap: 0.5, success: 0.45, minutes: 30, met: 'forage_land', tool: true, yieldKind: '模拟设定', successKind: '模拟设定（需石块或刀具刮取）' },
+    R22: { label: '沿岸海草', yield: 0.3, dayCap: 1.5, success: 0.75, minutes: 30, met: 'forage_shore', shore: true, yieldKind: '模拟设定', successKind: '模拟设定（白天退潮礁岸捞取）' }
     /* R04 山羊、R08 陆鸟：没有工具和火，当前不开放猎取。 */
   };
 
@@ -94,7 +105,13 @@
     land_crab: { name: '陆蟹', unit: '只', from: 'R13' },
     termite: { name: '白蚁', unit: 'kg', from: 'R14' },
     lizard: { name: '石龙子', unit: '只', from: 'R15' },
-    bird_egg: { name: '鸟蛋', unit: '个', from: 'R16' }
+    bird_egg: { name: '鸟蛋', unit: '个', from: 'R16' },
+    pandanus_leaf: { name: '露兜树叶', unit: '片', from: 'R17' },
+    wild_tuber: { name: '野生块茎', unit: 'kg', from: 'R18' },
+    wild_fruit: { name: '野生热带果', unit: '个', from: 'R19' },
+    vine: { name: '天然藤蔓', unit: '根', from: 'R20' },
+    resin: { name: '树胶树脂', unit: 'kg', from: 'R21' },
+    seaweed: { name: '沿岸海草', unit: 'kg', from: 'R22' }
   };
   const RESOURCE_ITEM = Object.fromEntries(Object.entries(ITEMS).map(([k, v]) => [v.from, k]));
 
@@ -115,7 +132,10 @@
     land_crab: { per: 1, meat_kg: 0.04, kcal_key: 'crab_kcal_kg', minutes: 5, note: '每只可食净肉 0.04 kg 为模拟设定（本岛陆蟹/寄居蟹大小无资料）' },
     termite: { per: 0.05, meat_kg: 0.05, kcal_key: 'termite_kcal_kg', minutes: 5, note: '每份 0.05 kg 为模拟设定（本岛蚁巢采获量无资料）' },
     lizard: { per: 1, meat_kg: 0.008, kcal_key: 'lizard_kcal_kg', minutes: 5, note: '每只可食净肉 0.008 kg 为模拟设定（本岛石龙子/壁虎个体大小无资料）' },
-    bird_egg: { per: 1, meat_kg: 0.04, kcal_key: 'egg_kcal_kg', minutes: 2, note: '每个可食蛋液 0.04 kg 为模拟设定（参考小型海鸟/陆鸟蛋约 20–60 g，无本岛鸟种区分）' }
+    bird_egg: { per: 1, meat_kg: 0.04, kcal_key: 'egg_kcal_kg', minutes: 2, note: '每个可食蛋液 0.04 kg 为模拟设定（参考小型海鸟/陆鸟蛋约 20–60 g，无本岛鸟种区分）' },
+    wild_tuber: { per: 0.3, meat_kg: 0.25, kcal_key: 'tuber_kcal_kg', minutes: 10, note: '每份 0.3 kg 块茎去皮可食约 0.25 kg 为模拟设定；生熟毒性差异未建模' },
+    wild_fruit: { per: 1, water_L: 0.12, meat_kg: 0.25, kcal_key: 'wild_fruit_kcal_kg', minutes: 5, note: '每个野果含水分 0.12 L、果肉 0.25 kg 为模拟设定（参考小型木瓜/海岛果）' },
+    seaweed: { per: 0.3, meat_kg: 0.3, kcal_key: 'seaweed_kcal_kg', minutes: 5, note: '每份 0.3 kg 鲜海草为模拟设定；盐分与种属安全性未建模' }
   };
 
   /* sim-rules-2.1：吃喝效果的个体波动（组长 2026-12-06、12-07、12-13 要求）。

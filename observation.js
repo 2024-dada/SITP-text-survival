@@ -270,6 +270,12 @@ function oddClauses(get,f,out){
   if(get('R13')>0)out.push({key:'R13',text:w.daylight?'岸边沙地上有细小爪迹和洞口。':'岸边沙地上有东西横着爬过。'});
   if(get('R15')>0&&w.daylight&&!(w.rain>0))out.push({key:'R15',text:'晒热的石头上有东西一闪，钻进了缝里。'});
   if(get('R16')>0&&w.daylight)out.push({key:'R16',text:'高处枝杈间能看到鸟窝的影子。'});
+  if(get('R17')>0)out.push({key:'R17',text:'沙缘和灌丛边长着几丛细长带刺的硬质长叶（像是露兜树一类）。'});
+  if(get('R18')>0)out.push({key:'R18',text:'林下松土边露出攀援茎痕，地下或许埋着可挖的块茎。'});
+  if(get('R19')>0&&w.daylight)out.push({key:'R19',text:'树缘低枝间能辨出几处熟色不等的野果。'});
+  if(get('R20')>0)out.push({key:'R20',text:'树干与灌木间缠着韧性尚可的细长藤蔓。'});
+  if(get('R21')>0)out.push({key:'R21',text:'几处破开的树皮边缘凝着黏稠发亮的树胶。'});
+  if(get('R22')>0&&w.daylight)out.push({key:'R22',text:'浅滩石缝间飘着成束暗绿或褐色的海草。'});
 }
 function blendClauses(a,f,limit){
   const out=[];

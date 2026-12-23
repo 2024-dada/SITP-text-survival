@@ -693,7 +693,7 @@ const strip = w => { const j = JSON.parse(E.serialize(w)); return JSON.stringify
     const pTxt = E.perceive(w, s).text;
     ok(/鸟窝|鸟蛋/.test(pTxt) && !/R1\d/.test(pTxt), '新食物观测只给间接线索，不泄漏资源编号');
     const oldSave = JSON.parse(E.serialize(w));
-    for (const st of oldSave.island.sites) st.pools = st.pools.filter(p => !newRids.includes(p.resource));
+    for (const st of oldSave.island.sites) st.pools = st.pools.filter(p => !/^R(1[1-9]|2[0-2])$/.test(p.resource));
     const restored = E.restore(oldSave);
     ok(restored.island.sites.some(st => st.pools.some(p => p.resource === 'R11' && p.amount > 0)), '旧存档缺少 R11–R16 库存时，载入自动按开局值补上');
 

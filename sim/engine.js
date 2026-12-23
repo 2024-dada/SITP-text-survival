@@ -42,10 +42,12 @@
   }
 
   const RES_NAMES = { 细枝: 'R01', 枯枝: 'R01', 宽叶: 'R02', 树皮: 'R02', 椰果: 'R03', 椰子: 'R03', 枯木: 'R01', 木头: 'R01', 木材: 'R01', 纤维: 'R02', 草叶纤维: 'R02', 草: 'R02', 鱼: 'R05', 生鱼: 'R05', 贝: 'R06', 贝类: 'R06', 甲壳类: 'R07', 蟹: 'R07', 螃蟹: 'R07', 小型甲壳类: 'R07', 石块: 'R09', 石头: 'R09', 空壳碎屑: 'R10', 碎屑: 'R10', 空壳: 'R10',
-    蜗牛: 'R11', 甲虫幼虫: 'R12', 幼虫: 'R12', 虫子: 'R12', 朽木里的虫: 'R12', 陆蟹: 'R13', 寄居蟹: 'R13', 白蚁: 'R14', 石龙子: 'R15', 壁虎: 'R15', 蜥蜴: 'R15', 鸟蛋: 'R16', 蛋: 'R16' };
+    蜗牛: 'R11', 甲虫幼虫: 'R12', 幼虫: 'R12', 虫子: 'R12', 朽木里的虫: 'R12', 陆蟹: 'R13', 寄居蟹: 'R13', 白蚁: 'R14', 石龙子: 'R15', 壁虎: 'R15', 蜥蜴: 'R15', 鸟蛋: 'R16', 蛋: 'R16',
+    露兜树叶: 'R17', 露兜叶: 'R17', 野生块茎: 'R18', 块茎: 'R18', 野薯: 'R18', 野芋: 'R18', 野生热带果: 'R19', 野果: 'R19', 热带果: 'R19', 野木瓜: 'R19', 天然藤蔓: 'R20', 藤蔓: 'R20', 藤条: 'R20', 树胶树脂: 'R21', 树脂: 'R21', 树胶: 'R21', 沿岸海草: 'R22', 海草: 'R22', 海藻: 'R22' };
   const ITEM_NAMES = Object.fromEntries(Object.entries(R.ITEMS).flatMap(([k, v]) => [[v.name, k], [k, k]]));
   Object.assign(ITEM_NAMES, { 椰子: 'coconut', 鱼: 'raw_fish', 贝: 'shellfish', 蟹: 'crab', 螃蟹: 'crab', 甲壳类: 'crab', 木头: 'wood', 纤维: 'fiber', 石头: 'stone',
-    幼虫: 'grub', 虫子: 'grub', 寄居蟹: 'land_crab', 壁虎: 'lizard', 蜥蜴: 'lizard', 蛋: 'bird_egg' });
+    幼虫: 'grub', 虫子: 'grub', 寄居蟹: 'land_crab', 壁虎: 'lizard', 蜥蜴: 'lizard', 蛋: 'bird_egg',
+    露兜叶: 'pandanus_leaf', 块茎: 'wild_tuber', 野薯: 'wild_tuber', 野芋: 'wild_tuber', 野果: 'wild_fruit', 热带果: 'wild_fruit', 野木瓜: 'wild_fruit', 藤蔓: 'vine', 藤条: 'vine', 树脂: 'resin', 树胶: 'resin', 海草: 'seaweed', 海藻: 'seaweed' });
   const siteById = new Map(D.sites.map(s => [s.id, s]));
   Object.assign(ITEM_NAMES, { 嫩椰果: 'coconut', 嫩椰: 'coconut', 嫩椰子: 'coconut', 老椰果: 'coconut', 老椰: 'coconut', 老椰子: 'coconut', 成熟椰果: 'coconut' });
   /* v5.7：椰果分嫩椰（水多肉少）和老椰（水少肉多）。每个椰果地点的嫩椰比例按种子抽取；

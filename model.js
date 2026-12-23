@@ -183,16 +183,16 @@
   for(const k of ['W01','W02']){if(k==='W02'&&!s.collector)continue;let point=siteConfig.get(k==='W01'?'08':'01'),w=weather(s.hour+dt/2,s.seed,k==='W02'&&s.collectorPos?s.collectorPos:[point.east_m,point.north_m]);let c=D.water[k],loss=Math.min(s.water[k],evaporationRate(w,k,c)*dt),incoming=w.rain*dt*c.rain_L_per_mm,raw=s.water[k]-loss+incoming,spill=Math.max(0,raw-c.capacity_L);s.water[k]=clamp(raw-spill,0,c.capacity_L);s.ledger.rain_L+=incoming;s.ledger.evaporated_L+=loss;s.ledger.overflow_L+=spill;}
    for(const site of s.sites){let point=siteConfig.get(site.id),pos=[point.east_m,point.north_m],rain=usesBoundary()?G.WeatherLocal.rainAt(s.hour+dt/2,s.seed,pos):weather(s.hour+dt/2,s.seed,pos).rain;site.wet=clamp(site.wet+(rain?.5:-.05)*dt,0,1);for(const a of site.pools){if(ECOLOGY_CONFIG.species[a.resource])continue;let input=a.daily_input/24*dt;
     if(a.resource==='R03'){a.decay+=a.amount*.025/24*dt;let lost=Math.min(a.amount,Math.floor(a.decay));a.decay-=lost;a.amount-=lost;}
-    if(['个','只','条'].includes(a.unit)){a.credit+=input;input=Math.floor(a.credit);a.credit-=input;}a.amount=Math.min(a.capacity,a.amount+input);if(a.amount===a.capacity)a.credit=0;
+    if(['个','只','条','片','根'].includes(a.unit)){a.credit+=input;input=Math.floor(a.credit);a.credit-=input;}a.amount=Math.min(a.capacity,a.amount+input);if(a.amount===a.capacity)a.credit=0;
   }}s.hour+=dt;
   if((s.hour+9)%24===0){
    const day=Math.floor((s.hour+9)/24);updateEcosystem(s,day);if(s.scatter)renewGround(s,day);
   }
  }return s;}
- function harvest(s,siteId,rid,actor='研究者'){let p=s.sites.find(x=>x.id===siteId),a=p?.pools.find(x=>x.resource===rid);if(!a||rid==='R08')throw Error('该对象当前不可采集');if(['R05','R06','R07'].includes(rid)){let point=siteConfig.get(siteId),w=weather(s.hour,s.seed,[point.east_m,point.north_m]);if(!w.daylight||w.tide>0)throw Error('当前模拟潮位或昼夜不允许岸边采集');}let q=Math.min(a.amount,['个','只','条'].includes(a.unit)?1:.5);if(q<=0)throw Error('库存已耗尽');a.amount-=q;s.ledger.harvest[rid]=(s.ledger.harvest[rid]||0)+q;if(actor==='求生者'){event(s,actor+'在'+siteId+'采集'+D.pools[rid].name+' '+q+' '+a.unit+'，放入随身物品；未直接摄入');}else{event(s,siteId+' 试采 '+D.pools[rid].name+' '+q+' '+a.unit+'；仅是研究者扰动，不代表人物动作');}return q;}
+ function harvest(s,siteId,rid,actor='研究者'){let p=s.sites.find(x=>x.id===siteId),a=p?.pools.find(x=>x.resource===rid);if(!a||rid==='R08')throw Error('该对象当前不可采集');if(['R05','R06','R07'].includes(rid)){let point=siteConfig.get(siteId),w=weather(s.hour,s.seed,[point.east_m,point.north_m]);if(!w.daylight||w.tide>0)throw Error('当前模拟潮位或昼夜不允许岸边采集');}let q=Math.min(a.amount,['个','只','条','片','根'].includes(a.unit)?1:.5);if(q<=0)throw Error('库存已耗尽');a.amount-=q;s.ledger.harvest[rid]=(s.ledger.harvest[rid]||0)+q;if(actor==='求生者'){event(s,actor+'在'+siteId+'采集'+D.pools[rid].name+' '+q+' '+a.unit+'，放入随身物品；未直接摄入');}else{event(s,siteId+' 试采 '+D.pools[rid].name+' '+q+' '+a.unit+'；仅是研究者扰动，不代表人物动作');}return q;}
  function totals(s){let out={};for(const p of s.scatter ? s.sites.concat(Object.values(s.scatter)) : s.sites)for(const a of p.pools){let o=out[a.resource]||(out[a.resource]={amount:0,capacity:0,unit:a.unit});o.amount+=a.amount+(a.buried||0)+(ECOLOGY_CONFIG.species[a.resource]?a.young.reduce((v,c)=>v+c[1],0):0);o.capacity+=a.capacity;}return out;}
  function ecologySummary(s){const day=currentDay(s),items=[];for(const rid of ['R04','R08','R05','R06','R07']){const cfg=ECOLOGY_CONFIG.species[rid],base=ECOLOGY_CONFIG.habitats[cfg.habitat],h=s.ecology.habitats[cfg.habitat],st=populationStages(s,rid,day);items.push({rid,name:cfg.name,foodName:base.name,stock:h.stock,foodCapacity:base.capacity,condition:h.condition,carrying:ecologicalCarrying(s,rid,day),hardCap:hardPopulationCap(s,rid),populationUnit:D.pools[rid].unit,...st,growth:s.ecology.lastDaily.growth[cfg.habitat]||0,consumption:s.ecology.lastDaily.consumption[cfg.habitat]||0,unit:base.unit,foodAdequacy:s.ecology.lastDaily.foodAdequacy[rid]??1});}return items;}
- const NEW_POOL_IDS=['R11','R12','R13','R14','R15','R16'];
+ const NEW_POOL_IDS=['R11','R12','R13','R14','R15','R16','R17','R18','R19','R20','R21','R22'];
  /* 2.4.0：旧存档没有猎奇小食物的库存，载入时按开局值补上（只补 data.js 末尾新加的这几类）。 */
  function addNewPools(x){if(!Array.isArray(x?.sites))return;for(let i=0;i<D.sites.length&&i<x.sites.length;i++){const p=x.sites[i],base=D.sites[i];if(!p||!Array.isArray(p.pools)||p.pools.length>=base.stocks.length)continue;const extra=base.stocks.slice(p.pools.length);if(extra.every(b=>NEW_POOL_IDS.includes(b.resource)))for(const b of extra)p.pools.push({...b,amount:b.initial,credit:0,young:[],deathCredit:0,decay:0});}}
  function validate(x){
@@ -219,7 +219,7 @@
     if(a.capacity<b.capacity*factor)a.capacity=b.capacity*factor;
    }
   }
-  for(const p of x.sites)for(const a of p.pools){if(!['credit','deathCredit','decay'].every(k=>Number.isFinite(a[k])&&a[k]>=0)||!['kg','个','只','条'].includes(a.unit))throw Error('资源累积值不合法');}
+  for(const p of x.sites)for(const a of p.pools){if(!['credit','deathCredit','decay'].every(k=>Number.isFinite(a[k])&&a[k]>=0)||!['kg','个','只','条','片','根'].includes(a.unit))throw Error('资源累积值不合法');}
   for(const k of ['W01','W02'])if(!Number.isFinite(x.water?.[k])||x.water[k]<0||x.water[k]>D.water[k].capacity_L)throw Error('水量不合法');
   if(!Array.isArray(x.selected)||x.selected.length!==2||!x.selected.every(Number.isFinite)||!inside(x.selected))throw Error('观察位置不合法');
   if(!Array.isArray(x.log)||x.log.length>100||x.log.some(e=>!Number.isInteger(e.hour*4)||e.hour<0||typeof e.text!=='string')||!x.ledger||!['rain_L','evaporated_L','overflow_L'].every(k=>Number.isFinite(x.ledger[k])&&x.ledger[k]>=0)||!x.ledger.harvest||Object.values(x.ledger.harvest).some(v=>!Number.isFinite(v)||v<0))throw Error('日志或账本不合法');

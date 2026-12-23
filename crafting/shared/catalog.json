@@ -7,7 +7,7 @@
     "effectsVersion": "basis-2",
     "rulesVersion": "sim-rules-2.7.0"
   },
-  "generated": "2026-12-22",
+  "generated": "2026-12-23",
   "items": {
     "烤鱼": {
       "kind": "food",
@@ -3121,6 +3121,96 @@
       "mult": 1
     },
     {
+      "id": "G58",
+      "op": "gather",
+      "name": "采割露兜树叶",
+      "hours": 0.25,
+      "met": 3,
+      "success": 0.95,
+      "injury": 0,
+      "in": {},
+      "out": {},
+      "tools": [],
+      "needs": [],
+      "rid": "R17",
+      "mult": 1
+    },
+    {
+      "id": "G59",
+      "op": "gather",
+      "name": "挖掘野生块茎",
+      "hours": 0.75,
+      "met": 3,
+      "success": 0.5,
+      "injury": 0,
+      "in": {},
+      "out": {},
+      "tools": [],
+      "needs": [],
+      "rid": "R18",
+      "mult": 1
+    },
+    {
+      "id": "G60",
+      "op": "gather",
+      "name": "采摘野生热带果",
+      "hours": 0.5,
+      "met": 3,
+      "success": 0.65,
+      "injury": 0,
+      "in": {},
+      "out": {},
+      "tools": [],
+      "needs": [],
+      "rid": "R19",
+      "mult": 1
+    },
+    {
+      "id": "G61",
+      "op": "gather",
+      "name": "割取天然藤蔓",
+      "hours": 0.3333333333333333,
+      "met": 3,
+      "success": 0.85,
+      "injury": 0,
+      "in": {},
+      "out": {},
+      "tools": [],
+      "needs": [],
+      "rid": "R20",
+      "mult": 1
+    },
+    {
+      "id": "G62",
+      "op": "gather",
+      "name": "刮取树胶树脂",
+      "hours": 0.5,
+      "met": 3,
+      "success": 0.45,
+      "injury": 0,
+      "in": {},
+      "out": {},
+      "tools": [],
+      "needs": [],
+      "rid": "R21",
+      "mult": 1
+    },
+    {
+      "id": "G63",
+      "op": "gather",
+      "name": "礁岸捞取海草",
+      "hours": 0.5,
+      "met": 4,
+      "success": 0.75,
+      "injury": 0,
+      "in": {},
+      "out": {},
+      "tools": [],
+      "needs": [],
+      "rid": "R22",
+      "mult": 1
+    },
+    {
       "id": "G35",
       "op": "gather",
       "name": "提着篮子雨后捡蜗牛",
@@ -3647,6 +3737,47 @@
       "out": {},
       "tools": [],
       "needs": []
+    },
+    {
+      "id": "E38",
+      "op": "eat",
+      "name": "吃野生块茎",
+      "hours": 0.25,
+      "met": 1.5,
+      "success": 1,
+      "injury": 0,
+      "in": {},
+      "out": {},
+      "tools": [],
+      "needs": [],
+      "note": "生熟毒性未建模；建议烤熟食用"
+    },
+    {
+      "id": "E39",
+      "op": "eat",
+      "name": "吃野生热带果",
+      "hours": 0.25,
+      "met": 1.5,
+      "success": 1,
+      "injury": 0,
+      "in": {},
+      "out": {},
+      "tools": [],
+      "needs": []
+    },
+    {
+      "id": "E40",
+      "op": "eat",
+      "name": "吃沿岸海草",
+      "hours": 0.25,
+      "met": 1.5,
+      "success": 1,
+      "injury": 0,
+      "in": {},
+      "out": {},
+      "tools": [],
+      "needs": [],
+      "note": "盐分与种属安全性未建模"
     },
     {
       "id": "W05",
@@ -8471,6 +8602,36 @@
       "name": "鸟蛋",
       "unit": "个",
       "from": "R16"
+    },
+    "pandanus_leaf": {
+      "name": "露兜树叶",
+      "unit": "片",
+      "from": "R17"
+    },
+    "wild_tuber": {
+      "name": "野生块茎",
+      "unit": "kg",
+      "from": "R18"
+    },
+    "wild_fruit": {
+      "name": "野生热带果",
+      "unit": "个",
+      "from": "R19"
+    },
+    "vine": {
+      "name": "天然藤蔓",
+      "unit": "根",
+      "from": "R20"
+    },
+    "resin": {
+      "name": "树胶树脂",
+      "unit": "kg",
+      "from": "R21"
+    },
+    "seaweed": {
+      "name": "沿岸海草",
+      "unit": "kg",
+      "from": "R22"
     }
   },
   "ops": [
@@ -8512,8 +8673,8 @@
     "F": 43,
     "S": 48,
     "U": 34,
-    "G": 57,
-    "E": 37,
+    "G": 63,
+    "E": 40,
     "W": 9,
     "X": 3,
     "H": 19
@@ -11852,6 +12013,96 @@
           "mult": 1
         },
         {
+          "id": "G58",
+          "op": "gather",
+          "name": "采割露兜树叶",
+          "hours": 0.25,
+          "met": 3,
+          "success": 0.95,
+          "injury": 0,
+          "in": {},
+          "out": {},
+          "tools": [],
+          "needs": [],
+          "rid": "R17",
+          "mult": 1
+        },
+        {
+          "id": "G59",
+          "op": "gather",
+          "name": "挖掘野生块茎",
+          "hours": 0.75,
+          "met": 3,
+          "success": 0.5,
+          "injury": 0,
+          "in": {},
+          "out": {},
+          "tools": [],
+          "needs": [],
+          "rid": "R18",
+          "mult": 1
+        },
+        {
+          "id": "G60",
+          "op": "gather",
+          "name": "采摘野生热带果",
+          "hours": 0.5,
+          "met": 3,
+          "success": 0.65,
+          "injury": 0,
+          "in": {},
+          "out": {},
+          "tools": [],
+          "needs": [],
+          "rid": "R19",
+          "mult": 1
+        },
+        {
+          "id": "G61",
+          "op": "gather",
+          "name": "割取天然藤蔓",
+          "hours": 0.3333333333333333,
+          "met": 3,
+          "success": 0.85,
+          "injury": 0,
+          "in": {},
+          "out": {},
+          "tools": [],
+          "needs": [],
+          "rid": "R20",
+          "mult": 1
+        },
+        {
+          "id": "G62",
+          "op": "gather",
+          "name": "刮取树胶树脂",
+          "hours": 0.5,
+          "met": 3,
+          "success": 0.45,
+          "injury": 0,
+          "in": {},
+          "out": {},
+          "tools": [],
+          "needs": [],
+          "rid": "R21",
+          "mult": 1
+        },
+        {
+          "id": "G63",
+          "op": "gather",
+          "name": "礁岸捞取海草",
+          "hours": 0.5,
+          "met": 4,
+          "success": 0.75,
+          "injury": 0,
+          "in": {},
+          "out": {},
+          "tools": [],
+          "needs": [],
+          "rid": "R22",
+          "mult": 1
+        },
+        {
           "id": "G35",
           "op": "gather",
           "name": "提着篮子雨后捡蜗牛",
@@ -12411,6 +12662,50 @@
           "tools": [],
           "needs": [],
           "food": "羊肉干"
+        },
+        {
+          "id": "E38",
+          "op": "eat",
+          "name": "吃野生块茎",
+          "hours": 0.25,
+          "met": 1.5,
+          "success": 1,
+          "injury": 0,
+          "in": {},
+          "out": {},
+          "tools": [],
+          "needs": [],
+          "food": "野生块茎",
+          "note": "生熟毒性未建模；建议烤熟食用"
+        },
+        {
+          "id": "E39",
+          "op": "eat",
+          "name": "吃野生热带果",
+          "hours": 0.25,
+          "met": 1.5,
+          "success": 1,
+          "injury": 0,
+          "in": {},
+          "out": {},
+          "tools": [],
+          "needs": [],
+          "food": "野生热带果"
+        },
+        {
+          "id": "E40",
+          "op": "eat",
+          "name": "吃沿岸海草",
+          "hours": 0.25,
+          "met": 1.5,
+          "success": 1,
+          "injury": 0,
+          "in": {},
+          "out": {},
+          "tools": [],
+          "needs": [],
+          "food": "沿岸海草",
+          "note": "盐分与种属安全性未建模"
         },
         {
           "id": "W05",
@@ -19278,6 +19573,96 @@
           "rid": "R16",
           "mult": 1
         },
+        "G58": {
+          "id": "G58",
+          "op": "gather",
+          "name": "采割露兜树叶",
+          "hours": 0.25,
+          "met": 3,
+          "success": 0.95,
+          "injury": 0,
+          "in": {},
+          "out": {},
+          "tools": [],
+          "needs": [],
+          "rid": "R17",
+          "mult": 1
+        },
+        "G59": {
+          "id": "G59",
+          "op": "gather",
+          "name": "挖掘野生块茎",
+          "hours": 0.75,
+          "met": 3,
+          "success": 0.5,
+          "injury": 0,
+          "in": {},
+          "out": {},
+          "tools": [],
+          "needs": [],
+          "rid": "R18",
+          "mult": 1
+        },
+        "G60": {
+          "id": "G60",
+          "op": "gather",
+          "name": "采摘野生热带果",
+          "hours": 0.5,
+          "met": 3,
+          "success": 0.65,
+          "injury": 0,
+          "in": {},
+          "out": {},
+          "tools": [],
+          "needs": [],
+          "rid": "R19",
+          "mult": 1
+        },
+        "G61": {
+          "id": "G61",
+          "op": "gather",
+          "name": "割取天然藤蔓",
+          "hours": 0.3333333333333333,
+          "met": 3,
+          "success": 0.85,
+          "injury": 0,
+          "in": {},
+          "out": {},
+          "tools": [],
+          "needs": [],
+          "rid": "R20",
+          "mult": 1
+        },
+        "G62": {
+          "id": "G62",
+          "op": "gather",
+          "name": "刮取树胶树脂",
+          "hours": 0.5,
+          "met": 3,
+          "success": 0.45,
+          "injury": 0,
+          "in": {},
+          "out": {},
+          "tools": [],
+          "needs": [],
+          "rid": "R21",
+          "mult": 1
+        },
+        "G63": {
+          "id": "G63",
+          "op": "gather",
+          "name": "礁岸捞取海草",
+          "hours": 0.5,
+          "met": 4,
+          "success": 0.75,
+          "injury": 0,
+          "in": {},
+          "out": {},
+          "tools": [],
+          "needs": [],
+          "rid": "R22",
+          "mult": 1
+        },
         "G35": {
           "id": "G35",
           "op": "gather",
@@ -19838,6 +20223,50 @@
           "tools": [],
           "needs": [],
           "food": "羊肉干"
+        },
+        "E38": {
+          "id": "E38",
+          "op": "eat",
+          "name": "吃野生块茎",
+          "hours": 0.25,
+          "met": 1.5,
+          "success": 1,
+          "injury": 0,
+          "in": {},
+          "out": {},
+          "tools": [],
+          "needs": [],
+          "food": "野生块茎",
+          "note": "生熟毒性未建模；建议烤熟食用"
+        },
+        "E39": {
+          "id": "E39",
+          "op": "eat",
+          "name": "吃野生热带果",
+          "hours": 0.25,
+          "met": 1.5,
+          "success": 1,
+          "injury": 0,
+          "in": {},
+          "out": {},
+          "tools": [],
+          "needs": [],
+          "food": "野生热带果"
+        },
+        "E40": {
+          "id": "E40",
+          "op": "eat",
+          "name": "吃沿岸海草",
+          "hours": 0.25,
+          "met": 1.5,
+          "success": 1,
+          "injury": 0,
+          "in": {},
+          "out": {},
+          "tools": [],
+          "needs": [],
+          "food": "沿岸海草",
+          "note": "盐分与种属安全性未建模"
         },
         "W05": {
           "id": "W05",
@@ -24801,6 +25230,70 @@
           "when": "day",
           "yieldKind": "模拟设定",
           "successKind": "模拟设定，无依据（要爬树找窝）"
+        },
+        "R17": {
+          "label": "露兜树叶",
+          "yield": 2,
+          "dayCap": 12,
+          "success": 0.95,
+          "minutes": 15,
+          "met": "forage_land",
+          "yieldKind": "模拟设定",
+          "successKind": "模拟设定（滨海长叶草本/露兜树属）"
+        },
+        "R18": {
+          "label": "野生块茎",
+          "yield": 0.3,
+          "dayCap": 2,
+          "success": 0.5,
+          "minutes": 45,
+          "met": "forage_land",
+          "tool": true,
+          "yieldKind": "模拟设定",
+          "successKind": "模拟设定（需石块或挖掘工具）"
+        },
+        "R19": {
+          "label": "野生热带果",
+          "yield": 1,
+          "dayCap": 6,
+          "success": 0.65,
+          "minutes": 30,
+          "met": "forage_land",
+          "when": "day",
+          "yieldKind": "模拟设定",
+          "successKind": "模拟设定（白天采摘）"
+        },
+        "R20": {
+          "label": "天然藤蔓",
+          "yield": 1,
+          "dayCap": 6,
+          "success": 0.85,
+          "minutes": 20,
+          "met": "forage_land",
+          "yieldKind": "模拟设定",
+          "successKind": "模拟设定（林下攀援藤本）"
+        },
+        "R21": {
+          "label": "树胶树脂",
+          "yield": 0.1,
+          "dayCap": 0.5,
+          "success": 0.45,
+          "minutes": 30,
+          "met": "forage_land",
+          "tool": true,
+          "yieldKind": "模拟设定",
+          "successKind": "模拟设定（需石块或刀具刮取）"
+        },
+        "R22": {
+          "label": "沿岸海草",
+          "yield": 0.3,
+          "dayCap": 1.5,
+          "success": 0.75,
+          "minutes": 30,
+          "met": "forage_shore",
+          "shore": true,
+          "yieldKind": "模拟设定",
+          "successKind": "模拟设定（白天退潮礁岸捞取）"
         }
       },
       "ITEMS": {
@@ -24873,6 +25366,36 @@
           "name": "鸟蛋",
           "unit": "个",
           "from": "R16"
+        },
+        "pandanus_leaf": {
+          "name": "露兜树叶",
+          "unit": "片",
+          "from": "R17"
+        },
+        "wild_tuber": {
+          "name": "野生块茎",
+          "unit": "kg",
+          "from": "R18"
+        },
+        "wild_fruit": {
+          "name": "野生热带果",
+          "unit": "个",
+          "from": "R19"
+        },
+        "vine": {
+          "name": "天然藤蔓",
+          "unit": "根",
+          "from": "R20"
+        },
+        "resin": {
+          "name": "树胶树脂",
+          "unit": "kg",
+          "from": "R21"
+        },
+        "seaweed": {
+          "name": "沿岸海草",
+          "unit": "kg",
+          "from": "R22"
         }
       },
       "EAT": {
@@ -24951,6 +25474,28 @@
           "kcal_key": "egg_kcal_kg",
           "minutes": 2,
           "note": "每个可食蛋液 0.04 kg 为模拟设定（参考小型海鸟/陆鸟蛋约 20–60 g，无本岛鸟种区分）"
+        },
+        "wild_tuber": {
+          "per": 0.3,
+          "meat_kg": 0.25,
+          "kcal_key": "tuber_kcal_kg",
+          "minutes": 10,
+          "note": "每份 0.3 kg 块茎去皮可食约 0.25 kg 为模拟设定；生熟毒性差异未建模"
+        },
+        "wild_fruit": {
+          "per": 1,
+          "water_L": 0.12,
+          "meat_kg": 0.25,
+          "kcal_key": "wild_fruit_kcal_kg",
+          "minutes": 5,
+          "note": "每个野果含水分 0.12 L、果肉 0.25 kg 为模拟设定（参考小型木瓜/海岛果）"
+        },
+        "seaweed": {
+          "per": 0.3,
+          "meat_kg": 0.3,
+          "kcal_key": "seaweed_kcal_kg",
+          "minutes": 5,
+          "note": "每份 0.3 kg 鲜海草为模拟设定；盐分与种属安全性未建模"
         }
       },
       "MET": {
