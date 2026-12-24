@@ -1287,6 +1287,12 @@
   add("U36", "use", "把随身水倒进集雨设施", { hours: 0.25, met: 1.2, success: 0.95, injury: 0, in: {}, out: {}, tools: [], needs: [], kind: "pour_catch", note: "把随身容器里的水等量转入身边 10m 内未满的集雨设施，不凭空产水（模拟设定）。" });
   add("W11", "use", "吸露水挤进集雨设施", { hours: 0.5, met: 1.8, success: 0.85, injury: 0, in: {}, out: {}, tools: [], needs: ["dawn"], kind: "dew_catch", L: 0.15, note: "清晨把叶上露水吸取后挤入身边 10m 内未满的集雨设施（受设施剩余容量限制，模拟设定）。" });
 
+  // 2026-12-24（sim-rules-2.10.0，工单包 olorua-maintenance-pack-2026-12-24）：低门槛简易枯木睡台（模拟设定）
+  Object.assign(STRUCTS, {
+    "简易枯木睡台": { shelter: false, sleep_bonus: 0.05, note: "低门槛简易隔潮睡台：枯木、草叶纤维和露兜树叶垫高隔潮，效果弱于地铺（sleep_bonus 0.05）；不附带晾干湿纤维效果（模拟设定）。" }
+  });
+  add("S51", "build", "搭简易枯木睡台", { hours: 1.0, met: 2.5, success: 0.9, injury: 0, in: { wood: 1.5, fiber: 0.5, pandanus_leaf: 2 }, out: {}, tools: [], needs: ["shelter"], struct: "简易枯木睡台", note: "低一档的简易隔潮铺，需站在已有遮雨棚附近搭建；仅耗枯木、草叶纤维与露兜树叶，不放宽原有高脚床/地铺条件，也不附带晾干湿纤维效果（模拟设定）。" });
+
   const BY_ID = Object.fromEntries(B.map(b => [b.id, b]));
   G.SimEffects = { ITEMS, STRUCTS, ANIMALS, TRAPPED_GOAT, BASES: B, BY_ID, version: 'basis-2', count: B.length };
 })(globalThis);

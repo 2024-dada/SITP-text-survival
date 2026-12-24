@@ -118,8 +118,8 @@ test('查重：查不到返回“没有”', () => {
   assert.equal(r.level, '没有');
 });
 
-test('catalog.json 与当前主站基表同步（414 个基）', () => {
-  assert.equal(catalog.bases.length, 414);
+test('catalog.json 与当前主站基表同步（415 个基）', () => {
+  assert.equal(catalog.bases.length, 415);
   assert.equal(catalog.ops.length, 8);
   assert.equal(catalog.hard.success_max, 0.95);
 });
