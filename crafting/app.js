@@ -2071,7 +2071,15 @@
       if (hasPatch) {
         const tip = document.createElement('div');
         tip.className = 'msg-patch-tip';
-        tip.textContent = '这段回复含清单修改，点下方「应用审查员修改到清单」即可生效。';
+        const preview = document.createElement('button');
+        preview.type = 'button';
+        preview.textContent = '预览并应用这条回复的清单修改';
+        const status = document.createElement('span');
+        preview.onclick = () => {
+          const result = window.OloruaPack.previewReply(raw);
+          status.textContent = result?.message || '数据不完整，清单未修改。';
+        };
+        tip.append(preview,status);
         item.appendChild(tip);
       }
     }

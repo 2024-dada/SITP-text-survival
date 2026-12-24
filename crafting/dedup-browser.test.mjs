@@ -99,6 +99,41 @@ try {
     assert.ok(out.includes('add('));
     assert.ok(out.includes('模拟设定'));
   });
+  await test('多轮分流：先批量审查，再改单项，最后纯解释不重放旧修改', async () => {
+    const result = await evaluate(`(() => {
+      const pack = window.OloruaPack;
+      const rows = Array.from({length:30},(_,i)=>({id:'pk-'+(i+1),name:'行动'+(i+1)}));
+      const key = 'olorua.crafting.pack.v1';
+      const read = () => JSON.parse(localStorage.getItem(key)).items;
+      window.confirm = () => true;
+      pack.previewReply(JSON.stringify({replace:rows}));
+      const initial = read().every(x=>x.category==='unclassified');
+      const update = rows.map(({id},i)=>({id,category:i===18||i===5?'new_item':i<5?'drop':'bug',
+        decision:i===5?'hold':i<5?'rejected':'approved'}));
+      const first = JSON.stringify({update});
+      const second = JSON.stringify({remove:['pk-1','pk-2','pk-3','pk-4','pk-5','pk-6'],
+        update:[{id:'pk-19',name:'简易受露叶架',op:'build'}]});
+      const messages=document.getElementById('messages');
+      for(const raw of [first,second,'我同意修裁判']) {
+        const item=document.createElement('article');
+        item.className='assistant';
+        item.dataset.raw=raw;
+        messages.append(item);
+      }
+      document.getElementById('studio-apply-patch').click();
+      const stale=read().filter(x=>x.decision==='approved').length;
+      pack.previewReply(first);
+      pack.previewReply(second);
+      const actual=read();
+      const repeat=pack.previewReply(second);
+      const changed=pack.previewReply(JSON.stringify({update:[{id:'pk-7',decision:'hold'},{id:'pk-999',category:'bug'}]}));
+      document.getElementById('pk-undo-btn').click();
+      return {initial,stale,count:actual.length,bugs:actual.filter(x=>x.category==='bug'&&x.decision==='approved').length,
+        kind:actual.find(x=>x.id==='pk-19').kind,repeat:repeat.changed,missing:changed.message.includes('pk-999'),
+        restored:JSON.stringify(actual)===JSON.stringify(read())};
+    })()`);
+    assert.deepEqual(result,{initial:true,stale:0,count:24,bugs:23,kind:'',repeat:0,missing:true,restored:true});
+  });
   await test('全程无未捕获页面异常', async () => { assert.deepEqual(exceptions, []); });
 } catch (e) { fail++; console.error('测试框架错误：' + e.message); }
 finally {

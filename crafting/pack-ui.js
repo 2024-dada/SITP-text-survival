@@ -26,11 +26,11 @@
     }
   } catch (_) {}
 
-  const CAT_LABEL = { new_item: '新物品/设施', mechanic: '通用机制', bug: 'Bug/误判', drop: '排除/暂缓' };
+  const CAT_LABEL = { unclassified: '待分类', new_item: '新物品/设施', mechanic: '通用机制', bug: 'Bug/误判', drop: '排除/暂缓' };
   const DEC_LABEL = { pending: '待审', approved: '同意做', hold: '暂缓', rejected: '拒绝' };
 
   function normItem(x, idx) {
-    const cat = ['new_item', 'mechanic', 'bug', 'drop'].includes(x.category) ? x.category : 'new_item';
+    const cat = ['new_item', 'mechanic', 'bug', 'drop'].includes(x.category) ? x.category : 'unclassified';
     const dec = ['pending', 'approved', 'hold', 'rejected'].includes(x.decision) ? x.decision : 'pending';
     return {
       id: String(x.id || ('pk-' + ((idx || 0) + 1))),
@@ -39,7 +39,7 @@
       decision: dec,
       userNote: String(x.userNote || '').slice(0, 300),
       op: String(x.op || 'make'),
-      kind: String(x.kind || 'tool'),
+      kind: x.op === 'build' ? '' : String(x.kind || 'tool'),
       reason: String(x.reason || '').slice(0, 500),
       source: String(x.source || '').slice(0, 120),
       suggestion: String(x.suggestion || '').slice(0, 500),
@@ -147,7 +147,7 @@
       items.push(normItem({
         id: 'pk-' + (items.length + 1),
         name: clean,
-        category: meta.category || 'new_item',
+        category: meta.category || 'unclassified',
         decision: 'pending',
         op: meta.op || 'make',
         kind: meta.kind || 'tool',
@@ -218,11 +218,15 @@
   function render() {
     const listEl = $('pack-list'), activeEl = $('pack-active'), sumEl = $('pack-summary');
     if (!listEl) return;
-    const approvedCnt = state.items.filter(x => x.decision === 'approved').length;
+    const approvedCnt = state.items.filter(x => x.decision === 'approved' && x.category !== 'unclassified').length;
+    const counts = Object.keys(CAT_LABEL).map(cat => {
+      const rows = state.items.filter(x => x.category === cat);
+      return CAT_LABEL[cat] + ' ' + rows.filter(x => x.decision === 'approved').length + '/' + rows.length;
+    }).join(' · ');
     if (sumEl) {
       const doneCnt = state.items.filter(x => x.done).length;
       sumEl.textContent = state.fileName
-        ? `当前数据包：${state.fileName}　|　共 ${state.items.length} 项（已同意 ${approvedCnt} / 已完成 ${doneCnt}）${state.summary ? '　·　' + state.summary : ''}`
+        ? `当前数据包：${state.fileName}　|　共 ${state.items.length} 项（已同意 ${approvedCnt} / 待审 ${state.items.filter(x=>x.decision==='pending').length} / 已完成 ${doneCnt}） · 各类同意数/总数：${counts}${state.summary ? '　·　' + state.summary : ''}`
         : '还没有导入行为包。去「生存日记」页面最底部点“导出行为包 JSON”，再在这里上传解析。';
     }
     let toolbar = $('pack-export-bar');
@@ -238,6 +242,7 @@
         <button type="button" class="primary" id="pk-export-json">导出维护工单包 JSON（${approvedCnt} 项已同意）</button>
         <button type="button" id="pk-export-md">导出 Markdown 摘要</button>
         <button type="button" id="pk-undo-btn"${undoStack.length ? '' : ' disabled'}>撤销上次修改</button>
+        <span>每轮只应用所选回复。多轮修改请按先后顺序逐次预览。待审项不导出。</span>
         <button type="button" id="pk-chat-edit-btn">找审查员继续讨论/直接改清单</button>
       ` : '';
       const ej = $('pk-export-json'), em = $('pk-export-md'), ub = $('pk-undo-btn'), cb = $('pk-chat-edit-btn');
@@ -281,9 +286,10 @@
     activeEl.hidden = false;
     activeEl.innerHTML = `
       <h4><span class="pk-badge pk-cat-${esc(cur.category)}">${esc(CAT_LABEL[cur.category])}</span> ${esc(cur.name)} ${cur.done ? '<span style="color:#2d9d78">（✓ 已导出）</span>' : ''}</h4>
-      <div class="pack-meta">${esc(cur.source)}｜建议类型：${esc(cur.op)} / ${esc(cur.kind)}｜${cur.needsVersionBump ? '建议升规则版本号' : '无需升规则版本号'}</div>
+      <div class="pack-meta">${esc(cur.source)}｜建议类型：${cur.op === 'build' ? '建设设施' : esc(cur.op)+' / '+esc(cur.kind)}｜${cur.needsVersionBump ? '建议升规则版本号' : '无需升规则版本号'}</div>
       <div class="pack-meta">${esc(cur.reason)}</div>
       ${cur.suggestion ? `<div class="pack-meta"><b>建议改法：</b>${esc(cur.suggestion)}</div>` : ''}
+      <label>工单分类 <select id="pk-category">${Object.entries(CAT_LABEL).map(([k,v])=>`<option value="${k}" ${k===cur.category?'selected':''}>${v}</option>`).join('')}</select></label>
       <div class="pk-dec-bar" role="group" aria-label="人工拍板">
         <button type="button" data-dec="approved" class="${cur.decision === 'approved' ? 'on' : ''}">✓ 同意做</button>
         <button type="button" data-dec="hold" class="${cur.decision === 'hold' ? 'on' : ''}">⏸ 暂缓</button>
@@ -302,7 +308,16 @@
       noteEl.value = cur.userNote || '';
       noteEl.addEventListener('input', () => { cur.userNote = noteEl.value.slice(0, 300); save(); });
     }
+    $('pk-category').onchange = e => {
+      pushUndo();
+      cur.category = e.target.value;
+      cur.needsVersionBump = ['mechanic','new_item'].includes(cur.category);
+      if (cur.category === 'unclassified') cur.decision = 'pending';
+      save();
+      render();
+    };
     activeEl.querySelectorAll('[data-dec]').forEach(b => {
+      b.disabled = b.dataset.dec === 'approved' && cur.category === 'unclassified';
       b.onclick = () => { cur.decision = b.dataset.dec; save(); render(); };
     });
     $('pack-fill-btn').onclick = () => {
@@ -344,11 +359,9 @@
   }
 
   function applyLatestReplyToForm() {
-    const msgs = G.document.querySelectorAll('#messages article.assistant, #messages .bubble.assistant, #messages [data-role="assistant"], #messages > div');
-    for (let i = msgs.length - 1; i >= 0; i--) {
-      const applied = applyReplyText(msgs[i].dataset.raw || msgs[i].textContent || '', { closeAndScroll: true });
-      if (applied) return true;
-    }
+    const msgs = G.document.querySelectorAll('#messages .assistant, #messages [data-role="assistant"]');
+    const msg = msgs[msgs.length - 1];
+    if (msg && applyReplyText(msg.dataset.raw || msg.textContent || '', { closeAndScroll:true })) return true;
     const hint = $('pack-progress-text');
     if (hint) hint.textContent = '最新对话回复里没有找到可填入的 JSON 参数，先请审查员给出 JSON 参数再试。';
     return false;
@@ -421,60 +434,84 @@
   const parseFile = file => parseFiles(file ? [file] : []);
 
   function applyPatchObject(j) {
-    if (!j || typeof j !== 'object') return null;
-    if (!Array.isArray(j.replace) && !Array.isArray(j.add) && !Array.isArray(j.update) && !Array.isArray(j.remove)) return null;
-    pushUndo();
-    let changed = 0;
-    if (Array.isArray(j.replace)) {
-      state.items = j.replace.map((x, idx) => normItem(x, idx));
-      state.activeId = state.items[0] ? state.items[0].id : '';
-      changed = state.items.length;
-    } else {
-      if (Array.isArray(j.remove)) {
-        const rm = new Set(j.remove.map(String));
-        const before = state.items.length;
-        state.items = state.items.filter(x => !rm.has(x.id) && !rm.has(x.name));
-        changed += before - state.items.length;
-      }
-      if (Array.isArray(j.update)) {
-        for (const u of j.update) {
-          if (!u || typeof u !== 'object') continue;
-          const idx = state.items.findIndex(x => (u.id && x.id === u.id) || (u.name && x.name === u.name));
-          if (idx >= 0) {
-            state.items[idx] = normItem({ ...state.items[idx], ...u }, idx);
-            changed++;
-          }
-        }
-      }
-      if (Array.isArray(j.add)) {
-        for (const a of j.add) {
-          if (!a || typeof a !== 'object' || !a.name) continue;
-          const id = a.id || ('pk-' + (state.items.length + 1 + Math.floor(Math.random() * 900)));
-          state.items.push(normItem({ ...a, id }, state.items.length));
-          changed++;
-        }
-      }
-      if (!state.items.some(x => x.id === state.activeId)) state.activeId = state.items[0] ? state.items[0].id : '';
+    if (!j || !['replace','update','add','remove'].some(k => Array.isArray(j[k]))) return null;
+    const fail = message => { throw new Error(message); };
+    const current = new Map(state.items.map(x => [x.id,x]));
+    const missing = [], seen = new Set();
+    const updated = new Map();
+    for (const key of ['replace','update','add','remove']) {
+      if (key in j && !Array.isArray(j[key])) fail(key+' 格式错误，请重新生成清单。');
     }
+    if (j.replace && (j.update || j.add || j.remove)) fail('全量替换不能混合其他修改。');
+    function merge(item, old) {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) fail('条目格式错误');
+      if (item.category !== undefined && !Object.hasOwn(CAT_LABEL,item.category)) fail('未知分类：'+item.category);
+      if (item.decision !== undefined && !Object.hasOwn(DEC_LABEL,item.decision)) fail('未知审核状态：'+item.decision);
+      const next = normItem({...old,...item},updated.size);
+      if (!next.name || seen.has(next.id)) fail('条目缺少名称或编号重复：'+next.id);
+      if (next.category === 'unclassified' && next.decision === 'approved') fail(next.id+' 需先明确分类');
+      if (old && next.category !== old.category && item.needsVersionBump === undefined)
+        next.needsVersionBump = ['new_item','mechanic'].includes(next.category);
+      seen.add(next.id);
+      updated.set(next.id,next);
+    }
+    const removed = new Set();
+    for (const ref of j.remove || []) {
+      const old = current.get(ref) || state.items.find(x=>x.name===ref);
+      if (old) removed.add(old.id);
+      else missing.push(String(ref));
+    }
+    for (const u of j.update || []) {
+      const old = u?.id ? current.get(u.id) : state.items.find(x=>x.name===u?.name);
+      if (!old) { missing.push(String(u?.id || u?.name || '?')); continue; }
+      if (removed.has(old.id)) fail(old.id+' 同时要求删除和更新，请核对。');
+      merge(u,old);
+    }
+    for (const item of j.replace || []) merge(item,current.get(item?.id));
+    for (const item of j.add || []) {
+      if (item?.id && current.has(item.id)) fail('新增编号已存在：'+item.id);
+      merge({...item,id:item?.id || 'pk-'+G.crypto.randomUUID()});
+    }
+    const next = j.replace ? [...updated.values()] : [
+      ...state.items.filter(x=>!removed.has(x.id)).map(x=>updated.get(x.id)||x),
+      ...[...updated.values()].filter(x=>!current.has(x.id))
+    ];
+    if (next.some(x=>!x.name) || new Set(next.map(x=>x.id)).size !== next.length) fail('编号重复或名称为空，清单未修改。');
+    const touched = next.filter(x=>JSON.stringify(current.get(x.id))!==JSON.stringify(x));
+    const deleted = state.items.filter(x=>!next.some(y=>y.id===x.id));
+    const changed = touched.length + deleted.length;
+    const summary = Object.entries(CAT_LABEL).map(([k,v])=>v+' '+next.filter(x=>x.category===k && x.decision==='approved').length).join('、');
+    const note = missing.length ? '未匹配 '+missing.length+' 项：'+missing.join('、')+'。' : '';
+    const message = '实际修改或新增 '+touched.length+' 项，移除 '+deleted.length+' 项。'+note+'预览结果（同意做）：'+summary;
+
+    if ((!changed && JSON.stringify(next) === JSON.stringify(state.items)) || !G.confirm([message, ...touched.map(x=>x.id+' '+x.name+' · '+CAT_LABEL[x.category]+' · '+DEC_LABEL[x.decision]), ...deleted.map(x=>'移除 '+x.id+' '+x.name),'确认应用这条回复？'].join('\n'))) {
+      setProgress(100,'清单未修改。'+message);
+      return {changed:0,message:'清单未修改。'+message};
+    }
+    pushUndo();
+    state.items = next;
+    if (!next.some(x=>x.id===state.activeId)) state.activeId=next[0]?.id || '';
     save();
     render();
-    setProgress(100, `已应用审查员修改（共变动 ${changed} 项；不满意可继续聊或点“撤销上次修改”）。`);
-    return { changed };
+    setProgress(100,message);
+    return {changed,message};
+  }
+
+  function previewReply(raw) {
+    try { return applyPatchObject(extractJsonBlock(raw)); }
+    catch(e) { setProgress(100,e.message); return {changed:0,message:e.message}; }
   }
 
   function applyLatestPatch() {
-    const msgs = G.document.querySelectorAll('#messages article.assistant, #messages .bubble.assistant, #messages [data-role="assistant"], #messages > div');
-    for (let i = msgs.length - 1; i >= 0; i--) {
-      const j = extractJsonBlock(msgs[i].dataset.raw || msgs[i].textContent || '');
-      if (j && (Array.isArray(j.replace) || Array.isArray(j.add) || Array.isArray(j.update) || Array.isArray(j.remove))) {
-        return applyPatchObject(j);
-      }
-    }
-    return null;
+    const msg = G.document.querySelectorAll('#messages .assistant, #messages [data-role="assistant"]');
+    const last = msg[msg.length-1];
+    const res = last && previewReply(last.dataset.raw || last.textContent);
+    if (!res) setProgress(100,'最新回复没有可用的清单数据。请展开聊天，选择对应回复下的预览按钮。');
+    return res;
   }
 
   function buildMaintenancePack() {
-    const approved = state.items.filter(x => x.decision === 'approved');
+    const approved = state.items.filter(x => x.decision === 'approved' && x.category !== 'unclassified');
     const grouped = {
       bugs: approved.filter(x => x.category === 'bug'),
       mechanics: approved.filter(x => x.category === 'mechanic'),
@@ -507,6 +544,8 @@
 
   function exportMaintenancePack(fmt) {
     const pack = buildMaintenancePack();
+    const pending = state.items.filter(x => x.decision === 'pending').length;
+    if (pending && pack.summary.total_approved && !G.confirm('还有 '+pending+' 项待审。此次仅导出已同意的 '+pack.summary.total_approved+' 项。确认部分导出？')) return;
     const date = new Date().toISOString().slice(0, 10);
     if (!pack.summary.total_approved) {
       setProgress(100, '还没有标为“✓ 同意做”的条目。请先在每条卡片下点“同意做”，再导出。');
@@ -572,7 +611,7 @@
       '- 不要跑题去提“藤蔓回收鱼叉”等无关旧示范配方；',
       '- 如果有需要我拍板的小决定，单独写一行简单的二选一；没有就说“没别的问题，满意可以直接点应用并导出”。',
       '',
-      '只有在回复最末尾才放一个 ```json 代码块给程序改清单（页面会自动折叠隐藏），支持 replace / add / update / remove 键：',
+      '全量审查请逐个保留所有原始 id 并写明分类和决定。修裁判用 bug，复用已有能力且无需修改用 drop，新增设施用 new_item 和 op=build。继续讨论请给出累计的完整 update，口头同意无法写入清单。只有在回复最末尾才放一个 ```json 代码块给程序改清单（页面会自动折叠隐藏），支持 replace / add / update / remove 键：',
       '{"update":[{"id":"pk-1","category":"new_item|mechanic|bug|drop","decision":"approved|hold|rejected","reason":"大白话原因","suggestion":"大白话建议","needsVersionBump":true}]}',
       '全量重分类用 {"replace":[{id,name,category,decision,reason,suggestion,source,op,kind,needsVersionBump,fields}]}。category 只能是 new_item / mechanic / bug / drop。'
     ].join('\n');
@@ -599,12 +638,12 @@
     patchBtn.type = 'button';
     patchBtn.id = 'studio-apply-patch';
     patchBtn.className = 'primary';
-    patchBtn.textContent = '应用审查员修改到清单';
+    patchBtn.textContent = '预览最新回复的修改';
     patchBtn.title = '把审查员最新回复中的 replace/add/update/remove JSON 直接改到顶部维护清单（可撤销）';
     patchBtn.addEventListener('click', () => {
       const res = applyLatestPatch();
       const rs = $('reply-status');
-      if (rs) rs.textContent = res ? `已直接修改顶部清单（变动 ${res.changed} 项）！` : '未在最新回复中找到清单修改补丁（replace/add/update/remove）。';
+      if (rs) rs.textContent = res ? res.message : '最新回复只有说明或数据无效。清单未修改。请在对应历史回复下预览，或要求审查员重新给出完整清单。';
     });
     const status = $('reply-status');
     const parent = (status && status.parentElement) || composer.querySelector('.ideas:last-of-type') || composer;
@@ -665,7 +704,7 @@
     render();
   }
 
-  G.OloruaPack = { extractLocal, isNormalFailure, parseFile, parseFiles, applyReplyText, applyLatestReplyToForm };
+  G.OloruaPack = { previewReply, extractLocal, isNormalFailure, parseFile, parseFiles, applyReplyText, applyLatestReplyToForm };
   if (G.document) {
     if (G.document.readyState === 'loading') G.document.addEventListener('DOMContentLoaded', init);
     else init();
