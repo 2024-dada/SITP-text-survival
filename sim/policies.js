@@ -321,9 +321,10 @@
     const lessons = !solo && s.lessons ? `\n\n你在之前几局之后自己总结的经验（这是一座新的岛上的新一局，地点和资源分布可能不同）：\n${s.lessons}` : '';
     const guide = opts.freeform ? (solo ? SOLO_FREE : FREE_GUIDE) : opts.improvise ? ACTION_GUIDE_IMPROVISE : ACTION_GUIDE;
     const createNote = opts.allowCreate ? '\n\n【鼓励尝试新做法与拓展线索】你不受现有常见做法限制。面对缺水、保暖、遮雨、搬运、取食、加工或防护等难题时，可以主动组合随身与脚边确实有的天然材料（木枝、石块、草叶、树皮、纤维、椰壳、贝壳、骨头、泥沙等），试做还没尝试过的新工具、容器、穿戴物、陷阱或简易设施。如果你认为像这样的小岛合理地还应有某种天然基础物资（如特定藤蔓、树脂、海草、黏土、软枝、野生块茎等，但绝不能是金属、塑料、布料等现代物品），也可以在“做什么”里明确提出想去寻找或尝试采集它。需要时直接用现有办法，遇到痛点再大胆创新；写清材料、做法和想解决什么问题，不凭空假设手里已有，效果和是否存在均以实际反馈为准。' : '';
+    const worldVoiceNote = '\n\n【角色口吻】你身处真实的荒岛，不知道任何“系统/裁判/规则表/判定”的存在。描述经历和想法时只能说亲身感受到的事实（例如“这捆柴还是潮的，死活点不着”），严禁说“判湿/判失败/判不可行/系统判定/上一轮”这类戏外词。';
     const novelNote = s.novelThought ? '\n\n【内心独白写法】“想法/thought”字段会被直接放进小说日志里，请用自然的第一人称口语内心独白（一两句顺口的话，带点真实情绪和现场感）。不要用“已到达……”“空手状态下……”“先就地取材：”这种汇报腔，不要用分号罗列清单，也不要生造半文不白的四字词（如“青老未辨”）。' : '';
     return [
-      { role: 'system', content: `你是荒岛上的求生者“${s.name}”。${solo ? SOLO_GOAL : "你只知道描述里写到的东西：没有地图、没有罗盘、没有精确数字，别人的情况只能靠看和听。你的目标是尽量活下去。"}${persona}${mindText(s)}${lessons}\n\n${guide}${createNote}${novelNote}` },
+      { role: 'system', content: `你是荒岛上的求生者“${s.name}”。${solo ? SOLO_GOAL : "你只知道描述里写到的东西：没有地图、没有罗盘、没有精确数字，别人的情况只能靠看和听。你的目标是尽量活下去。"}${persona}${mindText(s)}${lessons}\n\n${guide}${createNote}${worldVoiceNote}${novelNote}` },
       ...historyMessages(s, opts.historyTurns ?? 4),
       { role: 'user', content: p.text + '\n\n现在你要做什么？' }
     ];
