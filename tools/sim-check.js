@@ -6,6 +6,13 @@ const load = require('./sim-load.cjs');
 const ctx = load();
 const { SimEngine: E, SimPolicies: P, SimExperiment: X, SimBody: B, SimRules: R, IslandModel: M } = ctx;
 const D = ctx.ISLAND_DATA;
+if (!P.ACTION_GUIDE.includes('文字字段自由表达') || !P.ACTION_GUIDE.includes('记忆写完整'))
+  throw Error('格式输出应支持自然完整表达');
+const completeNote = '地点记录'.repeat(100)+'头顶树冠完整结束';
+for (const parser of ['parseFree','parseAction']) {
+  const parsed=P[parser](JSON.stringify({想法:'思考'.repeat(200)+'完整结束',记下:completeNote,做什么:'休息',action:{type:'rest',hours:1}}));
+  if (parsed.note!==completeNote || !parsed.thought.endsWith('完整结束')) throw Error(parser+' 截断日志');
+}
 let pass = 0, fail = 0; const failures = [];
 const ok = (c, m) => { if (c) { pass++; console.log('  ok  ' + m); } else { fail++; failures.push(m); console.log('  FAIL ' + m); } };
 const section = t => console.log('\n## ' + t);
@@ -112,7 +119,7 @@ const strip = w => { const j = JSON.parse(E.serialize(w)); return JSON.stringify
       if (/我自己记下的笔记/.test(last) && /南边可能有水/.test(last)) sawNote = true;
       if (calls === 2) return { ok: false, status: 429, json: async () => ({}) };
       const bad = calls % 5 === 0 || (calls % 7 === 0) || (calls % 7 === 1 && calls > 7);
-      const content = bad ? '乱写' : '{"想法":"走走","记下":"南边可能有水","action":{"type":"move","direction":"前","distance_m":30}}';
+      const content = bad ? '乱写' : JSON.stringify({想法:'走走',记下:'南边可能有水'+completeNote,action:{type:'move',direction:'前',distance_m:30}});
       return { ok: true, json: async () => ({ choices: [{ message: { content } }], usage: { prompt_tokens: 100, completion_tokens: 20 } }) };
     };
     const w = E.create({ seed: 9, survivors: [{ name: 'AI', ai: true }, { name: '规则', strategy: 'passive' }] });
@@ -122,6 +129,7 @@ const strip = w => { const j = JSON.parse(E.serialize(w)); return JSON.stringify
     ok(w.decisions.some(d => d.source === 'llm:fake') && w.decisions.some(d => d.source.startsWith('fallback')), 'AI 正常回答被采用；格式错误重试一次仍失败时改用规则策略并记下原因');
     ok(w.decisions.some(d => d.source === 'rule:passive'), '同一局里 AI 与规则求生者可以混合');
     ok(sawHistory, 'AI 求生者能看到自己前几轮的经历（对话记忆）');
+    ok(w.decisions.some(d=>d.note.endsWith('头顶树冠完整结束')), '长笔记完整写入决策记录');
     ok(sawNote && w.survivors[0].memory.notes.length > 0, 'AI 写下的笔记存进自己的长期记忆，以后每轮都能看到');
     ok(w.decisions.filter(d => d.sid === 'S1').every(d => d.usage), '每次 AI 决策都记录 token 用量');
     {
