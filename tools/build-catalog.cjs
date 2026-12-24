@@ -40,6 +40,7 @@ const catalog = {
   _note: '自动从主站代码生成，勿手改。主站基表变动后运行 node tools/build-catalog.cjs 重建。',
   source: { effects: 'sim/effects.js', rules: 'sim/rules.js', referee: 'sim/referee.js', effectsVersion: EF.version, rulesVersion: R.version },
   generated: new Date().toISOString().slice(0, 10),
+  rules_version: R.version,
   items, structs, bases, rawItems, ops, needs, useKinds, prefixes,
   hard: {
     hours_min: val(H.hours_min), hours_max: val(H.hours_max),

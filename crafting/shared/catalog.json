@@ -8,6 +8,7 @@
     "rulesVersion": "sim-rules-2.10.0"
   },
   "generated": "2026-12-24",
+  "rules_version": "sim-rules-2.10.0",
   "items": {
     "烤鱼": {
       "kind": "food",

@@ -64,7 +64,7 @@
       const structs = Object.keys(c.structs || {});
       const bases = (c.bases || []).map(b => `${b.id}:${b.name}`);
       catalogSnap = {
-        rules_version: (c.rules && c.rules.version) || (G.SimRules && G.SimRules.version) || '',
+        rules_version: c.rules_version || (c.rules && c.rules.version) || (G.SimRules && G.SimRules.version) || '',
         item_count: items.length,
         struct_count: structs.length,
         base_count: bases.length,
@@ -101,6 +101,7 @@
 #pack-flow .pk-dec-approved{background:rgba(45,157,120,.28);color:#b7f0d3}
 #pack-flow .pk-dec-hold{background:rgba(214,171,101,.25);color:#f2d18c}
 #pack-flow .pk-dec-rejected{background:rgba(180,60,60,.25);color:#ffa8a8}
+#pack-flow.pk-drop{outline:2px dashed #7fd1a8;outline-offset:-4px;background:rgba(45,157,120,.08)}
 #pack-flow .pack-toolbar{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 6px;align-items:center}
 #pack-flow .pk-dec-bar{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
 #pack-flow .pk-dec-bar button.on{outline:2px solid var(--acc,#2d9d78);font-weight:700}
@@ -353,39 +354,71 @@
     return false;
   }
 
-  async function parseFile(file) {
-    if (!file) { setProgress(0, '请先选择一个行为包 JSON 文件。'); return; }
-    setProgress(20, '1/4 正在读取数据包……');
-    let pack = null;
-    try {
-      const text = (await file.text()).replace(/^\uFEFF/, '');
-      pack = JSON.parse(text);
-      if (!pack || typeof pack !== 'object' || Array.isArray(pack)) throw Error('根节点必须是 JSON 对象');
-    } catch (e) {
-      setProgress(0, '读取失败：不是合法的行为包 JSON 文件（' + e.message + '）。');
+  /* 批量导入：一次可选/拖入多个 JSON，合并成一张清单（同名缺口合并来源，不重复列）。 */
+  async function parseFiles(fileList) {
+    const files = Array.from(fileList || []).filter(Boolean);
+    if (!files.length) { setProgress(0, '请先选择或拖入行为包 JSON 文件。'); return; }
+    const total = files.length;
+    const packs = [], failed = [];
+    for (let i = 0; i < total; i++) {
+      const f = files[i];
+      setProgress(5 + Math.round(35 * i / total), `1/4 正在读取数据包 ${i + 1}/${total}：${f.name}……`);
+      try {
+        const text = (await f.text()).replace(/^\uFEFF/, '');
+        const pack = JSON.parse(text);
+        if (!pack || typeof pack !== 'object' || Array.isArray(pack)) throw Error('根节点必须是 JSON 对象');
+        packs.push({ name: f.name, pack });
+      } catch (e) {
+        failed.push(`${f.name}（${e.message}）`);
+      }
+    }
+    if (!packs.length) {
+      setProgress(0, '读取失败：没有一个合法的行为包 JSON。' + (failed.length ? '问题文件：' + failed.join('；') : ''));
       return;
     }
-    await new Promise(r => setTimeout(r, 80));
-    setProgress(50, '2/4 正在筛选可疑/错误与未满足步骤（自动剔除正常失败）……');
-    await new Promise(r => setTimeout(r, 80));
-    const items = extractLocal(pack);
+    await new Promise(r => setTimeout(r, 60));
+    setProgress(55, `2/4 正在筛选 ${packs.length} 个数据包里的可疑/错误与未满足步骤（自动剔除正常失败）……`);
+    await new Promise(r => setTimeout(r, 60));
+    const merged = [], byName = new Map();
+    let rawCount = 0;
+    for (const { pack } of packs) {
+      for (const it of extractLocal(pack)) {
+        rawCount++;
+        const key = it.name;
+        const hit = byName.get(key);
+        if (hit) {
+          if (it.source && !hit.source.includes(it.source) && hit.source.length < 100) hit.source = (hit.source + ' ＋ ' + it.source).slice(0, 120);
+          hit.reason = hit.reason.length < 380 ? (hit.reason + '\n｜另一局：' + it.reason).slice(0, 500) : hit.reason;
+          continue;
+        }
+        const x = normItem({ ...it, id: 'pk-' + (merged.length + 1) }, merged.length);
+        byName.set(key, x);
+        merged.push(x);
+      }
+    }
+    const items = merged.slice(0, 60);
     setProgress(85, '3/4 正在生成待创造清单……');
-    await new Promise(r => setTimeout(r, 80));
+    await new Promise(r => setTimeout(r, 60));
+    const tags = [...new Set(packs.map(p => String(p.pack.rules_tag || '')).filter(Boolean))];
+    const runs = [...new Set(packs.map(p => String(p.pack.run_id || '')).filter(Boolean))];
     state = {
-      fileName: file.name,
-      summary: `来源 ${pack.run_id || '未知'} / ${pack.rules_tag || '未知规则'}`,
-      rulesTag: String(pack.rules_tag || ''),
-      runId: String(pack.run_id || ''),
+      fileName: packs.length === 1 ? packs[0].name : `${packs.length} 个行为包（${packs.slice(0, 3).map(p => p.name).join('、')}${packs.length > 3 ? ' 等' : ''}）`,
+      summary: packs.length === 1 ? `来源 ${runs[0] || '未知'} / ${tags[0] || '未知规则'}` : `来源 ${runs.length || packs.length} 局 / ${tags.length > 1 ? tags.length + ' 种规则标签' : (tags[0] || '未知规则')}`,
+      rulesTag: tags.join(' | '),
+      runId: runs.join(', '),
       items,
       activeId: items[0] ? items[0].id : ''
     };
     undoStack = [];
     save();
     render();
+    const dup = rawCount - merged.length;
+    const tail = (dup > 0 ? `其中 ${dup} 项与其他局重复已合并；` : '') + (failed.length ? `有 ${failed.length} 个文件读不出来已跳过：${failed.join('；')}；` : '');
     setProgress(100, items.length
-      ? `4/4 解析完成：提取出 ${items.length} 项待补缺候选。点击下方任意一项即可填入创造区，也可点“请审查员深度分析”。`
-      : '4/4 解析完成：未发现明显的系统缺口（可能多为正常失败或本局记录较短）。也可点“请审查员深度分析”。');
+      ? `4/4 解析完成：共读入 ${packs.length} 个数据包，提取出 ${items.length} 项待补缺候选。${tail}点击下方任意一项即可填入创造区，也可点“请审查员深度分析”。`
+      : `4/4 解析完成：${packs.length} 个数据包里未发现明显的系统缺口（可能多为正常失败或记录较短）。${tail}也可点“请审查员深度分析”。`);
   }
+  const parseFile = file => parseFiles(file ? [file] : []);
 
   function applyPatchObject(j) {
     if (!j || typeof j !== 'object') return null;
@@ -455,7 +488,7 @@
       source_file: state.fileName || '',
       run_id: state.runId || '',
       source_rules_tag: state.rulesTag || '',
-      current_rules_version: (G.SimRules && G.SimRules.version) || '',
+      current_rules_version: (catalogSnap && catalogSnap.rules_version) || (G.SimRules && G.SimRules.version) || '',
       bump_rules_recommended: needBump,
       guide_for_maintainer: [
         '这是一份已经由人类审核拍板（decision=approved）的 Olorua 维护工单包，分为 bugs / mechanics / new_items 三块。',
@@ -588,8 +621,26 @@
     const parseBtn = $('pack-parse-btn');
     const aiBtn = $('pack-ai-btn');
     const clearBtn = $('pack-clear-btn');
-    if (parseBtn) parseBtn.addEventListener('click', () => parseFile(fileIn && fileIn.files && fileIn.files[0]));
-    if (fileIn) fileIn.addEventListener('change', () => { if (fileIn.files && fileIn.files[0]) parseFile(fileIn.files[0]); });
+    if (fileIn) fileIn.multiple = true;
+    if (parseBtn) parseBtn.addEventListener('click', () => parseFiles(fileIn && fileIn.files));
+    if (fileIn) fileIn.addEventListener('change', () => { if (fileIn.files && fileIn.files.length) parseFiles(fileIn.files); });
+    // 拖拽批量导入：把一个或多个 .json 直接拖到整个第一部分区域
+    const flow = $('pack-flow');
+    const hasFiles = e => Array.from((e.dataTransfer && e.dataTransfer.types) || []).includes('Files');
+    if (flow) {
+      let depth = 0;
+      flow.addEventListener('dragenter', e => { if (!hasFiles(e)) return; e.preventDefault(); depth++; flow.classList.add('pk-drop'); });
+      flow.addEventListener('dragover', e => { if (!hasFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; });
+      flow.addEventListener('dragleave', e => { if (!hasFiles(e)) return; depth = Math.max(0, depth - 1); if (!depth) flow.classList.remove('pk-drop'); });
+      flow.addEventListener('drop', e => {
+        if (!hasFiles(e)) return;
+        e.preventDefault(); depth = 0; flow.classList.remove('pk-drop');
+        const js = Array.from(e.dataTransfer.files).filter(f => /\.json$/i.test(f.name) || f.type === 'application/json');
+        if (!js.length) { setProgress(0, '拖入的不是 .json 文件，请拖行为包 JSON。'); return; }
+        parseFiles(js);
+      });
+    }
+    loadCatalogSummary();
     if (aiBtn) aiBtn.addEventListener('click', () => openTriageChat(true));
     if (clearBtn) clearBtn.addEventListener('click', () => {
       if (!confirm('清空当前行为包清单与打勾进度？')) return;
@@ -614,7 +665,7 @@
     render();
   }
 
-  G.OloruaPack = { extractLocal, isNormalFailure, parseFile, applyReplyText, applyLatestReplyToForm };
+  G.OloruaPack = { extractLocal, isNormalFailure, parseFile, parseFiles, applyReplyText, applyLatestReplyToForm };
   if (G.document) {
     if (G.document.readyState === 'loading') G.document.addEventListener('DOMContentLoaded', init);
     else init();
