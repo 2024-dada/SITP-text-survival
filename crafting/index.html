@@ -59,9 +59,10 @@
   <div id="messages" role="log" aria-live="polite"></div>
   <form id="composer">
     <div class="ideas"><button type="button">给我三个意想不到的创作点子</button><button type="button">我下一步该做什么？</button><button type="button">帮我改进当前设计</button></div>
-    <textarea id="thought" rows="3" aria-label="自由对话" placeholder="告诉我你想创造什么，或直接提问…"></textarea>
-    <div class="ideas"><button type="submit" class="primary" id="speak">发送</button><button type="button" id="connect">配置审查员</button><span id="reply-status" role="status"></span></div>
-    <small>对话仅保留在本页。发送时附带当前 4 步查重/补缺摘要，使用审查员模型及调用预算。Ctrl / ⌘ + Enter 发送。</small>
+    <div id="thought-previews" class="thought-previews" hidden aria-label="待发送的图片"></div>
+    <textarea id="thought" rows="3" aria-label="自由对话" placeholder="告诉我你想创造什么，或直接粘贴/拖入截图提问…"></textarea>
+    <div class="ideas"><button type="submit" class="primary" id="speak">发送</button><button type="button" id="attach-image">添加图片</button><input id="thought-images" type="file" accept="image/*" multiple hidden><button type="button" id="connect">配置审查员</button><span id="reply-status" role="status"></span></div>
+    <small>对话仅保留在本页。支持粘贴截图（Ctrl / ⌘ + V）、拖拽图片或点「添加图片」，单次最多 6 张（需所选模型支持看图）。发送时附带当前 4 步查重/补缺摘要。Ctrl / ⌘ + Enter 发送。</small>
   </form>
 </dialog>
 </section>
