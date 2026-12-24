@@ -1968,31 +1968,92 @@
   const studio = $('studio'), thought = $('thought'), historyFree = [];
   const freeChatUsage = { calls: 0, prompt: 0, completion: 0 };
   let conversationEndpoint;
+  function renderInline(el, text) {
+    const re = /(\*\*[^*]+\*\*|`[^`]+`)/g;
+    let last = 0, m;
+    while ((m = re.exec(text)) !== null) {
+      if (m.index > last) el.append(text.slice(last, m.index));
+      const tok = m[0];
+      if (tok.startsWith('**')) {
+        const st = document.createElement('strong');
+        st.textContent = tok.slice(2, -2);
+        el.append(st);
+      } else {
+        const cd = document.createElement('code');
+        cd.textContent = tok.slice(1, -1);
+        el.append(cd);
+      }
+      last = m.index + tok.length;
+    }
+    if (last < text.length) el.append(text.slice(last));
+  }
+  function renderHumanMarkdown(container, text) {
+    const lines = String(text || '').split(/\r?\n/);
+    let listEl = null, listTag = '';
+    const flushList = () => { listEl = null; listTag = ''; };
+    for (const rawLine of lines) {
+      const line = rawLine.trim();
+      if (!line) { flushList(); continue; }
+      const hm = line.match(/^(#{1,4})\s+(.+)$/);
+      if (hm) {
+        flushList();
+        const h = document.createElement('h4');
+        h.className = 'msg-h';
+        renderInline(h, hm[2]);
+        container.append(h);
+        continue;
+      }
+      const ol = line.match(/^\d+[.、]\s+(.+)$/);
+      const ul = !ol && line.match(/^[-•*]\s+(.+)$/);
+      if (ol || ul) {
+        const tag = ol ? 'ol' : 'ul';
+        if (listTag !== tag) {
+          listEl = document.createElement(tag);
+          listEl.className = 'msg-list';
+          container.append(listEl);
+          listTag = tag;
+        }
+        const li = document.createElement('li');
+        renderInline(li, (ol || ul)[1]);
+        listEl.append(li);
+        continue;
+      }
+      flushList();
+      const p = document.createElement('p');
+      p.className = 'msg-p';
+      renderInline(p, line);
+      container.append(p);
+    }
+  }
   function bubble(role,content) {
     const item = document.createElement('article');
     item.className = role;
     const raw = String(content == null ? '' : content);
     item.dataset.raw = raw;
-    if (role === 'assistant' && /```json[\s\S]*?```/i.test(raw)) {
+    if (role === 'assistant') {
       const blocks = [];
       const human = raw.replace(/```json\s*([\s\S]*?)```/gi, (_, code) => { blocks.push(code.trim()); return ''; }).replace(/\n{3,}/g, '\n\n').trim();
       const body = document.createElement('div');
-      body.textContent = human || '（审查员已给出数据补丁，可点下方按钮应用到清单或表单。）';
+      body.className = 'msg-body';
+      renderHumanMarkdown(body, human || '（审查员已给出数据补丁，点下方按钮即可应用。）');
       item.appendChild(body);
-      const det = document.createElement('details');
-      det.style.marginTop = '8px';
-      const sum = document.createElement('summary');
-      sum.textContent = `给程序看的数据补丁（已折叠，共 ${blocks.length} 段，点我展开）`;
-      sum.style.cursor = 'pointer';
-      sum.style.fontSize = '.82rem';
-      sum.style.opacity = '.8';
-      const pre = document.createElement('pre');
-      pre.style.margin = '6px 0 0';
-      pre.style.whiteSpace = 'pre-wrap';
-      pre.style.fontSize = '.8rem';
-      pre.textContent = blocks.join('\n\n');
-      det.append(sum, pre);
-      item.appendChild(det);
+      if (blocks.length) {
+        const det = document.createElement('details');
+        det.className = 'msg-patch';
+        const sum = document.createElement('summary');
+        sum.textContent = `给程序看的数据补丁（已折叠，共 ${blocks.length} 段，点我展开）`;
+        const pre = document.createElement('pre');
+        pre.textContent = blocks.join('\n\n');
+        det.append(sum, pre);
+        item.appendChild(det);
+        const hasPatch = blocks.some(b => /"(replace|add|update|remove)"\s*:/.test(b));
+        if (hasPatch) {
+          const tip = document.createElement('div');
+          tip.className = 'msg-patch-tip';
+          tip.textContent = '这段回复含清单修改，点下方「应用审查员修改到清单」即可生效。';
+          item.appendChild(tip);
+        }
+      }
     } else {
       item.textContent = raw;
     }
@@ -2053,12 +2114,26 @@
     plain('reply-status','审查员正在思考（不限超时与输出长度）…');
     try {
       const point = island3d?.getSelected();
+      let packCtx = null;
+      try {
+        const pk = JSON.parse(localStorage.getItem('olorua.crafting.pack.v1') || 'null');
+        if (pk && Array.isArray(pk.items) && pk.items.length) {
+          packCtx = {
+            文件名: pk.fileName || '',
+            条目数: pk.items.length,
+            当前选中项: pk.activeId || '',
+            清单: pk.items.map(x => ({ id: x.id, 名称: x.name, 分类: x.category, 决定: x.decision, 原因: x.reason }))
+          };
+        }
+      } catch (_) {}
+      const rawName = value('craft-name');
+      const isDefaultDemo = rawName === '藤蔓回收鱼叉' && !session && !!packCtx;
       const context = {
         教程: "进站可选择查看 4 步查漏补缺范例（竹筒水壶：查重 → 创造 → 检查 → 导出）。",
+        ...(packCtx ? { 当前审核的行为包清单: packCtx, 说明: '用户当前正在讨论上面这份行为包清单，不是底部旧的示范配方；除非用户明确提到“鱼叉”或“底部配方”，绝不要主动提起旧示范配方。' } : {}),
         选点:point && [point.zoneName,point.biome,point.x,point.z],
         材料: Object.fromEntries(Object.entries(LabCore.materials).map(([k,v])=>[k,v.name])),
-        当前配方:value('craft-recipe'),名称:value('craft-name'),编号:value('craft-id'),
-        检查:$('craft-check-output').textContent,
+        ...(isDefaultDemo ? {} : { 当前配方:value('craft-recipe'),名称:rawName,编号:value('craft-id'),检查:$('craft-check-output').textContent }),
         本局:session && {目标:session.settings.direction,步数:session.world.steps,背包:session.world.inventory,
           最近行动:session.world.events?.slice(-3),草案:craftStored().map(x=>[x.name,x.status])}
       };
