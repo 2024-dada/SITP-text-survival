@@ -615,6 +615,7 @@
     sv.role = st.role && st.roleFor === cfg.persona ? st.role : '';
     sv.rules = R && st.rulesSnap.length ? R.promptText(st.rulesSnap) : '';
     sv.recall = solo && R ? R.recallText() : '';
+    sv.novelThought = cfg.logMode === 'prose';
     if (sv.role || sv.rules || sv.recall) world.rules_tag = (world.rules_tag || world.rules_version) + '+mind-v1';
     const carry = [sv.role ? '角色设定' : (cfg.persona ? '性格特长' : ''), sv.rules ? `规则 ${st.rulesSnap.length} 条` : '', sv.recall ? `记忆 ${R.recall().length} 段` : ''].filter(Boolean);
     if (carry.length) t += `\n（带着：${carry.join('、')}）`;
