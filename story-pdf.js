@@ -202,7 +202,7 @@
     <div class="rv-grid">
       <div class="rv-card"><b>求生者 / 情景</b>${esc(name)} · ${esc(scenario)}</div>
       <div class="rv-card"><b>规则版本</b>${esc([...new Set(envNotes.map(n => (String(n.text || '').match(/sim-rules-[\w.+-]+/) || [])[0]).filter(Boolean))].join(' / ') || (G.SimRules && G.SimRules.version) || '未知')}</div>
-      <div class="rv-card"><b>日志模式</b>${cfg.logMode === 'prose' ? '散文模式（小说风）' : '固定模板（结构化）'}</div>
+      <div class="rv-card"><b>日志模式</b>${cfg.logMode === 'prose' ? '小说日志模式' : '固定模板（结构化）'}</div>
       <div class="rv-card"><b>种子设置</b>${cfg.autoSeed ? `${esc(cfg.seed ?? '随机')}（随机生成）` : esc(cfg.seed)}（${cfg.seedMode === 'vary' ? '每命换种' : '固定种子'}）</div>
       <div class="rv-card"><b>日记条目</b>${total} 条 / ${stepCnt} 步行动</div>
       <div class="rv-card"><b>状态</b>${st.finished ? '已全部结束' : '进行中 / 暂停'}</div>

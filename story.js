@@ -347,42 +347,96 @@
   /* 把世界里新增的决定和结果转成文字。每一步之后调用：先处理新的决定，再处理新的结果（与引擎写入顺序一致）。 */
   function proseMode() { return !!(st && st.cfg && st.cfg.logMode === 'prose'); }
   const cleanEnd = s => String(s || '').replace(/[。.！!；;，,\s]+$/g, '').trim();
-  const PROSE_CONN = ['打定主意后，他', '想到这里，他', '于是他', '片刻后，他', '他随即'];
   const normProse = s => String(s || '').replace(/\s*\n+\s*/g, '，').trim();
   const isEmptyHint = s => !s || /^[（(]?(无|空|没有|暂无)[）)]?$/.test(String(s).trim());
-  function proseStep(d, sec, see, foot, inv) {
-    const parts = [];
-    const when = timeLabel(d.hour).replace(/\s+/g, '，');
-    const body = bodyShort(sec['身体']);
-    const headBits = [when];
-    if (body && !/尚可|还算正常|没什么异常/.test(body)) headBits.push(cleanEnd(body));
-    let lead = headBits.join('，') + '。';
-    if (see && see !== st.last.see) lead += cleanEnd(see) + '。';
-    parts.push(lead);
-    const envBits = [];
-    const fClean = cleanEnd(normProse(foot));
-    if (!isEmptyHint(fClean) && foot !== st.last.foot) envBits.push(`脚边${fClean}`);
-    else if (isEmptyHint(fClean) && st.last.foot) envBits.push('脚边眼下没什么能直接上手的东西');
-    const peer = cleanEnd(normProse(sec['看到的人']));
-    if (!isEmptyHint(peer) && !/没有看到别人/.test(peer)) envBits.push(`不远处${peer}`);
-    const heard = cleanEnd(normProse(sec['听到']));
-    if (!isEmptyHint(heard)) envBits.push(`隐约传来${heard}`);
-    const invClean = cleanEnd(normProse(inv));
-    if (!isEmptyHint(invClean) && inv !== st.last.inv) envBits.push(`身上还带着${invClean}`);
-    if (envBits.length) parts.push(envBits.join('，') + '。');
-    const mindBits = [];
+  const pick = (arr, n) => arr[Math.abs(n || 0) % arr.length];
+  function literaryTime(h) {
+    const raw = V.hourLabel(h);
+    const m = raw.match(/(\d{1,2}):(\d{2})/);
+    const cw = E.clockWords(h);
+    if (!m) return cw;
+    const hh = +m[1], mm = +m[2];
+    const h12 = hh === 0 ? 12 : (hh > 12 ? hh - 12 : hh);
+    const minStr = mm === 0 ? '整' : mm === 15 ? '一刻' : mm === 30 ? '半' : mm === 45 ? '三刻' : `${mm}分`;
+    return `${cw}${h12}点${minStr}`;
+  }
+  function weatherAtmosphere(h, s, n) {
+    const w = (world && G.IslandModel && G.IslandModel.weather)
+      ? G.IslandModel.weather(h, world.seed, s && s.pos)
+      : null;
+    if (!w) return '';
+    if (w.rain > 2) return pick(['雨势陡然沉了下来，雨水连成一片白茫茫的帘子', '大雨砸在枝叶和沙地上，空气里满是湿冷的腥气', '雨点急促地敲打着四周，视线所及一片朦胧'], n);
+    if (w.rain > 0) return pick(['细雨斜斜飘下来，叶尖不住地滴着水', '一阵薄雨润湿了四周，海风里带着微凉的潮意', '雨丝断断续续地落着，地面很快泛起深色的湿痕'], n + 1);
+    if (!w.daylight) return pick(['夜色厚得化不开，只有远处的潮声一遍遍漫上来', '暗影笼着整座小岛，风穿过枝叶发出低低的呜咽', '天已经彻底黑了，四周静得只剩海浪翻涌的声响'], n + 2);
+    if (w.wind >= 6) return pick(['海风卷着咸味横扫过来，树冠被吹得沙沙作响', '风势不小，枝叶在头顶一阵阵起伏翻滚'], n);
+    if (w.temperature >= 30) return pick(['日头毒辣地悬在空中，热浪隔着海风缓缓蒸腾', '阳光灼热而明亮，空气里浮动着晒干草木的气息'], n + 1);
+    return pick(['海风不疾不徐地拂过，天光显得柔和而开阔', '光线洒在林间与礁岸上，岛上暂时显得安宁'], n + 2);
+  }
+  function bodyFeel(rawBody, n) {
+    const b = String(rawBody || '').trim();
+    if (!b || /尚可|还算正常|没什么异常/.test(b)) return '';
+    if (/渴得厉害|严重脱水|极渴/.test(b)) return pick(['喉咙干得像冒了烟，每咽一下都泛着苦涩', '唇皮已经干裂发紧，整个人像是被榨干了水分'], n);
+    if (/口渴|有些渴|发渴/.test(b)) return pick(['口中渐渐发干，渴意悄悄爬了上来', '唇边有些发涩，身体正催着他去找点水'], n + 1);
+    if (/饥饿|饿得|很饿/.test(b)) return pick(['胃里空得发慌，隐隐拧着一阵酸乏', '饿意缠在心口，连带着脚步也沉了几分'], n);
+    if (/困|疲惫|累|力竭/.test(b)) return pick(['眼皮沉得直往下坠，四肢仿佛灌了铅', '倦意漫了上来，呼吸也跟着慢了半拍'], n + 1);
+    if (/发冷|很冷|寒/.test(b)) return pick(['凉意顺着衣缝钻进骨头，让人忍不住微微打颤', '湿冷的风一吹，肩背顿时一阵发紧'], n);
+    if (/闷热|很热|灼/.test(b)) return pick(['闷热裹在周身，额角的汗刚渗出又被风吹黏', '燥热压在胸口，连站着不动也觉得消耗'], n + 1);
+    const short = cleanEnd(bodyShort(b));
+    return short ? `浑身透着一股${short}的滋味` : '';
+  }
+  function proseStep(d, sec, see, foot, inv, s) {
+    const n = d.n || 0;
+    const when = literaryTime(d.hour);
+    const atmo = weatherAtmosphere(d.hour, s, n);
+    const feel = bodyFeel(sec['身体'], n);
     const isFb = /^fallback/.test(d.source || '');
-    if (isFb) mindBits.push('他脑子里有些发沉，理不出头绪，只凭本能挪动');
-    else if (d.thought) mindBits.push(`他暗自盘算：${cleanEnd(d.thought)}`);
-    if (d.note) mindBits.push(`顺手把这件事记在了心里——${cleanEnd(d.note)}`);
-    if (d.plan) mindBits.push(`心里也重新定下了打算：${cleanEnd(d.plan)}`);
-    if (d.intent && d.action && d.action.type !== 'improvise') mindBits.push(`他想的是：${cleanEnd(d.intent)}`);
-    if (mindBits.length) parts.push(mindBits.join('；') + '。');
-    const act = actionPhrase(d.action).replace(/^试着(我想|我要)/, '试着');
-    const actEnd = /[。！？]”$/.test(act) ? act : cleanEnd(act) + '。';
-    const conn = isFb ? '只能先' : PROSE_CONN[(d.n || 0) % PROSE_CONN.length];
-    parts.push(`${conn}${actEnd}`);
-    return parts.join('');
+
+    // 环境、人物、声响与随身物
+    const sceneBits = [];
+    if (see && see !== st.last.see) sceneBits.push(cleanEnd(see));
+    const fClean = cleanEnd(normProse(foot));
+    if (!isEmptyHint(fClean) && foot !== st.last.foot) sceneBits.push(pick([`低头看去，脚边${fClean}`, `近旁散落着${fClean}`], n));
+    else if (isEmptyHint(fClean) && st.last.foot) sceneBits.push('脚边眼下空落落的，没什么能直接上手的东西');
+    const peer = cleanEnd(normProse(sec['看到的人']));
+    if (!isEmptyHint(peer) && !/没有看到别人/.test(peer)) sceneBits.push(`视线掠过不远处，${peer}`);
+    const heard = cleanEnd(normProse(sec['听到']));
+    if (!isEmptyHint(heard)) sceneBits.push(`风里隐约送来${heard}`);
+    const invClean = cleanEnd(normProse(inv));
+    if (!isEmptyHint(invClean) && inv !== st.last.inv) sceneBits.push(pick([`他摸了摸随身的东西——${invClean}`, `身上还带着${invClean}`], n));
+
+    // 心理与打算
+    const mindBits = [];
+    if (isFb) mindBits.push('思绪乱成一团，像浸了水的木头理不清头绪，只能凭着本能挪动');
+    else if (d.thought) {
+      const th = cleanEnd(d.thought).replace(/^["“]|["”]$/g, '');
+      mindBits.push(pick([`他在心里暗自琢磨：“${th}。”`, `一个念头掠过心头——${th}`, `他低头沉吟片刻，觉得${th}`], n));
+    }
+    if (d.note) mindBits.push(pick([`他把这事悄悄记进心里：${cleanEnd(d.note)}`, `记忆里又多了一笔：${cleanEnd(d.note)}`], n + 1));
+    if (d.plan) mindBits.push(pick([`往后的盘算也换了模样：${cleanEnd(d.plan)}`, `他重新定下了主意——${cleanEnd(d.plan)}`], n));
+    if (d.intent && d.action && d.action.type !== 'improvise') mindBits.push(`他心里打定的主意是：${cleanEnd(d.intent)}`);
+
+    // 行动收尾
+    const rawAct = actionPhrase(d.action).replace(/^试着(我想|我要|试着)/, '试着');
+    const actBody = /[。！？]”$/.test(rawAct) ? rawAct : cleanEnd(rawAct) + '。';
+    const actConn = isFb ? '索性先' : pick(['定下心神后，他', '念头落定，他', '片刻之后，他', '于是他不再迟疑，转身', '他吸了口气，'], n);
+
+    const out = [];
+    // 轮换开头节奏，避免每段千篇一律
+    const openStyle = n % 3;
+    if (openStyle === 0) {
+      const head = [when, atmo].filter(Boolean).join('，');
+      out.push(head + '。');
+      if (feel) out.push(feel + '。');
+    } else if (openStyle === 1 && feel) {
+      out.push(`${feel}。此时已是${when}${atmo ? '，' + atmo : ''}。`);
+    } else {
+      out.push(`${when}${atmo ? '，' + atmo : ''}。`);
+      if (feel) out.push(feel + '。');
+    }
+    if (sceneBits.length) out.push(sceneBits.join('；') + '。');
+    if (mindBits.length) out.push(mindBits.join('。').replace(/。+/g, '。').replace(/。”。/g, '。”') + (mindBits[mindBits.length - 1].endsWith('。”') ? '' : '。'));
+    out.push(`${actConn}${actBody}`);
+    return out.join('');
   }
   function digest() {
     if (!world) return;
@@ -399,7 +453,7 @@
       const foot = [sec['脚边可动手'], sec['地表散料']].filter(Boolean).map(x => x.trim()).join('；');
       const inv = (sec['随身物品'] || '').trim();
       if (prose) {
-        const text = proseStep(d, sec, see, foot, inv);
+        const text = proseStep(d, sec, see, foot, inv, s);
         const fClean = cleanEnd(normProse(foot));
         st.last.see = see || st.last.see;
         st.last.foot = isEmptyHint(fClean) ? '' : foot;
@@ -443,13 +497,16 @@
       const m = e.text.match(/死亡（(.+)）/);
       if (m) {
         const lived = s.body.death_hour != null ? s.body.death_hour : e.hour;
-        push('death', prose ? `${timeLabel(e.hour)}，${NAME}终究没能撑过去，死因是${m[1]}。这一程，他活了 ${fmtHours(lived)}。` : `✝ ${timeLabel(e.hour)}，${NAME}死了。死因：${m[1]}。\n这条命活了 ${fmtHours(lived)}。`);
+        push('death', prose ? `潮声与海风依旧，可到了${literaryTime(e.hour)}，${NAME}终究合上了眼——${m[1]}。这一段孤岛岁月，就停在了 ${fmtHours(lived)}。` : `✝ ${timeLabel(e.hour)}，${NAME}死了。死因：${m[1]}。\n这条命活了 ${fmtHours(lived)}。`);
         st.open = -1;
         continue;
       }
       const f = e.text.match(/^(.+?)失败：(.+)$/);
       if (prose) {
-        const resText = f ? (/体力不支/.test(f[1]) ? `可身子终究撑不住，竟倒了下去——${cleanEnd(f[2])}。` : `只是这一回没能成事：${cleanEnd(f[2])}。`) : `${cleanEnd(e.text)}。`;
+        const rn = st.cur.l;
+        const resText = f
+          ? (/体力不支/.test(f[1]) ? `可一阵沉沉的黑意突然涌上来，身子终究撑不住，软软倒了下去——${cleanEnd(f[2])}。` : pick([`可惜这一回没能如愿，${cleanEnd(f[2])}。`, `忙到半途却卡住了——${cleanEnd(f[2])}。`, `到底还是差了点气候：${cleanEnd(f[2])}。`], rn))
+          : pick([`不多时，${cleanEnd(e.text)}。`, `一番折腾下来，${cleanEnd(e.text)}。`, `${cleanEnd(e.text)}。`], rn);
         if (st.open >= 0) edit(st.open, st.entries[st.open].t + resText);
         else push('prose', resText);
         continue;
@@ -840,7 +897,7 @@
     if ($('creativeMode') && lockOpts && st && st.cfg) {
       $('creativeMode').checked = typeof st.cfg.creativeMode === 'boolean' ? st.cfg.creativeMode : !!st.cfg.allowCreate;
     }
-    if ($('stLogModeHint')) $('stLogModeHint').textContent = lockMode ? `已锁定为「${st && st.cfg && st.cfg.logMode === 'prose' ? '散文模式' : '固定模板'}」（结束或清空前全部勾选项已锁定）。` : '运行前选定；当前故事开始后至结束前全部勾选项均锁定。';
+    if ($('stLogModeHint')) $('stLogModeHint').textContent = lockMode ? `已锁定为「${st && st.cfg && st.cfg.logMode === 'prose' ? '小说日志模式' : '固定模板'}」（结束或清空前全部勾选项已锁定）。` : '运行前选定；当前故事开始后至结束前全部勾选项均锁定。';
     paintRead();
     if (!running && has && st.phase === 'review') { setStatus(`第 ${st.life} 条命的反思写好了：在生存日志里改好后点“加入下一轮记忆”或“不加入”，下一条命就会开始。`); return; }
     if (!running) setStatus(!has ? '准备好了。' : done ? `全部 ${st.cfg.lives} 条命已结束。可以导出全文。` : `已暂停：第 ${st.cfg.autoLoop ? st.life + ' 条命（全自动连跑）' : st.life + '/' + st.cfg.lives + ' 条命'}${world ? ' · ' + timeLabel(world.island.hour) : ''}。点“继续”接着看。`);
@@ -858,7 +915,7 @@
     const R = SR(), rules = st.rulesSnap || [], cfg = st.cfg || {};
     const rulesText = rules.length ? (R && typeof R.promptText === 'function' ? R.promptText(rules) : rules.map((t, i) => `${i + 1}. ${t}`).join('\n')) : '';
     const mind = [cfg.persona ? `性格特长：${cfg.persona}` : '', rulesText ? `规则（${rules.length} 条）：\n${rulesText}` : ''].filter(Boolean).join('\n');
-    const modeLabel = cfg.logMode === 'prose' ? '散文模式' : '固定模板';
+    const modeLabel = cfg.logMode === 'prose' ? '小说日志模式' : '固定模板';
     const seedLabel = cfg.autoSeed ? '随机' : (cfg.seed ?? '?');
     const head = `OLORUA 荒岛生存日记 · ${cfg.scenario || '默认情景'} · ${modeLabel}\n求生者：${NAME}　·　${cfg.lives || 1} 条命　·　每条命最多 ${cfg.maxDays || '?'} 天　·　种子 ${seedLabel}　·　开始于 ${st.created || ''}\n${mind ? mind + '\n' : ''}\n`;
     const body = st.entries.filter(Boolean).map(e => e.environment ? (e.t || '') + '\n【实验记录】' + e.environment : (e.t || '')).join('\n\n');
