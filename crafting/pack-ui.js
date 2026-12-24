@@ -345,7 +345,7 @@
   function applyLatestReplyToForm() {
     const msgs = G.document.querySelectorAll('#messages article.assistant, #messages .bubble.assistant, #messages [data-role="assistant"], #messages > div');
     for (let i = msgs.length - 1; i >= 0; i--) {
-      const applied = applyReplyText(msgs[i].textContent || '', { closeAndScroll: true });
+      const applied = applyReplyText(msgs[i].dataset.raw || msgs[i].textContent || '', { closeAndScroll: true });
       if (applied) return true;
     }
     const hint = $('pack-progress-text');
@@ -432,7 +432,7 @@
   function applyLatestPatch() {
     const msgs = G.document.querySelectorAll('#messages article.assistant, #messages .bubble.assistant, #messages [data-role="assistant"], #messages > div');
     for (let i = msgs.length - 1; i >= 0; i--) {
-      const j = extractJsonBlock(msgs[i].textContent || '');
+      const j = extractJsonBlock(msgs[i].dataset.raw || msgs[i].textContent || '');
       if (j && (Array.isArray(j.replace) || Array.isArray(j.add) || Array.isArray(j.update) || Array.isArray(j.remove))) {
         return applyPatchObject(j);
       }
@@ -520,10 +520,13 @@
       ? `请帮我把当前行为包清单做一次【四类分流审查】（先对照下方主站真实基表查重，不要推荐已有功能）：`
       : (focusItem ? `我想讨论并修改当前清单里的「${focusItem.name}」（id=${focusItem.id}）：` : `我想和你继续讨论并直接修改当前这份审核清单：`);
     const proto = [
-      '请先用大白话向我解释你的判断和修改理由，然后在回复末尾附上一个 ```json 代码块，用来直接修改界面上的清单（支持 replace / add / update / remove 四种键之一或多个）：',
-      '{"update":[{"id":"pk-1","category":"new_item|mechanic|bug|drop","decision":"approved|hold|rejected","reason":"...","suggestion":"...","needsVersionBump":true}]}',
-      '如果是全量重分类，请用 {"replace":[{id,name,category,decision,reason,suggestion,source,op,kind,needsVersionBump,fields}]}。',
-      'category 只能是：new_item（真新物品/设施）、mechanic（通用机制改造，不硬造重复配方）、bug（程序/裁判/提示词 Bug）、drop（正常失败或已有能力，应排除）。'
+      '【回复要求（非常重要）】',
+      '1. 正文必须像跟朋友聊天一样说大白话，一条 1–2 句话，不要甩内部编号（如 M78/S44/U17/pk-1），不要写英文键名或“回归测试/前置检查/机制草案”等程序员黑话。参考格式：',
+      '   1. 湿木取屑攒火绒：不做。游戏里已经有用干纤维做火绒的做法了，湿木头本来就不该轻易做成火绒。',
+      '   2. 草帘覆棚：要做（2 件事）。① 草帘已经能编了，缺的是“绑到已有斜顶棚上”的动作；② 顺便修一个 Bug——身上明明有天然藤蔓，裁判却说没有。',
+      '2. 只有在回复最末尾才放一个 ```json 代码块给程序自动改界面清单（页面会自动把它折叠隐藏，不打扰我阅读），支持 replace / add / update / remove 键之一或多个：',
+      '{"update":[{"id":"pk-1","category":"new_item|mechanic|bug|drop","decision":"approved|hold|rejected","reason":"大白话原因","suggestion":"大白话建议","needsVersionBump":true}]}',
+      '如果是全量重分类，用 {"replace":[{id,name,category,decision,reason,suggestion,source,op,kind,needsVersionBump,fields}]}。category 只能是 new_item / mechanic / bug / drop。'
     ].join('\n');
     if (thought) {
       thought.value = `${head}\n\n【主站真实能力快照（防盲审）】\n${catLine}\n\n【当前清单（${state.fileName || '未上传'}）】\n${curJson}\n\n${proto}`;

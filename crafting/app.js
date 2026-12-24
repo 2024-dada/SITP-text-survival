@@ -1971,7 +1971,31 @@
   function bubble(role,content) {
     const item = document.createElement('article');
     item.className = role;
-    item.textContent = content;
+    const raw = String(content == null ? '' : content);
+    item.dataset.raw = raw;
+    if (role === 'assistant' && /```json[\s\S]*?```/i.test(raw)) {
+      const blocks = [];
+      const human = raw.replace(/```json\s*([\s\S]*?)```/gi, (_, code) => { blocks.push(code.trim()); return ''; }).replace(/\n{3,}/g, '\n\n').trim();
+      const body = document.createElement('div');
+      body.textContent = human || '（审查员已给出数据补丁，可点下方按钮应用到清单或表单。）';
+      item.appendChild(body);
+      const det = document.createElement('details');
+      det.style.marginTop = '8px';
+      const sum = document.createElement('summary');
+      sum.textContent = `给程序看的数据补丁（已折叠，共 ${blocks.length} 段，点我展开）`;
+      sum.style.cursor = 'pointer';
+      sum.style.fontSize = '.82rem';
+      sum.style.opacity = '.8';
+      const pre = document.createElement('pre');
+      pre.style.margin = '6px 0 0';
+      pre.style.whiteSpace = 'pre-wrap';
+      pre.style.fontSize = '.8rem';
+      pre.textContent = blocks.join('\n\n');
+      det.append(sum, pre);
+      item.appendChild(det);
+    } else {
+      item.textContent = raw;
+    }
     $('messages').append(item);
     $('messages').scrollTop = $('messages').scrollHeight;
   }
