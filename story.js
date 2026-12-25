@@ -599,7 +599,7 @@
       if (!audit || audit.request !== persona || audit.version !== 2) {
         setStatus('AI 正在审核角色设定及其实际影响……');
         const r = await call([{role:'system',content:G.SimCharacter.prompt()},
-          {role:'user',content:persona || '未填写额外设定，请审核网站默认普通人。'}], {json:true,maxTokens:1600});
+          {role:'user',content:persona || '未填写额外设定，请审核网站默认普通人。'}], {json:true,maxTokens:4096});
         meter(r);
         const parsed = JSON.parse(P.stripThinking(r.text).replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,''));
         const result = G.SimCharacter.validate(parsed);

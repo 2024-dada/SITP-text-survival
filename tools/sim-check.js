@@ -23,10 +23,12 @@ for (const parser of ['parseFree','parseAction']) {
   if (restored.characterApplied.endurance!==30) throw Error('身体参数未保存');
   if (body.sleep_pressure!==0.7 || body.liver_glycogen_g!==40 || body.muscle_glycogen_pct!==45 || !(B.hunger(body)>B.hunger(B.create()))) throw Error('睡眠与糖原未接入');
   let blocked=0;
-  for(const a of [{...review,decision:'rejected'}, {...review,body:{...review.body,endurance:10000}}, {...review,body:{...review.body,magic:1}}, {...review,explanation:'{乱七八糟的JSON}'}, {...review,impacts:['长'.repeat(181)]}]) {
+  for(const a of [{...review,decision:'rejected'}, {...review,body:{...review.body,endurance:10000}}, {...review,body:{...review.body,magic:1}}, {...review,explanation:'{乱七八糟的JSON}'}]) {
     try { B.applyCharacter(B.create(),a); } catch { blocked++; }
   }
-  if (blocked!==5) throw Error('角色审核未拦截非法参数或文字洪水');
+  if (blocked!==4) throw Error('角色审核未拦截非法参数或技术数据混入正文');
+  const detailed={...review,explanation:'解释人物影响。'.repeat(80),role:'我了解常见绳结的用途。'.repeat(80),impacts:Array.from({length:6},()=> '说明做法与限制。'.repeat(30))};
+  if(ctx.SimCharacter.validate(detailed).explanation!==detailed.explanation) throw Error('完整解释不应被字数或条数限制拒绝或截断');
   try { B.applyCharacter(body,review);throw Error('重复应用'); } catch(e) {if(e.message==='重复应用')throw e;}
   const normal=B.create();
   const env={temperature:25,rain:0,daylight:true};
