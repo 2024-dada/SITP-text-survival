@@ -36,6 +36,9 @@
     set(b, 'metabolic', 'vo2max_ml_kg_min', a.body.endurance);
     set(b, 'musculoskeletal', 'fatigue_index', a.body.fatigue);
     set(b, 'musculoskeletal', 'injury_index', a.body.injury);
+    set(b, 'musculoskeletal', 'sleep_pressure', a.body.sleepPressure);
+    set(b, 'metabolic', 'liver_glycogen_g', a.body.liverGlycogen);
+    set(b, 'thermoregulation', 'muscle_glycogen_pct', a.body.muscleGlycogen);
     setWaterDeficit(b, a.body.waterDeficit);
     b.characterApplied = JSON.parse(JSON.stringify(a.body));
     // 与身体核心相同的初始伤势/疲劳步速修正，后续由核心继续更新。

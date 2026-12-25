@@ -572,6 +572,25 @@ async function runActs(w, pol, n) { for (let i = 0; i < n && !w.finished; i++) {
     ok(!err && r2 && r2.ok && /陆鸟/.test(r2.text) && Math.abs((s2.inventory['生鸟肉'] || 0) - 0.15) < 1e-9, '通用格式“收鸟套”（R08 不在 R.HARVEST 里）不再抛 TypeError，取出陆鸟并得到生鸟肉 0.15 kg' + (err ? '：' + err : ''));
   }
 
+  section('角色背景与裁决缓存隔离');
+  {
+    const world=E.create({seed:77,survivors:[{name:'角色甲',strategy:'passive'}]}), actor=world.survivors[0];
+    const profile={decision:'approved',role:'我是熟悉绳结的普通人',body:{endurance:50},impacts:['熟悉绑扎']};
+    actor.characterProfile=profile;
+    let prompts=[], calls=0;
+    F.attach(world,F.makeReferee(async msgs=>{calls++;prompts.push(msgs[0].content);return {text:JSON.stringify({feasible:false,reason:'仍需合适材料'})};}));
+    const a={type:'improvise',intent:'检查角色专属做法'};
+    const first=await F.prepare(world,actor,a,{},E.dayIndex);
+    ok(prompts[0].includes(profile.role)&&prompts[0].includes('不能替代缺失的材料'),'裁判参考已审核角色并保留材料工具门槛');
+    ok(F.lookup(world,a)===first,'角色专属裁决进入当次实际结算');
+    await F.prepare(world,actor,{...a},{},E.dayIndex);
+    ok(calls===1,'同一角色同一做法可复用裁决');
+    actor.characterProfile={...profile,role:'我是缺乏经验的普通人'};
+    await F.prepare(world,actor,{...a},{},E.dayIndex);
+    ok(calls===2,'不同角色不会误用彼此的裁决');
+    ok(await F.prepare(world,actor,{type:'improvise',intent:''},{},E.dayIndex)===null,'角色存在时空行动仍被拒绝');
+  }
+
   if (process.argv.includes('--demo')) {
     section('样例裁决（假裁判原始 JSON 经硬上限后的结果）');
     for (const [k, v] of Object.entries(RAW)) { const n = F.normalize(v, k, {}); console.log(`\n【${k}】\n  ${n.feasible ? '可行' : '不可行：' + n.reason}；${n.hours}h、${n.met}MET、地点 ${F.WHERE[n.where]}、成功率 ${n.success}${Object.keys(n.consumes).length ? '、消耗 ' + JSON.stringify(n.consumes) : ''}${n.makes ? '、做出 ' + JSON.stringify(n.makes) : ''}${n.water ? '、得水 ' + n.water.L + 'L' : ''}${n.harvest ? '、采 ' + JSON.stringify(n.harvest) : ''}\n  被截：${n.clamped.join('；') || '无'}`); }

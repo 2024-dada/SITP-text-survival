@@ -13,7 +13,7 @@ const BASE = process.env.LAB_BASE || 'https://2024-dada.github.io/SITP-text-surv
 const PAGES = [
   { path: '/', name: '主页', ids: ['apiProfilesCard', 'apName', 'apSave', 'start'], ready: 'window.ApiProfiles' },
   { path: '/multi.html', name: '单局观察', ids: ['setup', 'seed', 'addSurvivor', 'survivorRows', 'apiKey', 'exportLessons'], ready: 'window.SimEngine && window.OloruaPreflight' },
-  { path: '/story.html', name: '生存日记', ids: ['trainConn', 'modelName', 'apiKey', 'stLogMode', 'stExportPdf', 'creativeMode', 'exportBehaviorPack'], ready: 'document.readyState === "complete" && window.BehaviorPack && window.OloruaPreflight' },
+  { path: '/story.html', name: '生存日记', ids: ['trainConn', 'modelName', 'apiKey', 'stLogMode', 'stExportPdf', 'characterReview', 'characterResult', 'characterDetails', 'characterAccept', 'creativeMode', 'exportBehaviorPack'], ready: 'document.readyState === "complete" && window.BehaviorPack && window.OloruaPreflight' },
   { path: '/batch.html', name: '批量跑局', ids: ['trainConn', 'batchRun', 'brEstimate', 'apiKey', 'brPersona'], ready: 'window.SimBatchRun && window.OloruaPreflight' },
   { path: '/rules.html', name: '规则说明', ids: ['tldr', 'ver', 'actTable'], ready: 'document.readyState === "complete"' },
   { path: '/crafting/', name: 'Crafting', ids: ['hero-title', 'tour', 'begin-tour', 'skip-tour', 'finish-tour', 'step-1', 'pack-flow', 'pack-parse-btn', 'judge-api-key', 'survivor-api-key', 'dedup-flow', 'dedup-search', 'dedup-check', 'dedup-export'], ready: 'window.LabCore && window.LabAI && window.LabReport && window.OloruaDedup && window.OloruaPack' }
@@ -66,7 +66,7 @@ for (const page of PAGES) {
   if (page.path === '/crafting/') {
     ok(await evaluate("document.title.includes('Crafting') && !document.body.textContent.includes('Crafting 暂停使用')"),'Crafting 品牌与标题');
   } else {
-    ok(await evaluate("document.querySelectorAll('header nav a').length === 3"),'顶部导航精简为 3 项');
+    ok(await evaluate("(()=>{const a=[...document.querySelectorAll('header nav a')];return a.length==="+(page.path==='/'?4:3)+" && a.some(x=>x.textContent.includes('仓库')) && a.some(x=>x.textContent.includes('同济'));})()"),'顶部导航与正式页面入口一致');
   }
   const missing = [];
   for (const el of page.ids) if (!(await evaluate(`!!document.getElementById(${JSON.stringify(el)})`).catch(() => false))) missing.push(el);

@@ -25,7 +25,7 @@ await send('Runtime.enable');await send('Log.enable');await send('Page.enable');
 /* 假模型：每次加载页面前注入。决策步只休息；记下每次决策的系统提示词，供检查。 */
 const FAKE=`(()=>{window.__sys=[];window.fetch=async(url,o)=>{const b=JSON.parse(o.body),sys=(b.messages[0]||{}).content||'';let t;
 if(/你是荒岛 Olorua/.test(sys)){window.__lamp=document.querySelector('[data-weather=agent]').textContent;t='潮水在变化。';}
-else if(/角色设定审核员/.test(sys))t=JSON.stringify(window.__characterReply||{decision:'approved',explanation:'可采用，体能为模拟设定。',role:'我是个谨慎、会打绳结的人，先找水，不冒险下海。',body:{endurance:35,fatigue:0.2,injury:0.1,waterDeficit:0.5},impacts:['谨慎改变决策，绳结知识帮助选择做法。','体能和初始疲劳、伤势、缺水进入身体结算。']});
+else if(/角色设定审核员/.test(sys))t=JSON.stringify(window.__characterReply||{decision:'approved',explanation:'可采用，体能为模拟设定。',role:'我是个谨慎、会打绳结的人，先找水，不冒险下海。',body:{endurance:35,fatigue:0.2,injury:0.1,waterDeficit:0.5,sleepPressure:0.6,liverGlycogen:50,muscleGlycogen:60},impacts:['谨慎改变决策，绳结知识帮助选择做法。','体能和初始疲劳、伤势、缺水进入身体结算。']});
 else if(/人物设定/.test(sys))t='我是个谨慎、会打绳结的人，先找水，不冒险下海。';
 else if(/研究者给你一些规则/.test(sys)){t=Array.from(b.messages[1].content.matchAll(/^(\\d+)\\./mg),m=>'第'+m[1]+'条：明白。').join('\\n');if(window.__missRule){window.__missRule=false;t='第1条：明白。';}}
 else if(/一局求生刚结束/.test(sys))t='- 先找到水源再走远\\n- 天黑前回到有遮蔽的地方';
@@ -83,7 +83,7 @@ try{
   ok(await ev("!document.getElementById('weatherPanel').hidden && /周边有雨/.test(document.getElementById('weatherReadout').textContent) && /2 米风/.test(document.getElementById('weatherReadout').textContent)"),'研究者可对照区域边界和人物局地天气');
   ok(!/记得之前几次的经历/.test(sys1),'第一条命没有记忆');
   ok(/\+mind-v1/.test(s1.entries.find(e=>e.k==='life').environment),'实验记录标上 +mind-v1');
-  ok(/character-v1/.test(s1.entries.find(e=>e.k==='life').environment),'实验包含角色参数规则标签');
+  ok(/character-v2/.test(s1.entries.find(e=>e.k==='life').environment),'实验包含角色参数规则标签');
   ok(s1.characterAudit.accepted && s1.characterAudit.result.body.endurance===35,'采纳记录保留审核参数');
   console.log('## 反思 → 研究者修改 → 加入下一轮记忆');
   ok(await ev("!!document.querySelector('#story .reflect textarea')"),'反思条目可编辑');
@@ -127,6 +127,11 @@ try{
   })()`);
   ok(await waitFor("StoryPage.state?.characterAudit?.result.decision==='revise'",5000),'合理但不支持的设定要求修改');
   ok(await ev("!StoryPage.state.entries.some(e=>e.k==='life') && document.getElementById('characterAccept').hidden"),'需修改的设定保持未实施');
+  console.log('## 默认角色也必须审核');
+  await ev(`(()=>{const input=document.getElementById('stPersona');input.value='';input.dispatchEvent(new Event('change'));window.__characterReply={decision:'approved',explanation:'采用默认普通人，身体保持默认状态。',role:'我是普通求生者。',body:{endurance:46.9,fatigue:0,injury:0,waterDeficit:0,sleepPressure:0.2,liverGlycogen:100,muscleGlycogen:100},impacts:['没有额外技能或身体加成。']};document.getElementById('stResume').click();})()`);
+  ok(await waitFor("StoryPage.state?.characterAudit?.result.decision==='approved' && !StoryPage.state.characterAudit.accepted",5000),'留空也先完成默认角色审核');
+  ok(await ev("!StoryPage.state.entries.some(e=>e.k==='life') && !document.getElementById('characterAccept').hidden"),'默认角色未经确认无法开局');
+  ok(await ev("!document.getElementById('characterDetails').open && !/endurance|mL|glycogen|[{}]/.test(document.getElementById('characterResult').textContent)"),'审核正文说人话，参数默认折叠');
   ok(!errors.length,'页面没有脚本错误'+(errors.length?'：'+errors.slice(0,3).join(' | '):''));
 }catch(e){fail++;console.log('  FAIL 出错：'+e.message);}
 console.log(`\n通过 ${pass} 项，失败 ${fail} 项`);

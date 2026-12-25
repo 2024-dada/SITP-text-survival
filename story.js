@@ -557,7 +557,7 @@
     const r = audit.result;
     const head = {approved:'可采用',revise:'需要修改',rejected:'退回'}[r.decision];
     const lines = [head, r.explanation];
-    if (r.decision === 'approved') lines.push(...r.impacts, '实际身体参数（模拟设定）',G.SimCharacter.describe(r.body),r.role);
+    if (r.decision === 'approved') lines.push('实际会怎样',...r.impacts.map(x=>'• '+x),'身体拟值属于模拟设定。确认后用于新生命。');
     return lines.join('\n\n');
   }
   function showCharacterReview() {
@@ -565,6 +565,8 @@
     $('characterReview').hidden = !audit;
     if (!audit) return;
     $('characterResult').textContent = characterText(audit);
+    $('characterDetails').hidden = audit.result.decision !== 'approved';
+    $('characterParameters').textContent = audit.result.decision === 'approved' ? G.SimCharacter.describe(audit.result.body)+'\n\n'+audit.result.role : '';
     $('characterAccept').hidden = audit.accepted || audit.result.decision !== 'approved';
     $('characterEdit').hidden = !!world || running;
   }
@@ -592,16 +594,17 @@
   });
   async function prepare(call) {
     const persona = st.cfg.persona || '';
-    if (persona) {
+    {
       const audit = st.characterAudit;
-      if (!audit || audit.request !== persona || audit.version !== 1) {
+      if (!audit || audit.request !== persona || audit.version !== 2) {
         setStatus('AI 正在审核角色设定及其实际影响……');
         const r = await call([{role:'system',content:G.SimCharacter.prompt()},
-          {role:'user',content:persona}], {json:true});
+          {role:'user',content:persona || '未填写额外设定，请审核网站默认普通人。'}], {json:true,maxTokens:1600});
         meter(r);
         const parsed = JSON.parse(P.stripThinking(r.text).replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,''));
         const result = G.SimCharacter.validate(parsed);
-        st.characterAudit = {version:1,request:persona,result,accepted:false};
+        if (!persona && result.decision==='approved' && Object.entries(G.SimCharacter.fields).some(([k,f])=>result.body[k]!==f.default)) throw Error('默认角色的审核改变了身体初值，请重试');
+        st.characterAudit = {version:2,request:persona,result,accepted:false};
         showCharacterReview();
         push('setup','◆ 角色设定审核\n'+characterText(st.characterAudit));
         await persist(false);
@@ -642,6 +645,7 @@
 
   function startLife() {
     const cfg = st.cfg, seed = L.seedFor(cfg, st.life);
+    if (!st.characterAudit?.accepted || st.characterAudit.version!==2 || st.characterAudit.request!==cfg.persona || st.characterAudit.result.decision!=='approved') throw Error('请先完成角色审核并确认采用');
     st.map = null;
     const solo = cfg.scenario === 'last-human-v1';
     world = L.newWorld({ arm: solo ? 'control' : 'reflect', life: st.life, seed }, cfg, st.lib);
@@ -662,7 +666,7 @@
       const review = G.SimCharacter.validate(st.characterAudit.result);
       G.SimBody.applyCharacter(sv.body,review);
       sv.characterProfile = JSON.parse(JSON.stringify(review));
-      world.rules_tag += '+character-v1';
+      world.rules_tag += '+character-v2';
     }
     sv.role = st.role && st.roleFor === cfg.persona ? st.role : '';
     sv.rules = R && st.rulesSnap.length ? R.promptText(st.rulesSnap) : '';

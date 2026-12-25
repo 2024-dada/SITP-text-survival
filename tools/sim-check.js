@@ -15,17 +15,18 @@ for (const parser of ['parseFree','parseAction']) {
 }
 // 验证审核参数进入身体的实际字段，并能改变后续消耗与行动能力。
 {
-  const review={decision:'approved',explanation:'模拟设定',role:'我会谨慎行动',body:{endurance:30,fatigue:0.3,injury:0.2,waterDeficit:1},impacts:['改变身体状态']};
+  const review={decision:'approved',explanation:'模拟设定',role:'我会谨慎行动',body:{endurance:30,fatigue:0.3,injury:0.2,waterDeficit:1,sleepPressure:0.7,liverGlycogen:40,muscleGlycogen:45},impacts:['改变身体状态']};
   const body=B.create();
   B.applyCharacter(body,review);
   if (B.read(body,'metabolic.vo2max_ml_kg_min')!==30 || body.water_deficit_L!==1 || body.injury!==20 || body.fatigue!==30 || !(B.capacity(body)<B.capacity(B.create()))) throw Error('审核参数未影响身体结算');
   const restored=JSON.parse(JSON.stringify(body));
   if (restored.characterApplied.endurance!==30) throw Error('身体参数未保存');
+  if (body.sleep_pressure!==0.7 || body.liver_glycogen_g!==40 || body.muscle_glycogen_pct!==45 || !(B.hunger(body)>B.hunger(B.create()))) throw Error('睡眠与糖原未接入');
   let blocked=0;
-  for(const a of [{...review,decision:'rejected'}, {...review,body:{...review.body,endurance:10000}}, {...review,body:{...review.body,magic:1}}]) {
+  for(const a of [{...review,decision:'rejected'}, {...review,body:{...review.body,endurance:10000}}, {...review,body:{...review.body,magic:1}}, {...review,explanation:'{乱七八糟的JSON}'}, {...review,impacts:['长'.repeat(181)]}]) {
     try { B.applyCharacter(B.create(),a); } catch { blocked++; }
   }
-  if (blocked!==3) throw Error('角色审核未拦截非法参数');
+  if (blocked!==5) throw Error('角色审核未拦截非法参数或文字洪水');
   try { B.applyCharacter(body,review);throw Error('重复应用'); } catch(e) {if(e.message==='重复应用')throw e;}
   const normal=B.create();
   const env={temperature:25,rain:0,daylight:true};
