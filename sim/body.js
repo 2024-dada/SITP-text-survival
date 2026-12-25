@@ -29,6 +29,20 @@
   }
   function addEvent(b, id, p, delta, text) { sys(b, id).events.push({ delta_parameters: [{ param: p, value: delta }], event_description: text }); }
 
+  function applyCharacter(b, profile) {
+    if (b.clock_s !== 0 || b.characterApplied) throw Error('身体设定只能在新生命开始时应用一次');
+    const a = G.SimCharacter.validate(profile);
+    if (a.decision !== 'approved') throw Error('角色设定尚未通过审核');
+    set(b, 'metabolic', 'vo2max_ml_kg_min', a.body.endurance);
+    set(b, 'musculoskeletal', 'fatigue_index', a.body.fatigue);
+    set(b, 'musculoskeletal', 'injury_index', a.body.injury);
+    setWaterDeficit(b, a.body.waterDeficit);
+    b.characterApplied = JSON.parse(JSON.stringify(a.body));
+    // 与身体核心相同的初始伤势/疲劳步速修正，后续由核心继续更新。
+    set(b, 'musculoskeletal', 'gait_speed_m_s', Math.max(0.2, 1.3 * (1-0.7*a.body.injury) * (1-0.30*a.body.fatigue)));
+    project(b);
+  }
+
   function create() {
     const b = {
       alive: true, death_cause: null, death_hour: null, death_detail: '',
@@ -221,5 +235,5 @@
   }
   function read(b, ref) { const [s, p] = ref.split('.'); return get(b, s, p); }
 
-  G.SimBody = { create, step, drink, eat, injure, hunger, thirst, capacity, feelings, handoff, collapseAction, setWaterDeficit, read, LETHAL_WATER_L, ENV, MODEL: C.MODEL_VERSION, CORE_HASH: C.hash };
+  G.SimBody = { applyCharacter, create, step, drink, eat, injure, hunger, thirst, capacity, feelings, handoff, collapseAction, setWaterDeficit, read, LETHAL_WATER_L, ENV, MODEL: C.MODEL_VERSION, CORE_HASH: C.hash };
 })(globalThis);

@@ -553,18 +553,64 @@
     else if (rd.done < rd.total) R.setProgress(rd.done, rd.total, running ? '正在读……' : '已暂停，点“继续”接着读');
     else R.setProgress(rd.total, rd.total, rd.total ? (changed ? '规则有改动，下一条命开始前重新读入' : (rd.at || '')) : (changed ? '新加了规则，下一条命开始前读入' : ''));
   }
+  function characterText(audit) {
+    const r = audit.result;
+    const head = {approved:'可采用',revise:'需要修改',rejected:'退回'}[r.decision];
+    const lines = [head, r.explanation];
+    if (r.decision === 'approved') lines.push(...r.impacts, '实际身体参数（模拟设定）',G.SimCharacter.describe(r.body),r.role);
+    return lines.join('\n\n');
+  }
+  function showCharacterReview() {
+    const audit = st?.characterAudit;
+    $('characterReview').hidden = !audit;
+    if (!audit) return;
+    $('characterResult').textContent = characterText(audit);
+    $('characterAccept').hidden = audit.accepted || audit.result.decision !== 'approved';
+    $('characterEdit').hidden = !!world || running;
+  }
+  $('characterAccept').onclick = async () => {
+    if (running || world || !st?.characterAudit || st.characterAudit.result.decision !== 'approved') return;
+    if (st.characterAudit.request !== st.cfg.persona) return;
+    st.characterAudit.accepted = true;
+    await persist(false);
+    showCharacterReview();
+    loop();
+  };
+  $('characterEdit').onclick = async () => {
+    if (running || world || !st || st.finished) return;
+    $('stPersona').disabled = false;
+    $('stPersona').focus();
+    setStatus('修改角色设定后点继续，AI 将重新审核。');
+  };
+  $('stPersona').addEventListener('change', async () => {
+    if (!st || world || running || st.finished) return;
+    st.cfg.persona = $('stPersona').value.trim();
+    st.characterAudit = null;
+    st.role = st.roleFor = '';
+    showCharacterReview();
+    await persist(false);
+  });
   async function prepare(call) {
     const persona = st.cfg.persona || '';
-    if (persona && st.roleFor !== persona) {
-      setStatus(`${NAME}在读研究者写的性格特长……`);
-      const r = await call([{ role: 'system', content: `你是荒岛上的求生者“${NAME}”。实验开始前，研究者写了一段你的人物设定（性格、特长、给你的指示）。读完后用第一人称写一段角色设定，不超过 150 字：你是什么样的人、擅长什么、打算怎样做事。只依据这段设定，不要编造岛上的情况。只输出这段话。` }, { role: 'user', content: persona }], { maxTokens: 500, json: false });
-      meter(r); if (r.reasoning) addThink('survivor', r.reasoning);
-      st.role = P.stripThinking(r.text).replace(/^["“]|["”]$/g, '').trim().slice(0, 300);
-      if (!st.role) throw Error('角色设定回复为空，请重试');
+    if (persona) {
+      const audit = st.characterAudit;
+      if (!audit || audit.request !== persona || audit.version !== 1) {
+        setStatus('AI 正在审核角色设定及其实际影响……');
+        const r = await call([{role:'system',content:G.SimCharacter.prompt()},
+          {role:'user',content:persona}], {json:true});
+        meter(r);
+        const parsed = JSON.parse(P.stripThinking(r.text).replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,''));
+        const result = G.SimCharacter.validate(parsed);
+        st.characterAudit = {version:1,request:persona,result,accepted:false};
+        showCharacterReview();
+        push('setup','◆ 角色设定审核\n'+characterText(st.characterAudit));
+        await persist(false);
+        setStatus(result.decision === 'approved' ? '审核完成，请查看实际影响并确认采用。' : '设定需要修改，请查看审核原因。');
+        return false;
+      }
+      if (!audit.accepted) { showCharacterReview(); return false; }
+      st.role = audit.result.role;
       st.roleFor = persona;
-      push('setup', `◆ 角色设定\n研究者写的性格特长：${persona}\n${NAME}读完后写下：${st.role || '（没写出来，只带着研究者的原文）'}`);
-      await persist(false);
-      if (pauseReq) return false;
     }
     const R = SR(), list = R ? R.list() : [], h = R ? R.hash(R.promptText(list)) : '';
     if (st.read.hash !== h) st.read = { hash: h, done: 0, total: list.length, rules: list.slice() };
@@ -612,6 +658,12 @@
     else t += `${NAME}又一次在海岸上睁开眼。${cfg.seedMode === 'vary' ? '这一回，岛上的东西分布得不太一样。' : '还是那片海滩。'}` + (lessons ? `\n上一条命留下的教训，还记在心里：\n${lessons}` : '\n上一条命什么也没留下。');
     // mind-v1：角色设定、规则、研究者审过的反思记忆，交给求生者（空的不带，提示词与以前一样）
     const sv = world.survivors[0], R = SR();
+    if (st.characterAudit?.accepted && st.characterAudit.request === cfg.persona) {
+      const review = G.SimCharacter.validate(st.characterAudit.result);
+      G.SimBody.applyCharacter(sv.body,review);
+      sv.characterProfile = JSON.parse(JSON.stringify(review));
+      world.rules_tag += '+character-v1';
+    }
     sv.role = st.role && st.roleFor === cfg.persona ? st.role : '';
     sv.rules = R && st.rulesSnap.length ? R.promptText(st.rulesSnap) : '';
     sv.recall = solo && R ? R.recallText() : '';
@@ -879,6 +931,7 @@
     return !!(mon || res || rules);
   }
   function ui() {
+    showCharacterReview();
     const has = !!st, done = has && st.finished;
     $('stStart').disabled = running;
     $('stPause').disabled = !running || pauseReq; $('stPause').textContent = pauseReq && running ? '正在停下…' : '暂停';
@@ -915,7 +968,7 @@
     if (!st || !st.entries || !st.entries.length) return;
     const R = SR(), rules = st.rulesSnap || [], cfg = st.cfg || {};
     const rulesText = rules.length ? (R && typeof R.promptText === 'function' ? R.promptText(rules) : rules.map((t, i) => `${i + 1}. ${t}`).join('\n')) : '';
-    const mind = [cfg.persona ? `性格特长：${cfg.persona}` : '', rulesText ? `规则（${rules.length} 条）：\n${rulesText}` : ''].filter(Boolean).join('\n');
+    const mind = [cfg.persona ? `角色设定：${cfg.persona}` : '', rulesText ? `规则（${rules.length} 条）：\n${rulesText}` : ''].filter(Boolean).join('\n');
     const modeLabel = cfg.logMode === 'prose' ? '小说日志模式' : '固定模板';
     const seedLabel = cfg.autoSeed ? '随机' : (cfg.seed ?? '?');
     const head = `OLORUA 荒岛生存日记 · ${cfg.scenario || '默认情景'} · ${modeLabel}\n求生者：${NAME}　·　${cfg.lives || 1} 条命　·　每条命最多 ${cfg.maxDays || '?'} 天　·　种子 ${seedLabel}　·　开始于 ${st.created || ''}\n${mind ? mind + '\n' : ''}\n`;

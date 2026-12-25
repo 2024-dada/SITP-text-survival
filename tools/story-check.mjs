@@ -25,6 +25,7 @@ await send('Runtime.enable');await send('Log.enable');await send('Page.enable');
 /* 假模型：每次加载页面前注入。决策步只休息；记下每次决策的系统提示词，供检查。 */
 const FAKE=`(()=>{window.__sys=[];window.fetch=async(url,o)=>{const b=JSON.parse(o.body),sys=(b.messages[0]||{}).content||'';let t;
 if(/你是荒岛 Olorua/.test(sys)){window.__lamp=document.querySelector('[data-weather=agent]').textContent;t='潮水在变化。';}
+else if(/角色设定审核员/.test(sys))t=JSON.stringify(window.__characterReply||{decision:'approved',explanation:'可采用，体能为模拟设定。',role:'我是个谨慎、会打绳结的人，先找水，不冒险下海。',body:{endurance:35,fatigue:0.2,injury:0.1,waterDeficit:0.5},impacts:['谨慎改变决策，绳结知识帮助选择做法。','体能和初始疲劳、伤势、缺水进入身体结算。']});
 else if(/人物设定/.test(sys))t='我是个谨慎、会打绳结的人，先找水，不冒险下海。';
 else if(/研究者给你一些规则/.test(sys)){t=Array.from(b.messages[1].content.matchAll(/^(\\d+)\\./mg),m=>'第'+m[1]+'条：明白。').join('\\n');if(window.__missRule){window.__missRule=false;t='第1条：明白。';}}
 else if(/一局求生刚结束/.test(sys))t='- 先找到水源再走远\\n- 天黑前回到有遮蔽的地方';
@@ -64,13 +65,16 @@ try{
   console.log('## 开局：性格特长 → 角色设定 → 读规则');
   await ev("window.__missRule=true");
   await ev(`(()=>{const $=id=>document.getElementById(id);$('provider').value='remote';$('baseUrl').value='https://example.invalid/v1';$('modelName').value='fake';$('apiKey').value='k';$('thinking').checked=false;$('creativeMode').checked=false;$('iOn').checked=true;$('stLives').value=2;$('stDays').value=1;$('stSeed').value=7;$('stPersona').value='谨慎，会打绳结。先找水源，不要冒险下海。';$('stReview').checked=true;$('stStart').click();const go=$('pf-go');if($('preflightDialog')?.open&&go)go.click();})()`);
+  ok(await waitFor("StoryPage.state?.characterAudit?.result.decision==='approved' && !document.getElementById('characterAccept').hidden",5000),'角色审核先展示参数，等待确认');
+  ok(await ev("!StoryPage.state.entries.some(e=>e.k==='life') && !window.__sys.length"),'确认前不建世界或执行行动');
+  await ev("document.getElementById('characterAccept').click()");
   ok(await waitFor("StoryPage.state?.read.done===0 && /复述不完整/.test(document.getElementById('stStatus').textContent) && !window.__sys.length",5000),'漏读规则不会计入进度或提前行动');
   await ev("document.getElementById('stResume').click()");
   ok(await waitFor("StoryPage.state&&StoryPage.state.phase==='review'",120000),'第一条命结束后停在“等研究者审反思”');
   ok(await ev("/example.invalid.*fake.*正在使用/.test(window.__lamp)&&document.querySelector('[data-weather=agent]').dataset.active==='false'"),'岛屿请求显示实际服务与模型，返回后红灯待机');
   ok(await waitFor("Array.from(document.querySelectorAll('#weatherMonitor [data-weather]')).filter(e=>/[1-9]\\d* 次/.test(e.textContent)).length===10",3000),'九个本地天气环节及岛屿模型均有调用计数');
   const s1=await ev("JSON.stringify(StoryPage.state)").then(JSON.parse);
-  ok(s1.entries.some(e=>e.k==='setup'&&/谨慎/.test(e.t)&&/绳结/.test(e.t)),'日志里有角色设定（研究者原文 + 求生者写下的）');
+  ok(s1.entries.some(e=>e.k==='setup'&&/谨慎/.test(e.t)&&/绳结/.test(e.t)),'日志里有审核角色设定');
   ok(s1.read.done===3&&s1.read.total===3,'规则读入 3/3');
   ok(await ev("/100%/.test(document.getElementById('readLabel').textContent)&&document.getElementById('readBar').firstElementChild.style.width==='100%'"),'规则栏上方显示读入进度 100%');
   ok(s1.talk.some(t=>/读完规则第 1–3 条/.test(t.text)),'沟通框里有求生者读规则后的复述');
@@ -79,6 +83,8 @@ try{
   ok(await ev("!document.getElementById('weatherPanel').hidden && /周边有雨/.test(document.getElementById('weatherReadout').textContent) && /2 米风/.test(document.getElementById('weatherReadout').textContent)"),'研究者可对照区域边界和人物局地天气');
   ok(!/记得之前几次的经历/.test(sys1),'第一条命没有记忆');
   ok(/\+mind-v1/.test(s1.entries.find(e=>e.k==='life').environment),'实验记录标上 +mind-v1');
+  ok(/character-v1/.test(s1.entries.find(e=>e.k==='life').environment),'实验包含角色参数规则标签');
+  ok(s1.characterAudit.accepted && s1.characterAudit.result.body.endurance===35,'采纳记录保留审核参数');
   console.log('## 反思 → 研究者修改 → 加入下一轮记忆');
   ok(await ev("!!document.querySelector('#story .reflect textarea')"),'反思条目可编辑');
   ok(await ev("document.getElementById('stResume').disabled"),'等待审核时不能用继续按钮跳过反思');
@@ -98,6 +104,29 @@ try{
   ok(await ev("/100%/.test(document.getElementById('readLabel').textContent)"),'刷新后读入进度还在');
   await ev(`(()=>{const a=document.querySelectorAll('#rulesList textarea');a[0].value='改过的规则';a[0].dispatchEvent(new Event('input'));})()`);
   ok(await ev("/下一条命开始前重新读入/.test(document.getElementById('readLabel').textContent)"),'改了规则后提示下一条命前重读');
+  ok(await ev("BehaviorPack.build().story.character_audit.accepted && BehaviorPack.build().story.character_audit.result.body.endurance===35"),'行为包导出包含已采用的身体参数');
+  console.log('## 非人类设定退回');
+  await ev("window.confirm=()=>true;document.getElementById('stClear').click()");
+  await waitFor("!StoryPage.state && !!document.querySelector('#story .empty') && document.getElementById('stResume').disabled",5000);
+  await ev(`(()=>{
+    window.__characterReply={decision:'rejected',explanation:'不能变成哥斯拉，请使用现实人类的设定'};
+    const $=id=>document.getElementById(id);
+    $('provider').value='remote';$('baseUrl').value='https://example.invalid/v1';$('modelName').value='fake';$('apiKey').value='k';
+    $('stPersona').value='我要变成哥斯拉并力大无穷';
+    $('stStart').click();if($('preflightDialog')?.open)$('pf-go').click();
+  })()`);
+  ok(await waitFor("StoryPage.state?.characterAudit?.result.decision==='rejected'",5000),'不合理设定被退回');
+  ok(await ev("document.getElementById('characterAccept').hidden && !StoryPage.state.entries.some(e=>e.k==='life')"),'被退回后无法采用及行动');
+  await ev("document.getElementById('characterEdit').click()");
+  ok(await ev("!document.getElementById('stPersona').disabled"),'审核退回后可修改设定');
+  await ev(`(()=>{
+    window.__characterReply={decision:'revise',explanation:'疾病尚未接入，请改为可以结算的体能设定'};
+    const input=document.getElementById('stPersona');
+    input.value='患有一种严重疾病';input.dispatchEvent(new Event('change'));
+    document.getElementById('stResume').click();
+  })()`);
+  ok(await waitFor("StoryPage.state?.characterAudit?.result.decision==='revise'",5000),'合理但不支持的设定要求修改');
+  ok(await ev("!StoryPage.state.entries.some(e=>e.k==='life') && document.getElementById('characterAccept').hidden"),'需修改的设定保持未实施');
   ok(!errors.length,'页面没有脚本错误'+(errors.length?'：'+errors.slice(0,3).join(' | '):''));
 }catch(e){fail++;console.log('  FAIL 出错：'+e.message);}
 console.log(`\n通过 ${pass} 项，失败 ${fail} 项`);

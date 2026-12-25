@@ -82,6 +82,7 @@
       },
       story: {
         persona: cfg.persona || '',
+        character_audit: st && st.characterAudit ? JSON.parse(JSON.stringify(st.characterAudit)) : null,
         results: (st && Array.isArray(st.results)) ? st.results : [],
         entries: (() => {
           let lifeNo = 0, stepNo = 0, curSeed = seed, curTag = rules_tag;

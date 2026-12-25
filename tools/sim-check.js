@@ -13,6 +13,26 @@ for (const parser of ['parseFree','parseAction']) {
   const parsed=P[parser](JSON.stringify({想法:'思考'.repeat(200)+'完整结束',记下:completeNote,做什么:'休息',action:{type:'rest',hours:1}}));
   if (parsed.note!==completeNote || !parsed.thought.endsWith('完整结束')) throw Error(parser+' 截断日志');
 }
+// 验证审核参数进入身体的实际字段，并能改变后续消耗与行动能力。
+{
+  const review={decision:'approved',explanation:'模拟设定',role:'我会谨慎行动',body:{endurance:30,fatigue:0.3,injury:0.2,waterDeficit:1},impacts:['改变身体状态']};
+  const body=B.create();
+  B.applyCharacter(body,review);
+  if (B.read(body,'metabolic.vo2max_ml_kg_min')!==30 || body.water_deficit_L!==1 || body.injury!==20 || body.fatigue!==30 || !(B.capacity(body)<B.capacity(B.create()))) throw Error('审核参数未影响身体结算');
+  const restored=JSON.parse(JSON.stringify(body));
+  if (restored.characterApplied.endurance!==30) throw Error('身体参数未保存');
+  let blocked=0;
+  for(const a of [{...review,decision:'rejected'}, {...review,body:{...review.body,endurance:10000}}, {...review,body:{...review.body,magic:1}}]) {
+    try { B.applyCharacter(B.create(),a); } catch { blocked++; }
+  }
+  if (blocked!==3) throw Error('角色审核未拦截非法参数');
+  try { B.applyCharacter(body,review);throw Error('重复应用'); } catch(e) {if(e.message==='重复应用')throw e;}
+  const normal=B.create();
+  const env={temperature:25,rain:0,daylight:true};
+  B.step(body,0.25,env,{met:4,mode:'walk'},0.25);
+  B.step(normal,0.25,env,{met:4,mode:'walk'},0.25);
+  if (body.gait_speed_m_s===normal.gait_speed_m_s || B.read(body,'metabolic.vo2max_ml_kg_min')!==30) throw Error('身体差异未持续结算');
+}
 let pass = 0, fail = 0; const failures = [];
 const ok = (c, m) => { if (c) { pass++; console.log('  ok  ' + m); } else { fail++; failures.push(m); console.log('  FAIL ' + m); } };
 const section = t => console.log('\n## ' + t);
