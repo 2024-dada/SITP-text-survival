@@ -105,7 +105,7 @@
     if (!base || !model || (!key && !local)) return null;
     return { endpoint: /\/chat\/completions$/.test(base) ? base : base + '/chat/completions', model, apiKey: key, local, maxTokens: 800, historyTurns: 4, improvise: !!(G.SimReferee && G.SimReferee.uiOn()), thinking: !!(G.SimPolicies && G.SimPolicies.thinkingOn && G.SimPolicies.thinkingOn()),
       onStart: sv => { usage.thinking.add(sv.name); showUsage(); },
-      onCall: (sv, u, err) => { G.CostMeter?.addUsage(u, { local }); usage.thinking.delete(sv.name); usage.calls += u.calls; usage.prompt += u.prompt_tokens; usage.completion += u.completion_tokens; if (err) usage.errors++; showUsage(); } };
+      onCall: (sv, u, err) => { G.CostMeter?.addUsage(u, { local, model }); G.Qwen4Meter?.record(u, { model, local }); usage.thinking.delete(sv.name); usage.calls += u.calls; usage.prompt += u.prompt_tokens; usage.completion += u.completion_tokens; if (err) usage.errors++; showUsage(); } };
   }
 
   /* ---------- 决策器 ---------- */
@@ -121,7 +121,7 @@
     if (!key && !local) throw Error(`API 配置「${name}」缺少 Key（未勾选“记住 Key”且不在原标签页），请回主页 API 配置库重新填入或勾选记住 Key。`);
     return { endpoint: /\/chat\/completions$/.test(base) ? base : base + '/chat/completions', model, apiKey: key, local, maxTokens: 800, historyTurns: 4, improvise: !!(G.SimReferee && G.SimReferee.uiOn()), thinking: !!(G.SimPolicies && G.SimPolicies.thinkingOn && G.SimPolicies.thinkingOn()),
       onStart: sv => { usage.thinking.add(sv.name); showUsage(); },
-      onCall: (sv, u, err) => { G.CostMeter?.addUsage(u, { local }); usage.thinking.delete(sv.name); usage.calls += u.calls; usage.prompt += u.prompt_tokens; usage.completion += u.completion_tokens; if (err) usage.errors++; showUsage(); } };
+      onCall: (sv, u, err) => { G.CostMeter?.addUsage(u, { local, model }); G.Qwen4Meter?.record(u, { model, local }); usage.thinking.delete(sv.name); usage.calls += u.calls; usage.prompt += u.prompt_tokens; usage.completion += u.completion_tokens; if (err) usage.errors++; showUsage(); } };
   }
   function decider() {
     const aiSv = world.survivors.filter(s => s.ai && s.body.alive);
@@ -281,7 +281,12 @@
     const open = new Set([...$('cards').querySelectorAll('details[open][data-k]')].map(d => d.dataset.k)); // 重画时保留展开状态
     $('cards').innerHTML = world.survivors.map((s, i) => {
       const b = s.body, H = G.SimBody;
-      const inv = Object.entries(s.inventory).map(([k, v]) => `${R.ITEMS[k].name}${Math.round(v * 10) / 10}${R.ITEMS[k].unit}`).join('、') || '空手';
+      const inv = Object.entries(s.inventory).map(([k, v]) => `${(R.ITEMS[k] && R.ITEMS[k].name) || k}${Math.round(v * 10) / 10}${(R.ITEMS[k] && R.ITEMS[k].unit) || ''}`).join('、') || '空手';
+      const craftedParts = Object.entries(s.crafted || {}).filter(([, v]) => v > 1e-6).map(([k, v]) => {
+        const info = G.SimEffects && G.SimEffects.ITEMS && G.SimEffects.ITEMS[k];
+        return `${k}${Math.round(v * 100) / 100}${info ? info.unit : ''}`;
+      });
+      if ((s.water_L || 0) > 1e-4) craftedParts.push(`随身淡水${s.water_L.toFixed(2)}L`);
       const evts = s.memory.events.slice(-8).reverse().map(e => `<li><time>${hourLabel(e.hour)}</time>${esc(e.text)}</li>`).join('');
       let dec;
       for (let k = world.decisions.length - 1; k >= 0; k--) {
@@ -292,6 +297,7 @@
         ${bar('饥饿', H.hunger(b), 100, 70)}${bar('口渴', H.thirst(b), 100, 50)}${bar('疲劳', b.fatigue, 100, 80)}${bar('核心体温', b.core_temp_c, 42, 39.5, '℃')}${bar('伤情', b.injury, 100, 50)}${bar('困意', Math.round(100 * (b.sleep_pressure || 0)), 100, 85)}
         <p class="meta">失水 ${b.water_deficit_L.toFixed(2)} L · 糖原 ${Math.round(b.glycogen_kcal)} kcal · 脂肪 ${Math.round(b.reserve_kcal)} kcal · 心率 ${Math.round(b.heart_rate_bpm || 0)} · 湿润 ${Math.round(b.wetness * 100)}% · 已走 ${Math.round(s.stats.distance_m)} m</p>
         <p class="meta">物品：${esc(inv)}</p>
+        ${craftedParts.length ? `<p class="meta">自制与容器：${esc(craftedParts.join('、'))}</p>` : ''}
         ${dec ? `<p class="meta">这步谁决定的：${esc(XP ? XP.sourceZh(dec.source) : dec.source)}</p>` : ''}${dec && dec.thought ? `<p class="meta">最近想法：${esc(dec.thought)}</p>` : ''}${dec && dec.error ? `<p class="meta err">模型调用问题：${esc(dec.error)}（本步改用规则策略）</p>` : ''}
         ${(s.memory.notes || []).length ? `<details data-k="nt-${s.id}"><summary>自己记下的笔记（${s.memory.notes.length}）</summary><ol class="log">${s.memory.notes.map(n => `<li>第${n.day}天：${esc(n.text)}</li>`).join('')}</ol></details>` : ''}
         ${XP ? `<details data-k="xp-${s.id}" class="xpd"><summary><b>这一步怎么算的</b>（水、能量、体温、天气逐项拆开）</summary>${XP.cardHtml(s)}</details>` : ''}
@@ -360,7 +366,9 @@
     const done = await Promise.all(ais.map(async s => {
       try {
         const r = await call(V.reflectionMessages(world, s), { maxTokens: 600, json: false });
-        G.CostMeter?.addUsage(r.usage ? { ...r.usage, calls: r.retried ? 2 : 1 } : null, { local: c.local });
+        const u = r.usage ? { ...r.usage, calls: r.retried ? 2 : 1 } : null;
+        G.CostMeter?.addUsage(u, { local: c.local, model: c.model });
+        G.Qwen4Meter?.record(u, { model: c.model, local: c.local });
         const text = V.cleanLessons(P.stripThinking(r.text));
         if (!text) throw Error('没有返回可用的经验条目');
         world.reflections[s.name] = text;
@@ -418,7 +426,7 @@
     body_mass_kg: '体重', water_impair_pct: '缺水开始影响体能', water_severe_pct: '严重脱水', water_lethal_pct: '脱水致死线', core_hypo_impair_c: '低体温线', core_hyper_impair_c: '体温过高线', wet_gain_h: '淋雨变湿速度', wet_dry_h: '变干速度', humidity_rh: '空气湿度', wind_m_s: '风速', solar_w: '日晒吸热',
     sleep: '睡觉', rest: '坐着休息', walk_base: '平地走路', walk_slope: '上坡加的强度', forage_land: '陆地采集', forage_shore: '礁岸抓取', craft: '手工制作', eat: '进食',
     coconut_meat_kcal_kg: '老椰肉热量', coconut_young_meat_kcal_kg: '嫩椰肉热量', coconut_water_kcal_L: '椰子水热量', fish_kcal_kg: '生鱼肉热量', shellfish_kcal_kg: '贝肉热量', crab_kcal_kg: '蟹肉热量',
-    snail_kcal_kg: '生蜗牛肉热量', grub_kcal_kg: '甲虫幼虫热量', termite_kcal_kg: '白蚁热量', lizard_kcal_kg: '石龙子肉热量', egg_kcal_kg: '鸟蛋热量', goat_offal_kcal_kg: '羊内脏热量', raw_risk: '生食致病风险',
+    snail_kcal_kg: '生蜗牛肉热量', grub_kcal_kg: '甲虫幼虫热量', termite_kcal_kg: '白蚁热量', lizard_kcal_kg: '石龙子肉热量', egg_kcal_kg: '鸟蛋热量', goat_offal_kcal_kg: '羊内脏热量', tuber_kcal_kg: '野生块茎热量', wild_fruit_kcal_kg: '野生热带果热量', seaweed_kcal_kg: '沿岸海草热量', raw_risk: '生食致病风险',
     open_coconut_no_stone_success: '没石块时开椰成功率', coconut_young_frac: '嫩椰占比', drink_L_per_15min: '一次最多喝多少', move_max_hours: '一次最多走多久', move_night_factor: '夜间步速', move_rain_factor: '雨天步速', move_surface: '地表对步速的影响', fall_prob_per_100m: '每 100 米摔倒概率', fall_injury: '摔一次的伤情', shore_fail_wet: '礁岸失手变湿', collector_wood_kg: '集雨器要的枯木', collector_fiber_kg: '集雨器要的纤维', collector_hours: '搭集雨器耗时', hear_day_m: '白天听得见的距离', hear_rain_m: '雨天听得见的距离', see_person_day_m: '白天看得见人的距离', see_person_night_m: '夜里察觉人的距离', give_m: '递东西的最远距离', max_rest_hours: '一次最长休息',
     distill_wood_kg: '蒸馏海水要的枯木', distill_fiber_kg: '蒸馏引火要的纤维', distill_hours: '蒸馏海水耗时', distill_yield_L: '蒸馏一次得水量', distill_fire_success: '干燥时生火成功率', distill_fire_success_rain: '雨天生火成功率', distill_shore_m: '取海水离岸距离',
     goat_trap_p_adult_day: '成年山羊每日被卡概率', goat_trap_hours: '山羊被卡持续时长', goat_trap_radius_m: '山羊被卡位置半径', goat_hear_m: '听到咩叫的距离', goat_see_day_m: '白天看到被卡山羊距离', goat_see_night_m: '夜间看到被卡山羊距离', goat_close_m: '看清并能宰杀山羊距离',
@@ -440,7 +448,7 @@
     for (const [name, tab] of groups) html += `<h3>${name}</h3><table class="rules"><thead><tr><th>参数</th><th>值</th><th>单位</th><th>来源类别</th><th>依据/限制</th></tr></thead><tbody>${Object.entries(tab).map(([k, p]) => `<tr><td>${esc(RULE_ZH[k] || k)}<br><small><code>${k}</code></small></td><td>${typeof p.value === 'object' ? esc(JSON.stringify(p.value)) : p.value}</td><td>${esc(p.unit)}</td><td class="k-${esc(p.kind)}">${esc(p.kind)}</td><td>${esc(p.note)}</td></tr>`).join('')}</tbody></table>`;
     const V1 = (G.BodyV1Core || {}).V1_CHANGES || [];
     if (V1.length) html += `<h3>身体模型 v1（${esc((G.BodyV1Core || {}).MODEL_VERSION || '')}，计算核心指纹 ${esc((G.BodyV1Core || {}).hash || '')}）</h3><table class="rules"><thead><tr><th>编号</th><th>内容</th><th>改了什么</th><th>依据</th><th>类别</th></tr></thead><tbody>${V1.map(c => `<tr><td>${esc(c.id)}</td><td>${esc(c['题目'])}</td><td>${esc(c['改了什么'])}</td><td>${esc(c['依据'])}</td><td>${esc(c['类别'])}</td></tr>`).join('')}</tbody></table>`;
-    html += `<h3>进食（每份）</h3><table class="rules"><thead><tr><th>食物</th><th>每份</th><th>椰子水</th><th>可食肉</th><th>肉的热量</th><th>说明</th></tr></thead><tbody>${Object.entries(R.EAT).map(([k, e]) => `<tr><td><code>${k}</code></td><td>${e.per}</td><td>${e.water_L ? e.water_L + ' L' : '—'}</td><td>${e.meat_kg} kg</td><td>${R.FOOD[e.kcal_key].value} kcal/kg</td><td>${esc(e.note || '')}</td></tr>`).join('')}</tbody></table><p class="hint">椰果数值来自外地样本（Appaiah 等 2014，印度；嫩椰未注明月龄），不是本岛实测；每个地点嫩椰占比在 ${R.ACTION.coconut_young_frac.value.join('–')} 之间按种子抽取，属情景设定。</p>`;
+    html += `<h3>进食（每份）</h3><table class="rules"><thead><tr><th>食物</th><th>每份</th><th>水分</th><th>可食肉</th><th>肉的热量</th><th>说明</th></tr></thead><tbody>${Object.entries(R.EAT).map(([k, e]) => `<tr><td><code>${k}</code></td><td>${e.per}</td><td>${e.water_L ? e.water_L + ' L' : '—'}</td><td>${e.meat_kg} kg</td><td>${R.FOOD[e.kcal_key].value} kcal/kg</td><td>${esc(e.note || '')}</td></tr>`).join('')}</tbody></table><p class="hint">椰果数值来自外地样本（Appaiah 等 2014，印度；嫩椰未注明月龄），不是本岛实测；每个地点嫩椰占比在 ${R.ACTION.coconut_young_frac.value.join('–')} 之间按种子抽取，属情景设定。</p>`;
     html += `<h3>采集</h3><table class="rules"><thead><tr><th>资源</th><th>每次产量</th><th>每人每日上限</th><th>成功率</th><th>耗时</th><th>说明</th></tr></thead><tbody>${Object.entries(R.HARVEST).map(([k, h]) => `<tr><td>${k} ${h.label}</td><td>${h.yield}（${h.yieldKind}）</td><td>${h.dayCap ?? '—'}</td><td>${h.success}（${esc(h.successKind)}）</td><td>${h.minutes} 分钟（模拟设定）</td><td>${esc(harvestNote(h))}</td></tr>`).join('')}</tbody></table><p class="hint">山羊、陆鸟在固定动作下不开放猎取；成年山羊偶有角卡树根事件（模拟设定），自由行动走近 10 米内可宰杀。生食和原水的致病风险未模拟（不代表安全），结果偏乐观。</p>`;
     $('ruleTable').innerHTML = html;
     $('strategyList').textContent = Object.entries(P.RULES).map(([k, v]) => `${v.label}（${k}）`).join('，') + '。中文名或英文代码名都可以写';

@@ -53,7 +53,7 @@
     return { get: k => tx('readonly', s => s.get(k)), set: (k, v) => tx('readwrite', s => s.put(v, k)), setMany, del: k => tx('readwrite', s => s.delete(k)) };
   })();
 
-  let st = null, world = null, running = false, pauseReq = false, autoRetries = 0, lastSave = 0, nodes = [], lastPercept = '';
+  let st = null, world = null, running = false, pauseReq = false, editingCharacter = false, autoRetries = 0, lastSave = 0, nodes = [], lastPercept = '';
   const percepts = new Map();
 
   function readCfg() {
@@ -189,7 +189,7 @@
     if (!lastPercept) return;
     const facts = ['时间', '眼前', '记得的地点'].filter(k => sec[k]).map(k => `【${k}】${sec[k]}`).join('\n').slice(0, 1500);
     const res = await G.WeatherMonitor.request(config, () => call([{ role: 'system', content: '你是荒岛 Olorua 的“岛屿”。下面是规则算出的岛上此刻的环境描述。用两三句平实的中文描述最近岛上的变化（天色、天气、潮水、植物和水源等），只能依据给出的描述，不要编造数字或描述里没有的东西，也不要替求生者做决定。只输出这两三句话。' }, { role: 'user', content: facts }], { maxTokens: 300, json: false }));
-    meter(res);
+    meter(res, config && config.model);
     if (res.reasoning) addThink('island', res.reasoning);
     const text = P.stripThinking(res.text).trim().slice(0, 300);
     if (text) { addTalk({ from: 'island', to: '', text }); push('island', '〔岛上〕' + text); }
@@ -204,7 +204,7 @@
     if (last && last.life === st.life && Math.abs(h - last.h) < 1e-6 && last.alive === b.alive) return;
     st.curve.push({ life: st.life, h, thirst: G.SimBody.thirst(b), hunger: G.SimBody.hunger(b), cap: Math.round(100 * G.SimBody.capacity(b)), alive: b.alive });
     if (st.curve.length > 10000) st.curve.splice(0, st.curve.length - 10000);
-    drawCurve();
+    scheduleCurveDraw();
   }
   const SERIES = [['thirst', '口渴', '--c-thirst', '#338ced'], ['hunger', '饥饿', '--c-hunger', '#e76624'], ['cap', '行动能力', '--c-cap', '#00a888']];
   let curvePts = [], curveRaf = 0;
@@ -325,7 +325,7 @@
     if (!lines.length) return '';
     const tidy = x => x.replace(/([^。！？])$/, '$1。');
     const sky = tidy(lines[0]);
-    const useful = lines.slice(1).filter(x => /椰|枯枝|倒木|纤维|鱼|贝|蟹|岩池|积水|石块|淡水/.test(x) && !/不能分辨|没有配置|不能凭|暂未看到|只有零散/.test(x)).slice(0, 2).map(tidy);
+    const useful = lines.slice(1).filter(x => /椰|枯枝|倒木|枯木|纤维|露兜|块茎|野果|热带果|藤蔓|树胶|树脂|海草|大贝壳|黏土|鱼|贝|蟹|蜗牛|白蚁|幼虫|石龙子|鸟蛋|山羊|咩|岩池|积水|集雨|渗水|石块|淡水|火堆|火塘|棚|陷阱|鱼笼/.test(x) && !/不能分辨|没有配置|不能凭|暂未看到|只有零散/.test(x)).slice(0, 2).map(tidy);
     return [sky, ...useful].join('');
   }
   const placeName = p => String(p || '').replace(/^地点\d+：/, '').replace(/（[^）]*）/g, '');
@@ -584,6 +584,7 @@
   $('characterAccept').onclick = async () => {
     if (running || world || !st?.characterAudit || st.characterAudit.result.decision !== 'approved') return;
     if (st.characterAudit.request !== st.cfg.persona) return;
+    editingCharacter = false;
     st.characterAudit.accepted = true;
     await persist(false);
     showCharacterReview();
@@ -591,18 +592,31 @@
   };
   $('characterEdit').onclick = async () => {
     if (running || world || !st || st.finished) return;
+    editingCharacter = true;
     $('stPersona').disabled = false;
     $('stPersona').focus();
-    setStatus('修改角色设定后点继续，AI 将重新审核。');
+    ui();
+    setStatus('修改角色设定后点“继续”，AI 将重新审核。');
   };
-  $('stPersona').addEventListener('change', async () => {
+  let personaSaveTimer = 0;
+  function onPersonaEdit(immediate) {
     if (!st || world || running || st.finished) return;
-    st.cfg.persona = $('stPersona').value.trim();
+    const next = $('stPersona').value.trim();
+    if (next === (st.cfg.persona || '')) {
+      if (immediate) persist(false);
+      return;
+    }
+    st.cfg.persona = next;
     st.characterAudit = null;
     st.role = st.roleFor = '';
     showCharacterReview();
-    await persist(false);
-  });
+    ui();
+    clearTimeout(personaSaveTimer);
+    if (immediate) persist(false);
+    else personaSaveTimer = setTimeout(() => persist(false), 300);
+  }
+  $('stPersona').addEventListener('input', () => onPersonaEdit(false));
+  $('stPersona').addEventListener('change', () => onPersonaEdit(true));
   async function prepare(call) {
     const persona = st.cfg.persona || '';
     {
@@ -673,6 +687,7 @@
   function startLife() {
     const cfg = st.cfg, seed = L.seedFor(cfg, st.life);
     if (!st.characterAudit?.accepted || st.characterAudit.version!==2 || st.characterAudit.request!==cfg.persona || st.characterAudit.result.decision!=='approved') throw Error('请先完成角色审核并确认采用');
+    editingCharacter = false;
     st.map = null;
     const solo = cfg.scenario === 'last-human-v1';
     world = L.newWorld({ arm: solo ? 'control' : 'reflect', life: st.life, seed }, cfg, st.lib);
@@ -768,6 +783,7 @@
   function paintLiveTok(stateText) {
     const el = $('stLiveTokenBar'); if (!el) return;
     if (stateText) { el.textContent = stateText; return; }
+    if (!liveTok.calls) { el.textContent = '待机 · 输入 0 / 输出 0 tokens'; return; }
     el.textContent = `最近完成（第 ${liveTok.calls} 次）· 本次 输入 ${liveTok.lastP.toLocaleString()} / 输出 ${liveTok.lastC.toLocaleString()} tok · 本页累计 输入 ${liveTok.prompt.toLocaleString()} / 输出 ${liveTok.completion.toLocaleString()} tok`;
   }
   function startLiveTimer(label) {
@@ -782,20 +798,27 @@
     liveTok.timer = setInterval(tick, 1000);
   }
   function stopLiveTimer() { if (liveTok.timer) { clearInterval(liveTok.timer); liveTok.timer = null; } }
-  function meter(r) {
+  function meter(r, modelName) {
     if (!r) return;
     const u = r.usage || {};
     const p = Number(u.prompt_tokens) || 0, c = Number(u.completion_tokens) || 0;
-    liveTok.calls += 1; liveTok.lastP = p; liveTok.lastC = c; liveTok.prompt += p; liveTok.completion += c;
+    const n = Number.isFinite(Number(u.calls)) && Number(u.calls) > 0 ? Number(u.calls) : (r.retried ? 2 : 1);
+    liveTok.calls += n; liveTok.lastP = p; liveTok.lastC = c; liveTok.prompt += p; liveTok.completion += c;
     stopLiveTimer();
     paintLiveTok();
-    if (G.CostMeter) G.CostMeter.addUsage(r.usage ? { ...r.usage, calls: 1 } : null, { local: !!r.local });
+    const mdl = modelName || r.model || ($('modelName') && $('modelName').value.trim()) || '';
+    if (G.CostMeter) G.CostMeter.addUsage(r.usage ? { ...r.usage, calls: n } : null, { local: !!r.local, model: mdl });
   }
   const balance = () => G.KeyBalance?.refresh();
 
   /* ---------- 运行 ---------- */
   async function loop(isRetry = false) {
     if (running || !st || st.finished || st.phase === 'review') return;
+    if (!world && $('stPersona') && $('stPersona').value.trim() !== (st.cfg.persona || '')) {
+      st.cfg.persona = $('stPersona').value.trim();
+      st.characterAudit = null;
+      st.role = st.roleFor = '';
+    }
     const c = G.MultiUI && G.MultiUI.conn();
     if (!c) { setStatus(G.MultiUI && G.MultiUI.isLocal() ? '请先填模型名（如 qwen3-olorua）。' : '请先填好模型和 API Key。'); return; }
     if (c.local) c.maxTokens = 800;
@@ -807,6 +830,16 @@
     c.freeform = cm; c.improvise = cm; c.allowCreate = cm;
     c.onTalk = t => { addTalk(t); if (t.from === 'judge') addThink('judge', t.text); };   // 裁判不开思考时，框里放它的理由
     c.onThink = (role, text) => addThink(role, text);
+    c.onCall = (sv, u) => {
+      const n = Number.isFinite(Number(u && u.calls)) ? Math.max(0, Number(u.calls)) : 1;
+      if (n > 0) {
+        const p = Number(u && u.prompt_tokens) || 0, comp = Number(u && u.completion_tokens) || 0;
+        liveTok.calls += n; liveTok.lastP = p; liveTok.lastC = comp; liveTok.prompt += p; liveTok.completion += comp;
+      }
+      stopLiveTimer();
+      paintLiveTok();
+      if (G.CostMeter && u && n > 0) G.CostMeter.addUsage(u, { local: !!(u.local ?? c.local), model: c.model });
+    };
     const islandCall = islandOn ? P.makeCaller(ic ? ic : { ...c, thinking: c.thinking }) : null;
     const islandEvery = Math.max(1, +$('iEvery').value || 6);
     const llm = P.llmPolicy(c), call = P.makeCaller(c);
@@ -817,7 +850,7 @@
       percepts.set(s.decisions, p.text); lastPercept = p.text; st.lastPercept = String(p.text || '').slice(0, 1500);
       setStatus(`第 ${st.life} 条命 · ${timeLabel(world.island.hour)} · ${NAME}在想下一步……`);
       startLiveTimer(`${NAME}思考/调用中`);
-      try { return await llm(s, p, ctx); } finally { stopLiveTimer(); }
+      try { return await llm(s, p, ctx); } finally { if (liveTok.timer) { stopLiveTimer(); paintLiveTok(); } }
     };
     try {
       while (!st.finished && !pauseReq) {
@@ -964,17 +997,21 @@
   function ui() {
     showCharacterReview();
     const has = !!st, done = has && st.finished;
+    const auditPending = has && !done && !world && (!st.characterAudit || !st.characterAudit.accepted);
+    const awaitingAccept = auditPending && st.characterAudit && st.characterAudit.result.decision === 'approved' && !editingCharacter;
+    const allowPersonaEdit = !running && (!has || done || (!world && (editingCharacter || !st.characterAudit || st.characterAudit.result.decision !== 'approved')));
     $('stStart').disabled = running;
     $('stPause').disabled = !running || pauseReq; $('stPause').textContent = pauseReq && running ? '正在停下…' : '暂停';
-    $('stResume').disabled = running || !has || done || st.phase === 'review';
+    $('stResume').disabled = running || !has || done || st.phase === 'review' || awaitingAccept;
     $('stExport').disabled = !has || !st.entries.length;
     if ($('stExportPdf')) $('stExportPdf').disabled = !has || !st.entries.length;
     $('stClear').disabled = running || (!has && !hasOutsideRunData());
     const lockOpts = running || (has && !done);
     const lockMode = lockOpts;
-    for (const id of ['stLives', 'stDays', 'stSeed', 'stVary', 'stPersona', 'stReview', 'creativeMode', 'thinking', 'iOn', 'iEvery', 'iSame', 'iThink', 'stAutoLoop']) {
+    for (const id of ['stLives', 'stDays', 'stSeed', 'stVary', 'stReview', 'creativeMode', 'thinking', 'iOn', 'iEvery', 'iSame', 'iThink', 'stAutoLoop']) {
       if ($(id)) $(id).disabled = lockOpts;
     }
+    if ($('stPersona')) $('stPersona').disabled = !allowPersonaEdit;
     if ($('stLogMode')) {
       $('stLogMode').disabled = lockMode;
       if (lockMode && st && st.cfg && st.cfg.logMode) $('stLogMode').value = st.cfg.logMode;
@@ -985,6 +1022,12 @@
     if ($('stLogModeHint')) $('stLogModeHint').textContent = lockMode ? `已锁定为「${st && st.cfg && st.cfg.logMode === 'prose' ? '小说日志模式' : '固定模板'}」（结束或清空前全部勾选项已锁定）。` : '运行前选定；当前故事开始后至结束前全部勾选项均锁定。';
     paintRead();
     if (!running && has && st.phase === 'review') { setStatus(`第 ${st.life} 条命的反思写好了：在生存日志里改好后点“加入下一轮记忆”或“不加入”，下一条命就会开始。`); return; }
+    if (!running && auditPending) {
+      if (!st.characterAudit) setStatus('已修改角色设定，点“继续”由 AI 重新审核。');
+      else if (st.characterAudit.result.decision === 'approved') setStatus(editingCharacter ? '可修改角色设定后点“继续”重新审核，或直接点“确认采用并继续”。' : '审核完成，请查看上方实际影响并点“确认采用并继续”（或点“修改设定”重审）。');
+      else setStatus('设定需要修改，请查看上方审核原因，修改角色设定后点“继续”重新审核。');
+      return;
+    }
     if (!running) setStatus(!has ? '准备好了。' : done ? `全部 ${st.cfg.lives} 条命已结束。可以导出全文。` : `已暂停：第 ${st.cfg.autoLoop ? st.life + ' 条命（全自动连跑）' : st.life + '/' + st.cfg.lives + ' 条命'}${world ? ' · ' + timeLabel(world.island.hour) : ''}。点“继续”接着看。`);
   }
   function exportPdf() {
@@ -1045,7 +1088,7 @@
       const ic = agentConn('i');
       if ($('iOn').checked && ic === undefined) { $('islandSettings').open = true; setStatus('岛屿的连接没填好（或勾选“和求生者用同一个连接”，或关掉岛屿 AI）。'); return; }
       if (st && !st.finished && st.entries.length && !confirm('当前故事还没结束。重新开始会清掉它（已导出的文件不受影响）。继续？')) return;
-      $('stStart').disabled = true; autoRetries = 0;
+      $('stStart').disabled = true; autoRetries = 0; editingCharacter = false;
       st = newState(readCfg()); world = null; percepts.clear(); lastPercept = '';
       showMap(null);
       await db.del('world').catch(e => setStatus('提示：清理旧世界存档失败：' + (e.message || e)));
@@ -1059,7 +1102,8 @@
       if (running) return;
       if (!confirm('清空第 1、2 部分之外的所有内容？\n（将清空对话与思考、生存日志与曲线、规则栏与下一轮记忆、监管裁判与资源记录；保留模型连接与实验设置。请先导出需要的文字。）')) return;
       $('stClear').disabled = true;
-      st = null; world = null; percepts.clear(); lastPercept = '';
+      st = null; world = null; editingCharacter = false; percepts.clear(); lastPercept = '';
+      Object.assign(liveTok, { prompt: 0, completion: 0, calls: 0, lastP: 0, lastC: 0 }); stopLiveTimer(); paintLiveTok('待机 · 输入 0 / 输出 0 tokens');
       saveWarned = false; saveWarnMsg = '';
       showMap(null);
       await db.del('state').catch(e => setStatus('提示：清理状态存档失败：' + (e.message || e)));

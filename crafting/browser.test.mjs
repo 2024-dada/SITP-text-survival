@@ -30,7 +30,7 @@ const scienceMarker = 'SCIENCE_PRIVATE_MARKER_42';
 const profile = await mkdtemp(join(tmpdir(), 'olorua-lab-cdp-'));
 console.log('浏览器临时数据及下载目录：' + profile);
 const browser = spawn(edgePath, [
-  '--headless=new', '--remote-debugging-port=0', '--user-data-dir=' + profile,
+  '--headless=new', '--disable-gpu', '--no-sandbox', '--remote-debugging-port=0', '--user-data-dir=' + profile,
   '--no-first-run', '--no-default-browser-check', '--disable-background-networking',
   '--disable-component-update', '--disable-sync', '--disable-extensions', 'about:blank'
 ], { stdio: ['ignore', 'ignore', 'pipe'] });

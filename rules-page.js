@@ -20,7 +20,7 @@
       ['喝水', '<code>drink</code>', '15 分钟', `站在岩池或集雨器旁，一次最多喝 ${v(A.drink_L_per_15min)} L`],
       ['吃东西', '<code>eat</code>', '每份 5–15 分钟', `开椰果会同时喝到椰子水；手边没石块时开椰成功率只有 ${v(A.open_coconut_no_stone_success) * 100}%`],
       ['搭集雨器', '<code>build_collector</code>', `${v(A.collector_hours)} 小时`, `在合适的位置（避开潮间与过陡地形），用枯木 ${v(A.collector_wood_kg)} kg + 纤维 ${v(A.collector_fiber_kg)} kg；全岛只能有一个，所有人都能用`],
-      ['自由行动（勾选后可用）', '<code>improvise</code>', '按效果基表计算', '一句话尝试清单外做法（制作工具/容器/穿戴物、搭棚、烤熟/晒干、设陷阱、宰被卡山羊等）；由 AI 裁判挑效果基并按 HARD 硬上限截断结算（当前 sim-rules-2.6.0 / referee-v3）'],
+      ['自由行动（勾选后可用）', '<code>improvise</code>', '按效果基表计算', `一句话尝试清单外做法（制作工具/容器/穿戴物、搭棚、烤熟/晒干、设陷阱、宰被卡山羊等）；由 AI 裁判挑效果基并按 HARD 硬上限截断结算（当前 ${R.version} / referee-v3）`],
       ['蒸馏海水', '<code>distill</code>', `${v(A.distill_hours)} 小时（生火失败 30 分钟）`, `离岸 ${v(A.distill_shore_m)} 米内；身上要有干枯木 ${v(A.distill_wood_kg)} kg（湿润度 ≤ ${v(A.wood_wet_burn_max)}，湿柴点不着）、纤维 ${v(A.distill_fiber_kg)} kg、一块石块。热石法：烧石块丢进海水里煮，用纤维团收水汽拧出淡水，每次约 ${v(A.distill_yield_L)} L（±30%）当场喝掉。生火成功率：干燥 ${v(A.distill_fire_success) * 100}%，下雨 ${v(A.distill_fire_success_rain) * 100}%。产水量和成功率都是模拟设定，没有实测`],
       ['休息 / 睡觉', '<code>rest</code> / <code>sleep</code>', `0.25–${v(A.max_rest_hours)} 小时`, '休息恢复疲劳；睡觉才能消掉困意'],
       ['说话', '<code>say</code>', '15 分钟', `白天 ${v(A.hear_day_m)} 米内、下雨 ${v(A.hear_rain_m)} 米内的人能听到`],
@@ -34,6 +34,7 @@
       <h3>水从哪来</h3>${table(['来源', '能得到多少', '说明'], [
         ['嫩椰果', `每个平均 ${E.coconut_young.water_L} L 椰子水，每个果各不相同（约 ±${Math.round(R.VARY.coconut_water.value * 100)}%）`, '水多肉少，解渴靠它。椰果是岛上最稳的水源'],
         ['老椰果', `每个平均 ${E.coconut.water_L} L 椰子水，每个果各不相同（约 ±${Math.round(R.VARY.coconut_water.value * 100)}%）`, '水少肉多，充饥靠它'],
+        ['野生热带果', `每个含水分 ${E.wild_fruit.water_L} L（模拟设定）`, '树林白天可采，兼顾补水与充饥'],
         ['岩池', `最多存 ${W1.capacity_L ?? '?'} L，开局 ${W1.initial_L ?? '?'} L`, `只靠下雨补水：每下 1 mm 雨进 ${W1.rain_L_per_mm ?? '?'} L；不下雨按气温慢慢蒸发（约 ${W1.loss_base_L_per_day ?? '?'} L/天）。水量很小`],
         ['集雨器（要自己搭）', `最多存 ${W2.capacity_L ?? '?'} L`, `每下 1 mm 雨进 ${W2.rain_L_per_mm ?? '?'} L，蒸发约 ${W2.loss_base_L_per_day ?? '?'} L/天。不下雨就是空的`],
         ['鱼、贝、蟹', '几乎不解渴', '能充饥，别指望它解渴']
@@ -60,7 +61,10 @@
       ['陆蟹（1 只）', `肉 ${E.land_crab.meat_kg} kg`, `≈ ${Math.round(E.land_crab.meat_kg * kcal(E.land_crab.kcal_key))} kcal（USDA/FAO 蟹肉参考，本岛蟹种待查）`],
       ['白蚁（0.05 kg）', `蚁体 ${E.termite.meat_kg} kg`, `≈ ${Math.round(E.termite.meat_kg * kcal(E.termite.kcal_key))} kcal（FAO/文献范围，本岛品级待查，模拟设定）`],
       ['石龙子（1 只）', `肉 ${E.lizard.meat_kg} kg`, `≈ ${Math.round(E.lizard.meat_kg * kcal(E.lizard.kcal_key))} kcal（权威成分表无条目，待查，模拟设定占位）`],
-      ['鸟蛋（1 个）', `蛋液 ${E.bird_egg.meat_kg} kg`, `≈ ${Math.round(E.bird_egg.meat_kg * kcal(E.bird_egg.kcal_key))} kcal（USDA FDC 171287 鸡蛋参考，野鸟蛋待查）`]
+      ['鸟蛋（1 个）', `蛋液 ${E.bird_egg.meat_kg} kg`, `≈ ${Math.round(E.bird_egg.meat_kg * kcal(E.bird_egg.kcal_key))} kcal（USDA FDC 171287 鸡蛋参考，野鸟蛋待查）`],
+      ['野生块茎（0.3 kg）', `去皮块茎 ${E.wild_tuber.meat_kg} kg`, `≈ ${Math.round(E.wild_tuber.meat_kg * kcal(E.wild_tuber.kcal_key))} kcal（USDA 薯芋类参考，本岛品种待查，模拟设定）`],
+      ['野生热带果（1 个）', `果肉 ${E.wild_fruit.meat_kg} kg + 水分 ${E.wild_fruit.water_L} L`, `≈ ${Math.round(E.wild_fruit.meat_kg * kcal(E.wild_fruit.kcal_key))} kcal（USDA 热带水果参考，模拟设定）`],
+      ['沿岸海草（0.3 kg）', `鲜海草 ${E.seaweed.meat_kg} kg`, `≈ ${Math.round(E.seaweed.meat_kg * kcal(E.seaweed.kcal_key))} kcal（USDA 海藻类参考，模拟设定）`]
     ]) + `<p class="hint">一个人一天大约要消耗 2000–3000 kcal（看干多少活）。每个地点嫩椰占 ${A.coconut_young_frac.value.map(x => x * 100 + '%').join('–')}，按种子随机。每份可食净重、采集概率和库存数量全部是模拟设定。</p>
       <h3>采集成功率</h3>` + table(['东西', '一次得到', '每人每天最多', '成功率', '花多久', '要求'], Object.values(H).map(h => [h.label, h.yield, h.dayCap ?? '不限', Math.round(h.success * 100) + '%', h.minutes + ' 分钟', reqOf(h)])) +
       `<p class="hint">成功率还要乘上“行动能力”（缺水、累、受伤时会打折）。山羊、陆鸟在固定动作下抓不了；成年山羊极偶尔会被树根藤蔓卡住（模拟设定），自由行动走近 10 米内可宰杀得肉、内脏、皮、骨。所有干木头和木制工具都能当柴烧，湿柴点不着火。这些成功率和数量均为模拟设定，没有本岛实测依据。</p>`;

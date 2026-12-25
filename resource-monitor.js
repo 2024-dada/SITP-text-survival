@@ -228,7 +228,7 @@
     '1) 详细核对并记录求生者每一种资源、工具、容器、穿戴物、食物和设施的当前位置（如：随身/背包、手里使用、原地/营地/设施坐标）；',
     '2) 严格监管每一步前后变化，捕捉：资源瞬间转移（例如人在A处却拿了B处原地设施里的东西）、无中生有（没采集/没制作却凭空多出物品或水）、凭空消失（未消耗未损坏却少东西）、账实不符（消耗/产出账与前后快照对不上），以及其他不现实的物理/逻辑情况（不限于资源）；',
     '3) 对“当前实时资源细则”进行动态分类：由你创建简洁的大类编号和名称（如 C1 基础资源、C2 食物与水源、C3 合成工具、C4 容器与穿戴、C5 营地与设施 等，可按实际出现的东西增设），把每个细则按其“键”归入对应大类，并给出清晰“说明”；难以描述或非常规自制物品请用较充足的字数（80–250 字）讲清它是什么、当前状态与用途。',
-    '说明：自动先捡（脚边有缺料时引擎自动插入徒手采集并入账）、跳过已有工具、劈老椰自然得两半碗+椰肉+椰子水、火堆每小时自然烧柴约 1kg（熄灭记录在岛屿事件不在单步状态变化里）、距离自建集雨设施 10 米内即可取水、固定“集雨器”(W02)与“岩池”(W01)不列在自定义设施表里（不要误当成椰壳集雨阵），都属正常设计，不要误报。',
+    '说明：自动先捡（脚边有缺料时引擎自动插入补采并入账）、跳过已有工具与未要求新做的已有容器、天然藤蔓（vine）在缺少纤维绳时按规则等量替代消耗（随身扣天然藤蔓不扣纤维绳属正常替代，非账实不符）、劈老椰自然得两半碗+椰肉+椰子水、吃野生热带果自然补充果肉热量与水分、U35 从可拆集雨设施（如单碗接雨器、椰壳集雨阵）拆回椰壳碗并降容或移除设施（非凭空多碗或设施消失）、U36 随身水转入集雨设施、W11 清晨吸露水挤进集雨设施、U02 从鱼笼/套子/蜗牛盖板陷阱取出累积猎物并清零存量、火堆每小时自然烧柴约 1kg（熄灭记录在岛屿事件不在单步状态变化里）、距离自建集雨设施 10 米内即可取水、固定“集雨器”(W02)与“岩池”(W01)不列在自定义设施表里（不要误当成椰壳集雨阵），都属正常设计，不要误报。',
     '判定只有三种：“合理”、“可疑”、“错误”。信息不够时不要判“错误”。',
     '只输出一个 JSON：{"判定":"合理或可疑或错误","位置摘要":"一句话列出关键物品/工具/设施现在各自在哪里","问题":"有问题时一句话说清哪一项异常，合理时留空","建议":"修复或核查建议，合理时留空","分类":[{"编号":"C1","名称":"基础资源","细则":[{"键":"inv:wood","名称":"枯木","说明":"..."}]}]}'
   ].join('\n');
@@ -364,9 +364,10 @@
         const myGen = gen;
         const r = queue.shift(); r.status = 'checking'; paint();
         try {
-          const res = await caller(2200)([{ role: 'system', content: SYS }, { role: 'user', content: caseText(r) }], { maxTokens: 2200 });
+          const callFn = caller(2200);
+          const res = await callFn([{ role: 'system', content: SYS }, { role: 'user', content: caseText(r) }], { maxTokens: 2200 });
           if (myGen !== gen) continue;
-          calls++; if (res.usage) tokens += (res.usage.prompt_tokens || 0) + (res.usage.completion_tokens || 0);
+          calls++; if (res.usage) { tokens += (res.usage.prompt_tokens || 0) + (res.usage.completion_tokens || 0); if (!callFn.local && G.Qwen4Meter) try { G.Qwen4Meter.record(res.usage, { model: cfg.model, local: false }); } catch { } }
           const parsed = parse(P().stripThinking(res.text));
           Object.assign(r, { status: parsed.status, loc: parsed.loc, problem: parsed.problem, advice: parsed.advice });
           if (parsed.categories) mergeCategories(parsed.categories);
@@ -394,9 +395,10 @@
         '【当前实时资源细则（键｜名称｜数量｜位置｜补充）】',
         ...live.map(x => `- ${x.key} | ${x.name} | ${x.qty} | ${x.loc}${x.extra ? ' | ' + x.extra : ''}${x.hint ? ' | ' + x.hint : ''}`)
       ].join('\n');
-      const res = await caller(3200)([{ role: 'system', content: SYS_CAT }, { role: 'user', content: prompt }], { maxTokens: 3200 });
+      const callFn = caller(3200);
+      const res = await callFn([{ role: 'system', content: SYS_CAT }, { role: 'user', content: prompt }], { maxTokens: 3200 });
       if (myGen !== gen) return;
-      calls++; if (res.usage) tokens += (res.usage.prompt_tokens || 0) + (res.usage.completion_tokens || 0);
+      calls++; if (res.usage) { tokens += (res.usage.prompt_tokens || 0) + (res.usage.completion_tokens || 0); if (!callFn.local && G.Qwen4Meter) try { G.Qwen4Meter.record(res.usage, { model: cfg.model, local: false }); } catch { } }
       const j = parseJson(P().stripThinking(res.text));
       const cats = j && (j.分类 || j.categories);
       if (Array.isArray(cats)) {

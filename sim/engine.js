@@ -242,7 +242,7 @@
     return { n: ds.length, net, what: Object.entries(cnt).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k}${v}次`).join('、') };
   }
   /* ---------- 2.4.0：猎奇小食物的采集条件、被卡住的山羊、柴的干湿 ---------- */
-  const HARD_TOOLS = ['石刀', '石锤', '手斧', '骨刀', '挖掘棒', '撬棍'];
+  const HARD_TOOLS = ['石刀', '石锤', '手斧', '骨刀', '挖掘棒', '尖头挖掘棒', '撬棍', '木铲', '石铲', '石凿', '贝壳斧'];
   function hasHardTool(s) { return (s.inventory.stone || 0) > 1e-9 || HARD_TOOLS.some(k => ((s.crafted || {})[k] || 0) > 0); }
   function siteWet(world, id) { const x = world.island.sites.find(y => y.id === id); return x && Number.isFinite(x.wet) ? x.wet : 0; }
   /* 返回不能采的原因（null=可以）。site 为选中的地点 id；opts.tooled=自由行动的基里已经带了工具。
@@ -252,8 +252,11 @@
     if (rule.when === 'wet_or_night' && w.daylight && !(w.rain > 0) && siteWet(world, site) < 0.5) return { code: 'condition', key: 'weather', text: `白天太干，${rule.label}都缩在落叶和石缝底下找不到；下过雨或天黑以后再来` };
     if (rule.when === 'night' && w.daylight) return { code: 'condition', key: 'night', text: `${rule.label}白天躲在洞里，天黑以后才出来` };
     if (rule.when === 'sun' && (!w.daylight || w.rain > 0)) return { code: 'condition', key: 'sun', text: `${rule.label}只在白天出太阳时出来晒，现在看不到` };
-    if (rule.when === 'day' && !w.daylight) return { code: 'condition', key: 'night', text: '天黑了，看不清高处的鸟窝' };
-    if (rule.tool && !(opts && opts.tooled) && !hasHardTool(s)) return { code: 'tool', key: 'hard_tool', text: `徒手弄不开，要有石块或硬工具（石刀、挖掘棒等）才能${rid === 'R12' ? '砸开朽木掏虫' : '挖开蚁巢'}` };
+    if (rule.when === 'day' && !w.daylight) return { code: 'condition', key: 'night', text: rid === 'R16' ? '天黑了，看不清高处的鸟窝' : `天黑了，看不清${rule.label}` };
+    if (rule.tool && !(opts && opts.tooled) && !hasHardTool(s)) {
+      const actDesc = rid === 'R12' ? '砸开朽木掏虫' : rid === 'R14' ? '挖开蚁巢' : rid === 'R21' ? '刮取树胶树脂' : '挖掘' + rule.label;
+      return { code: 'tool', key: 'hard_tool', text: `徒手弄不开，要有石块或硬工具（石刀、挖掘棒等）才能${actDesc}` };
+    }
     if (rule.cost) for (const [cr, kg] of Object.entries(rule.cost)) {
       const x = siteAt(world.island, site), pool = x && x.pools.find(a => a.resource === cr);
       if (!pool || pool.amount < kg - 1e-9) return { code: 'resource', key: 'depleted', text: '这一片的朽木已经被砸光了' };
@@ -560,7 +563,7 @@
       }
       case 'forage': {
         const rid = RES_NAMES[String(action.target || '').trim()] || (R.HARVEST[action.target] ? action.target : null);
-        if (!rid || !R.HARVEST[rid]) return fail('采集', `“${action.target}”不是能采集的东西（能采的是椰果、枯木、纤维、石块、空壳碎屑、礁岸的鱼贝蟹，还有蜗牛、甲虫幼虫、陆蟹、白蚁、石龙子、鸟蛋，一次说一样）`, STEP, R.MET.rest.value, { code: 'invalid', key: 'target' });
+        if (!rid || !R.HARVEST[rid]) return fail('采集', `“${action.target}”不是能采集的东西（能采的是椰果、枯木、纤维、石块、空壳碎屑、礁岸的鱼贝蟹、露兜树叶、野生块茎、野生热带果、天然藤蔓、树胶树脂、沿岸海草、完整大贝壳、黏土，还有蜗牛、甲虫幼虫、陆蟹、白蚁、石龙子、鸟蛋，一次说一样）`, STEP, R.MET.rest.value, { code: 'invalid', key: 'target' });
         const rule = R.HARVEST[rid];
         const sites = sources(world, s, rid);
         if (!sites.length) return fail('采集' + rule.label, '脚边没找到可采的' + rule.label + '，远处需要先走近查看', STEP, R.MET.rest.value, { code: 'resource', key: 'not_here' });
@@ -613,8 +616,8 @@
         const src = String(action.source || '').trim();
         const near = id => { const x = siteById.get(id); return dist([x.east_m, x.north_m], s.pos) <= (x.radius_m || 24) + 5; };
         const catchList = (world.structures || []).filter(x => x.effect === 'catch' && x.pos && dist(x.pos, s.pos) <= 10);
-        const matchCatch = (src && catchList.find(x => x.name && (src.includes(x.name) || x.name.includes(src) || (/集雨|坑|阵|槽|滤水|单碗/.test(src) && !/集雨器/.test(src)))))
-          || (/集雨坑|集雨阵|集雨槽|滤水架|单碗接雨器/.test(src) ? catchList[0] : null)
+        const matchCatch = (src && catchList.find(x => x.name && (src.includes(x.name) || x.name.includes(src) || (/集雨|接雨|坑|阵|槽|滤水|单碗|储水排/.test(src) && !/^集雨器$/.test(src)))))
+          || (/集雨坑|集雨阵|集雨槽|滤水架|单碗接雨器|储水排|木槽/.test(src) ? catchList[0] : null)
           || null;
         let key = null, stCatch = null;
         if (/岩池|水池|积水|W01/.test(src)) key = 'W01';
@@ -779,12 +782,17 @@
           SR.produce(rec, item, it.name, pick.qty, it.unit, '脚边先捡起');
           SR.state(rec, 'pool', '资源点存量', pick.rid, R.HARVEST[pick.rid].label + '存量', pool.amount, pool.amount - pick.qty, it.unit, '先捡起再吃');
         }
+        const water = rule.water_L ? +(units * rule.water_L).toFixed(3) : 0;
         SR.consume(rec, item, R.ITEMS[item].name, units * rule.per, R.ITEMS[item].unit);
+        if (water > 0) {
+          SR.produce(rec, 'water', '食物水分', water, 'L');
+          SR.state(rec, 'body', '身体', 'drink_L', '喝到水', null, null, 'L', null, water);
+        }
         SR.produce(rec, 'kcal', '热量', kcal, 'kcal');
         SR.state(rec, 'body', '身体', 'eat_kcal', '摄入热量', null, null, 'kcal', null, kcal);
-        SR.ev(rec, 'eat_item', { pick: !!pick, qty: units * rule.per, unit: R.ITEMS[item].unit, name: R.ITEMS[item].name });
+        SR.ev(rec, 'eat_item', { pick: !!pick, qty: units * rule.per, unit: R.ITEMS[item].unit, name: R.ITEMS[item].name, ...(water > 0 ? { water } : {}) });
         SR.finalize(rec);
-        return { ok: true, verb: '吃' + R.ITEMS[item].name, hours: pickHours + eatHours, met, mode: 'active', ...(pick ? { harvest: pick } : {}), eat: { item, used: units * rule.per, kcal, water: 0 }, record: rec, text: rec.text };
+        return { ok: true, verb: '吃' + R.ITEMS[item].name, hours: pickHours + eatHours, met, mode: 'active', ...(pick ? { harvest: pick } : {}), eat: { item, used: units * rule.per, kcal, water }, record: rec, text: rec.text };
       }
       case 'build_collector': {
         if (!suitable(world,s.pos)) return fail('搭集雨器', '这里太靠近岸线或坡度过大，换块平缓地面', STEP, R.MET.rest.value, { code: 'condition', key: 'terrain' });

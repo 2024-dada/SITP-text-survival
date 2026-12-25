@@ -26,7 +26,7 @@ await new Promise(r => server.listen(0, '127.0.0.1', r));
 const origin = 'http://127.0.0.1:' + server.address().port;
 
 const profile = await mkdtemp(join(tmpdir(), 'olorua-dedup-cdp-'));
-const browser = spawn(browserPath, ['--headless=new', '--remote-debugging-port=0', '--user-data-dir=' + profile, '--no-first-run', '--no-default-browser-check', '--disable-background-networking', '--disable-component-update', '--disable-sync', '--disable-extensions', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+const browser = spawn(browserPath, ['--headless=new', '--disable-gpu', '--no-sandbox', '--remote-debugging-port=0', '--user-data-dir=' + profile, '--no-first-run', '--no-default-browser-check', '--disable-background-networking', '--disable-component-update', '--disable-sync', '--disable-extensions', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
 let stderr = '';
 browser.stderr.on('data', c => { stderr += c.toString(); });
 browser.on('error', e => { console.error('无法启动浏览器：' + e.message); process.exit(2); });

@@ -14,8 +14,8 @@
   const GAP_KEY = 'olorua.crafting.dedup.gaps.v1';
   const OPS = ['make', 'build', 'use', 'gather', 'water', 'scout', 'hunt', 'eat'];
   const PREFIX = { make: 'M', build: 'S', use: 'U', gather: 'G', water: 'W', scout: 'X', hunt: 'H', eat: 'E' };
-  const NEEDS = ['fire', 'sun', 'dry', 'daylight', 'shore', 'woods', 'camp', 'rack:dry', 'rack:smoke', 'hearth', 'rain', 'dawn', 'night_ok'];
-  const USE_KINDS = ['fuel', 'collect', 'fill', 'drink_carried', 'drink_catch', 'dry_clothes', 'soak', 'rain_fill', 'dry_wood'];
+  const NEEDS = ['fire', 'sun', 'dry', 'daylight', 'shore', 'woods', 'camp', 'shelter', 'rack:dry', 'rack:smoke', 'hearth', 'rain', 'dawn', 'night_ok'];
+  const USE_KINDS = ['fuel', 'collect', 'fill', 'drink_carried', 'drink_catch', 'dry_clothes', 'soak', 'rain_fill', 'dry_wood', 'dismantle', 'pour_catch', 'dew_catch'];
   const STRUCT_FIELDS = { effect: ['fire', 'hearth', 'trap', 'rack', 'catch'], rack: ['dry', 'smoke'] };
 
   let catalog = null, aliases = null, ranges = null, gaps = null, validator = null, deduper = null;
@@ -27,10 +27,10 @@
   async function loadData() {
     try {
       const [c, a, r, g] = await Promise.all([
-        fetch('shared/catalog.json?v=20261222e').then(x => x.json()),
-        fetch('shared/aliases.json?v=20261222e').then(x => x.json()),
-        fetch('shared/ranges.json?v=20261222e').then(x => x.json()),
-        fetch('shared/gaps.json?v=20261222e').then(x => x.json())
+        fetch('shared/catalog.json?v=20261226', { cache: 'no-cache' }).then(x => x.json()),
+        fetch('shared/aliases.json?v=20261226', { cache: 'no-cache' }).then(x => x.json()),
+        fetch('shared/ranges.json?v=20261226', { cache: 'no-cache' }).then(x => x.json()),
+        fetch('shared/gaps.json?v=20261226', { cache: 'no-cache' }).then(x => x.json())
       ]);
       catalog = c; aliases = a; ranges = r; gaps = g;
       validator = window.CandidateValidator || null;
@@ -199,7 +199,7 @@
       lines.push('// ITEMS（加进 sim/effects.js 的 ITEMS）：', items.join(',\n'));
     }
     if (Object.keys(structsObj).length) {
-      lines.push('// STRUCTS（加进 STRUCTS）：', Object.entries(structsObj).map(([k, v]) => '    ' + k + ': ' + JSON.stringify(v)).join(',\n'));
+      lines.push('// STRUCTS（加进 STRUCTS）：', Object.entries(structsObj).map(([k, v]) => '    ' + JSON.stringify(k) + ': ' + JSON.stringify(v)).join(',\n'));
     }
     const bparts = [
       "'" + b.id + "'", "'" + b.op + "'", "'" + String(b.name || '').replace(/'/g, "\\'") + "'",
@@ -264,7 +264,9 @@
     set('dedup-kcal', itemDef.kcal ?? obj.kcal ?? obj.热量 ?? '');
     set('dedup-kg', itemDef.kg ?? obj.kg ?? obj.质量 ?? '');
     set('dedup-use-kind', useKind);
-    set('dedup-struct', obj.struct || obj.设施 || '');
+    const rawStruct = obj.struct || obj.设施 || '';
+    const structName = (rawStruct && typeof rawStruct === 'object') ? (Object.keys(rawStruct)[0] || '') : rawStruct;
+    set('dedup-struct', structName);
     set('dedup-in', formatPairs(obj.in ?? obj.原料));
     set('dedup-out', formatPairs(obj.out ?? obj.产出));
     const t = obj.tools ?? obj.工具;

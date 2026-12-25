@@ -257,8 +257,10 @@
       return 'api' + i;
     }
     function startNew(preset) {
+      const wasEditing = !!editingName;
       editingName = ''; editingModel = '';
       nameEl.value = nextName();
+      if (wasEditing && keepEl) keepEl.checked = true;
       if (preset) {
         provSel.value = preset.provider || 'tongji';
         baseEl.value = preset.base || PROV.tongji[0];

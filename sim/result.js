@@ -162,7 +162,7 @@
       }
       case 'drink': return `从${e.source}喝了约${Number(e.L).toFixed(2)}升水${e.note || ''}`;
       case 'eat_coconut': return `${e.pick ? '从脚边捡起椰果，' : ''}开了${[e.young ? `嫩椰${e.young}个` : '', e.old ? `老椰${e.old}个` : ''].filter(Boolean).join('、')}，喝到约${Number(e.water).toFixed(2)}升椰子水，吃了椰肉`;
-      case 'eat_item': return `${e.pick ? '先在附近采集，' : ''}吃了${e.qty}${e.unit}${e.name}（生食）`;
+      case 'eat_item': return `${e.pick ? '先在附近采集，' : ''}吃了${e.qty}${e.unit}${e.name}${e.water > 0 ? `，补充了约${Number(e.water).toFixed(2)}升水分` : '（生食）'}`;
       case 'eat_craft': return `吃了${n2(e.used)}${e.unit}${e.name}`;
       case 'collector': return '用枯木和纤维搭好了一个简易集雨器，完工后才开始接雨';
       case 'distill': return `在海边生火烧石块煮海水，用纤维团收水汽拧出约${Number(e.L).toFixed(2)}升淡水，当场喝了`;

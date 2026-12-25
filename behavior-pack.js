@@ -27,20 +27,71 @@
     const o = opts || {};
     const st = o.storyState || (G.StoryPage && G.StoryPage.state) || null;
     const cfg = (st && st.cfg) || {};
-    const seed = cfg.seed ?? null;
-    const run_id = seed != null ? 'seed-' + seed : (o.run_id || 'unknown');
-    let rules_tag = (st && st.entries && st.entries.map(e => (String(e && e.environment || '').match(/sim-rules-[\w.+-]+/) || [])[0]).find(Boolean))
+    const targetLife = Number.isInteger(o.life) && o.life > 0 ? o.life : null;
+    const rawEntries = st && Array.isArray(st.entries) ? st.entries : [];
+    const talk = st && Array.isArray(st.talk) ? st.talk : [];
+
+    // 为每条日志标出实际所属命号、该命种子与规则标签，确保全自动连跑（每条命换种子）单命导出时精准隔离
+    let curLife = 0, stepNo = 0, curSeed = cfg.seed ?? null;
+    let baseTag = (rawEntries.map(e => (String(e && e.environment || '').match(/sim-rules-[\w.+-]+/) || [])[0]).find(Boolean))
       || (G.SimRules && G.SimRules.version) || '';
     const createOn = cfg.creativeMode ?? cfg.allowCreate;
-    if (createOn && rules_tag && !/\+create-v1(?:\+|$)/.test(rules_tag)) rules_tag += '+create-v1';
+    if (createOn && baseTag && !/\+create-v1(?:\+|$)/.test(baseTag)) baseTag += '+create-v1';
+    let curTag = baseTag;
+    const lifeSeedMap = new Map();
+    const lifeTagMap = new Map();
+    const taggedEntries = rawEntries.map((e, i) => {
+      const ev = e || {};
+      if (ev.k === 'life') {
+        curLife++;
+        stepNo = 0;
+        const m = String(ev.environment || '').match(/种子\s*(-?\d+)/);
+        if (m) curSeed = Number(m[1]);
+        else if (G.SimLives && typeof G.SimLives.seedFor === 'function' && st && st.cfg) curSeed = G.SimLives.seedFor(st.cfg, curLife);
+        const tm = String(ev.environment || '').match(/sim-rules-[\w.+-]+/);
+        if (tm) {
+          curTag = tm[0];
+          if (createOn && !/\+create-v1(?:\+|$)/.test(curTag)) curTag += '+create-v1';
+        }
+        if (curSeed != null) lifeSeedMap.set(curLife, curSeed);
+        if (curTag) lifeTagMap.set(curLife, curTag);
+      }
+      const assignedLife = ev.life ?? (curLife || 1);
+      const isStep = ev.k === 'step' || ev.k === 'prose';
+      if (isStep) stepNo++;
+      let rTag = (String(ev.environment || '').match(/sim-rules-[\w.+-]+/) || [])[0] || curTag;
+      if (createOn && rTag && !/\+create-v1(?:\+|$)/.test(rTag)) rTag += '+create-v1';
+      const lSeed = lifeSeedMap.has(assignedLife) ? lifeSeedMap.get(assignedLife) : curSeed;
+      return {
+        idx: i + 1,
+        k: ev.k || 'step',
+        life: assignedLife,
+        _seed: lSeed,
+        run_id: lSeed != null ? 'seed-' + lSeed : (o.run_id || 'unknown'),
+        sid: ev.sid || '',
+        step: ev.step ?? (isStep ? stepNo : null),
+        rules_tag: rTag,
+        t: ev.t || '',
+        environment: ev.environment || ''
+      };
+    });
 
-    const entries = st && Array.isArray(st.entries) ? st.entries : [];
-    const talk = st && Array.isArray(st.talk) ? st.talk : [];
+    const filteredEntries = targetLife
+      ? taggedEntries.filter(e => e.life === targetLife || (e.k === 'setup' && e.life === 1)).map(({ _seed, ...rest }, idx) => ({ ...rest, idx: idx + 1 }))
+      : taggedEntries.map(({ _seed, ...rest }) => rest);
+
+    const seed = targetLife
+      ? (lifeSeedMap.get(targetLife) ?? ((G.SimLives && typeof G.SimLives.seedFor === 'function' && st && st.cfg) ? G.SimLives.seedFor(st.cfg, targetLife) : (cfg.seed ?? null)))
+      : (cfg.seed ?? null);
+    const run_id = seed != null ? 'seed-' + seed : (o.run_id || 'unknown');
+    const rules_tag = (targetLife && lifeTagMap.get(targetLife)) || curTag || baseTag;
+
     const seeds = new Set();
-    if (seed != null) seeds.add(seed);
-    for (const e of entries) {
-      const m = String((e && e.environment) || '').match(/种子\s*(-?\d+)/);
-      if (m) seeds.add(Number(m[1]));
+    if (targetLife) {
+      if (seed != null) seeds.add(seed);
+    } else {
+      if (seed != null) seeds.add(seed);
+      for (const sVal of lifeSeedMap.values()) if (sVal != null) seeds.add(sVal);
     }
 
     const safeGet = fn => { try { const v = typeof fn === 'function' ? fn() : []; return Array.isArray(v) ? v : []; } catch { return []; } };
@@ -53,14 +104,18 @@
     const matchSeed = r => st ? (seeds.size ? (r.seed != null && seeds.has(r.seed)) : false) : false;
     const jRecs = monRecs.filter(matchSeed);
     const rRecs = resRecs.filter(matchSeed);
+    const allResults = (st && Array.isArray(st.results)) ? st.results : [];
+    const results = targetLife ? allResults.filter(r => r && r.life === targetLife) : allResults;
 
     return {
       schema: 'olorua-behavior-pack-1',
       exported_at: new Date().toISOString(),
       exported_local: new Date().toLocaleString(),
       page: o.page || 'story',
+      ...(targetLife ? { life: targetLife } : {}),
       run_id,
       seed,
+      ...(seeds.size > 1 ? { seeds: [...seeds] } : {}),
       rules_tag,
       log_mode: cfg.logMode || 'template',
       scenario: cfg.scenario || '',
@@ -74,7 +129,7 @@
         '3) 输出按出现频次和影响排序的 Top 10 真缺口：原话摘要、步骤号、原因判断、建议去 Crafting 补哪种类型（make/build/use/gather/water/eat/hunt/scout）。'
       ].join('\n'),
       summary: {
-        story_entries: entries.length,
+        story_entries: filteredEntries.length,
         talk_messages: talk.length,
         judge_monitor: countBy(jRecs),
         resource_monitor: countBy(rRecs),
@@ -83,24 +138,8 @@
       story: {
         persona: cfg.persona || '',
         character_audit: st && st.characterAudit ? JSON.parse(JSON.stringify(st.characterAudit)) : null,
-        results: (st && Array.isArray(st.results)) ? st.results : [],
-        entries: (() => {
-          let lifeNo = 0, stepNo = 0, curSeed = seed, curTag = rules_tag;
-          return entries.map((e, i) => {
-            const ev = e || {};
-            if (ev.k === 'life') {
-              lifeNo++; stepNo = 0;
-              const m = String(ev.environment || '').match(/种子\s*(-?\d+)/);
-              if (m) curSeed = Number(m[1]);
-              const tm = String(ev.environment || '').match(/sim-rules-[\w.+-]+/);
-              if (tm) curTag = tm[0];
-            }
-            const isStep = ev.k === 'step' || ev.k === 'prose';
-            if (isStep) stepNo++;
-            const rTag = (String(ev.environment || '').match(/sim-rules-[\w.+-]+/) || [])[0] || curTag;
-            return { idx: i + 1, k: ev.k || 'step', life: ev.life ?? (lifeNo || 1), run_id: curSeed != null ? 'seed-' + curSeed : run_id, sid: ev.sid || '', step: ev.step ?? (isStep ? stepNo : null), rules_tag: rTag, t: ev.t || '', environment: ev.environment || '' };
-          });
-        })(),
+        results,
+        entries: filteredEntries,
         talk: talk.slice(-300)
       },
       judge_monitor: {

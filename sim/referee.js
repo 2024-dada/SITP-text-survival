@@ -66,7 +66,10 @@
     coconut: P(1.2, 'kg/个', '模拟设定', '整个椰果连壳带棕约 1–1.5 kg'),
     shellfish: P(0.05, 'kg/个', '模拟设定', '一个贝连壳'), crab: P(0.1, 'kg/个', '模拟设定', '一只小蟹'),
     snail: P(0.03, 'kg/个', '模拟设定', '一只蜗牛连壳'), grub: P(0.012, 'kg/条', '模拟设定', '一条甲虫幼虫'), land_crab: P(0.15, 'kg/只', '模拟设定', '一只陆蟹或寄居蟹连壳'),
-    termite: P(1, 'kg/kg', '定义', ''), lizard: P(0.02, 'kg/只', '模拟设定', '一只石龙子'), bird_egg: P(0.05, 'kg/个', '模拟设定', '一个鸟蛋连壳')
+    termite: P(1, 'kg/kg', '定义', ''), lizard: P(0.02, 'kg/只', '模拟设定', '一只石龙子'), bird_egg: P(0.05, 'kg/个', '模拟设定', '一个鸟蛋连壳'),
+    pandanus_leaf: P(0.08, 'kg/片', '模拟设定', '一片露兜树叶'), wild_tuber: P(1, 'kg/kg', '定义', ''), wild_fruit: P(0.4, 'kg/个', '模拟设定', '一个野生热带果'),
+    vine: P(0.25, 'kg/根', '模拟设定', '一根天然藤蔓'), resin: P(1, 'kg/kg', '定义', ''), seaweed: P(1, 'kg/kg', '定义', ''),
+    large_shell: P(0.3, 'kg/个', '模拟设定', '一个完整大贝壳'), clay: P(1, 'kg/kg', '定义', '')
   };
 
   const WHERE = { any: '哪里都行', shore: '海边（离岸线 25 米内）', woodland: '树林里', camp: '开阔空地（营地）' };
@@ -141,7 +144,7 @@
     const made = Object.keys(crafts || {});
     return [
       '你是荒岛生存模拟的“裁判”。只返回一个 JSON，不要其他文字。求生者用一句话说他想怎么做，你把这件事投影到下面的“效果基”上：按先后顺序把需要做的步骤列出来（吃喝、加工、生火、搭设施等都要列；缺的原料和已有工具由引擎自动处理，仅在明确说“先捡/采”时列 G21–G34）、每个做几份。程序会一个一个结算：每步单独掷骰，哪一步失败就停在那里；一次最多做 8 小时，剩下的下次接着做。每个基要什么、花多久、多难、得到什么都由表里的数字定，你不能改。',
-      '岛上有：枯木、草叶纤维、椰果、石块、空壳碎屑，礁岸的鱼、贝类、小型甲壳类，林子里的陆鸟，一处有山羊；还有不好找的小东西：落叶下的蜗牛（下过雨或夜里才出来）、朽木里的甲虫幼虫和白蚁（要石块或硬工具砸开）、岸边的陆蟹（夜里才出来）、晒太阳的石龙子（很难抓）、高处鸟窝里的鸟蛋（白天才找得到）。地形有沙岸、礁岸、灌丛、树林、开阔空地、一个岩池。树叶随处能摘。岛上没有金属、塑料、布、玻璃、现成容器、火柴、绳子。',
+      '岛上有：枯木、草叶纤维、椰果、石块、空壳碎屑、露兜树叶、天然藤蔓、野生块茎（要石块或挖掘工具）、野生热带果（白天才采得到）、树胶树脂（要石块或刀具刮）、黏土（要石块或挖掘工具），礁岸的鱼、贝类、小型甲壳类、沿岸海草与完整大贝壳（白天退潮），林子里的陆鸟，一处有山羊；还有不好找的小东西：落叶下的蜗牛（下过雨或夜里才出来）、朽木里的甲虫幼虫和白蚁（要石块或硬工具砸开）、岸边的陆蟹（夜里才出来）、晒太阳的石龙子（很难抓）、高处鸟窝里的鸟蛋（白天才找得到）。地形有沙岸、礁岸、灌丛、树林、开阔空地、一个岩池。树叶随处能摘。岛上没有金属、塑料、布、玻璃、现成容器、火柴、绳子。',
       '所有木头只要是干的都能当柴烧：枯木、树枝、自己做的木制工具（尖矛、长竿、撬棍、挖掘棒、钻火弓）、椰壳都行；淋过雨或从潮湿处捡来的柴是湿的，点不着，要先晒干或在火边烤干（表里有对应的基）。',
       '山羊在林子里乱跑时几乎抓不到；只有他的感知里【附近动静】明确说有一只山羊卡住了、而且他就在旁边时，才能用 H07–H11 宰它，宰完肉、内脏、皮、骨一并得到。',
       '效果基表（编号 名称：要用掉→得到〔条件、工具〕）：',
@@ -258,7 +261,7 @@
       const allNeeds = bs.flatMap(b => Array.isArray(b.needs) ? b.needs : []);
       const needDaylight = allNeeds.some(n => n === 'daylight' || n === 'sun' || n === 'dawn');
       const needDry = allNeeds.some(n => n === 'dry' || n === 'sun');
-      const needWhere = allNeeds.includes('shore') ? 'shore' : allNeeds.includes('woodland') ? 'woodland' : 'any';
+      const needWhere = allNeeds.includes('shore') ? 'shore' : (allNeeds.includes('woods') || allNeeds.includes('woodland')) ? 'woodland' : 'any';
       const hrs = ok.map(x => EF.BY_ID[x.id].hours * x.times), hours = hrs.reduce((t, h) => t + h, 0);
       Object.assign(out, { bases: ok, hours: q4(hours), met: hours > 0 ? +(ok.reduce((t, x, i) => t + EF.BY_ID[x.id].met * hrs[i], 0) / hours).toFixed(2) : R.MET.rest.value, where: needWhere, needs_daylight: needDaylight, needs_dry: needDry, tools: [], consumes: {},
         success: +bs.reduce((t, b) => t * b.success, 1).toFixed(3), injury_risk: +(1 - bs.reduce((t, b) => t * (1 - (b.injury || 0)), 1)).toFixed(3) });
@@ -346,7 +349,7 @@
 
     if (r.harvest && typeof r.harvest === 'object') {
       const rid = RES_KEY[str(r.harvest.target, 10)] || (R.HARVEST[r.harvest.target] ? r.harvest.target : null);
-      if (!rid || !R.HARVEST[rid]) bad(`“${str(r.harvest.target, 10)}”岛上采不到，能采的是椰果、枯木、草叶纤维、石块、空壳碎屑、礁岸的鱼贝蟹，还有蜗牛、甲虫幼虫、陆蟹、白蚁、石龙子、鸟蛋`);
+      if (!rid || !R.HARVEST[rid]) bad(`“${str(r.harvest.target, 10)}”岛上采不到，能采的是椰果、枯木、草叶纤维、石块、空壳碎屑、露兜树叶、野生块茎、野生热带果、天然藤蔓、树胶树脂、沿岸海草、完整大贝壳、黏土、礁岸的鱼贝蟹，还有蜗牛、甲虫幼虫、陆蟹、白蚁、石龙子、鸟蛋`);
       else {
         const rule = R.HARVEST[rid], mult = out.tools.length ? H('harvest_mult_tool') : H('harvest_mult_no_tool');
         let qty = Math.max(0, num(r.harvest.qty, rule.yield)); const qcap = rule.yield * mult;
@@ -741,6 +744,7 @@
     const give = (k, a) => { if (isRaw(k)) inv[k] = amt(k) + a; else cr[k] = amt(k) + a; };
     const unit = k => isRaw(k) ? R.ITEMS[k].unit : (EF.ITEMS[k] ? EF.ITEMS[k].unit : '个');
     const near = (pred, r) => (world.structures || []).find(x => pred(x) && Math.hypot(x.pos[0] - s.pos[0], x.pos[1] - s.pos[1]) <= r) || null;
+    const hasVirtualHardTool = () => amt('stone') > 1e-9 || ['石刀', '石锤', '手斧', '骨刀', '挖掘棒', '尖头挖掘棒', '撬棍', '木铲', '石铲', '石凿', '贝壳斧'].some(x => amt(x) >= 1);
     const vr = k => env.vary(`basis:${s.id}:${s.decisions}:${k}`, H('basis_vary'));
     const built = [];
     const harvests = [];
@@ -971,10 +975,10 @@
       if (b.op === 'gather') {
         const rule = R.HARVEST[b.rid], before = harvests.filter(x => x.rid === b.rid).reduce((t, x) => t + x.qty, 0);
         let qty = +(rule.yield * Math.min(b.mult, H('harvest_mult_tool')) * times * vrF('q' + i, '采到的量')).toFixed(3);
-        // 12-17 修：按个数的东西（椰果）多人局也取整，不再出现“采到椰果1.72个”
-        const whole = ['个','只','条'].includes(R.ITEMS[R.RESOURCE_ITEM[b.rid]].unit);
+        // 12-17 修：按个数的东西（椰果、叶、藤等离散单位）取整，不再出现“采到椰果1.72个”或“2.17片”
+        const whole = ['个', '只', '条', '片', '根'].includes(R.ITEMS[R.RESOURCE_ITEM[b.rid]].unit);
         if (whole) qty = Math.max(1, Math.round(qty));
-        const spot = env.harvestSpot(b.rid, before + qty, { night: !!b.night_ok, tooled: (b.tools || []).length > 0 }); if (spot.err) return { err: spot.err, code: spot.code || 'resource', key: spot.key || 'not_here' };
+        const spot = env.harvestSpot(b.rid, before + qty, { night: !!b.night_ok, tooled: (b.tools || []).length > 0 || hasVirtualHardTool() }); if (spot.err) return { err: spot.err, code: spot.code || 'resource', key: spot.key || 'not_here' };
         // 12-20 修：所有情景都按该地点资源池的实际存量截断（以前只有 last-human-v1 截断，普通局文字报 2.83kg、实际只入库 1kg，后面的制作却按满额算，会凭空多出产物）
         if (env.poolAt) {
           const pool = env.poolAt(spot.site, b.rid);
@@ -1067,21 +1071,36 @@
     }
 
     const steps = [], list = ru.bases.map(x => ({ ...x }));
-    const BARE = { wood: 'G21', fiber: 'G22', coconut: 'G23', raw_fish: 'G24', shellfish: 'G25', crab: 'G26', stone: 'G27', shell_debris: 'G28', snail: 'G29', grub: 'G30', land_crab: 'G31', termite: 'G32', lizard: 'G33', bird_egg: 'G34' };
+    const BARE = { wood: 'G21', fiber: 'G22', coconut: 'G23', raw_fish: 'G24', shellfish: 'G25', crab: 'G26', stone: 'G27', shell_debris: 'G28', snail: 'G29', grub: 'G30', land_crab: 'G31', termite: 'G32', lizard: 'G33', bird_egg: 'G34', pandanus_leaf: 'G58', wild_tuber: 'G59', wild_fruit: 'G60', vine: 'G61', resin: 'G62', seaweed: 'G63', large_shell: 'G64', clay: 'G65' };
     const NAME2KEY = Object.fromEntries(Object.entries(R.ITEMS).map(([k, v]) => [v.name, k]));
-    // 缺的原料（含当工具用的石块、要吃的椰果）脚边就有时，先自动插一步“徒手捡”，不用求生者另说一句
+    // 缺的原料（含当工具用的石块、要吃的椰果、脚边的天然植被/黏土/贝壳）脚边就有时，先自动插一步“徒手捡”，不用求生者另说一句
     const fill = (b, times, i) => {
       const lack = {};
-      for (const [k, a] of Object.entries(b.in || {})) if (isRaw(k) && amt(k) < a * times - 1e-9) lack[k] = a * times - amt(k);
+      for (const [k, a] of Object.entries(b.in || {})) {
+        if (!isRaw(k) || amt(k) >= a * times - 1e-9) continue;
+        lack[k] = a * times - amt(k);
+      }
+      if (b.in && b.in['纤维绳'] && amt('纤维绳') + amt('vine') < b.in['纤维绳'] * times - 1e-9 && !lack.vine) {
+        lack.vine = b.in['纤维绳'] * times - amt('纤维绳') - amt('vine');
+      }
       if (b.op !== 'eat') for (const t of b.tools || []) if (isRaw(t) && !(amt(t) > 1e-9) && !(t === 'stone' && ['石刀', '石锤', '手斧'].some(x => amt(x) >= 1))) lack[t] = 1e-6;
       if (b.op === 'eat' && NAME2KEY[b.food] && amt(NAME2KEY[b.food]) < times - 1e-9) lack[NAME2KEY[b.food]] = times - amt(NAME2KEY[b.food]);
+      if (!hasVirtualHardTool() && !lack.stone) {
+        for (const k of Object.keys(lack)) {
+          const gid = BARE[k], rid = gid && EF.BY_ID[gid] && EF.BY_ID[gid].rid;
+          if (rid && R.HARVEST[rid] && R.HARVEST[rid].tool) { lack.stone = 1e-6; break; }
+        }
+      }
       const add = [];
+      const stoneWillPick = !!lack.stone && !env.harvestSpot('R09', R.HARVEST.R09.yield, { night: !!b.night_ok }).err;
       for (const [k, need] of Object.entries(lack)) {
-        const id = BARE[k]; if (!id) continue;
+        const id = BARE[k]; if (!id || !EF.BY_ID[id]) continue;
         const rid = EF.BY_ID[id].rid, y = R.HARVEST[rid].yield;
-        if (env.harvestSpot(rid, y, { night: !!b.night_ok }).err) continue;
+        const tooled = hasVirtualHardTool() || (k !== 'stone' && stoneWillPick);
+        if (env.harvestSpot(rid, y, { night: !!b.night_ok, tooled }).err) continue;
         add.push({ id, times: Math.min(6, Math.max(1, Math.ceil(need / (y * (1 - H('basis_vary'))) - 1e-9))), auto: true });
       }
+      if (stoneWillPick && add.length > 1) add.sort((a, b2) => (a.id === 'G27' ? -1 : b2.id === 'G27' ? 1 : 0));
       if (add.length) list.splice(i, 0, ...add);
       return add.length;
     };

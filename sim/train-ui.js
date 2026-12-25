@@ -47,7 +47,7 @@
     ls.set('olorua.multi.base', base); ls.set('olorua.multi.model', model);
     if (!base || !model || (!key && !local)) return null;
     return { endpoint: /\/chat\/completions$/.test(base) ? base : base + '/chat/completions', model, apiKey: key, local, maxTokens: 800, historyTurns: 4, improvise: !!(G.SimReferee && G.SimReferee.uiOn()), thinking: !!(G.SimPolicies && G.SimPolicies.thinkingOn && G.SimPolicies.thinkingOn()),
-      onCall: (sv, u) => G.CostMeter?.addUsage(u, { local }) };
+      onCall: (sv, u) => G.CostMeter?.addUsage(u, { local, model }) };
   }
   function download(name, text, type = 'text/plain') {
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
