@@ -142,10 +142,11 @@
   }
   function paintThink(role) {
     const box = $(BOX[role]); if (!box) return;
+    const follow = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
     const a = (st && st.think[role]) || [];
     box.innerHTML = a.length ? '' : '<span class="h">（还没有）</span>';
     for (const x of a) { const d = document.createElement('div'); d.className = 't'; d.innerHTML = '<div class="h"></div><div></div>'; d.firstChild.textContent = x.at; d.lastChild.textContent = x.t; box.appendChild(d); }
-    box.scrollTop = box.scrollHeight;
+    if (follow) box.scrollTop = box.scrollHeight;
   }
   function addTalk(t) {
     st.talk.push({ at: clockNow(), from: t.from, to: t.to || '', text: String(t.text || '').slice(0, 400) });

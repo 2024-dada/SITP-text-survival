@@ -332,8 +332,10 @@
     $('plan-repair').hidden = live || !planning.length || !!proposal;
     const text = live ? conversation() : planning.map(m=>m.role==='user' ? '我：'+m.content : '审查员：'+JSON.parse(m.content).reply).join('\n\n');
     if ($('plan-dialog').textContent !== text) {
+      const pd = $('plan-dialog');
+      const followPlan = pd.scrollHeight - pd.scrollTop - pd.clientHeight < 80;
       plain('plan-dialog',text);
-      $('plan-dialog').scrollTop = $('plan-dialog').scrollHeight;
+      if (followPlan) pd.scrollTop = pd.scrollHeight;
     }
     $('plan-input').placeholder = live ? '继续聊本局的配方、日志或测试结果。运行中发送会自动暂停。' :
       planning.length ? '继续说你的想法，或让审查员补齐方案。' : '比如：想做一把鱼叉，用削尖的树枝和藤蔓，能测试什么？';
@@ -2098,6 +2100,10 @@
     dlg.querySelector('img').src = src;
     dlg.showModal();
   }
+  function isMessagesNearBottom(el, gap = 96) {
+    if (!el) return true;
+    return el.scrollHeight - el.scrollTop - el.clientHeight < gap;
+  }
   function bubble(role, content, images) {
     const item = document.createElement('article');
     item.className = role;
@@ -2124,8 +2130,10 @@
         item.appendChild(grid);
       }
     }
-    $('messages').append(item);
-    $('messages').scrollTop = $('messages').scrollHeight;
+    const box = $('messages');
+    const follow = role === 'user' || isMessagesNearBottom(box);
+    box.append(item);
+    if (follow) box.scrollTop = box.scrollHeight;
     return item;
   }
   const MAX_CHAT_IMAGES = 6;
@@ -2391,22 +2399,31 @@
       liveText.className = 'msg-body';
       liveText.style.whiteSpace = 'pre-wrap';
       liveText.textContent = '（正在思考……）';
+      const msgBox = $('messages');
+      let followStream = true;
+      const onMsgScroll = () => { followStream = isMessagesNearBottom(msgBox, 96); };
+      msgBox.addEventListener('scroll', onMsgScroll, { passive: true });
+      msgBox.append(liveBubble);
       liveBubble.append(liveText);
-      $('messages').append(liveBubble);
-      $('messages').scrollTop = $('messages').scrollHeight;
-      const out = await request('judge',[{role:'system',content:system},...historyFree,turn], !session, {
-        freeChat: true,
-        onStream: ch => {
-          liveText.textContent = ch.text || (ch.reasoning ? '（思考中）' + ch.reasoning.slice(-300) : '（正在思考……）');
-          $('messages').scrollTop = $('messages').scrollHeight;
-        }
-      });
+      msgBox.scrollTop = msgBox.scrollHeight;
+      let out;
+      try {
+        out = await request('judge',[{role:'system',content:system},...historyFree,turn], !session, {
+          freeChat: true,
+          onStream: ch => {
+            liveText.textContent = ch.text || (ch.reasoning ? '（思考中）' + ch.reasoning.slice(-300) : '（正在思考……）');
+            if (followStream) msgBox.scrollTop = msgBox.scrollHeight;
+          }
+        });
+      } finally {
+        msgBox.removeEventListener('scroll', onMsgScroll);
+      }
       const answer = secretClean(out.text);
       conversationEndpoint = endpoint;
       markReviewerOnboarded();
       historyFree.push(turn,{role:'assistant',content:answer});
       renderAssistantContent(liveBubble, answer);
-      $('messages').scrollTop = $('messages').scrollHeight;
+      if (followStream) msgBox.scrollTop = msgBox.scrollHeight;
       const autoFilled = (window.OloruaPack && typeof window.OloruaPack.applyReplyText === 'function')
         ? window.OloruaPack.applyReplyText(answer, { closeAndScroll: false })
         : null;
@@ -2425,7 +2442,7 @@
       $('speak').disabled = $('attach-image').disabled = $('forget').disabled = thought.disabled = false;
       renderControls();
       renderMetrics();
-      if (studio.open) thought.focus();
+      if (studio.open) thought.focus({ preventScroll: true });
     }
   };
   mountVerification({
