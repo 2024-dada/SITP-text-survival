@@ -1293,6 +1293,16 @@
   });
   add("S51", "build", "搭简易枯木睡台", { hours: 1.0, met: 2.5, success: 0.9, injury: 0, in: { wood: 1.5, fiber: 0.5, pandanus_leaf: 2 }, out: {}, tools: [], needs: ["shelter"], struct: "简易枯木睡台", note: "低一档的简易隔潮铺，需站在已有遮雨棚附近搭建；仅耗枯木、草叶纤维与露兜树叶，不放宽原有高脚床/地铺条件，也不附带晾干湿纤维效果（模拟设定）。" });
 
+  // 2026-12-25（sim-rules-2.11.0，工单包 olorua-maintenance-pack-2026-12-25）：蜗牛盖板陷阱（pk-2）、树脂封缝黏土小水罐（pk-29），均为模拟设定
+  Object.assign(ITEMS, {
+    "树脂封缝黏土小水罐": { kind: "container", unit: "个", L: 0.4, kg: 0.8, note: "草叶纤维混黏土捏成并用树胶树脂封缝的便携小水罐（约 0.4 L）；仅作临时低温盛水，不能烧煮，泥胎受潮可能渗漏或损坏（模拟设定）。" }
+  });
+  Object.assign(STRUCTS, {
+    "蜗牛盖板陷阱": { effect: "trap", rid: "R11", p_h: 0.05, hold_max: 3, note: "细枝撑起的盖板诱捕陷阱，放在林地落叶区，夜间或雨天被动捕获蜗牛（R11）；搭建不直接产蜗牛，等待、查看和收取分别结算（模拟设定）。" }
+  });
+  add("S52", "build", "搭蜗牛盖板陷阱", { hours: 0.5, met: 2.0, success: 0.85, injury: 0, in: { wood: 0.5, pandanus_leaf: 2 }, out: {}, tools: [], needs: ["woods"], struct: "蜗牛盖板陷阱", note: "在林地落叶区用细枝和露兜树叶搭被动捕蜗牛盖板陷阱；建成不直接产蜗牛，需夜间/雨天留置并用 U02 查看收取（模拟设定）。" });
+  add("M148", "make", "捏树脂封缝黏土小水罐", { hours: 1.5, met: 2.2, success: 0.7, injury: 0, in: { clay: 0.8, fiber: 0.1, resin: 0.1 }, out: { "树脂封缝黏土小水罐": 1 }, tools: [], needs: [], note: "黏土掺草叶纤维揉匀捏罐并用树胶树脂封缝（约 0.4 L）；仅作临时低温盛水，不能烧煮，受潮易渗漏或破损（模拟设定）。" });
+
   const BY_ID = Object.fromEntries(B.map(b => [b.id, b]));
   G.SimEffects = { ITEMS, STRUCTS, ANIMALS, TRAPPED_GOAT, BASES: B, BY_ID, version: 'basis-2', count: B.length };
 })(globalThis);

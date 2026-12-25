@@ -1173,7 +1173,7 @@
     goatTick(world);   // 2.4.0：山羊偶尔被卡住
     // referee-v2：火堆按柴烧、鱼笼按真实存量进东西（只有自由行动做出过这些东西时才有）。
     if (world.structures && world.structures.length && G.SimReferee) G.SimReferee.tick(world, STEP, {
-      rainAt: p => weatherAt(world, p, h + STEP / 2).rain, tideAt: p => weatherAt(world, p, h + STEP / 2).tide,
+      rainAt: p => weatherAt(world, p, h + STEP / 2).rain, tideAt: p => weatherAt(world, p, h + STEP / 2).tide, daylightAt: p => weatherAt(world, p, h + STEP / 2).daylight,
       pool: (site, rid) => { const x = I.sites.find(y => y.id === site); return x && x.pools.find(a => a.resource === rid); },
       rng: k => rng(world, k), event: t => M.event(I, t), ledger: (rid, q) => { I.ledger.harvest[rid] = (I.ledger.harvest[rid] || 0) + q; } });
     // 4b) v5.6：走路的人每 15 分钟更新到途中的位置（别人看到的、身体所处的天气都按这里算）；到达时由 applyEnd 放到终点。
