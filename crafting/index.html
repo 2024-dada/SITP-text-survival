@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="dark light">
   <title>Olorua Crafting · 物品设计与测试</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='29' fill='%23172c22' stroke='%23b9de9f' stroke-width='3'/%3E%3Ctext x='32' y='44' text-anchor='middle' font-family='serif' font-size='36' fill='%23b9de9f'%3EO%3C/text%3E%3C/svg%3E">
-  <link rel="stylesheet" href="style.css?v=20261223e">
+  <link rel="stylesheet" href="style.css?v=20261225opt">
   <script defer src="../provider-detect.js?v=20261220"></script><script defer src="../provider-autofill.js?v=20261222f"></script><script defer src="materials.js?v=20261220"></script>
   <script defer src="core.js?v=20261220"></script>
   <script defer src="crafting.js?v=20261220"></script>
@@ -21,7 +21,7 @@
   <script defer src="shared/dedupe.js?v=20261221"></script>
   <script defer src="dedup-ui.js?v=20261222h"></script>
   <script defer src="pack-ui.js?v=20261224b"></script>
-  <script defer src="app.js?v=20261225scroll"></script>
+  <script defer src="app.js?v=20261225opt"></script>
 <script defer src="balance.js?v=20261220"></script><script defer src="../api-profiles.js?v=20261223m"></script>
 </head>
 <body>
@@ -57,11 +57,12 @@
 <dialog id="studio" aria-labelledby="studio-title">
   <header><strong id="studio-title">审查员 · 自由对话</strong><button type="button" id="forget">清空对话</button><button type="button" id="studio-close">返回工作台 ×</button></header>
   <div id="messages" role="log" aria-live="polite"></div>
+<button type="button" id="messages-to-bottom" class="to-bottom-btn" hidden aria-label="回到底部">回到底部 ↓</button>
   <form id="composer">
     <div class="ideas"><button type="button">给我三个意想不到的创作点子</button><button type="button">我下一步该做什么？</button><button type="button">帮我改进当前设计</button></div>
     <div id="thought-previews" class="thought-previews" hidden aria-label="待发送的图片"></div>
     <textarea id="thought" rows="3" aria-label="自由对话" placeholder="告诉我你想创造什么，或直接粘贴/拖入截图提问…"></textarea>
-    <div class="ideas"><button type="submit" class="primary" id="speak">发送</button><button type="button" id="attach-image">添加图片</button><input id="thought-images" type="file" accept="image/*" multiple hidden><button type="button" id="connect">配置审查员</button><span id="reply-status" role="status"></span></div>
+    <div class="ideas"><button type="submit" class="primary" id="speak">发送</button><button type="button" id="stop-stream" hidden>停止生成</button><button type="button" id="attach-image">添加图片</button><input id="thought-images" type="file" accept="image/*" multiple hidden><button type="button" id="connect">配置审查员</button><span id="reply-status" role="status"></span></div>
     <small>对话仅保留在本页。支持粘贴截图（Ctrl / ⌘ + V）、拖拽图片或点「添加图片」，单次最多 6 张（需所选模型支持看图）。发送时附带当前 4 步查重/补缺摘要。Ctrl / ⌘ + Enter 发送。</small>
   </form>
 </dialog>

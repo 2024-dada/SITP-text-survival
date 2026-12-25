@@ -875,3 +875,21 @@ body:has(#tour[open]) {overflow:hidden}
 /* 查重补缺入口：放在 STEP 条最前，突出新主路径 */
 .dedup-entry .dedup-entry-link {border-color:var(--line);background:var(--card-bg)}
 .dedup-entry .dedup-entry-link b {color:var(--text)}
+
+/* 自由对话：悬浮“回到底部 ↓”与“停止生成” */
+.to-bottom-btn {
+  align-self: flex-end;
+  margin: -34px 18px 8px 0;
+  position: relative;
+  z-index: 4;
+  padding: 5px 12px;
+  font-size: .82rem;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--card-bg, var(--surface));
+  color: var(--text);
+  box-shadow: 0 2px 10px rgba(0,0,0,.22);
+  cursor: pointer;
+}
+.to-bottom-btn:hover { border-color: var(--accent); color: var(--accent); }
+#stop-stream { border-color: var(--warm, #c85c48); color: var(--warm, #c85c48); }

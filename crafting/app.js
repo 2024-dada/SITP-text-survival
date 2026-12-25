@@ -676,6 +676,7 @@
         chatOpts.timeoutMs = 0;
         chatOpts.noMaxTokens = true;
         chatOpts.stream = true;
+        if (reqOpts.signal) chatOpts.signal = reqOpts.signal;
         chatOpts.onStream = chunk => {
           _streamText = chunk.text || '';
           _streamReason = chunk.reasoning || '';
@@ -2260,8 +2261,16 @@
   }
   welcome();
   $('open-chat-from-bench').onclick = openStudio;
+  let _msgScrollBound = false;
   function openStudio() {
     studio.showModal();
+    if (!_msgScrollBound && $('messages')) {
+      _msgScrollBound = true;
+      const box = $('messages'), btn = $('messages-to-bottom');
+      const sync = () => { if (btn) btn.hidden = isMessagesNearBottom(box, 96); };
+      box.addEventListener('scroll', sync, { passive: true });
+      if (btn) btn.addEventListener('click', () => { box.scrollTop = box.scrollHeight; btn.hidden = true; });
+    }
     thought.focus();
   }
   document.querySelectorAll('[data-ask]').forEach(b => b.onclick = openStudio);
@@ -2400,23 +2409,58 @@
       liveText.style.whiteSpace = 'pre-wrap';
       liveText.textContent = '（正在思考……）';
       const msgBox = $('messages');
+      const toBottomBtn = $('messages-to-bottom');
+      const stopBtn = $('stop-stream');
+      const syncToBottom = () => {
+        if (!toBottomBtn) return;
+        toBottomBtn.hidden = isMessagesNearBottom(msgBox, 96);
+      };
+      if (toBottomBtn) toBottomBtn.onclick = () => {
+        msgBox.scrollTop = msgBox.scrollHeight;
+        followStream = true;
+        toBottomBtn.hidden = true;
+      };
       let followStream = true;
-      const onMsgScroll = () => { followStream = isMessagesNearBottom(msgBox, 96); };
+      const onMsgScroll = () => {
+        followStream = isMessagesNearBottom(msgBox, 96);
+        syncToBottom();
+      };
       msgBox.addEventListener('scroll', onMsgScroll, { passive: true });
       msgBox.append(liveBubble);
       liveBubble.append(liveText);
       msgBox.scrollTop = msgBox.scrollHeight;
+      syncToBottom();
+      const streamAbort = new AbortController();
+      if (stopBtn) {
+        stopBtn.hidden = false;
+        stopBtn.disabled = false;
+        stopBtn.onclick = () => { stopBtn.disabled = true; streamAbort.abort(); };
+      }
+      let lastMdPaint = 0, lastStreamPartial = '';
       let out;
       try {
         out = await request('judge',[{role:'system',content:system},...historyFree,turn], !session, {
           freeChat: true,
+          signal: streamAbort.signal,
           onStream: ch => {
-            liveText.textContent = ch.text || (ch.reasoning ? '（思考中）' + ch.reasoning.slice(-300) : '（正在思考……）');
+            lastStreamPartial = ch.text || '';
+            if (ch.text) {
+              const now = Date.now();
+              if (now - lastMdPaint > 120) {
+                lastMdPaint = now;
+                const cleanHuman = ch.text.replace(/```json\s*([\s\S]*?)(?:```|$)/gi, '\n（正在生成数据参数……）\n').trim();
+                renderHumanMarkdown(liveText, cleanHuman || '（正在生成……）');
+              }
+            } else {
+              liveText.textContent = ch.reasoning ? '（思考中）' + ch.reasoning.slice(-300) : '（正在思考……）';
+            }
             if (followStream) msgBox.scrollTop = msgBox.scrollHeight;
+            syncToBottom();
           }
         });
       } finally {
         msgBox.removeEventListener('scroll', onMsgScroll);
+        if (stopBtn) { stopBtn.hidden = true; stopBtn.onclick = null; }
       }
       const answer = secretClean(out.text);
       conversationEndpoint = endpoint;
@@ -2424,6 +2468,7 @@
       historyFree.push(turn,{role:'assistant',content:answer});
       renderAssistantContent(liveBubble, answer);
       if (followStream) msgBox.scrollTop = msgBox.scrollHeight;
+      syncToBottom();
       const autoFilled = (window.OloruaPack && typeof window.OloruaPack.applyReplyText === 'function')
         ? window.OloruaPack.applyReplyText(answer, { closeAndScroll: false })
         : null;
@@ -2432,10 +2477,22 @@
       renderPendingImages();
       plain('reply-status', (autoFilled ? `已自动将「${autoFilled.name || autoFilled.物品名称 || '参数草案'}」填入创造表单（关闭弹窗即可查看/检查） · ` : '') + (out && out._turnTokenText ? out._turnTokenText : ''));
     } catch (err) {
-      if (liveBubble && liveBubble.parentNode) liveBubble.remove();
-      const msg = secretClean(err && err.message || String(err));
-      const maybeVisionUnsupported = sentImages.length && (err?.status === 400 || /image|vision|multimodal|content|unsupported|type/i.test(msg));
-      plain('reply-status', '发送失败，输入' + (sentImages.length ? '和截图' : '') + '已保留。' + msg + (maybeVisionUnsupported ? '（提示：当前模型可能不支持看图，请换成支持视觉的模型，或移除截图后用文字描述。）' : ''));
+      if (err && err.code === 'ABORTED') {
+        if (liveBubble && liveBubble.parentNode) {
+          const partial = secretClean(liveBubble.textContent || '').trim();
+          if (partial && partial !== '（正在思考……）') {
+            liveBubble.dataset.raw = partial;
+          } else {
+            liveBubble.remove();
+          }
+        }
+        plain('reply-status', '已停止生成（已保留当前输出与输入框内容）。');
+      } else {
+        if (liveBubble && liveBubble.parentNode) liveBubble.remove();
+        const msg = secretClean(err && err.message || String(err));
+        const maybeVisionUnsupported = sentImages.length && (err?.status === 400 || /image|vision|multimodal|content|unsupported|type/i.test(msg));
+        plain('reply-status', '发送失败，输入' + (sentImages.length ? '和截图' : '') + '已保留。' + msg + (maybeVisionUnsupported ? '（提示：当前模型可能不支持看图，请换成支持视觉的模型，或移除截图后用文字描述。）' : ''));
+      }
     }
     finally {
       busy = false;
