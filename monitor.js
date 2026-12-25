@@ -17,6 +17,7 @@
   const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch { return d; } };
   const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { } };
   const cfg = Object.assign({ open: true, on: true, base: PROV.tongji[0], model: PROV.tongji[1], fixed: true, free: true, onlyBad: false, keep: false }, load(LS, {}));
+  if (!cfg.keep) { try { localStorage.removeItem(LSK); } catch { } }
   let key = ''; try { key = cfg.keep ? (localStorage.getItem(LSK) || '') : ''; } catch { }
   const cache = load(LSV, {});
   let logMap = new WeakMap();

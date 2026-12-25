@@ -134,6 +134,21 @@ try {
     })()`);
     assert.deepEqual(result,{initial:true,stale:0,count:24,bugs:23,kind:'',repeat:0,missing:true,restored:true});
   });
+  await test('再次导入行为包时可合并并保留已拍板结果', async () => {
+    const result = await evaluate(`(async () => {
+      const pack = window.OloruaPack;
+      const key = 'olorua.crafting.pack.v1';
+      window.confirm = () => true;
+      pack.previewReply(JSON.stringify({replace:[{id:'pk-1',name:'旧缺口',category:'bug',decision:'approved',reason:'已拍板'}]}));
+      const file = new File([JSON.stringify({schema:'olorua-behavior-pack-1',run_id:'seed-2',rules_tag:'sim-rules-2.10.0',judge_monitor:{records:[{status:'wrong',intent:'制作竹筒水壶',problem:'没有这个物品',step:1,run_id:'seed-2'}]}})], 'new.json', {type:'application/json'});
+      window.confirm = () => false;
+      await pack.parseFiles([file]);
+      const merged = JSON.parse(localStorage.getItem(key));
+      return { kept: merged.items.some(x => x.name==='旧缺口' && x.decision==='approved'), merged: merged.items.length >= 1 };
+    })()`);
+    assert.equal(result.kept, true);
+    assert.equal(result.merged, true);
+  });
   await test('全程无未捕获页面异常', async () => { assert.deepEqual(exceptions, []); });
 } catch (e) { fail++; console.error('测试框架错误：' + e.message); }
 finally {

@@ -29,7 +29,9 @@ else if(/角色设定审核员/.test(sys))t=JSON.stringify(window.__characterRep
 else if(/人物设定/.test(sys))t='我是个谨慎、会打绳结的人，先找水，不冒险下海。';
 else if(/研究者给你一些规则/.test(sys)){t=Array.from(b.messages[1].content.matchAll(/^(\\d+)\\./mg),m=>'第'+m[1]+'条：明白。').join('\\n');if(window.__missRule){window.__missRule=false;t='第1条：明白。';}}
 else if(/一局求生刚结束/.test(sys))t='- 先找到水源再走远\\n- 天黑前回到有遮蔽的地方';
-else{window.__sys.push(sys);t=JSON.stringify({想法:'歇一会',记下:'',action:{type:'rest',hours:6}});}
+else if(/动作翻译员/.test(sys))t=JSON.stringify({理由:'休息',类别:'固定',action:{type:'rest',hours:6}});
+else if(/你是荒岛生存模拟的“裁判”/.test(sys))t=JSON.stringify({feasible:false,reason:'现在先休息'});
+else{window.__sys.push(sys);t=/做什么/.test(sys)?JSON.stringify({想法:'歇一会',记下:'',计划:'',做什么:'休息一会儿'}):JSON.stringify({想法:'歇一会',记下:'',action:{type:'rest',hours:6}});}
 return new Response(JSON.stringify({choices:[{message:{content:t}}],usage:{prompt_tokens:10,completion_tokens:5}}),{status:200,headers:{'Content-Type':'application/json'}});};})();`;
 await send('Page.addScriptToEvaluateOnNewDocument',{source:FAKE});
 const url=pathToFileURL(path.join(ROOT,'story.html')).href;
@@ -105,6 +107,14 @@ try{
   await ev(`(()=>{const a=document.querySelectorAll('#rulesList textarea');a[0].value='改过的规则';a[0].dispatchEvent(new Event('input'));})()`);
   ok(await ev("/下一条命开始前重新读入/.test(document.getElementById('readLabel').textContent)"),'改了规则后提示下一条命前重读');
   ok(await ev("BehaviorPack.build().story.character_audit.accepted && BehaviorPack.build().story.character_audit.result.body.endurance===35"),'行为包导出包含已采用的身体参数');
+  console.log('## 默认创造模式保留角色标签');
+  await ev("window.confirm=()=>true;document.getElementById('stClear').click()");
+  await waitFor("!StoryPage.state && !!document.querySelector('#story .empty') && document.getElementById('stResume').disabled",5000);
+  await ev(`(()=>{const $=id=>document.getElementById(id);$('provider').value='remote';$('baseUrl').value='https://example.invalid/v1';$('modelName').value='fake';$('apiKey').value='k';$('thinking').checked=false;$('creativeMode').checked=true;$('iOn').checked=false;$('stLives').value=1;$('stDays').value=1;$('stSeed').value=7;$('stPersona').value='谨慎，会打绳结。';$('stReview').checked=false;$('stStart').click();if($('preflightDialog')?.open)$('pf-go').click();})()`);
+  ok(await waitFor("StoryPage.state?.characterAudit?.result.decision==='approved' && !document.getElementById('characterAccept').hidden",5000),'创造模式同样先完成角色审核');
+  await ev("document.getElementById('characterAccept').click()");
+  ok(await waitFor("StoryPage.state?.entries.some(e=>e.k==='life') && StoryPage.state.entries.find(e=>e.k==='life').environment",20000),'创造模式确认后开始第一条命');
+  ok(await waitFor("/character-v2/.test(StoryPage.state.entries.find(e=>e.k==='life').environment||'') && StoryPage.state.entries.some(e=>e.k==='step'||e.k==='prose')",30000),'创造模式第一步之后仍保留 +character-v2');
   console.log('## 非人类设定退回');
   await ev("window.confirm=()=>true;document.getElementById('stClear').click()");
   await waitFor("!StoryPage.state && !!document.querySelector('#story .empty') && document.getElementById('stResume').disabled",5000);

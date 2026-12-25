@@ -266,7 +266,7 @@
     const raw = firstObject(stripThinking(text));
     if (!raw) throw Error('模型没有返回 JSON');
     const j = looseJSON(raw);
-    const intent = String(j.做什么 || j.行动 || j.intent || (typeof j.action === 'string' ? j.action : '') || '').trim().slice(0, 200);
+    const intent = String(j.做什么 || j.行动 || j.intent || (typeof j.action === 'string' ? j.action : '') || '').trim().slice(0, 2000);
     if (!intent) throw Error('JSON 里没有“做什么”');
     return { intent, thought: String(j.想法 || j.thought || ''), note: String(j.记下 || j.note || ''), plan: String(j.计划 || j.plan || '').trim().slice(0, 400) };
   }
@@ -524,6 +524,25 @@
      只发事件，不改任何结算；没有监管面板或在命令行里时什么也不做。监管面板下线时这几行可以留着，也可以一起删。 */
   function judgeEvent(detail) { try { if (typeof G.dispatchEvent === 'function' && typeof G.CustomEvent === 'function') G.dispatchEvent(new G.CustomEvent('olorua:judge', { detail })); } catch { } }
 
+  function mergeRulesTag(world, conn, freeform) {
+    const prev = String(world.rules_tag || '');
+    let tag = (freeform ? FREE_TAG : R_TAG)
+      + (conn.scenario ? '+' + conn.scenario : '')
+      + (world.island.scatter ? '+ground-v1' : '')
+      + (world.survivors.some(hasMind) ? '+mind-v1' : '')
+      + (conn.allowCreate ? '+create-v1' : '');
+    if (/\+character-v2(?:\+|$)/.test(prev) || world.survivors.some(s => s && s.characterProfile)) tag += '+character-v2';
+    world.rules_tag = tag;
+    return tag;
+  }
+
+  function parseJSONObject(text) {
+    const stripped = stripThinking(String(text || '')).replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+    const raw = firstObject(stripped);
+    if (!raw) throw Error('模型没有返回 JSON');
+    return looseJSON(raw);
+  }
+
   function llmPolicy(conn, fallbackStrategy = 'forager') {
     const call = makeCaller(conn);
     // v8.0.0：裁判可以用单独的连接（自己的 Key、模型、是否思考）；没给就用求生者的连接。
@@ -541,14 +560,14 @@
     // referee-v1：打开自由行动时，裁判（温度 0）挂到这一局上。
     const referee = judgeCall ? (() => {
       const fn = G.SimReferee.makeReferee(judgeCall);
-      return async (intent, crafts) => {
-        const out = await fn(intent, crafts), r = out.raw || {};
+      return async (intent, crafts, character) => {
+        const out = await fn(intent, crafts, character), r = out.raw || {};
         talk({ from: 'judge', to: 'survivor', text: `裁决“${intent}”：${r.feasible === false ? '做不到' : `能做，约${r.hours ?? '?'}小时`}${r.reason ? '。' + r.reason : ''}` });
         return { ...out, model: jc.model };
       };
     })() : null;
     const policy = async (s, p, ctx) => {
-      if (referee && ctx && ctx.world && ctx.world._referee !== referee) { G.SimReferee.attach(ctx.world, referee); ctx.world.rules_tag = (freeform ? FREE_TAG : R_TAG) + (conn.scenario ? '+' + conn.scenario : '') + (ctx.world.island.scatter ? '+ground-v1' : '') + (ctx.world.survivors.some(hasMind) ? '+mind-v1' : '') + (conn.allowCreate ? '+create-v1' : ''); }
+      if (referee && ctx && ctx.world && ctx.world._referee !== referee) { G.SimReferee.attach(ctx.world, referee); mergeRulesTag(ctx.world, conn, freeform); }
       if (!s.ai) return rulePolicy(ctx && ctx.world)(s, p, ctx);
       if (conn.onStart) conn.onStart(s);
       if (freeform) return freePolicy(s, p, ctx);
@@ -700,5 +719,5 @@
     if (G.document.readyState === 'loading') G.document.addEventListener('DOMContentLoaded', init); else init();
   }
 
-  G.SimPolicies = { mindText, RULES, rulePolicy, replayPolicy, llmPolicy, makeCaller, buildMessages, parseAction, stripThinking, squeezeThinking, thinkingOn, isLocalEndpoint, detectProvider, trainingExamples, toJSONL, ACTION_GUIDE, ACTION_GUIDE_IMPROVISE, REFEREE_TAG: R_TAG, FREE_GUIDE, FREE_TAG, parseFree, parseTranslation, translatorMessages };
+  G.SimPolicies = { mindText, RULES, rulePolicy, replayPolicy, llmPolicy, makeCaller, buildMessages, parseAction, parseJSONObject, firstObject, looseJSON, stripThinking, squeezeThinking, thinkingOn, isLocalEndpoint, detectProvider, trainingExamples, toJSONL, ACTION_GUIDE, ACTION_GUIDE_IMPROVISE, REFEREE_TAG: R_TAG, FREE_GUIDE, FREE_TAG, parseFree, parseTranslation, translatorMessages, mergeRulesTag };
 })(globalThis);

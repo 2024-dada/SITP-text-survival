@@ -40,7 +40,8 @@
     const input = document.getElementById('apiKey');
     if (!input || !page || input.disabled) return;
     const saved = ls.get(KEY);
-    if (!saved && input.value.trim()) return;
+    if (input.value.trim()) return;   // 已由 API 配置档案或用户填入时，不覆盖
+    if (!saved) return;
     input.dataset.apiProfileApplying = '1';
     try {
       input.value = saved;

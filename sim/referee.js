@@ -425,9 +425,9 @@
   }
   /* 结算前：为一个 improvise 动作准备好裁决（缓存 → 记录里的裁决 → 请 AI 裁判）。 */
   async function prepare(world, s, action, meta, dayIndex) {
-    const intent = str(action.intent || action.描述 || action.text || '', 200);
+    const intent = str(action.intent || action.描述 || action.text || '', 2000);
     const baseKey = keyOf(intent);
-    const key = baseKey && baseKey + (s.characterProfile ? '@character-v2:'+JSON.stringify(s.characterProfile) : '');
+    const key = cacheKey(baseKey, s);
     if (world._refErr) delete world._refErr[s.id];
     if (!key) return null;
     const st = state(world);
@@ -468,7 +468,14 @@
     Object.defineProperty(action, '_ruling', { value: ruling, enumerable: false, configurable: true });
     return ruling;
   }
-  function lookup(world, action) { if (action && action._ruling) return action._ruling; const k = keyOf(action && (action.intent || action.描述 || action.text)); return k && world.referee && world.referee.cache[k] || null; }
+  function cacheKey(baseKey, s) {
+    return baseKey && baseKey + (s && s.characterProfile ? '@character-v2:' + JSON.stringify(s.characterProfile) : '');
+  }
+  function lookup(world, action, s) {
+    if (action && action._ruling) return action._ruling;
+    const k = cacheKey(keyOf(action && (action.intent || action.描述 || action.text)), s);
+    return k && world.referee && world.referee.cache[k] || null;
+  }
 
   /* ---------- 结算（确定性）：env 由引擎提供 ---------- */
   const SR = G.SimResult;   // 统一结果记录（sim/result.js，先于本文件载入）
@@ -482,9 +489,9 @@
     return res;
   }
   function settle(world, s, action, env) {
-    const intent = str(action.intent || action.描述 || action.text || '', 200);
+    const intent = str(action.intent || action.描述 || action.text || '', 2000);
     if (!keyOf(intent)) return failR(env, '自由行动', '没有说清楚想做什么（intent 要写一句话）', { code: 'invalid', key: 'empty_intent' });
-    const ru = lookup(world, action);
+    const ru = lookup(world, action, s);
     if (!ru) return failR(env, '自由行动', (world._refErr && world._refErr[s.id]) || '没有裁判可以判定这种做法（要接上 AI 模型并打开“自由行动”）', { code: 'other', key: 'no_referee' });
     const verb = ru.verb || '自由行动';
     if (!ru.feasible) return failR(env, verb, ru.reason, { code: 'not_feasible', key: 'not_feasible' });
@@ -1364,5 +1371,5 @@
     if (G.document.readyState === 'loading') G.document.addEventListener('DOMContentLoaded', init); else init();
   }
 
-  G.SimReferee = { VERSION, HARD, MASS, WHERE, EFFECTS, library, fireNear, warmth, wearEffects, sleepBonusNear, tick, describe, foodOf, foodDef, capacityL, keyOf, refereePrompt, normalize, makeReferee, attach, prepare, lookup, settle, apply, shelterNear, looseParse, uiOn };
+  G.SimReferee = { VERSION, HARD, MASS, WHERE, EFFECTS, library, fireNear, warmth, wearEffects, sleepBonusNear, tick, describe, foodOf, foodDef, capacityL, keyOf, cacheKey, refereePrompt, normalize, makeReferee, attach, prepare, lookup, settle, apply, shelterNear, looseParse, uiOn };
 })(globalThis);

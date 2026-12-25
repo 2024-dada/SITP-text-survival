@@ -237,6 +237,15 @@
     project(b);
   }
   function read(b, ref) { const [s, p] = ref.split('.'); return get(b, s, p); }
+  /* 床铺/睡台助眠：改底层 musculoskeletal.sleep_pressure，再投影到对外字段。body_v1_core.js 是生成文件，不在这里改公式。 */
+  function applySleepRelief(b, bonus, dt) {
+    if (!b || !b.v1 || !(bonus > 0) || !(dt > 0)) return b;
+    const cur = get(b, 'musculoskeletal', 'sleep_pressure');
+    if (!Number.isFinite(cur)) return b;
+    set(b, 'musculoskeletal', 'sleep_pressure', Math.max(0, cur - bonus * dt * 0.08));
+    project(b);
+    return b;
+  }
 
-  G.SimBody = { applyCharacter, create, step, drink, eat, injure, hunger, thirst, capacity, feelings, handoff, collapseAction, setWaterDeficit, read, LETHAL_WATER_L, ENV, MODEL: C.MODEL_VERSION, CORE_HASH: C.hash };
+  G.SimBody = { applyCharacter, create, step, drink, eat, injure, hunger, thirst, capacity, feelings, handoff, collapseAction, setWaterDeficit, applySleepRelief, read, LETHAL_WATER_L, ENV, MODEL: C.MODEL_VERSION, CORE_HASH: C.hash };
 })(globalThis);

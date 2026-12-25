@@ -589,6 +589,32 @@ async function runActs(w, pol, n) { for (let i = 0; i < n && !w.finished; i++) {
     await F.prepare(world,actor,{...a},{},E.dayIndex);
     ok(calls===2,'不同角色不会误用彼此的裁决');
     ok(await F.prepare(world,actor,{type:'improvise',intent:''},{},E.dayIndex)===null,'角色存在时空行动仍被拒绝');
+    const bare={type:'improvise',intent:'检查角色专属做法'};
+    actor.characterProfile=profile;
+    ok(F.lookup(world,bare,actor) && F.lookup(world,bare,actor).reason==='仍需合适材料','lookup 使用角色后缀缓存键，无 _ruling 时也能命中');
+  }
+
+  section('llmPolicy 把角色传给裁判并保留 character-v2 标签');
+  {
+    const world=E.create({seed:77,maxHours:2,survivors:[{name:'角色甲',ai:true,strategy:'forager'}]});
+    const actor=world.survivors[0];
+    actor.characterProfile={decision:'approved',role:'我是熟悉绳结的普通人',body:{endurance:50},impacts:['熟悉绑扎']};
+    actor.role='我是熟悉绳结的普通人';
+    world.rules_tag=R.version+'+last-human-v1+ground-v1+character-v2+mind-v1';
+    const prompts=[];
+    const fakeFetch=async(url,init)=>{
+      const b=JSON.parse(init.body), sys=(b.messages[0]||{}).content||'', last=(b.messages[b.messages.length-1]||{}).content||'';
+      prompts.push(sys);
+      let content;
+      if(/动作翻译员/.test(sys)) content=JSON.stringify({理由:'自由',类别:'自由'});
+      else if(/求生者想做/.test(last)) content=JSON.stringify({feasible:false,reason:'仍需合适材料'});
+      else content=JSON.stringify({想法:'试试',记下:'',计划:'',做什么:'检查角色专属做法'});
+      return {ok:true,status:200,headers:{get:()=>null},json:async()=>({choices:[{message:{content},finish_reason:'stop'}],usage:{prompt_tokens:1,completion_tokens:1}})};
+    };
+    const policy=P.llmPolicy({endpoint:'https://example.invalid/v1',apiKey:'k',model:'fake',maxTokens:800,fetchImpl:fakeFetch,freeform:true,improvise:true,scenario:'last-human-v1',allowCreate:true});
+    await E.step(world, policy);
+    ok(prompts.some(x=>/已审核的角色背景/.test(x)&&x.includes('熟悉绳结')),'经 llmPolicy 挂上的裁判能收到已审核角色背景');
+    ok(/\+character-v2(?:\+|$)/.test(world.rules_tag||''),'第一步决策后规则标签仍保留 +character-v2');
   }
 
   if (process.argv.includes('--demo')) {
