@@ -29,6 +29,10 @@ for (const parser of ['parseFree','parseAction']) {
   if (blocked!==4) throw Error('角色审核未拦截非法参数或技术数据混入正文');
   const detailed={...review,explanation:'解释人物影响。'.repeat(80),role:'我了解常见绳结的用途。'.repeat(80),impacts:Array.from({length:6},()=> '说明做法与限制。'.repeat(30))};
   if(ctx.SimCharacter.validate(detailed).explanation!==detailed.explanation) throw Error('完整解释不应被字数或条数限制拒绝或截断');
+  const looseProse={...review,explanation:'体能 endurance: 默认即可，按模拟设定理解。'};
+  if(ctx.SimCharacter.validate(looseProse).explanation!==looseProse.explanation) throw Error('正常中文夹带字段说明不应被审核过滤误杀');
+  const wrapped=P.parseJSONObject('审核如下：\n{"decision":"approved","explanation":"可采用。","role":"我是普通人。","body":{"endurance":46.9,"fatigue":0,"injury":0,"waterDeficit":0,"sleepPressure":0.2,"liverGlycogen":100,"muscleGlycogen":100},"impacts":["无额外影响。"]}');
+  if(wrapped.decision!=='approved') throw Error('审核回复应能从带前言的文本中提取 JSON');
   try { B.applyCharacter(body,review);throw Error('重复应用'); } catch(e) {if(e.message==='重复应用')throw e;}
   const normal=B.create();
   const env={temperature:25,rain:0,daylight:true};
@@ -779,6 +783,36 @@ const strip = w => { const j = JSON.parse(E.serialize(w)); return JSON.stringify
     for (let h = 0; h < 24 * 120; h += 0.25) if (Array.from({length: 6}, (_, i) => h + i / 4).every(t => M.weather(t, ww.seed, sw.pos).rain > 1)) { rainH = h; break; }
     if (rainH != null) { ww.island.hour = rainH; for (let i = 0; i < 6; i++) await E.step(ww, () => ({ type: 'wait' })); }
     ok(rainH != null && (sw.wood_wet || 0) > R.ACTION.wood_wet_burn_max.value, `无遮挡淋雨后身上的干柴变湿（湿润度 ${sw.wood_wet}）`);
+  }
+
+  section('角色回放、睡眠加成与笔记感知预算');
+  {
+    const review={decision:'approved',explanation:'模拟设定',role:'我会谨慎行动',body:{endurance:30,fatigue:0.3,injury:0.2,waterDeficit:1,sleepPressure:0.7,liverGlycogen:40,muscleGlycogen:45},impacts:['改变身体状态']};
+    const replay=E.create({seed:4,maxHours:6,survivors:[{name:'AI',ai:true,characterProfile:review,role:review.role}]});
+    ok(B.read(replay.survivors[0].body,'metabolic.vo2max_ml_kg_min')===30 && replay.survivors[0].characterProfile.body.endurance===30,'create/回放会按 characterProfile 恢复审核身体初值');
+    const trained=await P.trainingExamples({seed:4,maxHours:6,survivors:[{name:'AI',ai:true,characterProfile:review}],decisions:[],rules_tag:R.version+'+character-v2'});
+    ok(Array.isArray(trained),'带角色参数的训练重放可以完成');
+    const sleepA=B.create(), sleepB=B.create();
+    const env={temperature:25,rain:0,daylight:false,sheltered:true};
+    for(let i=1;i<=8;i++) B.step(sleepA,0.25,env,{met:0.9,mode:'sleep'},i*0.25);
+    for(let i=1;i<=8;i++){ B.step(sleepB,0.25,env,{met:0.9,mode:'sleep'},i*0.25); B.applySleepRelief(sleepB,0.1,0.25); }
+    ok(B.read(sleepB,'musculoskeletal.sleep_pressure')<B.read(sleepA,'musculoskeletal.sleep_pressure'),'sleep_bonus 会真正降低身体核心 sleep_pressure');
+    const sleepWorld=(bonus)=>{
+      const w=E.create({seed:9,survivors:[{name:'甲'}]});
+      const s=w.survivors[0];
+      if(bonus) w.structures=[{id:'st1',name:'地铺',sleep_bonus:bonus,pos:s.pos.slice(),by:s.id}];
+      return w;
+    };
+    const plainSleep=sleepWorld(0), bedSleep=sleepWorld(0.1);
+    await E.step(plainSleep,()=>({action:{type:'sleep',hours:8}}));
+    await E.step(bedSleep,()=>({action:{type:'sleep',hours:8}}));
+    ok(B.read(bedSleep.survivors[0].body,'musculoskeletal.sleep_pressure')<B.read(plainSleep.survivors[0].body,'musculoskeletal.sleep_pressure'),'引擎结算睡眠时把 sleep_bonus 写入身体核心');
+    const notesWorld=E.create({seed:3,survivors:[{name:'甲',ai:true}]});
+    const ns=notesWorld.survivors[0];
+    ns.memory.notes=Array.from({length:12},(_,i)=>({day:1,text:('很长的笔记'+i).repeat(80)}));
+    const percept=E.perceive(notesWorld,ns).text;
+    ok(ns.memory.notes[0].text.length>400,'长笔记仍完整保存在记忆里');
+    ok(percept.length<3500 && /最近摘要|……/.test(percept),'当前感知对长笔记使用单条和总预算上限');
   }
 
   console.log(`\n通过 ${pass} 项，失败 ${fail} 项`);

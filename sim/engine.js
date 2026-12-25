@@ -13,6 +13,23 @@
   const round1 = x => Math.round(x * 10) / 10;
   const round2 = x => Math.round(x * 100) / 100;   // v7.9.1：身上材料与采到的量显示到 0.01，避免 0.98kg 显示成 1kg、蒸馏却报缺柴
   const q4 = h => Math.max(STEP, Math.ceil(h * 4 - 1e-9) / 4);
+  const NOTE_PERCEPT_ONE = 400, NOTE_PERCEPT_ALL = 1600;
+  function notesForPercept(notes) {
+    const picked = [];
+    let used = 0, omitted = 0;
+    for (let i = notes.length - 1; i >= 0; i--) {
+      const n = notes[i];
+      let text = String(n.text || '');
+      if (text.length > NOTE_PERCEPT_ONE) text = text.slice(0, NOTE_PERCEPT_ONE) + '……';
+      const line = `（第${n.day}天）${text}`;
+      if (picked.length && used + line.length > NOTE_PERCEPT_ALL) { omitted = i + 1; break; }
+      picked.push(line);
+      used += line.length;
+    }
+    picked.reverse();
+    if (omitted) picked.unshift(`（另有 ${omitted} 条较早笔记已完整保存，这里只展示最近摘要）`);
+    return picked;
+  }
 
   /* 相对方位：角色没有罗盘，统一以“面前”为参照（与六向观测文字一致：面前=北卡）。 */
   const DIRS = [
@@ -86,6 +103,7 @@
         // 生存日记页：读完性格特长后自己写的角色设定、研究者的规则、研究者审过的反思记忆（都可为空，空时提示词与以前一字不差）
         role: c.ai && c.role ? String(c.role) : '', rules: c.ai && c.rules ? String(c.rules) : '', recall: c.ai && c.recall ? String(c.recall) : '',
         pos, start: pos.slice(), body: Body.create(), inventory: {},
+        ...(c.characterProfile ? { characterProfile: JSON.parse(JSON.stringify(c.characterProfile)) } : {}),
         memory: { events: [], places: [{ name: '醒来的地方', pos: pos.slice() }], heard: [], notes: [] },
         current: null, busy_until: 0, decisions: 0,
         stats: { distance_m: 0, actions: 0, failed: 0, harvested: {}, eaten_kcal: 0, drunk_L: 0, falls: 0 },
@@ -94,6 +112,10 @@
     });
     if (!survivors.length) throw Error('至少需要一名求生者');
     if (new Set(survivors.map(s => s.name)).size !== survivors.length) throw Error('求生者名字不能重复');
+    for (const s of survivors) {
+      if (!s.characterProfile) continue;
+      Body.applyCharacter(s.body, s.characterProfile);
+    }
     const world = {
       version: VERSION, rules_version: R.version, seed, island, survivors,
       weather_start: G.WeatherBoundary.startIndex(seed), weather_source: G.WeatherBoundary.source,
@@ -367,7 +389,7 @@
     lines.push(`【随身物品】${inv.length ? inv.join('、') : '空手'}`);
     const notes = s.memory.notes || [];
     if (notes.length && world.island.scatter) lines.push('【回忆提醒】笔记可能有误或已经过时，以现在观察和实际结果为准。');
-    if (notes.length) lines.push(`【我自己记下的笔记】\n- ${notes.map(n => `（第${n.day}天）${n.text}`).join('\n- ')}`);
+    if (notes.length) lines.push(`【我自己记下的笔记】\n- ${notesForPercept(notes).join('\n- ')}`);
     lines.push(`【记得的地点】${places.map(p => `${p.name}（${p.d < 5 ? '就在这里' : p.inside ? '就在这一带，这里的东西脚边就能采' : p.dir + '约' + p.d + '米'}）`).join('；')}`);
     if (last.length) lines.push(`【最近经历】\n- ${last.join('\n- ')}`);
     // v5.5.1：同一件事接连失败时，求生者自己会意识到（小模型容易一遍遍重复同一个动作）。
@@ -1126,9 +1148,9 @@
     const rainEff = w.rain * (1 - (wEff.rainproof || 0));
     const ghiEff = Number.isFinite(w.ghi_Wm2) ? w.ghi_Wm2 * (1 - (wEff.sun_shade || 0)) : w.ghi_Wm2;
     Body.step(s.body, STEP, { temperature: w.temperature + (G.SimReferee ? G.SimReferee.warmth(world, s.pos, s, w.temperature) : 0), rain: rainEff, daylight: w.daylight, sheltered: sheltered(s.pos) || !!(world.structures && G.SimReferee && G.SimReferee.shelterNear(world, s.pos)), sun_alt: w.sun ? w.sun.alt : 0, cloud: w.cloud || 0, humidity: w.humidity, wind: w.wind, wind2_ms: w.wind2_ms, ghi_Wm2: ghiEff, params: world.params || null }, act, h + STEP);
-    if (act.mode === 'sleep' && G.SimReferee && G.SimReferee.sleepBonusNear) {
+    if (act.mode === 'sleep' && G.SimReferee && G.SimReferee.sleepBonusNear && Body.applySleepRelief) {
       const sb = G.SimReferee.sleepBonusNear(world, s.pos);
-      if (sb > 0 && s.body && Number.isFinite(s.body.sleep_pressure)) s.body.sleep_pressure = Math.max(0, s.body.sleep_pressure - sb * STEP * 0.08);
+      if (sb > 0) Body.applySleepRelief(s.body, sb, STEP);
     }
       if (!s.body.alive) {
         const ret = releaseOnDeath(world, s), rec = s.current && s.current.res && s.current.res.record;

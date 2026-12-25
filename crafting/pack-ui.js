@@ -361,6 +361,11 @@
   function applyLatestReplyToForm() {
     const msgs = G.document.querySelectorAll('#messages .assistant, #messages [data-role="assistant"]');
     const msg = msgs[msgs.length - 1];
+    if (msg && msg.dataset.incomplete === '1') {
+      const hint = $('pack-progress-text');
+      if (hint) hint.textContent = '最新回复尚未生成完成，不能当作可应用补丁。请等完整回复，或重新发送。';
+      return false;
+    }
     if (msg && applyReplyText(msg.dataset.raw || msg.textContent || '', { closeAndScroll:true })) return true;
     const hint = $('pack-progress-text');
     if (hint) hint.textContent = '最新对话回复里没有找到可填入的 JSON 参数，先请审查员给出 JSON 参数再试。';
@@ -409,14 +414,45 @@
         merged.push(x);
       }
     }
-    const items = merged.slice(0, 60);
+    let items = merged.slice(0, 60);
     setProgress(85, '3/4 正在生成待创造清单……');
     await new Promise(r => setTimeout(r, 60));
     const tags = [...new Set(packs.map(p => String(p.pack.rules_tag || '')).filter(Boolean))];
     const runs = [...new Set(packs.map(p => String(p.pack.run_id || '')).filter(Boolean))];
+    const incomingName = packs.length === 1 ? packs[0].name : `${packs.length} 个行为包（${packs.slice(0, 3).map(p => p.name).join('、')}${packs.length > 3 ? ' 等' : ''}）`;
+    const incomingSummary = packs.length === 1 ? `来源 ${runs[0] || '未知'} / ${tags[0] || '未知规则'}` : `来源 ${runs.length || packs.length} 局 / ${tags.length > 1 ? tags.length + ' 种规则标签' : (tags[0] || '未知规则')}`;
+    if (state.items.length) {
+      const replace = G.confirm('当前已有 ' + state.items.length + ' 项审查清单。确定用新导入覆盖？取消则合并到现有清单，保留已分类和已拍板结果。');
+      if (!replace) {
+        pushUndo();
+        const byName = new Map(state.items.map(x => [x.name, x]));
+        for (const it of items) {
+          const hit = byName.get(it.name);
+          if (hit) {
+            if (it.source && !String(hit.source || '').includes(it.source) && String(hit.source || '').length < 100)
+              hit.source = ((hit.source || '') + ' ＋ ' + it.source).slice(0, 120);
+            if (it.reason && String(hit.reason || '').length < 380)
+              hit.reason = ((hit.reason || '') + '\n｜另一局：' + it.reason).slice(0, 500);
+            continue;
+          }
+          const x = normItem({ ...it, id: 'pk-' + (state.items.length + 1) }, state.items.length);
+          state.items.push(x);
+          byName.set(x.name, x);
+        }
+        state.fileName = (state.fileName ? state.fileName + ' ＋ ' : '') + incomingName;
+        state.summary = incomingSummary;
+        if (tags.length) state.rulesTag = [...new Set([state.rulesTag, ...tags].filter(Boolean))].join(' | ');
+        if (runs.length) state.runId = [...new Set([state.runId, ...runs].filter(Boolean))].join(', ');
+        if (!state.activeId && state.items[0]) state.activeId = state.items[0].id;
+        save();
+        render();
+        setProgress(100, `已合并导入 ${packs.length} 个数据包，当前清单共 ${state.items.length} 项。`);
+        return;
+      }
+    }
     state = {
-      fileName: packs.length === 1 ? packs[0].name : `${packs.length} 个行为包（${packs.slice(0, 3).map(p => p.name).join('、')}${packs.length > 3 ? ' 等' : ''}）`,
-      summary: packs.length === 1 ? `来源 ${runs[0] || '未知'} / ${tags[0] || '未知规则'}` : `来源 ${runs.length || packs.length} 局 / ${tags.length > 1 ? tags.length + ' 种规则标签' : (tags[0] || '未知规则')}`,
+      fileName: incomingName,
+      summary: incomingSummary,
       rulesTag: tags.join(' | '),
       runId: runs.join(', '),
       items,
@@ -505,6 +541,10 @@
   function applyLatestPatch() {
     const msg = G.document.querySelectorAll('#messages .assistant, #messages [data-role="assistant"]');
     const last = msg[msg.length-1];
+    if (last && last.dataset.incomplete === '1') {
+      setProgress(100, '最新回复尚未生成完成，清单未修改。请等完整回复，或选择对应历史回复下的预览按钮。');
+      return { changed: 0, message: '最新回复尚未生成完成，清单未修改。' };
+    }
     const res = last && previewReply(last.dataset.raw || last.textContent);
     if (!res) setProgress(100,'最新回复没有可用的清单数据。请展开聊天，选择对应回复下的预览按钮。');
     return res;

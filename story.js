@@ -149,7 +149,7 @@
     if (follow) box.scrollTop = box.scrollHeight;
   }
   function addTalk(t) {
-    st.talk.push({ at: clockNow(), from: t.from, to: t.to || '', text: String(t.text || '').slice(0, 400) });
+    st.talk.push({ at: clockNow(), from: t.from, to: t.to || '', text: String(t.text || '') });
     if (st.talk.length > 300) st.talk.splice(0, st.talk.length - 300);
     paintTalk(st.talk.length - 1);
   }
@@ -158,7 +158,17 @@
     const follow = !fragment && box.scrollHeight - box.scrollTop - box.clientHeight < 60;
     const d = document.createElement('div'); d.className = 'm ' + x.from;
     d.innerHTML = '<span class="h"></span> <span class="who"></span><span class="tx"></span>';
-    d.children[0].textContent = x.at; d.children[1].textContent = `${ROLE[x.from] || x.from}${x.to ? ' → ' + (ROLE[x.to] || x.to) : ''}：`; d.children[2].textContent = x.text;
+    d.children[0].textContent = x.at; d.children[1].textContent = `${ROLE[x.from] || x.from}${x.to ? ' → ' + (ROLE[x.to] || x.to) : ''}：`;
+    const full = String(x.text || '');
+    if (full.length > 400) {
+      const det = document.createElement('details');
+      const sum = document.createElement('summary');
+      sum.textContent = full.slice(0, 400) + '……（展开全文）';
+      const body = document.createElement('div');
+      body.textContent = full;
+      det.append(sum, body);
+      d.children[2].appendChild(det);
+    } else d.children[2].textContent = full;
     (fragment || box).appendChild(d);
     if (!fragment) while (box.children.length > 300) box.firstElementChild.remove();
     if (follow) box.scrollTop = box.scrollHeight;
@@ -599,11 +609,27 @@
       const audit = st.characterAudit;
       if (!audit || audit.request !== persona || audit.version !== 2) {
         setStatus('AI 正在审核角色设定及其实际影响……');
-        const r = await call([{role:'system',content:G.SimCharacter.prompt()},
+        let r = await call([{role:'system',content:G.SimCharacter.prompt()},
           {role:'user',content:persona || '未填写额外设定，请审核网站默认普通人。'}], {json:true,maxTokens:4096});
         meter(r);
-        const parsed = JSON.parse(P.stripThinking(r.text).replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,''));
-        const result = G.SimCharacter.validate(parsed);
+        let parsed, result, lastErr = null;
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try {
+            parsed = P.parseJSONObject(r.text);
+            result = G.SimCharacter.validate(parsed);
+            lastErr = null;
+            break;
+          } catch (e) {
+            lastErr = e;
+            if (attempt === 0) {
+              const again = await call([{role:'system',content:G.SimCharacter.prompt()},
+                {role:'user',content:(persona || '未填写额外设定，请审核网站默认普通人。') + '\n上一次回复无法解析。请只返回一个 JSON 对象，不要前言或代码框。'}], {json:true,maxTokens:4096});
+              meter(again);
+              r = again;
+            }
+          }
+        }
+        if (lastErr) throw lastErr;
         if (!persona && result.decision==='approved' && Object.entries(G.SimCharacter.fields).some(([k,f])=>result.body[k]!==f.default)) throw Error('默认角色的审核改变了身体初值，请重试');
         st.characterAudit = {version:2,request:persona,result,accepted:false};
         showCharacterReview();
@@ -665,9 +691,9 @@
     const sv = world.survivors[0], R = SR();
     if (st.characterAudit?.accepted && st.characterAudit.request === cfg.persona) {
       const review = G.SimCharacter.validate(st.characterAudit.result);
-      G.SimBody.applyCharacter(sv.body,review);
+      if (!sv.body.characterApplied) G.SimBody.applyCharacter(sv.body,review);
       sv.characterProfile = JSON.parse(JSON.stringify(review));
-      world.rules_tag += '+character-v2';
+      if (!/\+character-v2(?:\+|$)/.test(world.rules_tag || '')) world.rules_tag += '+character-v2';
     }
     sv.role = st.role && st.roleFor === cfg.persona ? st.role : '';
     sv.rules = R && st.rulesSnap.length ? R.promptText(st.rulesSnap) : '';
@@ -889,7 +915,7 @@
     scrollRaf = requestAnimationFrame(() => {
       scrollRaf = 0;
       const box = $('story');
-      if (box) box.scrollTop = box.scrollHeight;
+      if (box && box.scrollHeight - box.scrollTop - box.clientHeight < 80) box.scrollTop = box.scrollHeight;
       updateLatestBtn();
     });
   }

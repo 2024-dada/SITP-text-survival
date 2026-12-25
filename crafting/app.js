@@ -2055,6 +2055,7 @@
   function renderAssistantContent(item, raw) {
     item.dataset.raw = raw;
     item.replaceChildren();
+    const incomplete = item.dataset.incomplete === '1';
     const blocks = [];
     const human = raw.replace(/```json\s*([\s\S]*?)```/gi, (_, code) => { blocks.push(code.trim()); return ''; }).replace(/\n{3,}/g, '\n\n').trim();
     const body = document.createElement('div');
@@ -2070,7 +2071,7 @@
       pre.textContent = blocks.join('\n\n');
       det.append(sum, pre);
       item.appendChild(det);
-      const hasPatch = blocks.some(b => /"(replace|add|update|remove)"\s*:/.test(b));
+      const hasPatch = !incomplete && blocks.some(b => /"(replace|add|update|remove)"\s*:/.test(b));
       if (hasPatch) {
         const tip = document.createElement('div');
         tip.className = 'msg-patch-tip';
@@ -2364,7 +2365,7 @@
     $('speak').disabled = $('attach-image').disabled = $('forget').disabled = thought.disabled = true;
     renderControls();
     plain('reply-status', sentImages.length ? `审查员正在看图思考（共 ${sentImages.length} 张图，不限超时与输出长度）…` : '审查员正在思考（不限超时与输出长度）…');
-    let liveBubble = null;
+    let liveBubble = null, lastStreamPartial = '';
     try {
       const point = island3d?.getSelected();
       let packCtx = null;
@@ -2436,7 +2437,9 @@
         stopBtn.disabled = false;
         stopBtn.onclick = () => { stopBtn.disabled = true; streamAbort.abort(); };
       }
-      let lastMdPaint = 0, lastStreamPartial = '';
+      let lastMdPaint = 0, livePainted = '';
+      let liveNode = document.createTextNode('（正在思考……）');
+      liveText.replaceChildren(liveNode);
       let out;
       try {
         out = await request('judge',[{role:'system',content:system},...historyFree,turn], !session, {
@@ -2448,11 +2451,20 @@
               const now = Date.now();
               if (now - lastMdPaint > 120) {
                 lastMdPaint = now;
-                const cleanHuman = ch.text.replace(/```json\s*([\s\S]*?)(?:```|$)/gi, '\n（正在生成数据参数……）\n').trim();
-                renderHumanMarkdown(liveText, cleanHuman || '（正在生成……）');
+                const cleanHuman = (ch.text.replace(/```json\s*([\s\S]*?)(?:```|$)/gi, '\n（正在生成数据参数……）\n').trim()) || '（正在生成……）';
+                if (cleanHuman.startsWith(livePainted) && liveNode.parentNode === liveText) {
+                  liveNode.appendData(cleanHuman.slice(livePainted.length));
+                } else {
+                  liveNode = document.createTextNode(cleanHuman);
+                  liveText.replaceChildren(liveNode);
+                }
+                livePainted = cleanHuman;
               }
             } else {
-              liveText.textContent = ch.reasoning ? '（思考中）' + ch.reasoning.slice(-300) : '（正在思考……）';
+              const thinking = ch.reasoning ? '（思考中）' + ch.reasoning.slice(-300) : '（正在思考……）';
+              liveNode = document.createTextNode(thinking);
+              liveText.replaceChildren(liveNode);
+              livePainted = '';
             }
             if (followStream) msgBox.scrollTop = msgBox.scrollHeight;
             syncToBottom();
@@ -2479,14 +2491,16 @@
     } catch (err) {
       if (err && err.code === 'ABORTED') {
         if (liveBubble && liveBubble.parentNode) {
-          const partial = secretClean(liveBubble.textContent || '').trim();
-          if (partial && partial !== '（正在思考……）') {
-            liveBubble.dataset.raw = partial;
+          const partial = secretClean(lastStreamPartial || '').trim();
+          if (partial) {
+            liveBubble.dataset.incomplete = '1';
+            renderAssistantContent(liveBubble, partial);
+            liveBubble.dataset.incomplete = '1';
           } else {
             liveBubble.remove();
           }
         }
-        plain('reply-status', '已停止生成（已保留当前输出与输入框内容）。');
+        plain('reply-status', '已停止生成（已保留当前输出与输入框内容；未完成回复不会当作可应用补丁）。');
       } else {
         if (liveBubble && liveBubble.parentNode) liveBubble.remove();
         const msg = secretClean(err && err.message || String(err));

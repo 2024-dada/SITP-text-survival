@@ -13,7 +13,13 @@
   function validate(a) {
     if (!a || !['approved','revise','rejected'].includes(a.decision) ||
         typeof a.explanation !== 'string' || !a.explanation.trim()) throw Error('审核回复缺少结论或解释');
-    const prose = s => typeof s==='string' && s.trim().length>0 && !/[{}\[\]`]|<\/?[a-z]|(?:decision|explanation|endurance)\s*:/i.test(s);
+    const prose = s => {
+      if (typeof s !== 'string' || !s.trim()) return false;
+      const t = s.trim();
+      if (/^```/.test(t) || /<\/?[a-z][\s\S]*>/i.test(t)) return false;
+      if (/^[\{\[]/.test(t) && /[\}\]]$/.test(t)) return false;
+      return true;
+    };
     if (!prose(a.explanation)) throw Error('审核说明需使用清楚的自然语言，请重试');
     if (a.decision !== 'approved') return {decision:a.decision,explanation:a.explanation.trim()};
     if (typeof a.role !== 'string' || !a.role.trim() || !a.body || typeof a.body !== 'object' || Array.isArray(a.body)) throw Error('审核缺少角色描述或身体参数');

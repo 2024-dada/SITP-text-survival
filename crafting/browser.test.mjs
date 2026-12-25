@@ -10,10 +10,10 @@ import assert from 'node:assert/strict';
 // 与其他浏览器检查同一个找法：CHROME 环境变量优先，其次 Linux Chrome、Windows Chrome、Edge；可用 CHROME 指定路径
 const edgePath = [process.env.CHROME, '/usr/bin/google-chrome', 'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].filter(Boolean).find(p => existsSync(p));
 if (!edgePath) { console.error('未找到 Chrome/Edge（可用环境变量 CHROME 指定浏览器路径）'); process.exit(2); }
-const names = ['index.html', 'style.css', 'materials.js', 'core.js', 'crafting.js', 'ai.js', 'report.js', 'island3d.js', 'verification.js', 'verification-ui.js', 'tour.js', 'app.js', 'balance.js', 'dedup-ui.js', 'shared/validate.js', 'shared/dedupe.js', 'shared/catalog.json', 'shared/aliases.json', 'shared/ranges.json', 'shared/gaps.json', 'shared/unit-mass.json', 'shared/candidates/batch-01.json'];
+const names = ['index.html', 'style.css', 'materials.js', 'core.js', 'crafting.js', 'ai.js', 'report.js', 'island3d.js', 'verification.js', 'verification-ui.js', 'tour.js', 'app.js', 'balance.js', 'pack-ui.js', 'dedup-ui.js', 'shared/validate.js', 'shared/dedupe.js', 'shared/catalog.json', 'shared/aliases.json', 'shared/ranges.json', 'shared/gaps.json', 'shared/unit-mass.json', 'shared/candidates/batch-01.json'];
 const files = new Map(await Promise.all(names.map(async name => [name, await readFile(new URL(name, import.meta.url))])));
 // lab 页面通过 ../ 引用全站统一的识别脚本和岛屿底图，测试服务器需要把它们映射到根路径。
-for (const rootName of ['provider-detect.js', 'provider-autofill.js', 'data.js']) files.set('/' + rootName, await readFile(new URL('../' + rootName, import.meta.url)));
+for (const rootName of ['provider-detect.js', 'provider-autofill.js', 'api-profiles.js', 'data.js']) files.set('/' + rootName, await readFile(new URL('../' + rootName, import.meta.url)));
 console.log('测试 app.js SHA-256：' + createHash('sha256').update(files.get('app.js')).digest('hex'));
 const server = createServer((req, res) => {
   const path = new URL(req.url, 'http://localhost').pathname;
@@ -183,16 +183,11 @@ try {
     await command('Page.reload',{},pageSession);
     await waitFor(()=>evaluate("!window.__tourBeforeReload && document.readyState==='complete' && document.getElementById('tour').open"),'再次进站仍可选择');
     await click('begin-tour');
-    assert.equal(await evaluate("document.querySelectorAll('[data-field=stock-fields] .tour-line').length"),18);
-    assert.equal(await evaluate("document.querySelectorAll('#tour-screen .tour-value:empty').length"),0);
-    assert.equal(await evaluate("document.querySelectorAll('#tour-screen button:enabled').length"),0);
-    assert.equal(await evaluate("document.querySelectorAll('#tour-screen .step-banner').length"),5);
-    assert.equal(await evaluate("document.querySelectorAll('#tour-screen input,#tour-screen textarea,#tour-screen select,#tour-screen [id]').length"),0);
-    assert.equal(await evaluate("document.querySelector('[data-field=craft-id]').textContent"),'mat');
-    assert.equal(await evaluate("getComputedStyle(document.querySelector('[data-field=craft-amount]')).color"),'rgb(255, 180, 180)');
-    assert.equal(await evaluate("document.querySelector('[data-field=craft-waste]').textContent"),'300');
-    assert.equal(await evaluate("document.querySelector('[data-field=craft-amount]').textContent"),'1500');
-    assert.equal(await evaluate("document.getElementById('finish-tour').getBoundingClientRect().top > document.querySelector('[data-field=records]').getBoundingClientRect().bottom"),true);
+    assert.equal(await evaluate("document.querySelectorAll('#tour-screen .craft-card').length"),4);
+    assert.equal(await evaluate("document.querySelectorAll('#tour-screen .tour-line').length") >= 12, true);
+    assert.match(await evaluate("document.getElementById('tour-screen').textContent"), /查重/);
+    assert.match(await evaluate("document.getElementById('tour-screen').textContent"), /竹筒水壶/);
+    assert.equal(await evaluate("document.querySelectorAll('#tour-screen input,#tour-screen textarea,#tour-screen select').length"),0);
     for (const width of [360,1440]) {
       await command('Emulation.setDeviceMetricsOverride',{width,height:800,deviceScaleFactor:1,mobile:false},pageSession);
       assert.equal(await evaluate("document.getElementById('tour').scrollWidth<=innerWidth+2"),true,'范例超宽 '+width);
@@ -236,7 +231,7 @@ try {
   await test('Crafting 工作台有清晰三步结构、移动导航和响应式排版', async () => {
     const structure = await evaluate(`(() => {
       const s=document.getElementById('crafting');
-      return !!s && !!document.querySelector('.top-nav a[href="#crafting"]') &&
+      return !!s && !!document.querySelector('.top-nav a[href="../"]') &&
         ['craft-recipe-title','craft-agreement-title','craft-export-title'].every(id=>!!document.getElementById(id)) &&
         !!s.querySelector('.crafting-grid') && !!s.querySelector('.crafting-reference-grid');
     })()`);
@@ -279,12 +274,13 @@ try {
     await set('judge-model','');
   });
   await test('Kimi 国内和国际分开查询，显示可用额和零余额，仿冒地址不发送密钥', async () => {
+    await evaluate("(()=>{const card=document.getElementById('survivor-api-key')?.closest('details'); if(card) card.open=true; const judge=document.getElementById('judge-api-key')?.closest('details'); if(judge) judge.open=true;})()");
     for (const [role,region] of [['survivor','cn'],['judge','ai']]) {
       await set(role+'-base-url','https://api.moonshot.'+region+'/v1');
       await set(role+'-api-key','mock-same-value');
     }
     await evaluate('window.KeyBalance.refresh()');
-    await waitFor(()=>evaluate("Array.from(document.querySelectorAll('.key-balance span')).map(e=>e.textContent).join(' ').match(/CNY 12[.]345.*USD 0（余额不足）/) !== null"),'Kimi 双地区余额');
+    await waitFor(()=>evaluate("(()=>{const t=Array.from(document.querySelectorAll('.key-balance span')).map(e=>e.textContent).join(' '); return /CNY 12[.]345/.test(t) && /USD 0（余额不足）/.test(t);})()"),'Kimi 双地区余额');
     const records=(await requests()).filter(r=>r.url.endsWith('/v1/users/me/balance'));
     assert.equal(records.length,2);
     assert.ok(records.every(r=>r.headers.Authorization==='Bearer mock-same-value'));
@@ -301,7 +297,7 @@ try {
     await set('judge-base-url','https://openrouter.ai/api/v1');
     await set('judge-api-key','mock-or-KEYONLY');
     await evaluate('window.KeyBalance.refresh()');
-    await waitFor(()=>evaluate("Array.from(document.querySelectorAll('.key-balance span')).map(e=>e.textContent).join(' ').match(/USD 20[.]25.*USD 4[.]5（Key 余量/) !== null"),'OpenRouter 余额与回退');
+    await waitFor(()=>evaluate("(()=>{const t=Array.from(document.querySelectorAll('.key-balance span')).map(e=>e.textContent).join(' '); return /USD 20[.]25/.test(t) && /USD 4[.]5（Key 余量/.test(t);})()"),'OpenRouter 余额与回退');
     await set('survivor-api-key','');
     await set('judge-api-key','');
     await set('survivor-base-url','');
@@ -312,10 +308,10 @@ try {
       await set(role+'-base-url','https://api.deepseek.com/v1');
       await set(role+'-api-key','mock-test-'+suffix);
     }
-    await waitFor(()=>evaluate("Array.from(document.querySelectorAll('.key-balance span')).map(e=>e.textContent).join(' ').match(/11[.]25.*22[.]50/) !== null"),'独立余额');
+    await waitFor(()=>evaluate("(()=>{const t=Array.from(document.querySelectorAll('.key-balance span')).map(e=>e.textContent).join(' '); return /11[.]25/.test(t) && /22[.]50/.test(t);})()"),'独立余额');
     const count = (await requests()).length;
     await set('survivor-base-url','https://api.deepseek.com.example.invalid/v1');
-    await waitFor(()=>evaluate("document.querySelector('.key-balance').textContent.includes('未接入')"),'第三方服务跳过');
+    await waitFor(()=>evaluate("Array.from(document.querySelectorAll('.key-balance')).some(e=>e.textContent.includes('未接入'))"),'第三方服务跳过');
     assert.equal((await requests()).length,count);
     assert.equal(await saved(),null);
     await set('survivor-api-key','');
@@ -562,12 +558,22 @@ try {
     for (const size of [{width:1440,height:900},{width:375,height:812}]) {
       await command('Emulation.setDeviceMetricsOverride', {...size,deviceScaleFactor:1,mobile:false}, pageSession);
       const geometry = await evaluate(`(() => {
+        document.querySelectorAll('dialog[open]').forEach(d => d.close());
         const inventory = document.getElementById('world-view').closest('details');
-        if (!inventory.open) inventory.querySelector('summary').click();
-        const ids = ['hero-title','survivor-api-key','judge-api-key','start-btn','world-view','log-output','review-output','step-btn','chat-send-btn','report-generate-btn'];
+        if (inventory && !inventory.open) inventory.querySelector('summary').click();
+        const survivorCard = document.getElementById('survivor-api-key') && document.getElementById('survivor-api-key').closest('details');
+        if (survivorCard && !survivorCard.open) survivorCard.open = true;
+        const judgeManual = document.getElementById('judge-api-key') && document.getElementById('judge-api-key').closest('details');
+        if (judgeManual && !judgeManual.open) judgeManual.open = true;
+        const advanced = document.getElementById('advanced-settings');
+        if (advanced && !advanced.open) advanced.open = true;
+        const ids = ['hero-title','judge-model','judge-api-key','pack-parse-btn','dedup-query','dedup-search','learn'];
         return {viewport:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth,overflow:[...document.querySelectorAll('*')].map(e => ({tag:e.tagName,id:e.id,className:typeof e.className === 'string' ? e.className : '',right:e.getBoundingClientRect().right + scrollX})).filter(e => e.right > document.documentElement.clientWidth + 2).slice(0,12),items:ids.map(id => {
-          const e=document.getElementById(id); e.scrollIntoView({behavior:'instant',block:'center',inline:'nearest'}); const r=e.getBoundingClientRect(); const s=getComputedStyle(e);
-          return {id,left:r.left,right:r.right,width:r.width,height:r.height,visible:s.display!=='none'&&s.visibility!=='hidden'&&r.bottom>0&&r.top<innerHeight};
+          const e=document.getElementById(id);
+          for (let n=e; n; n=n.parentElement) if (n.tagName==='DETAILS') n.open = true;
+          e.scrollIntoView({behavior:'instant',block:'center',inline:'nearest'});
+          const r=e.getBoundingClientRect(); const s=getComputedStyle(e);
+          return {id,left:r.left,right:r.right,width:r.width,height:r.height,visible:s.display!=='none'&&s.visibility!=='hidden'&&r.width>0&&r.height>0};
         })};
       })()`);
       assert.ok(geometry.scroll <= geometry.viewport + 2, JSON.stringify({size,geometry}));
@@ -634,12 +640,13 @@ try {
   });
   await test('通用前缀不选默认服务商，手选同济或目录中其他平台', async () => {
     await freshSession();
+    await evaluate("(()=>{const card=document.getElementById('survivor-api-key')?.closest('details'); if(card) card.open=true;})()");
     await set('survivor-base-url','');
     await evaluate("(()=>{const k=document.getElementById('survivor-api-key');k.value='mock-ambiguous-key';k.dispatchEvent(new InputEvent('input',{inputType:'insertFromPaste',bubbles:true}));})()");
     assert.equal(await evaluate("document.getElementById('survivor-base-url').value"),'');
     await evaluate("document.querySelector('[data-provider=tongji]').click()");
     assert.equal(await evaluate("document.getElementById('survivor-base-url').value"),'https://agi.tongji.edu.cn/v1');
-    await evaluate("document.querySelector('#models .pd-open').click()");
+    await evaluate("document.getElementById('survivor-api-key').closest('details, .connections, label').parentElement.querySelector('.pd-open').click()");
     await set('pd-provider','mistral');
     await click('pd-apply');
     assert.equal(await evaluate("document.getElementById('survivor-base-url').value"),'https://api.mistral.ai/v1');

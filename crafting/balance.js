@@ -88,7 +88,7 @@
       if (primary && byId('balance')) byId('balance').textContent = label.textContent;
     }
     async function refresh(force = true) {
-      if (document.hidden || (!force && (timer || Date.now() - last < interval))) return;
+      if ((!force && document.hidden) || (!force && (timer || Date.now() - last < interval))) return;
       clearTimeout(timer);
       timer = null;
       clearTimeout(next);

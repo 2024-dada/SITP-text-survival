@@ -19,6 +19,7 @@
 
   const cfg = { on: true, base: PROV.tongji[0], model: PROV.tongji[1], keep: false, onlyBad: false, open: false, tab: 'audit', ...load(LS_CFG, {}) };
   if (cfg.tab !== 'catalog') cfg.tab = 'audit';
+  if (!cfg.keep) del(LS_KEY);
   let key = cfg.keep ? String(load(LS_KEY, '') || '') : '';
   const cache = load(LS_CACHE, {});
   let logMap = new WeakMap();
