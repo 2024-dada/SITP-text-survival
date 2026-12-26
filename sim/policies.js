@@ -460,6 +460,8 @@
       return { text: (j.message && j.message.content) || '', usage: { prompt_tokens: j.prompt_eval_count || 0, completion_tokens: j.eval_count || 0 }, local: true, api: 'ollama-native' };
     }
     async function call(messages, opts = {}) {
+      const kaDone = (G.KeepAlive && typeof G.KeepAlive.begin === 'function') ? G.KeepAlive.begin() : null;
+      try {
       if (useNative) {
         const out = await callNative(messages, opts);
         if (out) return out;
@@ -520,6 +522,7 @@
         }
         throw Error('HTTP ' + r.status + (r.status === 401 ? '（Key 无效）' : r.status === 402 ? '（余额不足）' : r.status === 404 ? (local ? '（模型名不对：先在命令行 ollama list 看看）' : '（地址或模型名不对）') : r.status === 403 ? (local ? '（Ollama 拒绝了这个网页：OLLAMA_ORIGINS 没设好）' : '（没有权限：Key 不对或已失效，或这个 Key 不能用这个模型）') : ''));
       }
+      } finally { if (kaDone) kaDone(); }
     }
     call.local = local;
     call.settings = () => ({ model: conn.model, api: useNative ? 'ollama-native /api/chat' : 'openai /v1/chat/completions', local, ...sampling });

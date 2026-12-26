@@ -945,7 +945,10 @@
         await persist(!!world);
         setStatus(`全自动连跑遇到报错（${String(e.message || e).slice(0, 80)}），${waitSec} 秒后第 ${autoRetries}/3 次自动重试……`);
         const endAt = Date.now() + waitSec * 1000;
-        while (!pauseReq && Date.now() < endAt) await new Promise(r => setTimeout(r, 250));
+        const kaRetry = (G.KeepAlive && typeof G.KeepAlive.begin === 'function') ? G.KeepAlive.begin() : null;
+        try {
+          while (!pauseReq && Date.now() < endAt) await new Promise(r => setTimeout(r, 250));
+        } finally { if (kaRetry) kaRetry(); }
         if (!pauseReq) { running = false; return loop(true); }
       }
       if (!c.local && G.CostMeter) G.CostMeter.endRun(); balance();
@@ -1090,6 +1093,19 @@
     if (typeof ResizeObserver === 'function') new ResizeObserver(scheduleCurveDraw).observe($('curve'));
     else G.addEventListener('resize', scheduleCurveDraw);
     G.addEventListener('olorua-theme', scheduleCurveDraw);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) {
+        if (liveTok.timer) {
+          const s = Math.max(0, Math.floor((Date.now() - liveTok.startedAt) / 1000));
+          const mm = String(Math.floor(s / 60)).padStart(2, '0'), ss = String(s % 60).padStart(2, '0');
+          paintLiveTok(`${NAME}思考/调用中 · 已等待 ${mm}:${ss} · 本页累计 输入 ${liveTok.prompt.toLocaleString()} / 输出 ${liveTok.completion.toLocaleString()} tok`);
+        } else {
+          paintLiveTok();
+        }
+        scheduleCurveDraw();
+        updateLatestBtn();
+      }
+    });
     G.addEventListener('pagehide', () => { if (reflectSaveTimer) { clearTimeout(reflectSaveTimer); reflectSaveTimer = 0; persist(false); } });
     if (st) {
       const c = st.cfg;

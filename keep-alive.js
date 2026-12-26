@@ -16,16 +16,37 @@
     if (!ch) { ch = new MessageChannel(); ch.port1.onmessage = () => { const q = queue; queue = []; q.forEach(f => f()); }; }
     return new Promise(r => { queue.push(r); ch.port2.postMessage(0); });
   }
-  let release = null, lastTick = 0, timer = null;
-  function hold() {
+  let release = null, lastTick = 0, timer = null, activeCount = 0;
+  function ensureLock() {
     lastTick = Date.now();
     if (release || !(G.navigator && G.navigator.locks && G.navigator.locks.request)) return;
     let r0 = null; release = () => { if (r0) r0(); else r0 = 'done'; };   // 先占位，避免锁还没拿到时重复申请
     G.navigator.locks.request('olorua-run-' + Math.random().toString(36).slice(2), () => new Promise(r => { if (r0 === 'done') r(); else r0 = r; })).catch(() => { });
-    // 用页面可见时的普通定时器检查“60 秒没 tick 就放锁”；后台时它慢一点也没关系
-    timer = setInterval(() => { if (Date.now() - lastTick > 60000) stop(); }, 15000);
+    // 用页面可见时的普通定时器检查“没有活跃 AI 请求且 60 秒没 tick 就放锁”
+    timer = setInterval(() => { if (activeCount === 0 && Date.now() - lastTick > 60000) stop(); }, 15000);
   }
-  function stop() { if (release) { release(); release = null; } if (timer) { clearInterval(timer); timer = null; } }
+  function hold() { ensureLock(); }
+  function stop(force = false) {
+    if (!force && activeCount > 0) return;
+    if (release) { release(); release = null; }
+    if (timer) { clearInterval(timer); timer = null; }
+  }
+  // 引用计数锁：单次 AI 请求 / 流式输出 / 自动重试期间持续持有 Web Lock，避免超过 60 秒被后台释放导致标签页休眠
+  function begin() {
+    activeCount++;
+    ensureLock();
+    let done = false;
+    return () => {
+      if (done) return;
+      done = true;
+      activeCount = Math.max(0, activeCount - 1);
+      lastTick = Date.now();
+    };
+  }
+  async function withLock(fn) {
+    const end = begin();
+    try { return await fn(); } finally { end(); }
+  }
   async function tick() { hold(); await yieldNow(); }
-  G.KeepAlive = { tick, yieldNow, stop, get holding() { return !!release; } };
+  G.KeepAlive = { tick, yieldNow, stop, begin, withLock, get holding() { return !!release; }, get activeCount() { return activeCount; } };
 })(globalThis);

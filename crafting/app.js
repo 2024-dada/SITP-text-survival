@@ -664,6 +664,7 @@
     };
     const _reqTimer = setInterval(_tickLabel, 1000);
     _tickLabel();
+    const _kaDone = (window.KeepAlive && typeof window.KeepAlive.begin === 'function') ? window.KeepAlive.begin() : null;
     try {
       const chatOpts = { fetch:async (url, init, owner = 'chat') => {
         if (preparing || freeChat) return prepareFetch(url, init);
@@ -677,12 +678,16 @@
         chatOpts.noMaxTokens = true;
         chatOpts.stream = true;
         if (reqOpts.signal) chatOpts.signal = reqOpts.signal;
+        let _lastStatusPaint = 0;
         chatOpts.onStream = chunk => {
           _streamText = chunk.text || '';
           _streamReason = chunk.reasoning || '';
           if (chunk.usage) _streamUsage = chunk.usage;
           if (typeof reqOpts.onStream === 'function') reqOpts.onStream(chunk);
-          _tickLabel();
+          if (!document.hidden) {
+            const now = Date.now();
+            if (now - _lastStatusPaint >= 250) { _lastStatusPaint = now; _tickLabel(); }
+          }
         };
       }
       const result = await LabAI.chat(conf, _cleanMessages(messages), chatOpts);
@@ -708,6 +713,7 @@
       if (session && !save()) throw Error('模型用量未能保存，已暂停，未进行后续结算');
       flag(role === 'survivor' ? 'survivor' : 'review', 'idle', `待机 · 上次 ${_sec}s`); return result;
     } catch (e) { clearInterval(_reqTimer); releaseRequest(heldRequest); flag(role === 'survivor' ? 'survivor' : 'review', 'error', '请求失败'); throw errorSafeControl(e); }
+    finally { if (_kaDone) _kaDone(); }
   }
   function perception() {
     const p = LabCore.perceive(session.world);
@@ -845,7 +851,10 @@
         pause('实验已暂停：' + e.message); flag('world', 'error', '待检查'); if (session) save();
       }
     }
-    if (running) timer = setTimeout(loop, waitMs);
+    if (running) {
+      if (window.KeepAlive && typeof window.KeepAlive.tick === 'function') window.KeepAlive.tick();
+      timer = setTimeout(loop, waitMs);
+    }
   }
   function run() {
     if (!session) create();
@@ -2454,9 +2463,33 @@
         stopBtn.disabled = false;
         stopBtn.onclick = () => { stopBtn.disabled = true; streamAbort.abort(); };
       }
-      let lastMdPaint = 0, livePainted = '';
+      let lastMdPaint = 0, livePainted = '', lastStreamReason = '';
       let liveNode = document.createTextNode('（正在思考……）');
       liveText.replaceChildren(liveNode);
+      const paintStreamNow = (force = false) => {
+        if (lastStreamPartial) {
+          const now = Date.now();
+          if (!force && now - lastMdPaint <= 120) return;
+          lastMdPaint = now;
+          const cleanHuman = (lastStreamPartial.replace(/```json\s*([\s\S]*?)(?:```|$)/gi, '\n（正在生成数据参数……）\n').trim()) || '（正在生成……）';
+          if (cleanHuman.startsWith(livePainted) && liveNode.parentNode === liveText) {
+            liveNode.appendData(cleanHuman.slice(livePainted.length));
+          } else {
+            liveNode = document.createTextNode(cleanHuman);
+            liveText.replaceChildren(liveNode);
+          }
+          livePainted = cleanHuman;
+        } else {
+          const thinking = lastStreamReason ? '（思考中）' + lastStreamReason.slice(-300) : '（正在思考……）';
+          liveNode = document.createTextNode(thinking);
+          liveText.replaceChildren(liveNode);
+          livePainted = '';
+        }
+        if (followStream) msgBox.scrollTop = msgBox.scrollHeight;
+        syncToBottom();
+      };
+      const onStreamVis = () => { if (!document.hidden) paintStreamNow(true); };
+      document.addEventListener('visibilitychange', onStreamVis);
       let out;
       try {
         out = await request('judge',[{role:'system',content:system},...historyFree,turn], !session, {
@@ -2464,30 +2497,13 @@
           signal: streamAbort.signal,
           onStream: ch => {
             lastStreamPartial = ch.text || '';
-            if (ch.text) {
-              const now = Date.now();
-              if (now - lastMdPaint > 120) {
-                lastMdPaint = now;
-                const cleanHuman = (ch.text.replace(/```json\s*([\s\S]*?)(?:```|$)/gi, '\n（正在生成数据参数……）\n').trim()) || '（正在生成……）';
-                if (cleanHuman.startsWith(livePainted) && liveNode.parentNode === liveText) {
-                  liveNode.appendData(cleanHuman.slice(livePainted.length));
-                } else {
-                  liveNode = document.createTextNode(cleanHuman);
-                  liveText.replaceChildren(liveNode);
-                }
-                livePainted = cleanHuman;
-              }
-            } else {
-              const thinking = ch.reasoning ? '（思考中）' + ch.reasoning.slice(-300) : '（正在思考……）';
-              liveNode = document.createTextNode(thinking);
-              liveText.replaceChildren(liveNode);
-              livePainted = '';
-            }
-            if (followStream) msgBox.scrollTop = msgBox.scrollHeight;
-            syncToBottom();
+            lastStreamReason = ch.reasoning || '';
+            if (document.hidden) return;
+            paintStreamNow(false);
           }
         });
       } finally {
+        document.removeEventListener('visibilitychange', onStreamVis);
         msgBox.removeEventListener('scroll', onMsgScroll);
         if (stopBtn) { stopBtn.hidden = true; stopBtn.onclick = null; }
       }
