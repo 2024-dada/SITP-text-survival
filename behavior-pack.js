@@ -154,46 +154,188 @@
     };
   }
 
-  function downloadPack(opts) {
+  const DIR_DB = 'olorua-behavior-dir';
+  const DIR_STORE = 'kv';
+  const DIR_KEY = 'handle';
+  let savedDirHandle = null;
+
+  function canPickDir() {
+    return typeof G.showDirectoryPicker === 'function' && typeof G.indexedDB !== 'undefined';
+  }
+  function openDirDb() {
+    return new Promise((resolve, reject) => {
+      try {
+        const req = G.indexedDB.open(DIR_DB, 1);
+        req.onupgradeneeded = () => { if (!req.result.objectStoreNames.contains(DIR_STORE)) req.result.createObjectStore(DIR_STORE); };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      } catch (e) { reject(e); }
+    });
+  }
+  async function loadDirHandle() {
+    if (!canPickDir()) return null;
+    try {
+      const db = await openDirDb();
+      return await new Promise(resolve => {
+        const tx = db.transaction(DIR_STORE, 'readonly');
+        const req = tx.objectStore(DIR_STORE).get(DIR_KEY);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => resolve(null);
+      });
+    } catch { return null; }
+  }
+  async function storeDirHandle(handle) {
+    if (!canPickDir()) return;
+    try {
+      const db = await openDirDb();
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(DIR_STORE, 'readwrite');
+        const st = tx.objectStore(DIR_STORE);
+        if (handle) st.put(handle, DIR_KEY);
+        else st.delete(DIR_KEY);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    } catch { }
+  }
+
+  function makePackPayload(opts) {
     const pack = build(opts);
     const json = JSON.stringify(pack, (k, v) => k === 'timer' ? undefined : v, 2);
     const date = new Date().toISOString().slice(0, 10);
     const lifeTag = (opts && opts.life) ? `-L${opts.life}` : '';
     const fname = `olorua-行为包-${pack.run_id}${lifeTag}-${date}.json`;
     const bytes = new Blob([json], { type: 'application/json;charset=utf-8' });
-    if (G.document) {
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(bytes);
-      a.download = fname;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    return { pack, fname, bytes };
+  }
+
+  function triggerDownload(bytes, fname) {
+    if (!G.document) return;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(bytes);
+    a.download = fname;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  }
+
+  function downloadPack(opts) {
+    const { pack, fname, bytes } = makePackPayload(opts);
+    triggerDownload(bytes, fname);
+    return { pack, fname, size: bytes.size, target: 'download' };
+  }
+
+  async function savePack(opts) {
+    // 同步快照 pack 与 Blob，避免后续 resetForNextAutoLife() 清空记录引发竞态
+    const { pack, fname, bytes } = makePackPayload(opts);
+    const allowPrompt = !(opts && opts.allowPrompt === false);
+    const handle = savedDirHandle || await loadDirHandle();
+    if (handle) {
+      savedDirHandle = handle;
+      try {
+        let perm = typeof handle.queryPermission === 'function' ? await handle.queryPermission({ mode: 'readwrite' }) : 'granted';
+        if (perm !== 'granted' && allowPrompt && typeof handle.requestPermission === 'function') {
+          perm = await handle.requestPermission({ mode: 'readwrite' });
+        }
+        if (perm === 'granted') {
+          const fh = await handle.getFileHandle(fname, { create: true });
+          const w = await fh.createWritable();
+          await w.write(bytes);
+          await w.close();
+          return { pack, fname, size: bytes.size, target: 'dir', dirName: handle.name || '自定义文件夹' };
+        }
+        triggerDownload(bytes, fname);
+        return { pack, fname, size: bytes.size, target: 'download', fallbackReason: '文件夹未授权，已改走普通下载' };
+      } catch (e) {
+        triggerDownload(bytes, fname);
+        return { pack, fname, size: bytes.size, target: 'download', fallbackReason: '写入文件夹失败（' + String(e && e.message || e).slice(0, 40) + '），已改走普通下载' };
+      }
     }
-    return { pack, fname, size: bytes.size };
+    triggerDownload(bytes, fname);
+    return { pack, fname, size: bytes.size, target: 'download' };
   }
 
   function init() {
     if (!G.document) return;
     const btn = G.document.getElementById('exportBehaviorPack');
     const msg = G.document.getElementById('behaviorPackMsg');
+    const pickBtn = G.document.getElementById('pickBehaviorDir');
+    const clearBtn = G.document.getElementById('clearBehaviorDir');
+    const dirStatus = G.document.getElementById('behaviorDirStatus');
+
+    const paintDir = async () => {
+      if (!dirStatus) return;
+      if (!canPickDir()) {
+        if (pickBtn) pickBtn.hidden = true;
+        if (clearBtn) clearBtn.hidden = true;
+        dirStatus.textContent = '当前浏览器不支持直接写入文件夹，使用默认下载目录（推荐电脑版 Edge / Chrome）。';
+        return;
+      }
+      if (!savedDirHandle) {
+        if (clearBtn) clearBtn.hidden = true;
+        dirStatus.textContent = '保存位置：浏览器默认下载目录';
+        return;
+      }
+      let perm = 'prompt';
+      try { if (typeof savedDirHandle.queryPermission === 'function') perm = await savedDirHandle.queryPermission({ mode: 'readwrite' }); } catch { }
+      if (clearBtn) clearBtn.hidden = false;
+      const label = savedDirHandle.name || '自定义文件夹';
+      dirStatus.textContent = perm === 'granted'
+        ? `保存位置：${label}（已授权，直接写入）`
+        : `保存位置：${label}（刷新后需重新点选授权，否则自动回退普通下载）`;
+    };
+
+    if (canPickDir()) {
+      loadDirHandle().then(h => { savedDirHandle = h; paintDir(); });
+    } else {
+      paintDir();
+    }
+
+    if (pickBtn) {
+      pickBtn.addEventListener('click', async () => {
+        if (!canPickDir()) return;
+        try {
+          const handle = await G.showDirectoryPicker({ mode: 'readwrite' });
+          savedDirHandle = handle;
+          await storeDirHandle(handle);
+          await paintDir();
+        } catch (e) {
+          if (e && e.name === 'AbortError') return;
+          if (dirStatus) dirStatus.textContent = '选择文件夹失败：' + String(e && e.message || e).slice(0, 60);
+        }
+      });
+    }
+    if (clearBtn) {
+      clearBtn.addEventListener('click', async () => {
+        savedDirHandle = null;
+        await storeDirHandle(null);
+        await paintDir();
+      });
+    }
+
     if (!btn) return;
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', async () => {
+      btn.disabled = true;
       try {
-        const { pack, fname, size } = downloadPack({ page: 'story' });
+        const { pack, fname, size, target, dirName, fallbackReason } = await savePack({ page: 'story', allowPrompt: true });
+        await paintDir();
         const sizeLabel = size >= 1048576 ? (size / 1048576).toFixed(2) + ' MB' : Math.max(1, Math.round(size / 1024)) + ' KB';
         const s = pack.summary;
         const empty = !s.story_entries && !s.judge_monitor.total && !s.resource_monitor.total;
+        const where = target === 'dir' ? `（已直接写入「${dirName}」）` : (fallbackReason ? `（${fallbackReason}）` : '');
         if (msg) {
           msg.textContent = empty
-            ? `已导出空行为包 ${fname}（${sizeLabel}；当前还没有日志或侧栏记录，先跑几步再导出更有用）。`
-            : `已导出 ${fname}（${sizeLabel}）：日志 ${s.story_entries} 条 · 裁判 ${s.judge_monitor.total} 条（异常 ${s.judge_monitor.doubt + s.judge_monitor.wrong}）· 资源 ${s.resource_monitor.total} 条（${s.resource_categories} 类）。可导入 Crafting 分流审查。`;
+            ? `已导出空行为包 ${fname}（${sizeLabel}）${where}；当前还没有日志或侧栏记录，先跑几步再导出更有用。`
+            : `已导出 ${fname}（${sizeLabel}）${where}：日志 ${s.story_entries} 条 · 裁判 ${s.judge_monitor.total} 条（异常 ${s.judge_monitor.doubt + s.judge_monitor.wrong}）· 资源 ${s.resource_monitor.total} 条（${s.resource_categories} 类）。可导入 Crafting 分流审查。`;
         }
       } catch (e) {
         if (msg) msg.textContent = '导出失败：' + (e.message || e);
+      } finally {
+        btn.disabled = false;
       }
     });
   }
 
-  G.BehaviorPack = { build, downloadPack };
+  G.BehaviorPack = { build, downloadPack, savePack };
   if (G.document) {
     if (G.document.readyState === 'loading') G.document.addEventListener('DOMContentLoaded', init);
     else init();

@@ -947,13 +947,18 @@
           }
           if (!st.cfg.scenario) await reflect(call); else await reflectSolo(call);
           let packedOk = false;
-          if (st.cfg.autoLoop && G.BehaviorPack && typeof G.BehaviorPack.downloadPack === 'function') {
+          if (st.cfg.autoLoop && G.BehaviorPack && (typeof G.BehaviorPack.savePack === 'function' || typeof G.BehaviorPack.downloadPack === 'function')) {
             try {
-              const res = G.BehaviorPack.downloadPack({ page: 'story', life: st.life });
+              const res = typeof G.BehaviorPack.savePack === 'function'
+                ? await G.BehaviorPack.savePack({ page: 'story', life: st.life, allowPrompt: false })
+                : G.BehaviorPack.downloadPack({ page: 'story', life: st.life });
               packedOk = !!(res && res.fname);
-              if (packedOk) setStatus(`第 ${st.life} 条命已结束，已自动下载行为包：${res.fname}，正在清空本命日志与双侧监管并继续下一条命……`);
+              if (packedOk) {
+                const locTxt = res.target === 'dir' ? `（已写入文件夹「${res.dirName}」）` : (res.fallbackReason ? `（${res.fallbackReason}）` : '');
+                setStatus(`第 ${st.life} 条命已结束，已自动保存行为包：${res.fname}${locTxt}，正在清空本命日志与双侧监管并继续下一条命……`);
+              }
             } catch (dlErr) {
-              setStatus(`第 ${st.life} 条命行为包自动下载失败（${String(dlErr && dlErr.message || dlErr).slice(0, 60)}），保留本命记录并继续下一条命……`);
+              setStatus(`第 ${st.life} 条命行为包自动导出失败（${String(dlErr && dlErr.message || dlErr).slice(0, 60)}），保留本命记录并继续下一条命……`);
             }
           }
           if (!st.cfg.autoLoop && st.cfg.review !== false && st.life < st.cfg.lives && st.entries.some(e => e.state === 'pending' && e.life === st.life)) { st.phase = 'review'; await persist(); break; }
