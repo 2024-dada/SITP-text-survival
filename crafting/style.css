@@ -893,3 +893,7 @@ body:has(#tour[open]) {overflow:hidden}
 }
 .to-bottom-btn:hover { border-color: var(--accent); color: var(--accent); }
 #stop-stream { border-color: var(--warm, #c85c48); color: var(--warm, #c85c48); }
+
+.skip-main{position:fixed;inset:8px auto auto 8px;z-index:99999;padding:10px 16px;background:Canvas;color:CanvasText;border:2px solid currentColor;border-radius:8px;transform:translateY(-160%)}
+.skip-main:focus{transform:none}
+main :is(input,textarea,select,button,summary,a):focus-visible{scroll-margin-block:8rem 3rem}

@@ -575,11 +575,32 @@
     const audit = st?.characterAudit;
     $('characterReview').hidden = !audit;
     if (!audit) return;
-    $('characterResult').textContent = characterText(audit);
+    const r = audit.result;
+    const adopted = audit.accepted && r.decision === 'approved';
+    const result = $('characterResult');
+    const heading = adopted ? '已采用' : {approved:'等待确认',revise:'需要修改',rejected:'退回'}[r.decision];
+    $('characterTitle').textContent = '角色设定审核 · ' + heading;
+    if (result._audit !== audit) {
+      result._audit = audit;
+      $('characterDetails').open = false;
+      result.replaceChildren();
+      const line = (tag, text, parent = result) => {
+        const node = document.createElement(tag);
+        node.textContent = text;
+        parent.append(node);
+        return node;
+      };
+      line('p', r.explanation);
+      if (r.decision === 'approved') {
+        line('strong', '实际影响');
+        const list = line('ul', '');
+        for (const impact of r.impacts) line('li', impact, list);
+      }
+    }
     $('characterDetails').hidden = audit.result.decision !== 'approved';
     $('characterParameters').textContent = audit.result.decision === 'approved' ? G.SimCharacter.describe(audit.result.body)+'\n\n'+audit.result.role : '';
     $('characterAccept').hidden = audit.accepted || audit.result.decision !== 'approved';
-    $('characterEdit').hidden = !!world || running;
+    $('characterEdit').hidden = !!world || running || !!st.finished || adopted;
   }
   $('characterAccept').onclick = async () => {
     if (running || world || !st?.characterAudit || st.characterAudit.result.decision !== 'approved') return;
@@ -647,6 +668,7 @@
         if (!persona && result.decision==='approved' && Object.entries(G.SimCharacter.fields).some(([k,f])=>result.body[k]!==f.default)) throw Error('默认角色的审核改变了身体初值，请重试');
         st.characterAudit = {version:2,request:persona,result,accepted:false};
         showCharacterReview();
+        $('characterTitle').focus();
         push('setup','◆ 角色设定审核\n'+characterText(st.characterAudit));
         await persist(false);
         setStatus(result.decision === 'approved' ? '审核完成，请查看实际影响并确认采用。' : '设定需要修改，请查看审核原因。');

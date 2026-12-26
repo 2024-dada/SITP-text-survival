@@ -393,3 +393,18 @@ summary::-webkit-details-marker{display:none}
 summary::before{content:"▸";display:inline-block;margin-right:6px;color:var(--acc);font-size:.86em}
 details[open]>summary::before{content:"▾"}
 :root:not([data-theme="cyber"]):not([data-theme="terminal"]) .hint{line-height:1.68}
+
+.skip-main{position:fixed;inset:8px auto auto 8px;z-index:99999;padding:10px 16px;background:Canvas;color:CanvasText;border:2px solid currentColor;border-radius:8px;transform:translateY(-160%)}
+.skip-main:focus{transform:none}
+main :is(input,textarea,select,button,summary,a):focus-visible{scroll-margin-block:8rem 3rem}
+
+#characterReview{padding:clamp(12px,2vw,22px);border:1px solid var(--line);border-inline-start:4px solid var(--acc);border-radius:12px;background:var(--sunk);margin-block:16px;line-height:1.75}
+#characterReview h3{margin:0 0 8px;scroll-margin-top:9rem}
+#characterResult,#characterParameters{max-width:46em}
+#characterResult p,#characterResult ul{margin:8px 0}
+#characterResult ul{padding-inline-start:1.4em}
+#characterResult li+li{margin-top:8px}
+#characterDetails{margin-block:14px;padding-block:10px;border-block:1px solid var(--line)}
+#characterDetails summary{cursor:pointer;color:var(--acc)}
+#characterReview button{margin:4px 8px 4px 0;min-height:44px}
+@media(max-width:480px){#characterReview button{width:100%;margin-inline:0}}
