@@ -373,6 +373,13 @@
       lines.push(`【注意】过去两小时你做了${stuck.n}件事（${stuck.what}），离两小时前的位置只有约${stuck.net}米，什么都没采到、没吃没喝。照这样下去会渴死、饿死。${canHere.length ? `脚边现在就能采：${canHere.join('、')}，不用再走。` : ''}${s.inventory.coconut > 0 ? '身上有椰果，渴了就直接吃（开椰果能喝到椰子水）。' : ''}别再重复刚才的做法。`);
     }
     lines.push(`【眼前】\n${bodyRelative(obs.role) || '（看不清周围）'}`);
+    // 真实环境物理线索（不剧透规则编号或配方，只描写当下可见/可感的自然现象）
+    const cues = [];
+    const inShadeNow = sheltered(s.pos) || !!(world.structures && G.SimReferee && G.SimReferee.shelterNear(world, s.pos));
+    if (w.rain > 0.3) cues.push('宽大的叶面上，雨水顺着叶脉汇成细流往下淌');
+    else if (w.daylight && w.sun && w.sun.alt < 20 && w.date && w.date.getUTCHours() < 12) cues.push('草叶和宽叶尖上挂满沉甸甸的清晨露珠');
+    if (w.daylight && !(w.rain > 0) && !inShadeNow && w.temperature >= 27) cues.push('头顶日头直晒，汗渗得比刚才快得多；树荫下凉快许多');
+    if (cues.length) lines.push(`【周遭细象】${cues.join('；')}。`);
     // v5.3.3：礁岸的鱼贝蟹天黑或涨潮时标明“现在采不了”，免得摸黑、涨潮时一遍遍白试。
     const shoreNow = !w.daylight ? '天黑看不清礁岸' : w.tide > 0 ? '潮水盖着礁岸' : '';
     const shoreLabels = new Set(Object.values(R.HARVEST).filter(r => r.shore).map(r => r.label));
