@@ -892,11 +892,31 @@
     running = true; pauseReq = false; ui();
     if (!isRetry && !c.local && G.CostMeter) G.CostMeter.startRun('本次故事');
     balance();
+    let fbStreak = 0, fbPauseReason = '';
     const decide = async (s, p, ctx) => {
       percepts.set(s.decisions, p.text); lastPercept = p.text; st.lastPercept = String(p.text || '').slice(0, 1500);
       setStatus(`第 ${st.life} 条命 · ${timeLabel(world.island.hour)} · ${NAME}在想下一步……`);
       startLiveTimer(`${NAME}思考/调用中`);
-      try { return await llm(s, p, ctx); } finally { if (liveTok.timer) { stopLiveTimer(); paintLiveTok(); } }
+      try {
+        const res = await llm(s, p, ctx);
+        const src = String((res && res.meta && res.meta.source) || '');
+        if (/^fallback/.test(src)) {
+          const err = String((res && res.meta && res.meta.error) || '').trim();
+          if (/HTTP 401|HTTP 402|Key 无效|余额不足/i.test(err)) {
+            pauseReq = true;
+            fbPauseReason = `模型鉴权或余额异常（${err.slice(0, 80)}），已自动暂停以免用本地规则假跑。`;
+          } else {
+            fbStreak++;
+            if (fbStreak >= 3) {
+              pauseReq = true;
+              fbPauseReason = `求生者连续 ${fbStreak} 步因接口/网络报错退回本地规则（${(err || '未知错误').slice(0, 80)}），已自动暂停以免继续假跑；恢复连接后点“继续”即可。`;
+            }
+          }
+        } else {
+          fbStreak = 0;
+        }
+        return res;
+      } finally { if (liveTok.timer) { stopLiveTimer(); paintLiveTok(); } }
     };
     try {
       while (!st.finished && !pauseReq) {
@@ -988,6 +1008,7 @@
     }
     if (!c.local && G.CostMeter) G.CostMeter.endRun(); balance();
     running = false; await persist(); ui();
+    if (fbPauseReason) setStatus(fbPauseReason);
   }
 
   /* ---------- 页面 ---------- */
