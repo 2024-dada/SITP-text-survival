@@ -1303,6 +1303,15 @@
   add("S52", "build", "搭蜗牛盖板陷阱", { hours: 0.5, met: 2.0, success: 0.85, injury: 0, in: { wood: 0.5, pandanus_leaf: 2 }, out: {}, tools: [], needs: ["woods"], struct: "蜗牛盖板陷阱", note: "在林地落叶区用细枝和露兜树叶搭被动捕蜗牛盖板陷阱；建成不直接产蜗牛，需夜间/雨天留置并用 U02 查看收取（模拟设定）。" });
   add("M148", "make", "捏树脂封缝黏土小水罐", { hours: 1.5, met: 2.2, success: 0.7, injury: 0, in: { clay: 0.8, fiber: 0.1, resin: 0.1 }, out: { "树脂封缝黏土小水罐": 1 }, tools: [], needs: [], note: "黏土掺草叶纤维揉匀捏罐并用树胶树脂封缝（约 0.4 L）；仅作临时低温盛水，不能烧煮，受潮易渗漏或破损（模拟设定）。" });
 
+  // 2026-12-26（sim-rules-2.12.0，组长要求增加高效获取水源方式）：4 条高效淡水来源，均为模拟设定
+  Object.assign(STRUCTS, {
+    "露兜叶宽面集雨棚": { effect: "catch", area_m2: 2.0, cap_L: 4.0, leak_h: 0.005, note: "枯木支架加 8 片宽露兜叶与藤蔓绑扎的大面积集雨棚（2.0 m²、容量 4.0 L、渗漏约 0.5%/h）；2 mm 小雨即可接满，是晴雨交替下的主力淡水设施（模拟设定）。" }
+  });
+  add("S53", "build", "搭露兜叶宽面集雨棚", { hours: 1.5, met: 2.5, success: 0.85, injury: 0.01, in: { wood: 2, pandanus_leaf: 8, vine: 2 }, out: {}, tools: [], needs: [], struct: "露兜叶宽面集雨棚", note: "2.0 m² 宽面集雨棚，容量 4.0 L、渗漏仅 0.5%/h；无需椰壳碗即可搭建，建造不直接产水（模拟设定）。" });
+  add("W12", "water", "搭阳光蒸发凝水坑取水", { needs: ["sun"], tools: ["挖掘棒"], in: { pandanus_leaf: 4, wood: 0.5 }, hours: 2.0, met: 2.0, success: 0.75, L: 0.8, note: "白天晴天利用日照与宽露兜叶冷凝沙土/叶片水汽，低体力（2.0 MET）免生火，2 小时约得 0.8 L 淡水（模拟设定）。" });
+  add("W13", "water", "用宽露兜叶清晨导露饮水", { needs: ["dawn"], in: { pandanus_leaf: 2 }, hours: 0.5, met: 1.5, success: 0.9, L: 0.45, note: "清晨直接用宽露兜叶导引叶面露水饮用，不依赖已有集雨设施，低强度约得 0.45 L（模拟设定）。" });
+  add("W14", "water", "用椰壳水罐封闭蒸煮海水", { needs: ["shore", "fire"], tools: ["椰壳水罐", "stone"], in: { wood: 1 }, hours: 1.0, met: 1.8, success: 0.95, L: 0.7, note: "用椰壳水罐减少蒸汽散失，在火边烧 1 kg 柴 1 小时约得 0.7 L 淡水（低强度 1.8 MET，净水量收益明显高于热石法 W02；模拟设定）。" });
+
   const BY_ID = Object.fromEntries(B.map(b => [b.id, b]));
   G.SimEffects = { ITEMS, STRUCTS, ANIMALS, TRAPPED_GOAT, BASES: B, BY_ID, version: 'basis-2', count: B.length };
 })(globalThis);

@@ -6,7 +6,7 @@
   'use strict';
   if (typeof document === 'undefined') return;
 
-  const VER = () => (G.SimRules && G.SimRules.version) || 'sim-rules-2.11.0';
+  const VER = () => (G.SimRules && G.SimRules.version) || 'sim-rules-2.12.0';
   const PRESETS = [
     {
       btn: 'stStart',
