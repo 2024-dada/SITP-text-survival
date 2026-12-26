@@ -102,7 +102,7 @@
       $(r + 'Base').value = a.base || PROV.tongji[0]; $(r + 'Model').value = a.model || PROV.tongji[1]; $(r + 'Think').checked = !!a.think; if (a.key) $(r + 'Key').value = a.key;
       const sync = () => { const b = $(r + 'Base').value.trim(); prov.value = P.isLocalEndpoint(b) ? 'ollama' : /agi\.tongji\.edu\.cn/i.test(b) ? 'tongji' : 'remote'; $(r + 'Key').disabled = prov.value === 'ollama'; };
       const vis = () => { document.querySelector(`.agent[data-role="${r}"] .sub`).hidden = $(r + 'Same').checked; };
-      prov.addEventListener('change', () => { $(r + 'Base').value = PROV[prov.value][0]; $(r + 'Model').value = PROV[prov.value][1]; sync(); saveAgents(); });
+      prov.addEventListener('change', () => { if (!prov.dataset.apiProfileApplying) { $(r + 'Base').value = PROV[prov.value][0]; $(r + 'Model').value = PROV[prov.value][1]; } sync(); saveAgents(); });
       $(r + 'Same').addEventListener('change', () => { vis(); saveAgents(); });
       for (const id of ['Base', 'Model', 'Key', 'Think']) $(r + id).addEventListener('change', () => { sync(); saveAgents(); });
       $(r + 'Test').onclick = () => testAgent(r);
@@ -352,7 +352,7 @@
   function fmtHours(h) { const d = Math.floor(h / 24), r = Math.round(h - d * 24); return d ? `${d}天${r ? r + '小时' : ''}` : `${r}小时`; }
 
   /* ---------- 叙事条目 ---------- */
-  function push(k, t) { st.entries.push({ k, t }); paint(st.entries.length - 1); return st.entries.length - 1; }
+  function push(k, t) { st.entries.push({ k, t, life: st.life }); paint(st.entries.length - 1); return st.entries.length - 1; }
   function edit(i, t) { st.entries[i].t = t; paint(i); }
 
   /* 把世界里新增的决定和结果转成文字。每一步之后调用：先处理新的决定，再处理新的结果（与引擎写入顺序一致）。 */
@@ -743,6 +743,7 @@
     if (carry.length) t += `\n（带着：${carry.join('、')}）`;
     recordMap();
     const entry = push('life', t);
+    st.startedLife = st.life;
     const base = G.IslandModel.weather(world.island.hour, world.seed).weatherBase;
     st.entries[entry].environment = `${world.rules_tag || world.rules_version} · 种子 ${world.seed} · 天气底板 ${base ? base.id + ' · 起始行 ' + base.startIndex + ' · 数据指纹 ' + world.weather_source : '旧日历'}`;
   }
@@ -798,9 +799,14 @@
     st.talk = [];
     st.think = { survivor: [], judge: [], island: [] };
     st.curve = [];
+    st.cur = { d: 0, l: 0 };
+    st.last = {};
+    st.day = 0;
+    st.open = -1;
     st.lastPercept = '';
     st.islandAt = -1;
     st.map = null;
+    st.startedLife = 0;
     nodes = [];
     percepts.clear();
     lastPercept = '';
@@ -896,7 +902,7 @@
       while (!st.finished && !pauseReq) {
         if (st.phase === 'live') {
           if (!world) {
-            const started = st.entries.filter(e => e.k === 'life').length >= st.life;
+            const started = st.startedLife === st.life || st.entries.filter(e => e.k === 'life').length >= st.life;
             if (started) {
               const saved = await db.get('world');
               if (!saved) throw Error('未找到对应的岛屿存档，已停止续跑');

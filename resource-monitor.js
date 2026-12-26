@@ -25,7 +25,7 @@
   let logMap = new WeakMap();
   const logs = [], recs = [], queue = [], prevSnap = new Map();
   let categories = [];   // AI 维护的大类列表：[{ id: 'C1', name: '基础资源', items: { [key]: { name, desc } } }]
-  let latestSnap = null, seq = 0, pick = 0, busy = false, catBusy = false, calls = 0, tokens = 0, el = null, saveTimer = 0, gen = 0, isOpen = false;
+  let latestSnap = null, seq = 0, pick = 0, busy = false, catBusy = false, calls = 0, tokens = 0, el = null, saveTimer = 0, gen = 0, isOpen = false, activeAbort = null, catAbort = null;
 
   function slimRec(r) {
     const o = { id: r.id, log: r.log, run_id: r.run_id, sid: r.sid, rules_tag: r.rules_tag, seed: r.seed, tag: r.tag, hour: r.hour, step: r.step, who: r.who, status: r.status, loc: r.loc, problem: r.problem, advice: r.advice, cached: r.cached };
@@ -80,6 +80,8 @@
   }
   function clearAll() {
     gen++;
+    if (activeAbort) { try { activeAbort.abort(); } catch { } activeAbort = null; }
+    if (catAbort) { try { catAbort.abort(); } catch { } catAbort = null; }
     recs.splice(0); queue.splice(0); logs.splice(0); logMap = new WeakMap(); prevSnap.clear();
     categories = []; latestSnap = null; pick = 0; seq = 0; calls = 0; tokens = 0;
     clearTimeout(saveTimer); saveTimer = 0;
@@ -363,9 +365,11 @@
         if (!cfg.on || !ready()) break;
         const myGen = gen;
         const r = queue.shift(); r.status = 'checking'; paint();
+        const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+        activeAbort = ctrl;
         try {
           const callFn = caller(2200);
-          const res = await callFn([{ role: 'system', content: SYS }, { role: 'user', content: caseText(r) }], { maxTokens: 2200 });
+          const res = await callFn([{ role: 'system', content: SYS }, { role: 'user', content: caseText(r) }], { maxTokens: 2200, ...(ctrl ? { signal: ctrl.signal } : {}) });
           if (myGen !== gen) continue;
           calls++; if (res.usage) { tokens += (res.usage.prompt_tokens || 0) + (res.usage.completion_tokens || 0); if (!callFn.local && G.Qwen4Meter) try { G.Qwen4Meter.record(res.usage, { model: cfg.model, local: false }); } catch { } }
           const parsed = parse(P().stripThinking(res.text));
@@ -378,7 +382,7 @@
         saveData();
         paint();
       }
-    } finally { busy = false; }
+    } finally { activeAbort = null; busy = false; }
   }
 
   async function classifyNow() {
@@ -388,6 +392,8 @@
     if (!live.length) { if (el && el.catMsg) el.catMsg.textContent = '当前还没有可分类的资源。'; return; }
     catBusy = true;
     const myGen = gen;
+    const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+    catAbort = ctrl;
     if (el && el.catMsg) el.catMsg.textContent = `正在请 AI 归类 ${live.length} 项资源……`;
     try {
       const prompt = [
@@ -396,7 +402,7 @@
         ...live.map(x => `- ${x.key} | ${x.name} | ${x.qty} | ${x.loc}${x.extra ? ' | ' + x.extra : ''}${x.hint ? ' | ' + x.hint : ''}`)
       ].join('\n');
       const callFn = caller(3200);
-      const res = await callFn([{ role: 'system', content: SYS_CAT }, { role: 'user', content: prompt }], { maxTokens: 3200 });
+      const res = await callFn([{ role: 'system', content: SYS_CAT }, { role: 'user', content: prompt }], { maxTokens: 3200, ...(ctrl ? { signal: ctrl.signal } : {}) });
       if (myGen !== gen) return;
       calls++; if (res.usage) { tokens += (res.usage.prompt_tokens || 0) + (res.usage.completion_tokens || 0); if (!callFn.local && G.Qwen4Meter) try { G.Qwen4Meter.record(res.usage, { model: cfg.model, local: false }); } catch { } }
       const j = parseJson(P().stripThinking(res.text));
@@ -410,6 +416,7 @@
       if (myGen !== gen) return;
       if (el && el.catMsg) el.catMsg.textContent = '归类失败：' + String(err.message || err).slice(0, 100);
     } finally {
+      catAbort = null;
       catBusy = false;
       paint();
     }

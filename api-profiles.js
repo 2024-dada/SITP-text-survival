@@ -158,16 +158,25 @@
       }
       if (prev && items.some(x => x.name === prev)) sel.value = prev;
     }
+    const picks = loadPicks();
+    const rawSaved = picks[pickKey];
+    const saved = rawSaved && typeof rawSaved === 'object' ? rawSaved.name : rawSaved;
+    const savedBase = rawSaved && typeof rawSaved === 'object' ? (rawSaved.base || '') : '';
+    const savedProv = rawSaved && typeof rawSaved === 'object' ? (rawSaved.provider || '') : '';
     function selectProfile(name, persist) {
-      const picks = loadPicks();
+      const m = loadPicks();
       if (!name) {
         note.textContent = '';
-        if (persist) { delete picks[pickKey]; savePicks(picks); }
+        if (persist) { delete m[pickKey]; savePicks(m); }
         return;
       }
-      if (persist) { picks[pickKey] = name; savePicks(picks); }
       const p = get(name);
-      if (applyTo(name, ids, { preserveModel: !persist })) {
+      const profileChanged = !persist && !!p && ((savedBase && savedBase !== p.base) || (savedProv && savedProv !== p.provider));
+      if (persist || profileChanged) {
+        m[pickKey] = p ? { name, base: p.base, provider: p.provider } : name;
+        savePicks(m);
+      }
+      if (applyTo(name, ids, { preserveModel: !persist && !profileChanged })) {
         note.textContent = p && p.provider !== 'ollama' && !p.key
           ? `已填入 ${p.name} 的地址${p.model ? '与模型' : ''}（未记住 Key，请补填）`
           : `已应用 ${name}，可在下方选择或获取可用模型`;
@@ -177,8 +186,7 @@
     }
     sel.addEventListener('change', () => selectProfile(sel.value, true));
     fill();
-    // 刷新页面后自动恢复上次选用的配置名（仅记住配置名，不另存 Key）
-    const saved = loadPicks()[pickKey];
+    // 刷新页面后自动恢复上次选用的配置名（仅记住配置名与地址指纹，不另存 Key）
     if (saved && list().some(x => x.name === saved)) {
       sel.value = saved;
       selectProfile(saved, false);

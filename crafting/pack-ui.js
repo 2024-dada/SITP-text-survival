@@ -833,7 +833,7 @@
       return !!applyLatestReplyToForm({ closeAndScroll: true });
     }
     const res = applyLatestPatch();
-    if (res) {
+    if (res && (res.changed > 0 || res.filledForm)) {
       if (!res.filledForm) {
         const cur = state.items.find(x => x.id === state.activeId);
         if (cur && cur.fields && G.OloruaDedup && typeof G.OloruaDedup.applyDraftFields === 'function') {

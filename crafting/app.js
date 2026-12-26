@@ -2472,7 +2472,7 @@
           if (!force && now - lastMdPaint <= 120) return;
           lastMdPaint = now;
           const cleanHuman = (lastStreamPartial.replace(/```json\s*([\s\S]*?)(?:```|$)/gi, '\n（正在生成数据参数……）\n').trim()) || '（正在生成……）';
-          if (cleanHuman.startsWith(livePainted) && liveNode.parentNode === liveText) {
+          if (livePainted && cleanHuman.startsWith(livePainted) && liveNode.parentNode === liveText) {
             liveNode.appendData(cleanHuman.slice(livePainted.length));
           } else {
             liveNode = document.createTextNode(cleanHuman);

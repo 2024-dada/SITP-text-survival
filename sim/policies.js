@@ -493,7 +493,7 @@
         let r;
         const lim = conn.limiter;   // 可选的并发闸门（批量跑局用）：同时在路上的请求数受它限制，遇到限流自动降低
         if (lim) await lim.acquire();
-        try { r = await fx(conn.endpoint, { method: 'POST', headers, body: JSON.stringify(body) }); }
+        try { r = await fx(conn.endpoint, { method: 'POST', headers, body: JSON.stringify(body), ...(opts.signal ? { signal: opts.signal } : {}) }); }
         catch (e) { if (lim) lim.release(); throw Error(local ? '连不上本地模型（' + e.message + '）：确认 Ollama 正在运行，并已按说明设置 OLLAMA_ORIGINS' : e.message); }
         if (lim) { lim.release(); if (r.ok) lim.onSuccess(); else if (r.status === 429) lim.onRateLimit(); }
         if (r.ok) {

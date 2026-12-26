@@ -23,7 +23,7 @@
   let logMap = new WeakMap();
   const recs = [], queue = [], logs = [];
   let pick = 0;   // 选中的生存日志编号；0 = 跟着最新的一局
-  let busy = false, seq = 0, calls = 0, tokens = 0, el = null, saveTimer = 0, gen = 0;
+  let busy = false, seq = 0, calls = 0, tokens = 0, el = null, saveTimer = 0, gen = 0, activeAbort = null;
   function slimRec(r) {
     const o = { id: r.id, at: r.at, status: r.status, run_id: r.run_id, sid: r.sid, step: r.step, seed: r.seed, tag: r.tag, rules_tag: r.rules_tag, log: r.log, who: r.who, hour: r.hour, type: r.type, intent: r.intent, problem: r.problem, advice: r.advice, cached: r.cached, fromLibrary: r.fromLibrary, fromCache: r.fromCache, crafts: r.crafts, tr: r.tr, ruling: r.ruling };
     if (r.thought) o.thought = String(r.thought).slice(0, 300);
@@ -69,6 +69,7 @@
   }
   function clearAll() {
     gen++;
+    if (activeAbort) { try { activeAbort.abort(); } catch { } activeAbort = null; }
     for (const r of recs) clearTimeout(r.timer);
     recs.splice(0); queue.splice(0); logs.splice(0); logMap = new WeakMap();
     pick = 0; seq = 0; calls = 0; tokens = 0;
@@ -201,9 +202,11 @@
         if (!cfg.on || !ready()) break;
         const myGen = gen;
         const r = queue.shift(); r.status = 'checking'; paint();
+        const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+        activeAbort = ctrl;
         try {
           const callFn = caller();
-          const res = await callFn([{ role: 'system', content: SYS }, { role: 'user', content: caseText(r) }], { maxTokens: 700 });
+          const res = await callFn([{ role: 'system', content: SYS }, { role: 'user', content: caseText(r) }], { maxTokens: 700, ...(ctrl ? { signal: ctrl.signal } : {}) });
           if (myGen !== gen) continue;
           calls++; if (res.usage) { tokens += (res.usage.prompt_tokens || 0) + (res.usage.completion_tokens || 0); if (!callFn.local && G.Qwen4Meter) try { G.Qwen4Meter.record(res.usage, { model: cfg.model, local: false }); } catch { } }
           Object.assign(r, parse(P().stripThinking(res.text)));
@@ -213,7 +216,7 @@
         saveData();
         paint();
       }
-    } finally { busy = false; }
+    } finally { activeAbort = null; busy = false; }
   }
   G.addEventListener('olorua:judge', e => {
     const d = e.detail || {};

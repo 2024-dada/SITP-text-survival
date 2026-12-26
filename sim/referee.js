@@ -215,7 +215,7 @@
       const EF = G.SimEffects;
       const list = r.bases.map(x => typeof x === 'string' ? { id: x } : x || {}).map(x => {
         const rawId = str(x.id || x.basis || x.code || '', 24).toUpperCase();
-        const m = rawId.match(/[A-Z]\d{2,3}/);
+        const m = rawId.match(/\b[A-Z]\d{2,3}\b/);
         const id = m ? m[0] : rawId.slice(0, 6);
         const rawT = Math.round(num(x.times, 1));
         if (rawT <= 0) {
@@ -246,8 +246,8 @@
         clamped.push('去掉误套的 S51（遮雨斜棚不能用隔潮睡台替代）');
       }
       // 回归修复（2026-12-26 工单包）：
-      // 1) 只是铺落叶/叶片/靠树/躺下睡觉（无明确搭睡台/抬高睡台意图）时，去掉误套的 S51
-      if (/躺下|侧躺|靠.*睡|落叶|铺.*叶|垫背|挡头肩|叶窝/.test(intentText) && !/搭.*睡台|建.*睡台|抬高睡台|枯木睡台|简易睡台|造.*床|做.*床/.test(intentText) && ok.some(x => x.id === 'S51')) {
+      // 1) 只是铺落叶/叶片/靠树/躺下睡觉（无明确搭/建/铺睡台或造床意图）时，去掉误套的 S51
+      if (/躺下|侧躺|靠.*睡|落叶|铺.*叶|垫背|挡头肩|叶窝/.test(intentText) && !/睡台|隔潮|造.*床|做.*床|铺.*床|抬高/.test(intentText) && ok.some(x => x.id === 'S51')) {
         ok = ok.filter(x => x.id !== 'S51');
         clamped.push('去掉误套的 S51（铺叶/靠树休息不等于搭建枯木睡台）');
       }
@@ -257,7 +257,7 @@
         clamped.push('去掉误套的尖矛基（准备钻火器具不会产出尖矛）');
       }
       // 3) 烤块茎/野薯/野芋且无幼虫意图时，去掉误套的甲虫幼虫加工/进食基
-      if (/块茎|野薯|野芋/.test(intentText) && !/幼虫|虫子|甲虫/.test(intentText)) {
+      if (/块茎|野薯|野芋/.test(intentText) && !/幼虫|虫子|甲虫|肥虫|肉虫|蛴螬/.test(intentText)) {
         const grubHits = ok.filter(x => {
           const b = EF.BY_ID[x.id];
           return b && (/甲虫幼虫|烤幼虫/.test(b.name || '') || (b.in && b.in.grub != null) || (b.food && /幼虫/.test(b.food)));
@@ -269,7 +269,7 @@
         }
       }
       // 4) 垒离地石台/铺枯木睡觉且无生火/添柴/火塘意图时，去掉误套的 S06（火塘）和添柴基（use:fuel）
-      if (/石台|石床|离地|铺.*枯木|躺|睡/.test(intentText) && !/火塘|生火|点着|点火|烤|添柴|续火|烧水|烧火|炉/.test(intentText)) {
+      if (/石台|石床|离地|铺.*枯木|躺|睡/.test(intentText) && !/火塘|生火|点着|点火|烤|添柴|续火|加柴|留火|维持火|守火|加.*木|添.*木|放.*木|烧.*木|火堆|烧水|烧火|炉/.test(intentText)) {
         const fireHits = ok.filter(x => {
           const b = EF.BY_ID[x.id];
           return b && (x.id === 'S06' || (b.op === 'use' && b.kind === 'fuel'));
@@ -281,12 +281,12 @@
         }
       }
       // 5) 内陆叶衬浅坑且无黏土/泥衬意图时，去掉误套的 S49（泥衬集雨坑）
-      if (/叶衬|铺.*叶.*坑|露兜叶.*坑/.test(intentText) && !/黏土|粘土|陶土|泥衬|抹泥|糊泥/.test(intentText) && ok.some(x => x.id === 'S49')) {
+      if (/叶衬|铺.*叶.*坑|露兜叶.*坑|坑.{0,12}(叶|露兜叶)/.test(intentText) && !/黏土|粘土|陶土|泥衬|抹泥|糊泥/.test(intentText) && ok.some(x => x.id === 'S49')) {
         ok = ok.filter(x => x.id !== 'S49');
         clamped.push('去掉误套的 S49（叶衬浅坑不等同于泥衬集雨坑）');
       }
       if (!ok.length) {
-        bad(clamped.length ? '已拦截不匹配的动作（' + clamped.join('；') + '），请改用与意图相符的做法或直接休息' : '棚下只能避雨，不能把柴晒干；请等晴天再晒或生火烤干');
+        bad(clamped.length ? '已拦截不匹配的动作（' + clamped.join('；') + '），请改用与意图相符的做法或直接休息' : '没有可执行的基础动作，请换个明确的说法');
         Object.assign(out, { hours: 0, met: R.MET.rest.value, where: 'any', needs_daylight: false, needs_dry: false, tools: [], consumes: {}, success: 0, injury_risk: 0, success_text: '', fail_text: '', clamped });
         return out;
       }

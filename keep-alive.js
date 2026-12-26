@@ -21,7 +21,10 @@
     lastTick = Date.now();
     if (release || !(G.navigator && G.navigator.locks && G.navigator.locks.request)) return;
     let r0 = null; release = () => { if (r0) r0(); else r0 = 'done'; };   // 先占位，避免锁还没拿到时重复申请
-    G.navigator.locks.request('olorua-run-' + Math.random().toString(36).slice(2), () => new Promise(r => { if (r0 === 'done') r(); else r0 = r; })).catch(() => { });
+    G.navigator.locks.request('olorua-run-' + Math.random().toString(36).slice(2), () => new Promise(r => { if (r0 === 'done') r(); else r0 = r; })).catch(() => {
+      release = null;
+      if (timer) { clearInterval(timer); timer = null; }
+    });
     // 用页面可见时的普通定时器检查“没有活跃 AI 请求且 60 秒没 tick 就放锁”
     timer = setInterval(() => { if (activeCount === 0 && Date.now() - lastTick > 60000) stop(); }, 15000);
   }

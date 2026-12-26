@@ -146,7 +146,7 @@
     const allLocked = controls.every(c => c.real.disabled);
     const sub = d.querySelector('.pf-sub');
     if (sub) sub.textContent = allLocked
-      ? '当前故事尚未结束，所有设置已锁定；点“我已确认，开始运行”后将弹出重开确认。'
+      ? '当前故事尚未结束，所有设置已锁定；点“确认并开始”后将弹出重开确认。'
       : '请先确认以下勾选状态（可直接在这里修改），确认后才开始运行。';
 
     d.onclose = () => { try { targetBtn.focus(); } catch { } };
