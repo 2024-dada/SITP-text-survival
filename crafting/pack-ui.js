@@ -9,9 +9,10 @@
   const LS_KEY = 'olorua.crafting.pack.v1';
   const $ = id => G.document && G.document.getElementById(id);
 
-  let state = { fileName: '', summary: '', rulesTag: '', runId: '', items: [], activeId: '' };
+  let state = { fileName: '', summary: '', rulesTag: '', runId: '', items: [], activeId: '', appliedPatchUids: [] };
   let undoStack = [];
   let catalogSnap = null;
+  let patchUidSeq = 0;
   try {
     const saved = JSON.parse(G.localStorage.getItem(LS_KEY) || 'null');
     if (saved && Array.isArray(saved.items)) {
@@ -21,7 +22,8 @@
         rulesTag: String(saved.rulesTag || ''),
         runId: String(saved.runId || ''),
         activeId: String(saved.activeId || ''),
-        items: saved.items.filter(x => x && typeof x === 'object' && x.name).map(normItem)
+        items: saved.items.filter(x => x && typeof x === 'object' && x.name).map(normItem),
+        appliedPatchUids: Array.isArray(saved.appliedPatchUids) ? saved.appliedPatchUids.slice(-100) : []
       };
     }
   } catch (_) {}
@@ -201,19 +203,137 @@
     return items.slice(0, 30);
   }
 
-  function extractJsonBlock(text) {
-    const raw = String(text || '').replace(/<think>[\s\S]*?<\/think>/gi, '');
-    const blocks = [...raw.matchAll(/```(?:json)?\s*([\s\S]*?)```/gi)];
-    for (let i = blocks.length - 1; i >= 0; i--) {
+  function tryParseJsonObj(snippet) {
+    const s = String(snippet || '').trim();
+    if (!s) return null;
+    for (const candidate of [s, s.replace(/,\s*([}\]])/g, '$1')]) {
       try {
-        const parsed = JSON.parse(blocks[i][1]);
+        const parsed = JSON.parse(candidate);
         if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
       } catch (_) {}
     }
-    const m = raw.match(/(\{[\s\S]*\})/);
-    if (!m) return null;
-    try { const parsed = JSON.parse(m[1]); return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null; } catch (_) { return null; }
+    return null;
   }
+
+  /* 从单条回复文本中提取全部合法 JSON 对象（按从后往前顺序返回，不受正文早期花括号干扰） */
+  function extractJsonObjects(text) {
+    const raw = String(text || '').replace(/<think>[\s\S]*?<\/think>/gi, '');
+    const out = [], seen = new Set();
+    const pushObj = obj => {
+      if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return;
+      const key = JSON.stringify(obj);
+      if (seen.has(key)) return;
+      seen.add(key);
+      out.push(obj);
+    };
+    const blocks = [...raw.matchAll(/```[a-zA-Z0-9_-]*\s*([\s\S]*?)```/g)];
+    for (let i = blocks.length - 1; i >= 0; i--) pushObj(tryParseJsonObj(blocks[i][1]));
+
+    // 扫描顶层平衡花括号，避免正文多处出现 {...} 时贪婪正则拼成坏 JSON
+    const spans = [];
+    let depth = 0, start = -1, inStr = false, escNext = false;
+    for (let i = 0; i < raw.length; i++) {
+      const ch = raw[i];
+      if (inStr) {
+        if (escNext) escNext = false;
+        else if (ch === '\\') escNext = true;
+        else if (ch === '"') inStr = false;
+        continue;
+      }
+      if (ch === '"') { inStr = true; continue; }
+      if (ch === '{') {
+        if (depth === 0) start = i;
+        depth++;
+      } else if (ch === '}' && depth > 0) {
+        depth--;
+        if (depth === 0 && start >= 0) {
+          spans.push(raw.slice(start, i + 1));
+          start = -1;
+        }
+      }
+    }
+    for (let i = spans.length - 1; i >= 0; i--) pushObj(tryParseJsonObj(spans[i]));
+    return out;
+  }
+
+  function extractJsonBlock(text) {
+    return extractJsonObjects(text)[0] || null;
+  }
+
+  const isPatchObject = j => !!(j && typeof j === 'object' && ['replace', 'update', 'add', 'remove'].some(k => Array.isArray(j[k])));
+
+  /* 将各种可能的参数 JSON 统一还原成 dedup-flow 可填字段：{ fields, partial } */
+  const FORM_IDENTITY_KEYS = ['name', '物品名称', '名称', 'op', '效果类型', 'in', '原料', 'out', '产出', 'struct', '设施'];
+  const FORM_TWEAK_KEYS = ['kind', '物品种类', '种类', 'use_kind', 'useKind', 'unit', '单位', 'L', '容量', 'kcal', '热量', 'kg', '质量', 'tools', '工具', 'needs', '条件', 'hours', '耗时', 'met', 'MET', 'success', '成功率', 'injury', '受伤率', 'note', '说明', 'vs', '区别'];
+  const GRAM_TO_KG_KEYS = new Set(['wood', 'fiber', 'stone', 'clay', 'vine', 'branch', 'bark', 'sand', 'flint', 'hard_stone', 'soft_stone']);
+
+  function normalizeFormCandidate(rawObj, allowFromPatch) {
+    if (!rawObj || typeof rawObj !== 'object' || Array.isArray(rawObj)) return null;
+    let j = rawObj;
+    if (j.candidate && typeof j.candidate === 'object') j = j.candidate;
+    if (Array.isArray(j.entries) && j.entries.length) {
+      const ent = j.entries[j.entries.length - 1];
+      if (ent && typeof ent === 'object') j = { ...(j.items ? { item: j.items } : {}), ...(j.structs ? { struct: j.structs } : {}), ...ent };
+    } else if (Array.isArray(j.bases) && j.bases.length) {
+      const ent = j.bases[j.bases.length - 1];
+      if (ent && typeof ent === 'object') j = { ...(j.items ? { item: j.items } : {}), ...(j.structs ? { struct: j.structs } : {}), ...ent };
+    } else if (j.recipe && typeof j.recipe === 'object' && !Array.isArray(j.recipe)) {
+      j = j.recipe;
+    }
+
+    if (isPatchObject(j) || Array.isArray(j.new_items)) {
+      if (!allowFromPatch) return null;
+      const pool = [...(j.add || []), ...(j.new_items || []), ...(j.update || []), ...(j.replace || [])].filter(x => x && typeof x === 'object');
+      if (!pool.length) return null;
+      const hit = (state.activeId && pool.find(x => x.id === state.activeId && (x.fields || x.category === 'new_item' || x.in || x.out || x.op)))
+        || pool.find(x => x.fields && typeof x.fields === 'object')
+        || pool.find(x => x.category === 'new_item')
+        || (state.activeId && pool.find(x => x.id === state.activeId))
+        || (pool.length === 1 ? pool[0] : null);
+      if (!hit) return null;
+      const merged = {
+        name: hit.name,
+        op: hit.op || 'make',
+        ...(hit.kind ? { kind: hit.kind } : {}),
+        note: (hit.fields && hit.fields.note) || hit.suggestion || hit.reason || '',
+        ...(hit.fields && typeof hit.fields === 'object' ? hit.fields : {})
+      };
+      return { fields: merged, partial: !merged.name };
+    }
+
+    if (j.fields && typeof j.fields === 'object' && !Array.isArray(j.fields)) {
+      j = { ...j, ...j.fields };
+    }
+    // 兼容旧版克重配方（inputs/amount/time）自动折算进创造表单
+    if (j.inputs && typeof j.inputs === 'object' && !j.in && !j.原料) {
+      const convIn = {};
+      for (const [k, g] of Object.entries(j.inputs)) {
+        const num = Number(g);
+        if (!Number.isFinite(num) || num <= 0) continue;
+        convIn[k] = GRAM_TO_KG_KEYS.has(k) ? +(num / 1000).toFixed(2) : num;
+      }
+      j = {
+        ...j,
+        in: convIn,
+        ...(j.time != null && j.hours == null ? { hours: +(Number(j.time) / 60).toFixed(2) } : {}),
+        ...(j.amount != null && j.kg == null ? { kg: +(Number(j.amount) / 1000).toFixed(2) } : {}),
+        ...(j.effect && !j.note ? { note: j.effect + '（模拟设定）' } : {})
+      };
+    }
+    if (j.item && typeof j.item === 'object' && !Array.isArray(j.item) && !(j.name || j.物品名称 || j.名称)) {
+      const ks = Object.keys(j.item);
+      if (ks.length === 1) j = { ...j, name: ks[0] };
+    }
+    // 排除纯对话壳（如 {"reply":"..."}）或行动壳（{"action":...}）
+    if ('action' in j && Object.keys(j).length <= 2) return null;
+    const hasIdentity = FORM_IDENTITY_KEYS.some(k => j[k] !== undefined && j[k] !== '');
+    const hasTweak = FORM_TWEAK_KEYS.some(k => j[k] !== undefined && j[k] !== '');
+    if (!hasIdentity && !hasTweak) return null;
+    return { fields: j, partial: !(j.name || j.物品名称 || j.名称) };
+  }
+
+  const hasPatchInText = rawText => extractJsonObjects(rawText).some(isPatchObject);
+  const hasFormInText = rawText => extractJsonObjects(rawText).some(o => !!normalizeFormCandidate(o, false));
 
   function render() {
     const listEl = $('pack-list'), activeEl = $('pack-active'), sumEl = $('pack-summary');
@@ -242,7 +362,7 @@
         <button type="button" class="primary" id="pk-export-json">导出维护工单包 JSON（${approvedCnt} 项已同意）</button>
         <button type="button" id="pk-export-md">导出 Markdown 摘要</button>
         <button type="button" id="pk-undo-btn"${undoStack.length ? '' : ' disabled'}>撤销上次修改</button>
-        <span>每轮只应用所选回复。多轮修改请按先后顺序逐次预览。待审项不导出。</span>
+        <span>支持多轮继续聊天，点应用自动提取对话中最新参数（可随时撤销）；待审项不导出。</span>
         <button type="button" id="pk-chat-edit-btn">找审查员继续讨论/直接改清单</button>
       ` : '';
       const ej = $('pk-export-json'), em = $('pk-export-md'), ub = $('pk-undo-btn'), cb = $('pk-chat-edit-btn');
@@ -330,7 +450,7 @@
     };
     $('pack-discuss-btn').onclick = () => openTriageChat(false, cur);
     $('pack-apply-reply-btn').onclick = () => {
-      if (!applyLatestPatch()) applyLatestReplyToForm();
+      applyLatestConversationParams();
     };
     $('pack-toggle-done-btn').onclick = () => {
       cur.done = !cur.done;
@@ -339,36 +459,96 @@
     };
   }
 
+  function ensureMsgUid(el) {
+    if (!el.dataset.patchUid) el.dataset.patchUid = 'pu-' + Date.now() + '-' + (++patchUidSeq);
+    return el.dataset.patchUid;
+  }
+
+  function completedAssistantMessages() {
+    const all = Array.from(G.document.querySelectorAll('#messages .assistant, #messages [data-role="assistant"]'));
+    const lastIncomplete = all.length > 0 && all[all.length - 1].dataset.incomplete === '1';
+    const completed = all.filter(m => m.dataset.incomplete !== '1');
+    return { all, completed, lastIncomplete };
+  }
+
   function applyReplyText(rawText, opts) {
     const o = opts || {};
-    const j = extractJsonBlock(rawText || '');
-    if (!j || !(j.name || j.物品名称 || j.op || j.效果类型 || j.in || j.原料)) return null;
+    const objs = extractJsonObjects(rawText || '');
+    let cand = null;
+    for (const obj of objs) {
+      cand = normalizeFormCandidate(obj, !!o.allowFromPatch);
+      if (cand) break;
+    }
+    if (!cand) return null;
     if (G.OloruaDedup && typeof G.OloruaDedup.applyDraftFields === 'function') {
-      G.OloruaDedup.applyDraftFields(j);
+      G.OloruaDedup.applyDraftFields(cand.fields, { partial: cand.partial });
+      const label = cand.fields.name || cand.fields.物品名称 || cand.fields.名称 || '最新参数';
       const hint = $('pack-progress-text');
-      if (hint) hint.textContent = `已自动将审查员参数（${j.name || j.物品名称 || '草案'}）填入下方创造区！`;
+      if (hint) hint.textContent = `已将审查员参数（${label}）填入下方创造区！`;
       if (o.closeAndScroll) {
         const studio = $('studio');
         if (studio && studio.open && typeof studio.close === 'function') studio.close();
         const target = $('dedup-step-2');
         if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
-      return j;
+      return cand.fields;
     }
     return null;
   }
 
-  function applyLatestReplyToForm() {
-    const msgs = G.document.querySelectorAll('#messages .assistant, #messages [data-role="assistant"]');
-    const msg = msgs[msgs.length - 1];
-    if (msg && msg.dataset.incomplete === '1') {
-      const hint = $('pack-progress-text');
-      if (hint) hint.textContent = '最新回复尚未生成完成，不能当作可应用补丁。请等完整回复，或重新发送。';
-      return false;
+  /* 跨多轮对话回溯并合并最新物品参数（即使后面又聊了几句纯文字解释，也能精准提取最新完整参数并填入表单） */
+  function applyLatestReplyToForm(opts) {
+    const o = Object.assign({ closeAndScroll: true }, opts || {});
+    const { completed, lastIncomplete } = completedAssistantMessages();
+    let merged = null, hasFull = false;
+    for (const msg of completed) {
+      const raw = msg.dataset.raw || msg.textContent || '';
+      const objs = extractJsonObjects(raw);
+      // 同一条消息内按从前到后合并，最后出现的优先级最高
+      for (let i = objs.length - 1; i >= 0; i--) {
+        const cand = normalizeFormCandidate(objs[i], false);
+        if (!cand) continue;
+        if (!cand.partial) {
+          const nextName = cand.fields.name || cand.fields.物品名称 || cand.fields.名称 || '';
+          const prevName = merged && (merged.name || merged.物品名称 || merged.名称 || '');
+          if (!merged || (nextName && prevName && nextName !== prevName)) merged = { ...cand.fields };
+          else merged = { ...merged, ...cand.fields };
+          hasFull = true;
+        } else {
+          merged = { ...(merged || {}), ...cand.fields };
+        }
+      }
     }
-    if (msg && applyReplyText(msg.dataset.raw || msg.textContent || '', { closeAndScroll:true })) return true;
+    // 若对话里没有单件物品 JSON，再从最近的工单补丁里尝试提取当前选中项/新物品参数
+    if (!merged) {
+      for (let i = completed.length - 1; i >= 0; i--) {
+        const raw = completed[i].dataset.raw || completed[i].textContent || '';
+        for (const obj of extractJsonObjects(raw)) {
+          const cand = normalizeFormCandidate(obj, true);
+          if (cand) { merged = cand.fields; hasFull = !cand.partial; break; }
+        }
+        if (merged) break;
+      }
+    }
+    if (merged && G.OloruaDedup && typeof G.OloruaDedup.applyDraftFields === 'function') {
+      G.OloruaDedup.applyDraftFields(merged, { partial: !hasFull });
+      const label = merged.name || merged.物品名称 || merged.名称 || '参数草案';
+      const hint = $('pack-progress-text');
+      if (hint) hint.textContent = `已将对话中最新参数（${label}）填入下方创造区！`;
+      if (o.closeAndScroll) {
+        const studio = $('studio');
+        if (studio && studio.open && typeof studio.close === 'function') studio.close();
+        const target = $('dedup-step-2');
+        if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+      return merged;
+    }
     const hint = $('pack-progress-text');
-    if (hint) hint.textContent = '最新对话回复里没有找到可填入的 JSON 参数，先请审查员给出 JSON 参数再试。';
+    if (hint) {
+      hint.textContent = lastIncomplete
+        ? '最新回复尚未生成完成，且历史对话里没有找到可填入的 JSON 参数。'
+        : '当前对话里还没有找到可填入的 JSON 参数，请先让审查员给出参数。';
+    }
     return false;
   }
 
@@ -456,7 +636,8 @@
       rulesTag: tags.join(' | '),
       runId: runs.join(', '),
       items,
-      activeId: items[0] ? items[0].id : ''
+      activeId: items[0] ? items[0].id : '',
+      appliedPatchUids: []
     };
     undoStack = [];
     save();
@@ -469,85 +650,195 @@
   }
   const parseFile = file => parseFiles(file ? [file] : []);
 
-  function applyPatchObject(j) {
-    if (!j || !['replace','update','add','remove'].some(k => Array.isArray(j[k]))) return null;
+  /* 计算单个补丁应用在 itemsList 后的结果（纯函数，支持多轮补丁连续叠加） */
+  function computePatchedItems(itemsList, j) {
+    if (!isPatchObject(j)) return null;
     const fail = message => { throw new Error(message); };
-    const current = new Map(state.items.map(x => [x.id,x]));
+    const current = new Map(itemsList.map(x => [x.id, x]));
     const missing = [], seen = new Set();
     const updated = new Map();
-    for (const key of ['replace','update','add','remove']) {
-      if (key in j && !Array.isArray(j[key])) fail(key+' 格式错误，请重新生成清单。');
+    for (const key of ['replace', 'update', 'add', 'remove']) {
+      if (key in j && !Array.isArray(j[key])) fail(key + ' 格式错误，请重新生成清单。');
     }
     if (j.replace && (j.update || j.add || j.remove)) fail('全量替换不能混合其他修改。');
     function merge(item, old) {
       if (!item || typeof item !== 'object' || Array.isArray(item)) fail('条目格式错误');
-      if (item.category !== undefined && !Object.hasOwn(CAT_LABEL,item.category)) fail('未知分类：'+item.category);
-      if (item.decision !== undefined && !Object.hasOwn(DEC_LABEL,item.decision)) fail('未知审核状态：'+item.decision);
-      const next = normItem({...old,...item},updated.size);
-      if (!next.name || seen.has(next.id)) fail('条目缺少名称或编号重复：'+next.id);
-      if (next.category === 'unclassified' && next.decision === 'approved') fail(next.id+' 需先明确分类');
+      if (item.category !== undefined && !Object.hasOwn(CAT_LABEL, item.category)) fail('未知分类：' + item.category);
+      if (item.decision !== undefined && !Object.hasOwn(DEC_LABEL, item.decision)) fail('未知审核状态：' + item.decision);
+      const next = normItem({ ...old, ...item }, updated.size);
+      if (!next.name || seen.has(next.id)) fail('条目缺少名称或编号重复：' + next.id);
+      if (next.category === 'unclassified' && next.decision === 'approved') fail(next.id + ' 需先明确分类');
       if (old && next.category !== old.category && item.needsVersionBump === undefined)
-        next.needsVersionBump = ['new_item','mechanic'].includes(next.category);
+        next.needsVersionBump = ['new_item', 'mechanic'].includes(next.category);
       seen.add(next.id);
-      updated.set(next.id,next);
+      updated.set(next.id, next);
     }
     const removed = new Set();
     for (const ref of j.remove || []) {
-      const old = current.get(ref) || state.items.find(x=>x.name===ref);
+      const old = current.get(ref) || itemsList.find(x => x.name === ref);
       if (old) removed.add(old.id);
       else missing.push(String(ref));
     }
     for (const u of j.update || []) {
-      const old = u?.id ? current.get(u.id) : state.items.find(x=>x.name===u?.name);
+      const old = u?.id ? current.get(u.id) : itemsList.find(x => x.name === u?.name);
       if (!old) { missing.push(String(u?.id || u?.name || '?')); continue; }
-      if (removed.has(old.id)) fail(old.id+' 同时要求删除和更新，请核对。');
-      merge(u,old);
+      if (removed.has(old.id)) fail(old.id + ' 同时要求删除和更新，请核对。');
+      merge(u, old);
     }
-    for (const item of j.replace || []) merge(item,current.get(item?.id));
+    for (const item of j.replace || []) merge(item, current.get(item?.id));
     for (const item of j.add || []) {
-      if (item?.id && current.has(item.id)) fail('新增编号已存在：'+item.id);
-      merge({...item,id:item?.id || 'pk-'+G.crypto.randomUUID()});
+      if (item?.id && current.has(item.id)) fail('新增编号已存在：' + item.id);
+      merge({ ...item, id: item?.id || 'pk-' + G.crypto.randomUUID() });
     }
     const next = j.replace ? [...updated.values()] : [
-      ...state.items.filter(x=>!removed.has(x.id)).map(x=>updated.get(x.id)||x),
-      ...[...updated.values()].filter(x=>!current.has(x.id))
+      ...itemsList.filter(x => !removed.has(x.id)).map(x => updated.get(x.id) || x),
+      ...[...updated.values()].filter(x => !current.has(x.id))
     ];
-    if (next.some(x=>!x.name) || new Set(next.map(x=>x.id)).size !== next.length) fail('编号重复或名称为空，清单未修改。');
-    const touched = next.filter(x=>JSON.stringify(current.get(x.id))!==JSON.stringify(x));
-    const deleted = state.items.filter(x=>!next.some(y=>y.id===x.id));
-    const changed = touched.length + deleted.length;
-    const summary = Object.entries(CAT_LABEL).map(([k,v])=>v+' '+next.filter(x=>x.category===k && x.decision==='approved').length).join('、');
-    const note = missing.length ? '未匹配 '+missing.length+' 项：'+missing.join('、')+'。' : '';
-    const message = '实际修改或新增 '+touched.length+' 项，移除 '+deleted.length+' 项。'+note+'预览结果（同意做）：'+summary;
+    if (next.some(x => !x.name) || new Set(next.map(x => x.id)).size !== next.length) fail('编号重复或名称为空，清单未修改。');
+    return { next, missing };
+  }
 
-    if ((!changed && JSON.stringify(next) === JSON.stringify(state.items)) || !G.confirm([message, ...touched.map(x=>x.id+' '+x.name+' · '+CAT_LABEL[x.category]+' · '+DEC_LABEL[x.decision]), ...deleted.map(x=>'移除 '+x.id+' '+x.name),'确认应用这条回复？'].join('\n'))) {
-      setProgress(100,'清单未修改。'+message);
-      return {changed:0,message:'清单未修改。'+message};
+  function commitPatchedItems(next, allMissing, appliedUids) {
+    const current = new Map(state.items.map(x => [x.id, x]));
+    const touched = next.filter(x => JSON.stringify(current.get(x.id)) !== JSON.stringify(x));
+    const deleted = state.items.filter(x => !next.some(y => y.id === x.id));
+    const changed = touched.length + deleted.length;
+    const summary = Object.entries(CAT_LABEL).map(([k, v]) => v + ' ' + next.filter(x => x.category === k && x.decision === 'approved').length).join('、');
+    const uniqMissing = [...new Set(allMissing || [])];
+    const note = uniqMissing.length ? '未匹配 ' + uniqMissing.length + ' 项：' + uniqMissing.join('、') + '。' : '';
+    if (!changed && JSON.stringify(next) === JSON.stringify(state.items)) {
+      if (appliedUids && appliedUids.length) {
+        const set = new Set(state.appliedPatchUids || []);
+        appliedUids.forEach(u => set.add(u));
+        state.appliedPatchUids = [...set].slice(-100);
+        save();
+      }
+      const msg = '当前清单已是最新参数（无新增变动）。' + note + '当前同意做：' + summary;
+      setProgress(100, msg);
+      return { changed: 0, message: msg };
     }
     pushUndo();
     state.items = next;
-    if (!next.some(x=>x.id===state.activeId)) state.activeId=next[0]?.id || '';
+    if (appliedUids && appliedUids.length) {
+      const set = new Set(state.appliedPatchUids || []);
+      appliedUids.forEach(u => set.add(u));
+      state.appliedPatchUids = [...set].slice(-100);
+    }
+    if (!next.some(x => x.id === state.activeId)) state.activeId = next[0]?.id || '';
     save();
     render();
-    setProgress(100,message);
-    return {changed,message};
+    const message = '已应用最新参数：修改或新增 ' + touched.length + ' 项，移除 ' + deleted.length + ' 项。' + note + '当前同意做：' + summary;
+    setProgress(100, message);
+    return { changed, message };
   }
 
-  function previewReply(raw) {
-    try { return applyPatchObject(extractJsonBlock(raw)); }
-    catch(e) { setProgress(100,e.message); return {changed:0,message:e.message}; }
+  function applyPatchObject(j, appliedUids) {
+    if (!isPatchObject(j)) return null;
+    const { next, missing } = computePatchedItems(state.items, j);
+    return commitPatchedItems(next, missing, appliedUids);
   }
 
-  function applyLatestPatch() {
-    const msg = G.document.querySelectorAll('#messages .assistant, #messages [data-role="assistant"]');
-    const last = msg[msg.length-1];
-    if (last && last.dataset.incomplete === '1') {
-      setProgress(100, '最新回复尚未生成完成，清单未修改。请等完整回复，或选择对应历史回复下的预览按钮。');
-      return { changed: 0, message: '最新回复尚未生成完成，清单未修改。' };
+  function previewReply(raw, uid) {
+    try {
+      const objs = extractJsonObjects(raw);
+      const patch = objs.find(isPatchObject);
+      if (!patch) return null;
+      return applyPatchObject(patch, uid ? [uid] : []);
+    } catch (e) {
+      setProgress(100, e.message);
+      return { changed: 0, message: e.message };
     }
-    const res = last && previewReply(last.dataset.raw || last.textContent);
-    if (!res) setProgress(100,'最新回复没有可用的清单数据。请展开聊天，选择对应回复下的预览按钮。');
-    return res;
+  }
+
+  function applyMessagePatch(msgEl) {
+    if (!msgEl || msgEl.dataset.incomplete === '1') {
+      const msg = '该条回复尚未生成完成，暂不能应用。';
+      setProgress(100, msg);
+      return { changed: 0, message: msg };
+    }
+    const uid = ensureMsgUid(msgEl);
+    return previewReply(msgEl.dataset.raw || msgEl.textContent || '', uid);
+  }
+
+  /* 跨多轮对话自动回溯并直接应用最新的清单修改（若对话中只有物品表单参数，也自动填入创造表单） */
+  function applyLatestPatch() {
+    const { completed, lastIncomplete } = completedAssistantMessages();
+    const patchEntries = [];
+    for (const msg of completed) {
+      const raw = msg.dataset.raw || msg.textContent || '';
+      const objs = extractJsonObjects(raw);
+      const patches = objs.filter(isPatchObject).reverse();
+      if (patches.length) {
+        patchEntries.push({ uid: ensureMsgUid(msg), patches });
+      }
+    }
+    if (!patchEntries.length) {
+      const filled = applyLatestReplyToForm({ closeAndScroll: true });
+      if (filled) {
+        const label = filled.name || filled.物品名称 || filled.名称 || '最新参数';
+        const message = `已将对话中最新参数「${label}」填入创造表单！`;
+        setProgress(100, message);
+        return { changed: 1, filledForm: true, message };
+      }
+      const message = lastIncomplete
+        ? '最新回复尚未生成完成，且历史对话中暂无可应用的参数。'
+        : '当前对话中还没有找到可应用的 JSON 参数。';
+      setProgress(100, message);
+      return null;
+    }
+
+    let startIdx = 0;
+    for (let i = patchEntries.length - 1; i >= 0; i--) {
+      if (patchEntries[i].patches.some(p => Array.isArray(p.replace))) { startIdx = i; break; }
+    }
+    const effective = patchEntries.slice(startIdx);
+    const appliedSet = new Set(state.appliedPatchUids || []);
+    const unapplied = effective.filter(e => !appliedSet.has(e.uid));
+    const toRun = unapplied.length ? unapplied : [effective[effective.length - 1]];
+
+    try {
+      let working = state.items.slice();
+      const allMissing = [];
+      for (const entry of toRun) {
+        for (const p of entry.patches) {
+          const stepRes = computePatchedItems(working, p);
+          working = stepRes.next;
+          if (stepRes.missing.length) allMissing.push(...stepRes.missing);
+        }
+      }
+      return commitPatchedItems(working, allMissing, toRun.map(e => e.uid));
+    } catch (e) {
+      setProgress(100, e.message);
+      return { changed: 0, message: e.message };
+    }
+  }
+
+  /* 卡片上的“应用审查员最新回复”：看对话里最近一次带参数的消息是工单补丁还是表单参数，直接应用 */
+  function applyLatestConversationParams() {
+    const { completed } = completedAssistantMessages();
+    let newestKind = '';
+    for (let i = completed.length - 1; i >= 0; i--) {
+      const raw = completed[i].dataset.raw || completed[i].textContent || '';
+      if (hasPatchInText(raw)) { newestKind = 'patch'; break; }
+      if (hasFormInText(raw)) { newestKind = 'form'; break; }
+    }
+    if (newestKind === 'form') {
+      const filled = applyLatestReplyToForm({ closeAndScroll: false });
+      if (filled) {
+        const target = $('dedup-step-2');
+        if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return true;
+      }
+    }
+    const res = applyLatestPatch();
+    if (res) {
+      const cur = state.items.find(x => x.id === state.activeId);
+      if (cur && cur.fields && G.OloruaDedup && typeof G.OloruaDedup.applyDraftFields === 'function') {
+        G.OloruaDedup.applyDraftFields(Object.assign({ name: cur.name, op: cur.op, kind: cur.kind }, cur.fields));
+      }
+      return true;
+    }
+    return !!applyLatestReplyToForm({ closeAndScroll: false });
   }
 
   function buildMaintenancePack() {
@@ -667,23 +958,26 @@
     const btn = G.document.createElement('button');
     btn.type = 'button';
     btn.id = 'studio-apply-fields';
-    btn.textContent = '把最新回复参数填入表单';
-    btn.title = '从审查员最近一次带 JSON 的回复中提取参数，一键填入下方创造区';
+    btn.textContent = '把对话最新参数填入表单';
+    btn.title = '自动跨多轮对话向前回溯，把审查员最新的物品参数填入下方创造区';
     btn.addEventListener('click', () => {
-      const ok = applyLatestReplyToForm();
+      const filled = applyLatestReplyToForm({ closeAndScroll: true });
       const rs = $('reply-status');
-      if (rs) rs.textContent = ok ? '已填入创造表单！' : '未找到可填入的 JSON 参数。';
+      if (rs) {
+        const label = filled && (filled.name || filled.物品名称 || filled.名称);
+        rs.textContent = filled ? `已将对话中最新参数${label ? '「' + label + '」' : ''}填入创造表单！` : '当前对话中还没有找到可填入的 JSON 参数。';
+      }
     });
     const patchBtn = G.document.createElement('button');
     patchBtn.type = 'button';
     patchBtn.id = 'studio-apply-patch';
     patchBtn.className = 'primary';
-    patchBtn.textContent = '预览最新回复的修改';
-    patchBtn.title = '把审查员最新回复中的 replace/add/update/remove JSON 直接改到顶部维护清单（可撤销）';
+    patchBtn.textContent = '应用对话最新修改';
+    patchBtn.title = '自动跨多轮对话向前回溯，直接应用审查员最新的清单修改或物品参数（可随时撤销）';
     patchBtn.addEventListener('click', () => {
       const res = applyLatestPatch();
       const rs = $('reply-status');
-      if (rs) rs.textContent = res ? res.message : '最新回复只有说明或数据无效。清单未修改。请在对应历史回复下预览，或要求审查员重新给出完整清单。';
+      if (rs) rs.textContent = res ? res.message : '当前对话中还没有找到可应用的 JSON 参数。';
     });
     const status = $('reply-status');
     const parent = (status && status.parentElement) || composer.querySelector('.ideas:last-of-type') || composer;
@@ -723,7 +1017,7 @@
     if (aiBtn) aiBtn.addEventListener('click', () => openTriageChat(true));
     if (clearBtn) clearBtn.addEventListener('click', () => {
       if (!confirm('清空当前行为包清单与打勾进度？')) return;
-      state = { fileName: '', summary: '', rulesTag: '', runId: '', items: [], activeId: '' };
+      state = { fileName: '', summary: '', rulesTag: '', runId: '', items: [], activeId: '', appliedPatchUids: [] };
       undoStack = [];
       save();
       setProgress(0, '已清空。');
@@ -744,7 +1038,7 @@
     render();
   }
 
-  G.OloruaPack = { previewReply, extractLocal, isNormalFailure, parseFile, parseFiles, applyReplyText, applyLatestReplyToForm };
+  G.OloruaPack = { previewReply, applyMessagePatch, applyLatestPatch, applyLatestConversationParams, hasPatchInText, hasFormInText, extractJsonObjects, extractLocal, isNormalFailure, parseFile, parseFiles, applyReplyText, applyLatestReplyToForm };
   if (G.document) {
     if (G.document.readyState === 'loading') G.document.addEventListener('DOMContentLoaded', init);
     else init();

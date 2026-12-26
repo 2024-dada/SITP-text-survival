@@ -205,6 +205,7 @@ test('提示词区分预训练和隐藏信息，审查只读并要求实验 ID �
 test('审查员认识环节说明覆盖 crafting 全套配置与模拟环境设置', () => {
   const guide = AI.reviewerOnboarding();
   assert.match(AI.freeGuide(),/只读编织垫范例.*浅红色.*进入创作/);
+  assert.match(AI.freeGuide(),/多轮对话持续带最新完整参数/);
   for (const word of ['认识环节', 'Olorua Crafting', '模拟设定', 'camp', 'grove', 'quarry', '质量账', 'LabCrafting v1.2.0', 'inputs', 'amount', 'waste', 'time', 'tool', 'facility', '配方检查', '正式实验', 'toSource', '已定稿', '内置 12 种产物', '只读', 'kind', 'unit', 'op', 'needs', 'met', 'success', 'injury', '自动提取并直接填入创造表单']) assert.ok(guide.includes(word), word);
 });
 

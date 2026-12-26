@@ -99,13 +99,14 @@ try {
     assert.ok(out.includes('add('));
     assert.ok(out.includes('模拟设定'));
   });
-  await test('多轮分流：先批量审查，再改单项，最后纯解释不重放旧修改', async () => {
+  await test('多轮对话直接应用：后续多聊纯文字仍能回溯提取并直接应用最新清单修改与表单参数', async () => {
     const result = await evaluate(`(() => {
       const pack = window.OloruaPack;
       const rows = Array.from({length:30},(_,i)=>({id:'pk-'+(i+1),name:'行动'+(i+1)}));
       const key = 'olorua.crafting.pack.v1';
       const read = () => JSON.parse(localStorage.getItem(key)).items;
-      window.confirm = () => true;
+      // 验证无需 window.confirm 弹窗，点击即直接应用对话最新修改
+      window.confirm = () => { throw new Error('应用参数不应弹 confirm 拦截'); };
       pack.previewReply(JSON.stringify({replace:rows}));
       const initial = read().every(x=>x.category==='unclassified');
       const update = rows.map(({id},i)=>({id,category:i===18||i===5?'new_item':i<5?'drop':'bug',
@@ -113,26 +114,89 @@ try {
       const first = JSON.stringify({update});
       const second = JSON.stringify({remove:['pk-1','pk-2','pk-3','pk-4','pk-5','pk-6'],
         update:[{id:'pk-19',name:'简易受露叶架',op:'build'}]});
-      const messages=document.getElementById('messages');
-      for(const raw of [first,second,'我同意修裁判']) {
-        const item=document.createElement('article');
-        item.className='assistant';
-        item.dataset.raw=raw;
+      const messages = document.getElementById('messages');
+      messages.replaceChildren();
+      // 模拟：第 1 轮给批量修改，第 2 轮给增量修改，第 3、4 轮继续多聊几句纯文字（无 JSON）
+      for (const raw of [first, second, '我同意修裁判，这样需要升规则版本号吗？', '新增了设施所以建议升规则版本号，没别的问题可以直接点应用。']) {
+        const item = document.createElement('article');
+        item.className = 'assistant';
+        item.dataset.raw = raw;
         messages.append(item);
       }
       document.getElementById('studio-apply-patch').click();
-      const stale=read().filter(x=>x.decision==='approved').length;
-      pack.previewReply(first);
-      pack.previewReply(second);
-      const actual=read();
-      const repeat=pack.previewReply(second);
-      const changed=pack.previewReply(JSON.stringify({update:[{id:'pk-7',decision:'hold'},{id:'pk-999',category:'bug'}]}));
+      const actual = read();
+      // 再次点击（且后面又多聊了一句纯文字）幂等不重复套用
+      const extraMsg = document.createElement('article');
+      extraMsg.className = 'assistant';
+      extraMsg.dataset.raw = '好的，随时可以导出。';
+      messages.append(extraMsg);
+      const repeat = pack.applyLatestPatch();
+      // 再来一轮新补丁 + 纯文字闲聊，只增量应用新补丁
+      const thirdMsg = document.createElement('article');
+      thirdMsg.className = 'assistant';
+      thirdMsg.dataset.raw = '已按你说的调整：\\n\`\`\`json\\n' + JSON.stringify({update:[{id:'pk-7',decision:'hold'},{id:'pk-999',category:'bug'}]}) + '\\n\`\`\`';
+      const fourthMsg = document.createElement('article');
+      fourthMsg.className = 'assistant';
+      fourthMsg.dataset.raw = '还有别想改的吗？';
+      messages.append(thirdMsg, fourthMsg);
+      const changed = pack.applyLatestPatch();
       document.getElementById('pk-undo-btn').click();
-      return {initial,stale,count:actual.length,bugs:actual.filter(x=>x.category==='bug'&&x.decision==='approved').length,
-        kind:actual.find(x=>x.id==='pk-19').kind,repeat:repeat.changed,missing:changed.message.includes('pk-999'),
-        restored:JSON.stringify(actual)===JSON.stringify(read())};
+      const restored = JSON.stringify(actual) === JSON.stringify(read());
+
+      // 验证表单参数多轮回溯 + 增量微调合并 + 后续多轮纯文字仍能填入表单
+      messages.replaceChildren();
+      for (const raw of [
+        '给你拟好了初稿（注意 {示例花括号} 不会干扰提取）：\\n\`\`\`json\\n{"name":"露兜叶储水筒","kind":"container","unit":"个","L":0.5,"op":"make","in":{"wood":0.8,"pandanus_leaf":2},"out":{"露兜叶储水筒":1},"tools":["石刀"],"hours":0.75,"met":2.5,"success":0.85,"injury":0.01,"note":"模拟设定"}\\n\`\`\`',
+        '好的，把容量改成 0.65 升、耗时缩短到 0.4 小时：\\n\`\`\`json\\n{"L":0.65,"hours":0.4}\\n\`\`\`',
+        '这样检查三项不会报错，硬上限也在 0.95 以内。',
+        '不客气！你直接点下面的填入表单按钮就行。'
+      ]) {
+        const item = document.createElement('article');
+        item.className = 'assistant';
+        item.dataset.raw = raw;
+        messages.append(item);
+      }
+      document.getElementById('studio-apply-fields').click();
+      const formName = document.querySelector('#dedup-flow #dedup-name').value;
+      const formL = document.querySelector('#dedup-flow #dedup-L').value;
+      const formHours = document.querySelector('#dedup-flow #dedup-hours').value;
+      const formIn = document.querySelector('#dedup-flow #dedup-in').value;
+
+      // 验证 [hidden] 元素（停止生成按钮与隐藏文件上传框）不泄露显示
+      const stopHidden = getComputedStyle(document.getElementById('stop-stream')).display === 'none';
+      const fileHidden = getComputedStyle(document.getElementById('thought-images')).display === 'none';
+
+      return {
+        initial,
+        count: actual.length,
+        bugs: actual.filter(x=>x.category==='bug'&&x.decision==='approved').length,
+        kind: actual.find(x=>x.id==='pk-19').kind,
+        repeat: repeat.changed,
+        missing: changed.message.includes('pk-999'),
+        restored,
+        formName,
+        formL,
+        formHours,
+        hasWoodIn: formIn.includes('wood:0.8'),
+        stopHidden,
+        fileHidden
+      };
     })()`);
-    assert.deepEqual(result,{initial:true,stale:0,count:24,bugs:23,kind:'',repeat:0,missing:true,restored:true});
+    assert.deepEqual(result, {
+      initial: true,
+      count: 24,
+      bugs: 23,
+      kind: '',
+      repeat: 0,
+      missing: true,
+      restored: true,
+      formName: '露兜叶储水筒',
+      formL: '0.65',
+      formHours: '0.4',
+      hasWoodIn: true,
+      stopHidden: true,
+      fileHidden: true
+    });
   });
   await test('再次导入行为包时可合并并保留已拍板结果', async () => {
     const result = await evaluate(`(async () => {

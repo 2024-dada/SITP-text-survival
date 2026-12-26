@@ -27,10 +27,10 @@
   async function loadData() {
     try {
       const [c, a, r, g] = await Promise.all([
-        fetch('shared/catalog.json?v=20261226', { cache: 'no-cache' }).then(x => x.json()),
-        fetch('shared/aliases.json?v=20261226', { cache: 'no-cache' }).then(x => x.json()),
-        fetch('shared/ranges.json?v=20261226', { cache: 'no-cache' }).then(x => x.json()),
-        fetch('shared/gaps.json?v=20261226', { cache: 'no-cache' }).then(x => x.json())
+        fetch('shared/catalog.json?v=20261226b', { cache: 'no-cache' }).then(x => x.json()),
+        fetch('shared/aliases.json?v=20261226b', { cache: 'no-cache' }).then(x => x.json()),
+        fetch('shared/ranges.json?v=20261226b', { cache: 'no-cache' }).then(x => x.json()),
+        fetch('shared/gaps.json?v=20261226b', { cache: 'no-cache' }).then(x => x.json())
       ]);
       catalog = c; aliases = a; ranges = r; gaps = g;
       validator = window.CandidateValidator || null;
@@ -238,8 +238,9 @@
     if (typeof v === 'object') return Object.entries(v).map(([k, n]) => k + ':' + n).join(', ');
     return '';
   }
-  function applyDraftFields(obj) {
+  function applyDraftFields(obj, opts) {
     if (!obj || typeof obj !== 'object') return false;
+    const o = opts || {};
     const set = (id, v) => {
       const e = $(id);
       if (!e || v == null) return;
@@ -248,37 +249,60 @@
         if ([...e.options].some(o => o.value === s)) e.value = s;
       } else e.value = s;
     };
-    const name = obj.name || obj.物品名称 || obj.名称 || '';
-    const itemDef = (name && obj.item && typeof obj.item === 'object' && obj.item[name]) || {};
-    const op = obj.op || obj.效果类型 || 'make';
-    set('dedup-name', name);
-    set('dedup-query', name);
-    set('dedup-op', op);
-    idNumDirty = false;
-    setPrefix(op, true);
+    const itemKeys = (obj.item && typeof obj.item === 'object' && !Array.isArray(obj.item)) ? Object.keys(obj.item) : [];
+    const rawName = obj.name || obj.物品名称 || obj.名称 || (itemKeys.length === 1 ? itemKeys[0] : '');
+    const partial = !!o.partial || (!rawName && !!val('dedup-name'));
+    const name = rawName || (partial ? val('dedup-name') : '');
+    const itemDef = (name && obj.item && typeof obj.item === 'object' && obj.item[name])
+      || (itemKeys.length === 1 ? obj.item[itemKeys[0]] : null) || {};
+    const hasOp = (obj.op || obj.效果类型) != null;
+    const op = obj.op || obj.效果类型 || (partial ? (val('dedup-op') || 'make') : 'make');
+    if (rawName || !partial) {
+      set('dedup-name', rawName);
+      set('dedup-query', rawName);
+    }
+    if (hasOp || !partial) {
+      set('dedup-op', op);
+      idNumDirty = false;
+      setPrefix(op, true);
+    }
     const itemKind = itemDef.kind || (op !== 'use' ? (obj.kind || obj.物品种类 || obj.种类) : '') || '';
     const useKind = op === 'use' ? (obj.kind || obj.use_kind || obj.useKind || '') : (obj.use_kind || obj.useKind || '');
-    set('dedup-kind', itemKind || 'tool');
-    set('dedup-unit', itemDef.unit || obj.unit || obj.单位 || '个');
-    set('dedup-L', itemDef.L ?? obj.L ?? obj.容量 ?? '');
-    set('dedup-kcal', itemDef.kcal ?? obj.kcal ?? obj.热量 ?? '');
-    set('dedup-kg', itemDef.kg ?? obj.kg ?? obj.质量 ?? '');
-    set('dedup-use-kind', useKind);
-    const rawStruct = obj.struct || obj.设施 || '';
-    const structName = (rawStruct && typeof rawStruct === 'object') ? (Object.keys(rawStruct)[0] || '') : rawStruct;
-    set('dedup-struct', structName);
-    set('dedup-in', formatPairs(obj.in ?? obj.原料));
-    set('dedup-out', formatPairs(obj.out ?? obj.产出));
+    if (itemKind || !partial) set('dedup-kind', itemKind || 'tool');
+    const unitVal = itemDef.unit || obj.unit || obj.单位;
+    if (unitVal != null || !partial) set('dedup-unit', unitVal || '个');
+    const lVal = itemDef.L ?? obj.L ?? obj.容量;
+    if (lVal != null || !partial) set('dedup-L', lVal ?? '');
+    const kcalVal = itemDef.kcal ?? obj.kcal ?? obj.热量;
+    if (kcalVal != null || !partial) set('dedup-kcal', kcalVal ?? '');
+    const kgVal = itemDef.kg ?? obj.kg ?? obj.质量;
+    if (kgVal != null || !partial) set('dedup-kg', kgVal ?? '');
+    if (useKind || !partial) set('dedup-use-kind', useKind);
+    const rawStruct = obj.struct ?? obj.设施;
+    if (rawStruct !== undefined || !partial) {
+      const structName = (rawStruct && typeof rawStruct === 'object') ? (Object.keys(rawStruct)[0] || '') : (rawStruct || '');
+      set('dedup-struct', structName);
+    }
+    const rawIn = obj.in ?? obj.原料;
+    if (rawIn !== undefined || !partial) set('dedup-in', formatPairs(rawIn));
+    const rawOut = obj.out ?? obj.产出;
+    if (rawOut !== undefined || !partial) set('dedup-out', formatPairs(rawOut));
     const t = obj.tools ?? obj.工具;
-    set('dedup-tools', t == null ? '' : (Array.isArray(t) ? t.join(', ') : String(t)));
+    if (t !== undefined || !partial) set('dedup-tools', t == null ? '' : (Array.isArray(t) ? t.join(', ') : String(t)));
     const n = obj.needs ?? obj.条件;
-    set('dedup-needs', n == null ? '' : (Array.isArray(n) ? (n[0] || '') : String(n)));
-    set('dedup-hours', obj.hours ?? obj.耗时 ?? '0.5');
-    set('dedup-met', obj.met ?? obj.MET ?? '2.5');
-    set('dedup-success', obj.success ?? obj.成功率 ?? '0.8');
-    set('dedup-injury', obj.injury ?? obj.受伤率 ?? '0');
-    set('dedup-note', obj.note || obj.说明 || '');
-    set('dedup-vs', obj.vs || obj.区别 || '');
+    if (n !== undefined || !partial) set('dedup-needs', n == null ? '' : (Array.isArray(n) ? (n[0] || '') : String(n)));
+    const hVal = obj.hours ?? obj.耗时;
+    if (hVal != null || !partial) set('dedup-hours', hVal ?? '0.5');
+    const metVal = obj.met ?? obj.MET;
+    if (metVal != null || !partial) set('dedup-met', metVal ?? '2.5');
+    const sucVal = obj.success ?? obj.成功率;
+    if (sucVal != null || !partial) set('dedup-success', sucVal ?? '0.8');
+    const injVal = obj.injury ?? obj.受伤率;
+    if (injVal != null || !partial) set('dedup-injury', injVal ?? '0');
+    const noteVal = obj.note ?? obj.说明 ?? itemDef.note;
+    if (noteVal !== undefined || !partial) set('dedup-note', noteVal || '');
+    const vsVal = obj.vs ?? obj.区别;
+    if (vsVal !== undefined || !partial) set('dedup-vs', vsVal || '');
     window.__dedupLastExport = null;
     window.__dedupLastCheck = null;
     saveDraft();

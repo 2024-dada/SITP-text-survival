@@ -2071,19 +2071,29 @@
       pre.textContent = blocks.join('\n\n');
       det.append(sum, pre);
       item.appendChild(det);
-      const hasPatch = !incomplete && blocks.some(b => /"(replace|add|update|remove)"\s*:/.test(b));
-      if (hasPatch) {
+      const packApi = window.OloruaPack;
+      const hasPatch = !incomplete && ((packApi && packApi.hasPatchInText) ? packApi.hasPatchInText(raw) : blocks.some(b => /"(replace|add|update|remove)"\s*:/.test(b)));
+      const hasForm = !incomplete && !hasPatch && packApi && packApi.hasFormInText && packApi.hasFormInText(raw);
+      if (hasPatch || hasForm) {
         const tip = document.createElement('div');
         tip.className = 'msg-patch-tip';
-        const preview = document.createElement('button');
-        preview.type = 'button';
-        preview.textContent = '预览并应用这条回复的清单修改';
+        const applyBtn = document.createElement('button');
+        applyBtn.type = 'button';
         const status = document.createElement('span');
-        preview.onclick = () => {
-          const result = window.OloruaPack.previewReply(raw);
-          status.textContent = result?.message || '数据不完整，清单未修改。';
-        };
-        tip.append(preview,status);
+        if (hasPatch) {
+          applyBtn.textContent = '应用这条回复的清单修改';
+          applyBtn.onclick = () => {
+            const result = packApi && packApi.applyMessagePatch ? packApi.applyMessagePatch(item) : (packApi && packApi.previewReply(raw));
+            status.textContent = result?.message || '数据不完整，清单未修改。';
+          };
+        } else {
+          applyBtn.textContent = '把这条参数填入创造表单';
+          applyBtn.onclick = () => {
+            const filled = packApi.applyReplyText(raw, { closeAndScroll: true });
+            status.textContent = filled ? '已填入创造表单！' : '未找到可填入的参数。';
+          };
+        }
+        tip.append(applyBtn, status);
         item.appendChild(tip);
       }
     }
@@ -2481,13 +2491,14 @@
       renderAssistantContent(liveBubble, answer);
       if (followStream) msgBox.scrollTop = msgBox.scrollHeight;
       syncToBottom();
-      const autoFilled = (window.OloruaPack && typeof window.OloruaPack.applyReplyText === 'function')
-        ? window.OloruaPack.applyReplyText(answer, { closeAndScroll: false })
-        : null;
+      const packApi = window.OloruaPack;
+      const autoFilled = (packApi && packApi.hasFormInText && packApi.hasFormInText(answer) && typeof packApi.applyLatestReplyToForm === 'function')
+        ? packApi.applyLatestReplyToForm({ closeAndScroll: false })
+        : ((packApi && typeof packApi.applyReplyText === 'function') ? packApi.applyReplyText(answer, { closeAndScroll: false }) : null);
       thought.value = '';
       pendingImages.length = 0;
       renderPendingImages();
-      plain('reply-status', (autoFilled ? `已自动将「${autoFilled.name || autoFilled.物品名称 || '参数草案'}」填入创造表单（关闭弹窗即可查看/检查） · ` : '') + (out && out._turnTokenText ? out._turnTokenText : ''));
+      plain('reply-status', (autoFilled ? `已自动将「${autoFilled.name || autoFilled.物品名称 || autoFilled.名称 || '参数草案'}」填入创造表单（关闭弹窗即可查看/检查） · ` : '') + (out && out._turnTokenText ? out._turnTokenText : ''));
     } catch (err) {
       if (err && err.code === 'ABORTED') {
         if (liveBubble && liveBubble.parentNode) {
