@@ -75,15 +75,17 @@
   }
 
   /* 把指定档案填入目标控件组，并触发监听事件使各模块立即同步保存 */
-  function applyTo(name, ids) {
+  function applyTo(name, ids, opts) {
     const p = get(name);
     if (!p || !G.document) return false;
+    const preserveModel = !!(opts && opts.preserveModel);
     const doc = G.document;
     const el = id => typeof id === 'string' ? (doc.getElementById(id) || doc.querySelector(id)) : id;
     const provEl = ids.provider ? el(ids.provider) : null;
     const baseEl = ids.base ? el(ids.base) : null;
     const modelEl = ids.model ? el(ids.model) : null;
     const keyEl = ids.key ? el(ids.key) : null;
+    if (provEl) provEl.dataset.apiProfileApplying = '1';
     if (keyEl) {
       delete keyEl.dataset.providerPending;
       keyEl.dataset.apiProfileApplying = '1';
@@ -93,12 +95,12 @@
         provEl.value = p.provider;
         provEl.dispatchEvent(new Event('change', { bubbles: true }));
       }
-      if (baseEl) {
+      if (baseEl && (!preserveModel || !baseEl.value.trim())) {
         baseEl.value = p.base;
         baseEl.dispatchEvent(new Event('input', { bubbles: true }));
         baseEl.dispatchEvent(new Event('change', { bubbles: true }));
       }
-      if (modelEl && p.model) {
+      if (modelEl && p.model && (!preserveModel || !modelEl.value.trim())) {
         modelEl.value = p.model;
         modelEl.dispatchEvent(new Event('input', { bubbles: true }));
         modelEl.dispatchEvent(new Event('change', { bubbles: true }));
@@ -110,6 +112,7 @@
         keyEl.dispatchEvent(new Event('providerselected', { bubbles: true }));
       }
     } finally {
+      if (provEl) delete provEl.dataset.apiProfileApplying;
       if (keyEl) delete keyEl.dataset.apiProfileApplying;
     }
     return true;
@@ -164,7 +167,7 @@
       }
       if (persist) { picks[pickKey] = name; savePicks(picks); }
       const p = get(name);
-      if (applyTo(name, ids)) {
+      if (applyTo(name, ids, { preserveModel: !persist })) {
         note.textContent = p && p.provider !== 'ollama' && !p.key
           ? `已填入 ${p.name} 的地址${p.model ? '与模型' : ''}（未记住 Key，请补填）`
           : `已应用 ${name}，可在下方选择或获取可用模型`;

@@ -590,7 +590,7 @@
     };
     f('key').addEventListener('input', store);
     f('key').addEventListener('providerselected', store);
-    f('prov').addEventListener('change', () => { const v = PROV[f('prov').value]; if (v) { f('base').value = v[0]; f('model').value = v[1]; } store(); });
+    f('prov').addEventListener('change', () => { if (!f('prov').dataset.apiProfileApplying) { const v = PROV[f('prov').value]; if (v) { f('base').value = v[0]; f('model').value = v[1]; } } store(); });
     for (const k of ['on', 'keep', 'onlyBad', 'base', 'model', 'key']) f(k).addEventListener('change', () => { store(); paint(); if (cfg.on && ready() && queue.length) pump(); });
     f('log').addEventListener('change', () => { const lastId = logs.length ? logs[logs.length - 1].id : 0; pick = +f('log').value === lastId ? 0 : (+f('log').value || 0); if (el && el.lm) el.lm.textContent = ''; saveData(); paint(); });
 
