@@ -209,20 +209,32 @@
     if (!/^\d+$/.test(n) || !Number.isSafeInteger(Number(n))) throw Error('预备调用次数异常，请核对本机存档。');
     return Number(n);
   }
-  function prepareFetch(url, init) {
+  function prepareFetch(url, init, opts = {}) {
     return serial(async () => {
+      const skipBudget = !!opts.freeChat;
       if (storageBlocked || pendingCallsInvalid || staleRaw !== null || inFlight()) throw Error('请先检查存档，或等待已有请求结束。');
-      const used = pendingCount(), limit = Number(value('call-budget'));
-      if (!Number.isSafeInteger(limit) || used >= limit) throw Error('已达调用上限。可在手动设置中调整。');
-      const token = { owner: WORKER_ID, sessionId:'prepare', revision:0, nonce:used + 1 };
+      const used = pendingCount();
+      if (!skipBudget) {
+        const limit = Number(value('call-budget'));
+        if (!Number.isSafeInteger(limit) || used >= limit) throw Error('已达调用上限。可在手动设置中调整。');
+      }
+      const token = { owner: WORKER_ID, sessionId: skipBudget ? 'free-chat' : 'prepare', revision: 0, nonce: skipBudget ? 0 : used + 1 };
       setRequestLease(token);
       heldRequest = token;
       try {
-        localStorage.setItem(PENDING_CALLS, String(used + 1));
-        transientCalls = used + 1;
-        renderMetrics();
-        return await window.fetch(url, init);
-      } finally { releaseRequest(token); }
+        if (!skipBudget) {
+          localStorage.setItem(PENDING_CALLS, String(used + 1));
+          transientCalls = used + 1;
+          renderMetrics();
+        }
+        const response = await window.fetch(url, init);
+        return opts.holdLease ? { token, response } : response;
+      } catch (e) {
+        releaseRequest(token);
+        throw e;
+      } finally {
+        if (!opts.holdLease) releaseRequest(token);
+      }
     });
   }
 
@@ -554,12 +566,13 @@
   }
   const score = w => (w.steps || 0) * 1000000000000 + (w.ledger && w.ledger.currentMass || 0);
   function inFlight() { try { return JSON.parse(localStorage.getItem('olorua.lab.in-flight-call') || 'null'); } catch (_) { return null; } }
-  function freshDisk() { const disk = JSON.parse(localStorage.getItem(KEY) || 'null'); if (!disk) return null; let copy; try { copy = JSON.parse(JSON.stringify(disk)); } catch (_) { return null; } copy.diskNonce = copy.nonce || 0; return copy; }
+  function freshDisk() { let disk = null; try { disk = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (_) { return null; } if (!disk) return null; let copy; try { copy = JSON.parse(JSON.stringify(disk)); } catch (_) { return null; } copy.diskNonce = copy.nonce || 0; return copy; }
   function generationMatches(disk) { return disk && session && disk.id === session.id && (disk.nonce || 0) === (session.diskNonce || 0) && (disk.revision || 0) === (session.revision || 0); }
   const staleScore = w => score(w) * 4294967296 + 1;
   function chargeStart() {
     if (pendingCallsInvalid || storageBlocked) throw Error('存储异常，未发送请求；请先成功保存或检查浏览器存储。');
-    const disk = session ? JSON.parse(localStorage.getItem(KEY) || 'null') : null;
+    let disk = null;
+    if (session) { try { disk = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (_) { throw Error('本机存档格式损坏，未发送请求。'); } }
     if (session && (!disk || disk.id !== session.id || (disk.nonce || 0) !== (session.diskNonce || 0) || (disk.revision || 0) !== (session.revision || 0))) throw Error('本页的配置或实验已变化，未发送请求；请核对当前实验后重试。');
     if (inFlight()) throw Error('另一个 Crafting 页面正在使用调用预算，请等它结束。');
     if (!Number.isInteger(Number($('call-budget').value)) || callLeft() <= 0) throw Error('模型调用次数预算已用完，实验已暂停；可调整预算后继续。');
@@ -669,7 +682,10 @@
     const _kaDone = (window.KeepAlive && typeof window.KeepAlive.begin === 'function') ? window.KeepAlive.begin() : null;
     try {
       const chatOpts = { fetch:async (url, init, owner = 'chat') => {
-        if (preparing || freeChat) return prepareFetch(url, init);
+        if (preparing || freeChat) {
+          const sent = await prepareFetch(url, init, { freeChat: !!freeChat, holdLease: !!freeChat });
+          return sent && sent.response ? sent.response : sent;
+        }
         const sent = await budgetedFetch(url, init, caller);
         return sent.response;
       }, credentials: Object.fromEntries(modes.map(key => [key, readModel(key).key])), onStatus: s => {

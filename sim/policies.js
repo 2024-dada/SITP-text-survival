@@ -517,7 +517,17 @@
         const maxTry = lim ? 6 : 3;
         if ((r.status === 429 || r.status >= 500) && attempt < maxTry) {
           const ra = Number(r.headers && r.headers.get && r.headers.get('retry-after'));
-          await sleep(Number.isFinite(ra) && ra > 0 ? Math.min(60, ra) * 1000 : Math.min(30000, 1500 * (attempt + 1) * (attempt + 1)));
+          const waitMs = Number.isFinite(ra) && ra > 0 ? Math.min(60, ra) * 1000 : Math.min(30000, 1500 * (attempt + 1) * (attempt + 1));
+          if (opts.signal) {
+            if (opts.signal.aborted) throw Object.assign(Error('请求已取消'), { name: 'AbortError' });
+            await new Promise((resolve, reject) => {
+              const t = setTimeout(() => { opts.signal.removeEventListener('abort', onAb); resolve(); }, waitMs);
+              const onAb = () => { clearTimeout(t); reject(Object.assign(Error('请求已取消'), { name: 'AbortError' })); };
+              opts.signal.addEventListener('abort', onAb, { once: true });
+            });
+          } else {
+            await sleep(waitMs);
+          }
           continue;
         }
         throw Error('HTTP ' + r.status + (r.status === 401 ? '（Key 无效）' : r.status === 402 ? '（余额不足）' : r.status === 404 ? (local ? '（模型名不对：先在命令行 ollama list 看看）' : '（地址或模型名不对）') : r.status === 403 ? (local ? '（Ollama 拒绝了这个网页：OLLAMA_ORIGINS 没设好）' : '（没有权限：Key 不对或已失效，或这个 Key 不能用这个模型）') : ''));

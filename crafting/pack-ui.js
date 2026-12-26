@@ -80,7 +80,10 @@
     return catalogSnap;
   }
 
-  const save = () => { try { G.localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch (_) {} };
+  const save = () => {
+    try { G.localStorage.setItem(LS_KEY, JSON.stringify(state)); return true; }
+    catch (_) { try { setProgress(100, '本地存储已满或不可用，当前修改仅留在内存，请尽快导出 JSON 备份。'); } catch (__) {} return false; }
+  };
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   const CSS = `

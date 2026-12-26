@@ -62,6 +62,13 @@
     const ss = loadSS();
     delete ss[name];
     saveSS(ss);
+    const picks = loadPicks();
+    let changed = false;
+    for (const [k, v] of Object.entries(picks)) {
+      const n = v && typeof v === 'object' ? v.name : v;
+      if (n === name) { delete picks[k]; changed = true; }
+    }
+    if (changed) savePicks(picks);
     notify();
     return list();
   }
@@ -163,6 +170,7 @@
     const saved = rawSaved && typeof rawSaved === 'object' ? rawSaved.name : rawSaved;
     const savedBase = rawSaved && typeof rawSaved === 'object' ? (rawSaved.base || '') : '';
     const savedProv = rawSaved && typeof rawSaved === 'object' ? (rawSaved.provider || '') : '';
+    const savedModel = rawSaved && typeof rawSaved === 'object' ? (rawSaved.model || '') : '';
     function selectProfile(name, persist) {
       const m = loadPicks();
       if (!name) {
@@ -171,9 +179,9 @@
         return;
       }
       const p = get(name);
-      const profileChanged = !persist && !!p && ((savedBase && savedBase !== p.base) || (savedProv && savedProv !== p.provider));
+      const profileChanged = !persist && !!p && ((savedBase && savedBase !== p.base) || (savedProv && savedProv !== p.provider) || (savedModel && savedModel !== (p.model || '')));
       if (persist || profileChanged) {
-        m[pickKey] = p ? { name, base: p.base, provider: p.provider } : name;
+        m[pickKey] = p ? { name, base: p.base, provider: p.provider, model: p.model || '' } : name;
         savePicks(m);
       }
       if (applyTo(name, ids, { preserveModel: !persist && !profileChanged })) {
@@ -387,7 +395,7 @@
     });
     if (el('apClearAll')) el('apClearAll').addEventListener('click', () => {
       if (!confirm('清空所有已保存的 API 配置（含本地记住的 Key）？')) return;
-      saveLS([]); saveSS({}); keyEl.value = ''; delete keyEl.dataset.providerPending; editingName = ''; nameEl.value = nextName(); notify(); render();
+      saveLS([]); saveSS({}); savePicks({}); keyEl.value = ''; delete keyEl.dataset.providerPending; editingName = ''; nameEl.value = nextName(); notify(); render();
       msgEl.textContent = '已清空所有 API 配置。';
     });
     G.addEventListener('olorua:profiles-change', render);

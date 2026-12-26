@@ -31,7 +31,7 @@
 #ruleAiMsgs .msg details.rthink{margin:0 0 8px;padding:6px 10px;border:1px dashed var(--line,#3a4a45);border-radius:6px;background:var(--sunk,rgba(0,0,0,.15));font-size:.84rem;color:var(--mute,#9ab)}
 #ruleAiMsgs .msg details.rthink summary{cursor:pointer}
 #ruleAiMsgs .msg .rjson-note{margin-top:8px;padding:6px 10px;border-radius:6px;background:var(--sunk,rgba(255,255,255,.04));border:1px solid var(--line,#2e3c38);font-size:.82rem;color:var(--mute,#9ab);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-#ruleAiToBottom{position:fixed;right:24px;bottom:158px;z-index:2;border:1px solid var(--acc,#2d9d78);background:var(--card,#141d1a);color:var(--acc,#5bd1a2);border-radius:6px;padding:4px 12px;font-size:.82rem}
+#ruleAiToBottom{align-self:flex-end;margin:0 max(18px,calc((100vw - 880px)/2)) 6px 0;flex-shrink:0;z-index:2;border:1px solid var(--acc,#2d9d78);background:var(--card,#141d1a);color:var(--acc,#5bd1a2);border-radius:6px;padding:4px 12px;font-size:.82rem}
 #ruleAiToBottom[hidden]{display:none!important}
 #ruleAiForm{flex-shrink:0;padding:12px max(18px,calc((100vw - 880px)/2)) 16px;border-top:1px solid var(--line,#2e3c38);background:var(--card,#141d1a);display:flex;flex-direction:column;gap:8px}
 #ruleAiForm textarea{width:100%;box-sizing:border-box;resize:vertical;min-height:68px;max-height:200px;font:inherit;line-height:1.55;padding:9px 11px;border-radius:6px;border:1px solid var(--line,#354844);background:var(--bg,#0f1614);color:var(--ink,#e8f0ec)}
