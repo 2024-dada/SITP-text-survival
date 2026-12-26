@@ -2056,8 +2056,15 @@
     item.dataset.raw = raw;
     item.replaceChildren();
     const incomplete = item.dataset.incomplete === '1';
+    const packApi = window.OloruaPack;
     const blocks = [];
-    const human = raw.replace(/```json\s*([\s\S]*?)```/gi, (_, code) => { blocks.push(code.trim()); return ''; }).replace(/\n{3,}/g, '\n\n').trim();
+    const human = raw.replace(/```([a-zA-Z0-9_-]*)\s*([\s\S]*?)```/g, (full, lang, code) => {
+      const trimmed = code.trim();
+      const isJsonFence = /^json$/i.test(lang || '') || (!lang && trimmed.startsWith('{') && (() => { try { const v = JSON.parse(trimmed.replace(/,\s*([}\]])/g, '$1')); return v && typeof v === 'object' && !Array.isArray(v); } catch (_) { return false; } })());
+      if (!isJsonFence) return full;
+      blocks.push(trimmed);
+      return '';
+    }).replace(/\n{3,}/g, '\n\n').trim();
     const body = document.createElement('div');
     body.className = 'msg-body';
     renderHumanMarkdown(body, human || '（审查员已给出数据补丁，点下方按钮即可应用。）');
@@ -2071,31 +2078,31 @@
       pre.textContent = blocks.join('\n\n');
       det.append(sum, pre);
       item.appendChild(det);
-      const packApi = window.OloruaPack;
-      const hasPatch = !incomplete && ((packApi && packApi.hasPatchInText) ? packApi.hasPatchInText(raw) : blocks.some(b => /"(replace|add|update|remove)"\s*:/.test(b)));
-      const hasForm = !incomplete && !hasPatch && packApi && packApi.hasFormInText && packApi.hasFormInText(raw);
-      if (hasPatch || hasForm) {
-        const tip = document.createElement('div');
-        tip.className = 'msg-patch-tip';
-        const applyBtn = document.createElement('button');
-        applyBtn.type = 'button';
-        const status = document.createElement('span');
-        if (hasPatch) {
-          applyBtn.textContent = '应用这条回复的清单修改';
-          applyBtn.onclick = () => {
-            const result = packApi && packApi.applyMessagePatch ? packApi.applyMessagePatch(item) : (packApi && packApi.previewReply(raw));
-            status.textContent = result?.message || '数据不完整，清单未修改。';
-          };
-        } else {
-          applyBtn.textContent = '把这条参数填入创造表单';
-          applyBtn.onclick = () => {
-            const filled = packApi.applyReplyText(raw, { closeAndScroll: true });
-            status.textContent = filled ? '已填入创造表单！' : '未找到可填入的参数。';
-          };
-        }
-        tip.append(applyBtn, status);
-        item.appendChild(tip);
+    }
+    const info = (!incomplete && packApi && typeof packApi.inspectReply === 'function')
+      ? packApi.inspectReply(raw)
+      : { hasPatch: !incomplete && blocks.some(b => /"(replace|add|update|remove)"\s*:/.test(b)), hasForm: false };
+    if (info.hasPatch || info.hasForm) {
+      const tip = document.createElement('div');
+      tip.className = 'msg-patch-tip';
+      const applyBtn = document.createElement('button');
+      applyBtn.type = 'button';
+      const status = document.createElement('span');
+      if (info.hasPatch) {
+        applyBtn.textContent = '应用这条回复的清单修改';
+        applyBtn.onclick = () => {
+          const result = packApi && packApi.applyMessagePatch ? packApi.applyMessagePatch(item) : (packApi && packApi.previewReply(raw));
+          status.textContent = result?.message || '数据不完整，清单未修改。';
+        };
+      } else {
+        applyBtn.textContent = '把这条参数填入创造表单';
+        applyBtn.onclick = () => {
+          const filled = packApi.applyReplyText(raw, { closeAndScroll: true });
+          status.textContent = filled ? '已填入创造表单！' : '未找到可填入的参数。';
+        };
       }
+      tip.append(applyBtn, status);
+      item.appendChild(tip);
     }
   }
   function openImageZoom(src, label) {
@@ -2492,9 +2499,10 @@
       if (followStream) msgBox.scrollTop = msgBox.scrollHeight;
       syncToBottom();
       const packApi = window.OloruaPack;
-      const autoFilled = (packApi && packApi.hasFormInText && packApi.hasFormInText(answer) && typeof packApi.applyLatestReplyToForm === 'function')
-        ? packApi.applyLatestReplyToForm({ closeAndScroll: false })
-        : ((packApi && typeof packApi.applyReplyText === 'function') ? packApi.applyReplyText(answer, { closeAndScroll: false }) : null);
+      // 仅把本条回复实际给出的参数（完整或局部微调）叠加到当前表单，不重放旧轮次覆盖用户手动修改
+      const autoFilled = (packApi && typeof packApi.applyReplyText === 'function')
+        ? packApi.applyReplyText(answer, { closeAndScroll: false })
+        : null;
       thought.value = '';
       pendingImages.length = 0;
       renderPendingImages();

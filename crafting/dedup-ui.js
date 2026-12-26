@@ -16,6 +16,8 @@
   const PREFIX = { make: 'M', build: 'S', use: 'U', gather: 'G', water: 'W', scout: 'X', hunt: 'H', eat: 'E' };
   const NEEDS = ['fire', 'sun', 'dry', 'daylight', 'shore', 'woods', 'camp', 'shelter', 'rack:dry', 'rack:smoke', 'hearth', 'rain', 'dawn', 'night_ok'];
   const USE_KINDS = ['fuel', 'collect', 'fill', 'drink_carried', 'drink_catch', 'dry_clothes', 'soak', 'rain_fill', 'dry_wood', 'dismantle', 'pour_catch', 'dew_catch'];
+  const KIND_ALIAS = { 工具: 'tool', 容器: 'container', 食物: 'food', 材料: 'material', 穿戴: 'wear', 装备: 'wear', 器具: 'tool' };
+  const OP_ALIAS = { 制造: 'make', 制作: 'make', 建造: 'build', 搭建: 'build', 使用: 'use', 采集: 'gather', 取水: 'water', 进食: 'eat', 狩猎: 'hunt', 侦察: 'scout' };
   const STRUCT_FIELDS = { effect: ['fire', 'hearth', 'trap', 'rack', 'catch'], rack: ['dry', 'smoke'] };
 
   let catalog = null, aliases = null, ranges = null, gaps = null, validator = null, deduper = null;
@@ -27,10 +29,10 @@
   async function loadData() {
     try {
       const [c, a, r, g] = await Promise.all([
-        fetch('shared/catalog.json?v=20261226b', { cache: 'no-cache' }).then(x => x.json()),
-        fetch('shared/aliases.json?v=20261226b', { cache: 'no-cache' }).then(x => x.json()),
-        fetch('shared/ranges.json?v=20261226b', { cache: 'no-cache' }).then(x => x.json()),
-        fetch('shared/gaps.json?v=20261226b', { cache: 'no-cache' }).then(x => x.json())
+        fetch('shared/catalog.json?v=20261226c', { cache: 'no-cache' }).then(x => x.json()),
+        fetch('shared/aliases.json?v=20261226c', { cache: 'no-cache' }).then(x => x.json()),
+        fetch('shared/ranges.json?v=20261226c', { cache: 'no-cache' }).then(x => x.json()),
+        fetch('shared/gaps.json?v=20261226c', { cache: 'no-cache' }).then(x => x.json())
       ]);
       catalog = c; aliases = a; ranges = r; gaps = g;
       validator = window.CandidateValidator || null;
@@ -246,17 +248,19 @@
       if (!e || v == null) return;
       const s = String(v);
       if (e.tagName === 'SELECT') {
-        if ([...e.options].some(o => o.value === s)) e.value = s;
+        if ([...e.options].some(opt => opt.value === s)) e.value = s;
       } else e.value = s;
     };
     const itemKeys = (obj.item && typeof obj.item === 'object' && !Array.isArray(obj.item)) ? Object.keys(obj.item) : [];
     const rawName = obj.name || obj.物品名称 || obj.名称 || (itemKeys.length === 1 ? itemKeys[0] : '');
-    const partial = !!o.partial || (!rawName && !!val('dedup-name'));
+    const partial = o.partial === true || (o.partial !== false && !rawName && !!val('dedup-name'));
     const name = rawName || (partial ? val('dedup-name') : '');
     const itemDef = (name && obj.item && typeof obj.item === 'object' && obj.item[name])
       || (itemKeys.length === 1 ? obj.item[itemKeys[0]] : null) || {};
-    const hasOp = (obj.op || obj.效果类型) != null;
-    const op = obj.op || obj.效果类型 || (partial ? (val('dedup-op') || 'make') : 'make');
+    const rawOp = obj.op ?? obj.效果类型;
+    const hasOp = rawOp != null && rawOp !== '';
+    const normOp = hasOp ? (OP_ALIAS[String(rawOp).trim()] || String(rawOp).trim()) : '';
+    const op = normOp || (partial ? (val('dedup-op') || 'make') : 'make');
     if (rawName || !partial) {
       set('dedup-name', rawName);
       set('dedup-query', rawName);
@@ -266,7 +270,8 @@
       idNumDirty = false;
       setPrefix(op, true);
     }
-    const itemKind = itemDef.kind || (op !== 'use' ? (obj.kind || obj.物品种类 || obj.种类) : '') || '';
+    const rawItemKind = itemDef.kind || (op !== 'use' ? (obj.kind || obj.物品种类 || obj.种类) : '') || '';
+    const itemKind = rawItemKind ? (KIND_ALIAS[String(rawItemKind).trim()] || String(rawItemKind).trim()) : '';
     const useKind = op === 'use' ? (obj.kind || obj.use_kind || obj.useKind || '') : (obj.use_kind || obj.useKind || '');
     if (itemKind || !partial) set('dedup-kind', itemKind || 'tool');
     const unitVal = itemDef.unit || obj.unit || obj.单位;
@@ -290,7 +295,11 @@
     const t = obj.tools ?? obj.工具;
     if (t !== undefined || !partial) set('dedup-tools', t == null ? '' : (Array.isArray(t) ? t.join(', ') : String(t)));
     const n = obj.needs ?? obj.条件;
-    if (n !== undefined || !partial) set('dedup-needs', n == null ? '' : (Array.isArray(n) ? (n[0] || '') : String(n)));
+    let extraNeedsNote = '';
+    if (n !== undefined || !partial) {
+      if (Array.isArray(n) && n.length > 1) extraNeedsNote = '（提示：参数含多项条件 ' + n.join('、') + '，表单仅保留首项 ' + (n[0] || '') + '）';
+      set('dedup-needs', n == null ? '' : (Array.isArray(n) ? (n[0] || '') : String(n)));
+    }
     const hVal = obj.hours ?? obj.耗时;
     if (hVal != null || !partial) set('dedup-hours', hVal ?? '0.5');
     const metVal = obj.met ?? obj.MET;
@@ -303,8 +312,13 @@
     if (noteVal !== undefined || !partial) set('dedup-note', noteVal || '');
     const vsVal = obj.vs ?? obj.区别;
     if (vsVal !== undefined || !partial) set('dedup-vs', vsVal || '');
+    // 清空上一件物品的过期检查/导出结果，避免误看旧结论
     window.__dedupLastExport = null;
     window.__dedupLastCheck = null;
+    text('dedup-check-1-out', '参数已更新，请重新点“跑检查”。');
+    text('dedup-check-2-out', '参数已更新，请重新点“跑检查”。');
+    const expOut = $('dedup-export-out'); if (expOut) expOut.value = '';
+    text('dedup-export-status', '已填入最新参数。' + extraNeedsNote + '导出不受检查意见限制。');
     saveDraft();
     return true;
   }

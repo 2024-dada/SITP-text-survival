@@ -166,6 +166,40 @@ try {
       const stopHidden = getComputedStyle(document.getElementById('stop-stream')).display === 'none';
       const fileHidden = getComputedStyle(document.getElementById('thought-images')).display === 'none';
 
+      // 验证：单条回复含多段补丁时全部依次应用（不丢前段）
+      const multiRaw = '\`\`\`json\\n' + JSON.stringify({update:[{id:'pk-8',decision:'hold'}]}) + '\\n\`\`\`\\n再补一条\\n\`\`\`json\\n' + JSON.stringify({update:[{id:'pk-9',decision:'rejected'}]}) + '\\n\`\`\`';
+      const multiRes = pack.previewReply(multiRaw);
+      const pk8 = read().find(x=>x.id==='pk-8').decision;
+      const pk9 = read().find(x=>x.id==='pk-9').decision;
+
+      // 验证：中文 kind/op 别名映射、清空旧检查/导出、多项 needs 提示
+      window.OloruaDedup.applyDraftFields({ name: '新测试水罐', op: '制作', kind: '容器', L: 0.45, needs: ['woods', 'daylight'] }, { partial: false });
+      const aliasOp = document.querySelector('#dedup-flow #dedup-op').value;
+      const aliasKind = document.querySelector('#dedup-flow #dedup-kind').value;
+      const needsHint = document.querySelector('#dedup-flow #dedup-export-status').textContent;
+      const staleExportCleared = document.querySelector('#dedup-flow #dedup-export-out').value === '';
+
+      // 验证：较新的补丁 fields 优先于较旧的单件表单 JSON
+      messages.replaceChildren();
+      const oldForm = document.createElement('article');
+      oldForm.className = 'assistant';
+      oldForm.dataset.raw = '\`\`\`json\\n{"name":"旧水碗","op":"make","kind":"container","L":0.2}\\n\`\`\`';
+      const newerPatch = document.createElement('article');
+      newerPatch.className = 'assistant';
+      newerPatch.dataset.raw = '\`\`\`json\\n{"add":[{"id":"pk-new1","name":"新藤篮","category":"new_item","decision":"approved","op":"make","kind":"container","fields":{"name":"新藤篮","op":"make","kind":"container","L":1.2}}]}\\n\`\`\`';
+      messages.append(oldForm, newerPatch);
+      pack.applyLatestReplyToForm({ closeAndScroll: false });
+      const newerWon = document.querySelector('#dedup-flow #dedup-name').value === '新藤篮' && document.querySelector('#dedup-flow #dedup-L').value === '1.2';
+
+      // 验证：applyLatestConversationParams 走表单回退时不把 cur.fields 覆盖回去
+      messages.replaceChildren();
+      const onlyForm = document.createElement('article');
+      onlyForm.className = 'assistant';
+      onlyForm.dataset.raw = '\`\`\`json\\n{"name":"独立竹杯","op":"make","kind":"container","L":0.3}\\n\`\`\`';
+      messages.append(onlyForm);
+      pack.applyLatestConversationParams();
+      const fallbackKept = document.querySelector('#dedup-flow #dedup-name').value === '独立竹杯';
+
       return {
         initial,
         count: actual.length,
@@ -179,7 +213,14 @@ try {
         formHours,
         hasWoodIn: formIn.includes('wood:0.8'),
         stopHidden,
-        fileHidden
+        fileHidden,
+        multiApplied: multiRes.changed >= 2 && pk8 === 'hold' && pk9 === 'rejected',
+        aliasOp,
+        aliasKind,
+        needsWarned: needsHint.includes('多项条件'),
+        staleExportCleared,
+        newerWon,
+        fallbackKept
       };
     })()`);
     assert.deepEqual(result, {
@@ -195,7 +236,14 @@ try {
       formHours: '0.4',
       hasWoodIn: true,
       stopHidden: true,
-      fileHidden: true
+      fileHidden: true,
+      multiApplied: true,
+      aliasOp: 'make',
+      aliasKind: 'container',
+      needsWarned: true,
+      staleExportCleared: true,
+      newerWon: true,
+      fallbackKept: true
     });
   });
   await test('再次导入行为包时可合并并保留已拍板结果', async () => {

@@ -332,8 +332,15 @@
     return { fields: j, partial: !(j.name || j.物品名称 || j.名称) };
   }
 
-  const hasPatchInText = rawText => extractJsonObjects(rawText).some(isPatchObject);
-  const hasFormInText = rawText => extractJsonObjects(rawText).some(o => !!normalizeFormCandidate(o, false));
+  /* 单次解析回复文本里的所有 JSON，供渲染按钮、自动填表、应用补丁共用 */
+  function inspectReply(rawText) {
+    const objs = extractJsonObjects(rawText);
+    const patches = objs.filter(isPatchObject).reverse(); // 按回复内从前到后顺序
+    const formObj = objs.find(o => !!normalizeFormCandidate(o, false)) || null;
+    return { objs, patches, hasPatch: patches.length > 0, hasForm: !!formObj };
+  }
+  const hasPatchInText = rawText => inspectReply(rawText).hasPatch;
+  const hasFormInText = rawText => inspectReply(rawText).hasForm;
 
   function render() {
     const listEl = $('pack-list'), activeEl = $('pack-active'), sumEl = $('pack-summary');
@@ -471,77 +478,71 @@
     return { all, completed, lastIncomplete };
   }
 
+  function fillFormAndReveal(fields, partial, opts) {
+    if (!fields || !G.OloruaDedup || typeof G.OloruaDedup.applyDraftFields !== 'function') return null;
+    const o = opts || {};
+    G.OloruaDedup.applyDraftFields(fields, { partial: !!partial });
+    const label = fields.name || fields.物品名称 || fields.名称 || '最新参数';
+    const hint = $('pack-progress-text');
+    if (hint) hint.textContent = `已将对话中最新参数（${label}）填入下方创造区！`;
+    if (o.closeAndScroll) {
+      const studio = $('studio');
+      if (studio && studio.open && typeof studio.close === 'function') studio.close();
+      const target = $('dedup-step-2');
+      if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    return fields;
+  }
+
   function applyReplyText(rawText, opts) {
     const o = opts || {};
     const objs = extractJsonObjects(rawText || '');
-    let cand = null;
     for (const obj of objs) {
-      cand = normalizeFormCandidate(obj, !!o.allowFromPatch);
-      if (cand) break;
-    }
-    if (!cand) return null;
-    if (G.OloruaDedup && typeof G.OloruaDedup.applyDraftFields === 'function') {
-      G.OloruaDedup.applyDraftFields(cand.fields, { partial: cand.partial });
-      const label = cand.fields.name || cand.fields.物品名称 || cand.fields.名称 || '最新参数';
-      const hint = $('pack-progress-text');
-      if (hint) hint.textContent = `已将审查员参数（${label}）填入下方创造区！`;
-      if (o.closeAndScroll) {
-        const studio = $('studio');
-        if (studio && studio.open && typeof studio.close === 'function') studio.close();
-        const target = $('dedup-step-2');
-        if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }
-      return cand.fields;
+      const cand = normalizeFormCandidate(obj, !!o.allowFromPatch);
+      if (cand) return fillFormAndReveal(cand.fields, cand.partial, o);
     }
     return null;
   }
 
-  /* 跨多轮对话回溯并合并最新物品参数（即使后面又聊了几句纯文字解释，也能精准提取最新完整参数并填入表单） */
+  /* 跨多轮对话回溯并合并最新物品参数（自动比较单件物品参数与补丁内 fields 谁更新） */
   function applyLatestReplyToForm(opts) {
     const o = Object.assign({ closeAndScroll: true }, opts || {});
     const { completed, lastIncomplete } = completedAssistantMessages();
-    let merged = null, hasFull = false;
-    for (const msg of completed) {
+    let merged = null, hasFull = false, lastFormIdx = -1;
+    let lastPatchCand = null, lastPatchIdx = -1;
+    completed.forEach((msg, msgIdx) => {
       const raw = msg.dataset.raw || msg.textContent || '';
       const objs = extractJsonObjects(raw);
       // 同一条消息内按从前到后合并，最后出现的优先级最高
       for (let i = objs.length - 1; i >= 0; i--) {
-        const cand = normalizeFormCandidate(objs[i], false);
-        if (!cand) continue;
-        if (!cand.partial) {
-          const nextName = cand.fields.name || cand.fields.物品名称 || cand.fields.名称 || '';
-          const prevName = merged && (merged.name || merged.物品名称 || merged.名称 || '');
-          if (!merged || (nextName && prevName && nextName !== prevName)) merged = { ...cand.fields };
-          else merged = { ...merged, ...cand.fields };
-          hasFull = true;
-        } else {
-          merged = { ...(merged || {}), ...cand.fields };
+        const direct = normalizeFormCandidate(objs[i], false);
+        if (direct) {
+          lastFormIdx = msgIdx;
+          if (!direct.partial) {
+            const nextName = direct.fields.name || direct.fields.物品名称 || direct.fields.名称 || '';
+            const prevName = merged && (merged.name || merged.物品名称 || merged.名称 || '');
+            if (!merged || (nextName && prevName && nextName !== prevName)) merged = { ...direct.fields };
+            else merged = { ...merged, ...direct.fields };
+            hasFull = true;
+          } else {
+            merged = { ...(merged || {}), ...direct.fields };
+          }
+          continue;
+        }
+        const fromPatch = normalizeFormCandidate(objs[i], true);
+        if (fromPatch) {
+          lastPatchCand = fromPatch;
+          lastPatchIdx = msgIdx;
         }
       }
-    }
-    // 若对话里没有单件物品 JSON，再从最近的工单补丁里尝试提取当前选中项/新物品参数
-    if (!merged) {
-      for (let i = completed.length - 1; i >= 0; i--) {
-        const raw = completed[i].dataset.raw || completed[i].textContent || '';
-        for (const obj of extractJsonObjects(raw)) {
-          const cand = normalizeFormCandidate(obj, true);
-          if (cand) { merged = cand.fields; hasFull = !cand.partial; break; }
-        }
-        if (merged) break;
-      }
-    }
-    if (merged && G.OloruaDedup && typeof G.OloruaDedup.applyDraftFields === 'function') {
-      G.OloruaDedup.applyDraftFields(merged, { partial: !hasFull });
-      const label = merged.name || merged.物品名称 || merged.名称 || '参数草案';
-      const hint = $('pack-progress-text');
-      if (hint) hint.textContent = `已将对话中最新参数（${label}）填入下方创造区！`;
-      if (o.closeAndScroll) {
-        const studio = $('studio');
-        if (studio && studio.open && typeof studio.close === 'function') studio.close();
-        const target = $('dedup-step-2');
-        if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }
-      return merged;
+    });
+    // 若更新的回复是带 fields 的清单补丁，优先使用最新的补丁参数
+    const usePatch = !!lastPatchCand && lastPatchIdx > lastFormIdx;
+    const chosen = usePatch ? lastPatchCand.fields : merged;
+    const chosenPartial = usePatch ? lastPatchCand.partial : !hasFull;
+    if (chosen) {
+      const filled = fillFormAndReveal(chosen, chosenPartial, o);
+      if (filled) return filled;
     }
     const hint = $('pack-progress-text');
     if (hint) {
@@ -740,10 +741,16 @@
 
   function previewReply(raw, uid) {
     try {
-      const objs = extractJsonObjects(raw);
-      const patch = objs.find(isPatchObject);
-      if (!patch) return null;
-      return applyPatchObject(patch, uid ? [uid] : []);
+      const { patches } = inspectReply(raw);
+      if (!patches.length) return null;
+      let working = state.items.slice();
+      const allMissing = [];
+      for (const p of patches) {
+        const stepRes = computePatchedItems(working, p);
+        working = stepRes.next;
+        if (stepRes.missing.length) allMissing.push(...stepRes.missing);
+      }
+      return commitPatchedItems(working, allMissing, uid ? [uid] : []);
     } catch (e) {
       setProgress(100, e.message);
       return { changed: 0, message: e.message };
@@ -818,27 +825,24 @@
     const { completed } = completedAssistantMessages();
     let newestKind = '';
     for (let i = completed.length - 1; i >= 0; i--) {
-      const raw = completed[i].dataset.raw || completed[i].textContent || '';
-      if (hasPatchInText(raw)) { newestKind = 'patch'; break; }
-      if (hasFormInText(raw)) { newestKind = 'form'; break; }
+      const info = inspectReply(completed[i].dataset.raw || completed[i].textContent || '');
+      if (info.hasPatch) { newestKind = 'patch'; break; }
+      if (info.hasForm) { newestKind = 'form'; break; }
     }
     if (newestKind === 'form') {
-      const filled = applyLatestReplyToForm({ closeAndScroll: false });
-      if (filled) {
-        const target = $('dedup-step-2');
-        if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        return true;
-      }
+      return !!applyLatestReplyToForm({ closeAndScroll: true });
     }
     const res = applyLatestPatch();
     if (res) {
-      const cur = state.items.find(x => x.id === state.activeId);
-      if (cur && cur.fields && G.OloruaDedup && typeof G.OloruaDedup.applyDraftFields === 'function') {
-        G.OloruaDedup.applyDraftFields(Object.assign({ name: cur.name, op: cur.op, kind: cur.kind }, cur.fields));
+      if (!res.filledForm) {
+        const cur = state.items.find(x => x.id === state.activeId);
+        if (cur && cur.fields && G.OloruaDedup && typeof G.OloruaDedup.applyDraftFields === 'function') {
+          G.OloruaDedup.applyDraftFields(Object.assign({ name: cur.name, op: cur.op, kind: cur.kind }, cur.fields));
+        }
       }
       return true;
     }
-    return !!applyLatestReplyToForm({ closeAndScroll: false });
+    return false;
   }
 
   function buildMaintenancePack() {
@@ -1038,7 +1042,7 @@
     render();
   }
 
-  G.OloruaPack = { previewReply, applyMessagePatch, applyLatestPatch, applyLatestConversationParams, hasPatchInText, hasFormInText, extractJsonObjects, extractLocal, isNormalFailure, parseFile, parseFiles, applyReplyText, applyLatestReplyToForm };
+  G.OloruaPack = { previewReply, applyMessagePatch, applyLatestPatch, applyLatestConversationParams, inspectReply, hasPatchInText, hasFormInText, extractJsonObjects, extractLocal, isNormalFailure, parseFile, parseFiles, applyReplyText, applyLatestReplyToForm };
   if (G.document) {
     if (G.document.readyState === 'loading') G.document.addEventListener('DOMContentLoaded', init);
     else init();
