@@ -792,6 +792,22 @@
     if (st.phase === 'review' && !running && !st.entries.some(e => e.state === 'pending' && e.life === st.life)) { advance(); await persist(); loop(); }
     else await persist(false);
   }
+  function resetForNextAutoLife() {
+    // 只清上一条命的过程日志、对话/思考、曲线和两侧监管记录；保留全部记忆（st.lib / StoryRules recall）、规则、角色审核、历史结果与累计花费。
+    st.entries = [];
+    st.talk = [];
+    st.think = { survivor: [], judge: [], island: [] };
+    st.curve = [];
+    st.lastPercept = '';
+    st.islandAt = -1;
+    st.map = null;
+    nodes = [];
+    percepts.clear();
+    lastPercept = '';
+    if (G.Monitor && typeof G.Monitor.clearAll === 'function') G.Monitor.clearAll();
+    if (G.ResourceMonitor && typeof G.ResourceMonitor.clearAll === 'function') G.ResourceMonitor.clearAll();
+    paintAll(); paintTalkAll(); drawCurve(); paintLives(); showMap(null);
+  }
   function advance() {
     if (!st.cfg.autoLoop && st.life >= st.cfg.lives) finish();
     else { st.life++; st.phase = 'live'; world = null; st.curve = []; drawCurve(); }
@@ -924,15 +940,18 @@
             world = restored;
           }
           if (!st.cfg.scenario) await reflect(call); else await reflectSolo(call);
+          let packedOk = false;
           if (st.cfg.autoLoop && G.BehaviorPack && typeof G.BehaviorPack.downloadPack === 'function') {
             try {
               const res = G.BehaviorPack.downloadPack({ page: 'story', life: st.life });
-              if (res && res.fname) setStatus(`第 ${st.life} 条命已结束，已自动下载行为包：${res.fname}，正在继续下一条命……`);
+              packedOk = !!(res && res.fname);
+              if (packedOk) setStatus(`第 ${st.life} 条命已结束，已自动下载行为包：${res.fname}，正在清空本命日志与双侧监管并继续下一条命……`);
             } catch (dlErr) {
-              setStatus(`第 ${st.life} 条命行为包自动下载失败（${String(dlErr && dlErr.message || dlErr).slice(0, 60)}），继续下一条命……`);
+              setStatus(`第 ${st.life} 条命行为包自动下载失败（${String(dlErr && dlErr.message || dlErr).slice(0, 60)}），保留本命记录并继续下一条命……`);
             }
           }
           if (!st.cfg.autoLoop && st.cfg.review !== false && st.life < st.cfg.lives && st.entries.some(e => e.state === 'pending' && e.life === st.life)) { st.phase = 'review'; await persist(); break; }
+          if (st.cfg.autoLoop && packedOk) resetForNextAutoLife();
           advance();
           await persist();
           autoRetries = 0;
