@@ -137,11 +137,13 @@ try{
   })()`);
   ok(await waitFor("StoryPage.state?.characterAudit?.result.decision==='revise'",5000),'合理但不支持的设定要求修改');
   ok(await ev("!StoryPage.state.entries.some(e=>e.k==='life') && document.getElementById('characterAccept').hidden"),'需修改的设定保持未实施');
+  ok(await ev("document.getElementById('stResume').disabled"),'未修改退回的角色时不会显示可继续的假入口');
   console.log('## 默认角色也必须审核');
-  await ev(`(()=>{const input=document.getElementById('stPersona');input.value='';input.dispatchEvent(new Event('change'));window.__characterReply={decision:'approved',explanation:'采用默认普通人，身体保持默认状态。',role:'我是普通求生者。',body:{endurance:46.9,fatigue:0,injury:0,waterDeficit:0,sleepPressure:0.2,liverGlycogen:100,muscleGlycogen:100},impacts:['没有额外技能或身体加成。']};document.getElementById('stResume').click();})()`);
+  await ev(`(()=>{const input=document.getElementById('stPersona');input.value='';input.dispatchEvent(new Event('change'));window.__characterReply={decision:'approved',explanation:'采用默认普通人，身体保持默认状态。',role:'我是普通求生者。',body:{endurance:46.9,fatigue:0,injury:0,waterDeficit:0,sleepPressure:0.2,liverGlycogen:100,muscleGlycogen:100},impacts:['没有额外技能或身体加成。']};const valid=window.__characterReply;window.auditAttempts=0;Object.defineProperty(window,'__characterReply',{configurable:true,get(){return ++window.auditAttempts===1?{...valid,body:{...valid.body,endurance:55}}:valid}});document.getElementById('stResume').click();})()`);
   ok(await waitFor("StoryPage.state?.characterAudit?.result.decision==='approved' && !StoryPage.state.characterAudit.accepted",5000),'留空也先完成默认角色审核');
   ok(await ev("!StoryPage.state.entries.some(e=>e.k==='life') && !document.getElementById('characterAccept').hidden"),'默认角色未经确认无法开局');
   ok(await ev("!document.getElementById('characterDetails').open && !/endurance|mL|glycogen|[{}]/.test(document.getElementById('characterResult').textContent)"),'审核正文说人话，参数默认折叠');
+  ok(await ev("window.auditAttempts===2 && StoryPage.state.characterAudit.result.body.endurance===46.9"),'默认参数被改动时重审一次，保留正确的默认体能');
   ok(!errors.length,'页面没有脚本错误'+(errors.length?'：'+errors.slice(0,3).join(' | '):''));
 }catch(e){fail++;console.log('  FAIL 出错：'+e.message);}
 console.log(`\n通过 ${pass} 项，失败 ${fail} 项`);

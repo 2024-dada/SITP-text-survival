@@ -652,20 +652,22 @@
           try {
             parsed = P.parseJSONObject(r.text);
             result = G.SimCharacter.validate(parsed);
+            if (!persona && result.decision==='approved' && Object.entries(G.SimCharacter.fields).some(([k,f])=>result.body[k]!==f.default)) throw Error('默认角色的审核改变了身体初值，请重试');
             lastErr = null;
             break;
           } catch (e) {
             lastErr = e;
+            if (pauseReq) return false;
             if (attempt === 0) {
               const again = await call([{role:'system',content:G.SimCharacter.prompt()},
-                {role:'user',content:(persona || '未填写额外设定，请审核网站默认普通人。') + '\n上一次回复无法解析。请只返回一个 JSON 对象，不要前言或代码框。'}], {json:true,maxTokens:4096});
+                {role:'user',content:(persona || '未填写额外设定，请审核网站默认普通人。') + '\n请重新核对参数范围和格式。默认普通人必须使用全部默认值。只返回一个 JSON 对象。'}], {json:true,maxTokens:4096});
               meter(again);
               r = again;
             }
           }
         }
         if (lastErr) throw lastErr;
-        if (!persona && result.decision==='approved' && Object.entries(G.SimCharacter.fields).some(([k,f])=>result.body[k]!==f.default)) throw Error('默认角色的审核改变了身体初值，请重试');
+        editingCharacter = false;
         st.characterAudit = {version:2,request:persona,result,accepted:false};
         showCharacterReview();
         $('characterTitle').focus();
@@ -1020,11 +1022,11 @@
     showCharacterReview();
     const has = !!st, done = has && st.finished;
     const auditPending = has && !done && !world && (!st.characterAudit || !st.characterAudit.accepted);
-    const awaitingAccept = auditPending && st.characterAudit && st.characterAudit.result.decision === 'approved' && !editingCharacter;
+    const awaitingDecision = auditPending && st.characterAudit?.version === 2 && st.characterAudit.request === (st.cfg.persona || '');
     const allowPersonaEdit = !running && (!has || done || (!world && (editingCharacter || !st.characterAudit || st.characterAudit.result.decision !== 'approved')));
     $('stStart').disabled = running;
     $('stPause').disabled = !running || pauseReq; $('stPause').textContent = pauseReq && running ? '正在停下…' : '暂停';
-    $('stResume').disabled = running || !has || done || st.phase === 'review' || awaitingAccept;
+    $('stResume').disabled = running || !has || done || st.phase === 'review' || awaitingDecision;
     $('stExport').disabled = !has || !st.entries.length;
     if ($('stExportPdf')) $('stExportPdf').disabled = !has || !st.entries.length;
     $('stClear').disabled = running || (!has && !hasOutsideRunData());
