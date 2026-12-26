@@ -176,7 +176,8 @@
           note.textContent = '当前浏览器不支持直接写入文件夹，自动使用浏览器默认下载目录（推荐电脑版 Edge / Chrome）。';
           return;
         }
-        pickBtn.hidden = !wantDir;
+        pickBtn.hidden = false;
+        pickBtn.textContent = dirSt.hasDir ? '更换文件夹' : '选择文件夹';
         authBtn.hidden = !(wantDir && dirSt.hasDir && dirSt.perm !== 'granted');
         if (!wantDir) {
           badge.textContent = '浏览器下载';
@@ -192,12 +193,28 @@
           note.textContent = `已记住「${dirSt.name}」，刷新后请点“重新授权”（否则自动回退浏览器下载）。`;
         }
       };
+      const chooseFolder = async (revertIfEmpty) => {
+        try {
+          dirSt = await bp.pickDir();
+          rDir.r.checked = !!dirSt.hasDir;
+          if (!dirSt.hasDir && revertIfEmpty) rDl.r.checked = true;
+          paint();
+        } catch (e) {
+          if (e && e.name === 'AbortError') {
+            if (!dirSt.hasDir && revertIfEmpty) rDl.r.checked = true;
+            paint();
+            return;
+          }
+          note.textContent = '选择文件夹失败：' + String(e && e.message || e).slice(0, 50);
+          if (!dirSt.hasDir && revertIfEmpty) rDl.r.checked = true;
+        }
+      };
       rDl.r.addEventListener('change', paint);
-      rDir.r.addEventListener('change', paint);
-      pickBtn.addEventListener('click', async () => {
-        try { dirSt = await bp.pickDir(); rDir.r.checked = !!dirSt.hasDir; paint(); }
-        catch (e) { if (!e || e.name !== 'AbortError') note.textContent = '选择文件夹失败：' + String(e && e.message || e).slice(0, 50); }
+      rDir.r.addEventListener('change', () => {
+        if (rDir.r.checked && dirSt.supported && !dirSt.hasDir) chooseFolder(true);
+        else paint();
       });
+      pickBtn.addEventListener('click', () => chooseFolder(false));
       authBtn.addEventListener('click', async () => {
         try { dirSt = await bp.authorizeDir(); paint(); } catch { }
       });
