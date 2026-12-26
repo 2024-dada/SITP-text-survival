@@ -155,7 +155,8 @@
     const local = !!conn.local;
     const headers = { 'Content-Type': 'application/json' };
     if (conn.apiKey) headers.Authorization = 'Bearer ' + conn.apiKey;
-    const body = { model: conn.model, messages, stream: true, stream_options: { include_usage: true }, temperature: local ? 0.7 : 0.4 };
+    const body = { model: conn.model, messages, stream: true, temperature: local ? 0.7 : 0.4 };
+    if (!local) body.stream_options = { include_usage: true };
     if (isTongji && !conn.thinking) { body.reasoning_effort = 'none'; body.chat_template_kwargs = { enable_thinking: false }; }
     try {
       const resp = await fetch(conn.endpoint, { method: 'POST', headers, body: JSON.stringify(body), signal: opts && opts.signal });
@@ -225,8 +226,12 @@
         { role: 'system', content: sysPrompt(targets, SR().rawList(), 'oneshot') },
         { role: 'user', content: '请在不改变原意的前提下，强化这几条规则的表达清晰度与可执行性。' }
       ];
+      let lastMsgPaint = 0;
       const out = await streamChat(conn, msgs, {
         onStream: ch => {
+          const now = Date.now();
+          if (now - lastMsgPaint < 220) return;
+          lastMsgPaint = now;
           const outTok = estTok((ch.text || '') + (ch.reasoning || ''));
           rulesMsg(`AI 优化生成中… 约输入 ${inEst} / 输出 ${outTok} tok`);
         }
@@ -277,6 +282,7 @@
     toBot.onclick = () => { box.scrollTop = box.scrollHeight; toBot.hidden = true; };
     box.addEventListener('scroll', () => { toBot.hidden = nearBot(); }, { passive: true });
     $('ruleAiClose').onclick = () => dlg.close();
+    dlg.addEventListener('close', () => { if (abortCtrl) { try { abortCtrl.abort(); } catch { } } });
     $('ruleAiClear').onclick = () => { if (history.length && !confirm('清空本页对峙对话？')) return; history.length = 0; paintWelcome(); $('ruleAiStatus').textContent = ''; };
     $('ruleAiUndo').onclick = () => undoLast($('ruleAiStatus'));
     $('ruleAiApplyLatest').onclick = () => {
@@ -411,7 +417,8 @@
     const chatBtn = $('ruleAiChat');
     if (optBtn) optBtn.addEventListener('click', optimizeSelectedOnce);
     if (optUndoBtn) optUndoBtn.addEventListener('click', () => undoLast($('rulesMsg')));
-    if (chatBtn) chatBtn.addEventListener('click', () => { const d = ensureDialog(); if (!d.open) d.showModal(); $('ruleAiInput').focus(); });
+    if (chatBtn) chatBtn.addEventListener('click', () => { const d = ensureDialog(); if (!history.length) paintWelcome(); if (!d.open) d.showModal(); $('ruleAiInput').focus(); });
+    G.addEventListener('story-rules-clear', () => { undoStack.length = 0; syncUndoBtns(); if ($('ruleAiMsgs') && !history.length) paintWelcome(); });
   }
   document.addEventListener('DOMContentLoaded', init);
   G.StoryRulesAI = { extractJsonUpdates, optimizeSelectedOnce, openChat: () => { const d = ensureDialog(); if (!d.open) d.showModal(); } };

@@ -27,41 +27,71 @@
   let categories = [];   // AI 维护的大类列表：[{ id: 'C1', name: '基础资源', items: { [key]: { name, desc } } }]
   let latestSnap = null, seq = 0, pick = 0, busy = false, catBusy = false, calls = 0, tokens = 0, el = null, saveTimer = 0, gen = 0, isOpen = false, activeAbort = null, catAbort = null;
 
+  const MAX_DATA_BYTES = 1100000;
+  function slimSnap(sn) {
+    if (!sn || typeof sn !== 'object') return null;
+    const compactMap = m => {
+      if (!m || typeof m !== 'object') return {};
+      const out = {};
+      for (const [k, v] of Object.entries(m)) { if (v) out[k] = typeof v === 'number' ? +v.toFixed(3) : v; }
+      return out;
+    };
+    const sts = Array.isArray(sn.structures)
+      ? sn.structures.slice(0, 20).map(x => x ? { id: x.id, name: x.name, water: x.water, hold: x.hold, fuel: x.fuel } : null).filter(Boolean)
+      : [];
+    return { pos: sn.pos, water_L: sn.water_L || 0, wood_wet: sn.wood_wet || 0, inventory: compactMap(sn.inventory), crafted: compactMap(sn.crafted), structures: sts };
+  }
   function slimRec(r) {
     const o = { id: r.id, log: r.log, run_id: r.run_id, sid: r.sid, rules_tag: r.rules_tag, seed: r.seed, tag: r.tag, hour: r.hour, step: r.step, who: r.who, status: r.status, loc: r.loc, problem: r.problem, advice: r.advice, cached: r.cached };
     if (r.record && typeof r.record === 'object') o.record = { verb: r.record.verb, outcome: r.record.outcome, reason: r.record.reason };
     if (isBad(r)) {
-      if (r.prev) o.prev = r.prev;
-      if (r.cur) o.cur = r.cur;
+      if (r.prev) o.prev = slimSnap(r.prev);
+      if (r.cur) o.cur = slimSnap(r.cur);
     }
     return o;
   }
   function pickForSave(arr, cap) {
     if (arr.length <= cap) return arr;
-    const bad = arr.filter(isBad), good = arr.filter(r => !isBad(r));
+    const bad = arr.filter(isBad).slice(-cap), good = arr.filter(r => !isBad(r));
     return bad.concat(good.slice(-Math.max(0, cap - bad.length))).sort((a, b) => (a.id || 0) - (b.id || 0));
+  }
+  function saveCacheBounded() {
+    const ks = Object.keys(cache);
+    if (ks.length > 200) for (const k of ks.slice(0, ks.length - 200)) delete cache[k];
+    try { if (G.localStorage) G.localStorage.setItem(LS_CACHE, JSON.stringify(cache)); }
+    catch {
+      const rem = Object.keys(cache);
+      for (const k of rem.slice(0, Math.ceil(rem.length / 2))) delete cache[k];
+      try { if (G.localStorage) G.localStorage.setItem(LS_CACHE, JSON.stringify(cache)); } catch { }
+    }
   }
   function saveDataNow() {
     clearTimeout(saveTimer); saveTimer = 0;
     try {
       let keepLogs = logs.map(lg => ({ id: lg.id, seed: lg.seed, tag: lg.tag, run_id: lg.run_id || (lg.seed != null ? 'seed-' + lg.seed : ''), at: lg.at, obj: false }));
-      let slice = pickForSave(recs, 300).map(slimRec);
-      let prevArr = [...prevSnap.entries()].slice(-10);
+      let slice = pickForSave(recs, 250).map(slimRec);
+      let prevArr = [...prevSnap.entries()].slice(-6).map(([k, v]) => [k, slimSnap(v)]);
       let keepCats = categories;
       let keepLatest = latestSnap;
       for (let attempt = 0; attempt < 24; attempt++) {
-        try {
-          if (G.localStorage) G.localStorage.setItem(LS_DATA, JSON.stringify({ logs: keepLogs, recs: slice, seq, pick, calls, tokens, latestSnap: keepLatest, prevSnaps: prevArr, categories: keepCats }));
-          break;
-        } catch {
-          if (slice.length > 0) slice = slice.slice(Math.ceil(slice.length / 2));
-          else if (prevArr.length > 0) prevArr = [];
-          else if (keepCats.some(c => Object.keys(c.items || {}).length > 0)) keepCats = keepCats.map(c => ({ id: c.id, name: c.name, items: {} }));
-          else if (keepCats.length > 0) keepCats = [];
-          else if (keepLatest) keepLatest = null;
-          else if (keepLogs.length > 1) keepLogs = keepLogs.slice(Math.ceil(keepLogs.length / 2));
-          else break;
+        const json = JSON.stringify({ logs: keepLogs, recs: slice, seq, pick, calls, tokens, latestSnap: keepLatest, prevSnaps: prevArr, categories: keepCats });
+        if (json.length <= MAX_DATA_BYTES || (!slice.length && !prevArr.length && keepLogs.length <= 1)) {
+          try { if (G.localStorage) G.localStorage.setItem(LS_DATA, json); break; } catch { }
         }
+        if (slice.length > 0) {
+          const goodIdx = slice.findIndex(x => !isBad(x));
+          if (goodIdx >= 0) {
+            const bad = slice.filter(isBad), good = slice.filter(x => !isBad(x));
+            slice = good.length > 1 ? bad.concat(good.slice(Math.ceil(good.length / 2))).sort((a, b) => (a.id || 0) - (b.id || 0)) : bad;
+          } else {
+            slice = slice.slice(Math.ceil(slice.length / 2));
+          }
+        } else if (prevArr.length > 0) prevArr = [];
+        else if (keepCats.some(c => Object.keys(c.items || {}).length > 0)) keepCats = keepCats.map(c => ({ id: c.id, name: c.name, items: {} }));
+        else if (keepCats.length > 0) keepCats = [];
+        else if (keepLatest) keepLatest = null;
+        else if (keepLogs.length > 1) keepLogs = keepLogs.slice(Math.ceil(keepLogs.length / 2));
+        else break;
       }
     } catch { }
   }
@@ -360,12 +390,13 @@
   async function pump() {
     if (busy || !P()) return;
     busy = true;
+    let ctrl = null;
     try {
       while (queue.length) {
         if (!cfg.on || !ready()) break;
         const myGen = gen;
         const r = queue.shift(); r.status = 'checking'; paint();
-        const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+        ctrl = typeof AbortController === 'function' ? new AbortController() : null;
         activeAbort = ctrl;
         try {
           const callFn = caller(2200);
@@ -375,14 +406,13 @@
           const parsed = parse(P().stripThinking(res.text));
           Object.assign(r, { status: parsed.status, loc: parsed.loc, problem: parsed.problem, advice: parsed.advice });
           if (parsed.categories) mergeCategories(parsed.categories);
-          const ks = Object.keys(cache); if (ks.length > 300) delete cache[ks[0]];
           cache[ckey(r)] = { status: parsed.status, loc: parsed.loc, problem: parsed.problem, advice: parsed.advice };
-          save(LS_CACHE, cache);
+          saveCacheBounded();
         } catch (e) { if (myGen !== gen) continue; r.status = 'error'; r.problem = '核对失败：' + String(e.message || e).slice(0, 120); }
         saveData();
         paint();
       }
-    } finally { activeAbort = null; busy = false; }
+    } finally { if (activeAbort === ctrl) activeAbort = null; busy = false; }
   }
 
   async function classifyNow() {
@@ -632,9 +662,11 @@
         if (!P()) { el.msg.textContent = '缺少策略模块 SimPolicies。'; return; }
         actBtn.disabled = true;
         el.msg.textContent = '正在测试……';
-        try { const res = await caller(40)([{ role: 'user', content: '只回答：好' }], { maxTokens: 20, json: false }); el.msg.textContent = '连接正常：' + String(P().stripThinking(res.text)).slice(0, 30); }
-        catch (err) { el.msg.textContent = '连接失败：' + String(err.message || err).slice(0, 100); }
-        finally { actBtn.disabled = false; }
+        const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+        const timer = ctrl ? setTimeout(() => ctrl.abort(), 15000) : 0;
+        try { const res = await caller(40)([{ role: 'user', content: '只回答：好' }], { maxTokens: 20, json: false, ...(ctrl ? { signal: ctrl.signal } : {}) }); el.msg.textContent = '连接正常：' + String(P().stripThinking(res.text)).slice(0, 30); }
+        catch (err) { el.msg.textContent = (err && err.name === 'AbortError') ? '连接超时（15s）' : '连接失败：' + String(err.message || err).slice(0, 100); }
+        finally { if (timer) clearTimeout(timer); actBtn.disabled = false; }
       }
     });
     tab.addEventListener('click', () => { setOpen(true); p.querySelector('[data-a="hide"]').focus(); });

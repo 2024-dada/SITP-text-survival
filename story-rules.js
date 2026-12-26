@@ -147,7 +147,13 @@
       if (!got) { bad.push(f.name); continue; }
       ok++; n += got.length; for (const t of got) rules.push(t);
     }
-    rules = rules.filter(t => t.trim());   // 顺手去掉空着的栏
+    let removed = 0;
+    const nextRules = [], nextSel = new Set();
+    rules.forEach((t, i) => {
+      if (t.trim()) { if (selected.has(i)) nextSel.add(nextRules.length); nextRules.push(t); }
+      else removed++;
+    });
+    if (removed) { rules = nextRules; selected.clear(); for (const k of nextSel) selected.add(k); }
     saveRules(); paintRules();
     msg((ok ? `导入 ${ok} 个文件，共 ${n} 条，接在原有规则后面。` : '未导入任何规则。') + (bad.length ? `　${bad.length} 个文件不是规则格式（第一行应为“${HEAD}”），没导入：${bad.join('、')}` : ''));
   }
@@ -202,7 +208,9 @@
       if (!fresh.length) { if ($('rulesBox')) $('rulesBox').open = true; msg('这些反思已经在规则栏里了，没有重复添加。'); return; }
       if (!confirm(`把 ${fresh.length} 段新反思加入规则栏末尾（已去重）？之后每条命都会按规则读入。`)) return;
       for (const t of fresh) rules.push(t);
-      rules = rules.filter(t => t.trim());
+      const nextRules = [], nextSel = new Set();
+      rules.forEach((t, i) => { if (t.trim()) { if (selected.has(i)) nextSel.add(nextRules.length); nextRules.push(t); } });
+      rules = nextRules; selected.clear(); for (const k of nextSel) selected.add(k);
       saveRules(); paintRules();
       if ($('rulesBox')) $('rulesBox').open = true;
       msg(`已把 ${fresh.length} 段新反思加入规则栏（共去重保留）。`);
@@ -244,7 +252,7 @@
     recall: () => recall.map(x => x.text.trim()).filter(Boolean),
     recallText: () => recall.map(x => x.text.trim()).filter(Boolean).map(t => t.split('\n').map(l => l.trim()).filter(Boolean).map(l => /^[-•]/.test(l) ? l : '- ' + l).join('\n')).join('\n'),
     addRecall(text, from) { recall.push({ text: String(text).trim(), from: from || '' }); saveRecall(); paintRecall(); },
-    clearAll() { rules.splice(0); selected.clear(); recall.splice(0); progress = { done: 0, total: 0, note: '' }; saveRules(); saveRecall(); if ($('rulesList')) paintRules(); if ($('recallList')) paintRecall(); if ($('rulesMsg')) msg(''); }
+    clearAll() { rules.splice(0); selected.clear(); recall.splice(0); progress = { done: 0, total: 0, note: '' }; saveRules(); saveRecall(); if ($('rulesList')) paintRules(); if ($('recallList')) paintRecall(); if ($('rulesMsg')) msg(''); G.dispatchEvent(new Event('story-rules-clear')); }
   });
   document.addEventListener('DOMContentLoaded', init);
 })(globalThis);

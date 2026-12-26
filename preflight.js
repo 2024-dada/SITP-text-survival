@@ -94,10 +94,12 @@
       const body = document.createElement('div');
       body.className = 'pf-body';
       const title = document.createElement('b');
-      title.textContent = item.label;
+      title.textContent = (isBare && item.id === 'creativeMode') ? '自由创造与探索提示（全裸模式已锁定关闭）' : item.label;
       const note = document.createElement('span');
       note.className = 'pf-note';
-      note.textContent = typeof item.note === 'function' ? item.note() : (item.note || '');
+      note.textContent = (isBare && item.id === 'creativeMode')
+        ? '入口 5 强制撤掉创造与策略引导提示（标 +bare-v1），仅保留物理细象与死后反思。'
+        : (typeof item.note === 'function' ? item.note() : (item.note || ''));
       body.append(title, note);
 
       if (real.tagName === 'SELECT') {
@@ -249,22 +251,30 @@
       : '请先确认以下勾选状态（可直接在这里修改），确认后才开始运行。';
 
     d.onclose = () => { try { targetBtn.focus(); } catch { } };
+    const goBtn = d.querySelector('#pf-go');
+    goBtn.disabled = false;
     d.querySelector('#pf-cancel').onclick = () => d.close();
-    d.querySelector('#pf-go').onclick = async () => {
-      if (dirChoice) { try { await dirChoice.apply(); } catch { } }
-      for (const c of controls) {
-        if (c.real.disabled) continue;
-        if (c.type === 'checkbox' && c.real.checked !== c.proxy.checked) {
-          c.real.checked = c.proxy.checked;
-          c.real.dispatchEvent(new Event('change', { bubbles: true }));
-        } else if (c.type === 'select' && c.real.value !== c.proxy.value) {
-          c.real.value = c.proxy.value;
-          c.real.dispatchEvent(new Event('change', { bubbles: true }));
+    goBtn.onclick = async () => {
+      if (goBtn.disabled) return;
+      goBtn.disabled = true;
+      try {
+        if (dirChoice) { try { await dirChoice.apply(); } catch { } }
+        for (const c of controls) {
+          if (c.real.disabled) continue;
+          if (c.type === 'checkbox' && c.real.checked !== c.proxy.checked) {
+            c.real.checked = c.proxy.checked;
+            c.real.dispatchEvent(new Event('change', { bubbles: true }));
+          } else if (c.type === 'select' && c.real.value !== c.proxy.value) {
+            c.real.value = c.proxy.value;
+            c.real.dispatchEvent(new Event('change', { bubbles: true }));
+          }
         }
+        d.close();
+        bypass = true;
+        try { targetBtn.click(); } finally { bypass = false; }
+      } finally {
+        goBtn.disabled = false;
       }
-      d.close();
-      bypass = true;
-      try { targetBtn.click(); } finally { bypass = false; }
     };
     if (!d.open) d.showModal();
   }

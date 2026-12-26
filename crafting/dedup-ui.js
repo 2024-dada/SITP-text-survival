@@ -163,7 +163,7 @@
     let list = [];
     try { list = JSON.parse(localStorage.getItem(GAP_KEY) || '[]'); if (!Array.isArray(list)) list = []; } catch (_) { list = []; }
     list.push({ id: 'GAP-UI-' + String(list.length + 1).padStart(3, '0'), item: name, kind: '缺效果类型', want, why, suggest: '', source: 'Crafting 补缺', status: '待定' });
-    localStorage.setItem(GAP_KEY, JSON.stringify(list));
+    try { localStorage.setItem(GAP_KEY, JSON.stringify(list)); } catch (_) { text('dedup-export-status', '浏览器存储已满，效果缺口暂未能持久化保存，请先下载候选 JSON 备份。'); return; }
     text('dedup-export-status', '已记进效果缺口清单（本机 ' + list.length + ' 条）。可点“下载候选 JSON”一起带走；不会硬凑成别的效果。');
   }
 

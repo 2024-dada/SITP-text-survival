@@ -24,8 +24,9 @@
   const recs = [], queue = [], logs = [];
   let pick = 0;   // 选中的生存日志编号；0 = 跟着最新的一局
   let busy = false, seq = 0, calls = 0, tokens = 0, el = null, saveTimer = 0, gen = 0, activeAbort = null;
+  const MAX_DATA_BYTES = 1100000;
   function slimRec(r) {
-    const o = { id: r.id, at: r.at, status: r.status, run_id: r.run_id, sid: r.sid, step: r.step, seed: r.seed, tag: r.tag, rules_tag: r.rules_tag, log: r.log, who: r.who, hour: r.hour, type: r.type, intent: r.intent, problem: r.problem, advice: r.advice, cached: r.cached, fromLibrary: r.fromLibrary, fromCache: r.fromCache, crafts: r.crafts, tr: r.tr, ruling: r.ruling };
+    const o = { id: r.id, at: r.at, status: r.status, run_id: r.run_id, sid: r.sid, step: r.step, seed: r.seed, tag: r.tag, rules_tag: r.rules_tag, log: r.log, who: r.who, hour: r.hour, type: r.type, intent: String(r.intent || '').slice(0, 500), problem: r.problem, advice: r.advice, cached: r.cached, fromLibrary: r.fromLibrary, fromCache: r.fromCache, crafts: r.crafts, tr: r.tr, ruling: r.ruling };
     if (r.thought) o.thought = String(r.thought).slice(0, 300);
     if (r.view) o.view = String(r.view).slice(0, 1200);
     if (r.raw) o.raw = JSON.stringify(r.raw).slice(0, 600);
@@ -33,21 +34,39 @@
   }
   function pickForSave(arr, cap) {
     if (arr.length <= cap) return arr;
-    const bad = arr.filter(isBad), good = arr.filter(r => !isBad(r));
+    const bad = arr.filter(isBad).slice(-cap), good = arr.filter(r => !isBad(r));
     return bad.concat(good.slice(-Math.max(0, cap - bad.length))).sort((a, b) => (a.id || 0) - (b.id || 0));
+  }
+  function saveCacheBounded() {
+    const ks = Object.keys(cache);
+    if (ks.length > 250) for (const k of ks.slice(0, ks.length - 250)) delete cache[k];
+    try { localStorage.setItem(LSV, JSON.stringify(cache)); }
+    catch {
+      const rem = Object.keys(cache);
+      for (const k of rem.slice(0, Math.ceil(rem.length / 2))) delete cache[k];
+      try { localStorage.setItem(LSV, JSON.stringify(cache)); } catch { }
+    }
   }
   function saveDataNow() {
     clearTimeout(saveTimer); saveTimer = 0;
     try {
       let keepLogs = logs.map(lg => ({ id: lg.id, seed: lg.seed, tag: lg.tag, at: lg.at, first: lg.first, obj: false }));
-      let slice = pickForSave(recs, 400).map(slimRec);
+      let slice = pickForSave(recs, 300).map(slimRec);
       for (let attempt = 0; attempt < 24; attempt++) {
-        try { localStorage.setItem(LSD, JSON.stringify({ logs: keepLogs, recs: slice, seq, pick, calls, tokens })); break; }
-        catch {
-          if (slice.length > 0) slice = slice.slice(Math.ceil(slice.length / 2));
-          else if (keepLogs.length > 1) keepLogs = keepLogs.slice(Math.ceil(keepLogs.length / 2));
-          else break;
+        const json = JSON.stringify({ logs: keepLogs, recs: slice, seq, pick, calls, tokens });
+        if (json.length <= MAX_DATA_BYTES || (!slice.length && keepLogs.length <= 1)) {
+          try { localStorage.setItem(LSD, json); break; } catch { }
         }
+        if (slice.length > 0) {
+          const goodIdx = slice.findIndex(x => !isBad(x));
+          if (goodIdx >= 0) {
+            const bad = slice.filter(isBad), good = slice.filter(x => !isBad(x));
+            slice = good.length > 1 ? bad.concat(good.slice(Math.ceil(good.length / 2))).sort((a, b) => (a.id || 0) - (b.id || 0)) : bad;
+          } else {
+            slice = slice.slice(Math.ceil(slice.length / 2));
+          }
+        } else if (keepLogs.length > 1) keepLogs = keepLogs.slice(Math.ceil(keepLogs.length / 2));
+        else break;
       }
     } catch { }
   }
@@ -197,12 +216,13 @@
   }
   async function pump() {
     if (busy || !P()) return; busy = true;
+    let ctrl = null;
     try {
       while (queue.length) {
         if (!cfg.on || !ready()) break;
         const myGen = gen;
         const r = queue.shift(); r.status = 'checking'; paint();
-        const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+        ctrl = typeof AbortController === 'function' ? new AbortController() : null;
         activeAbort = ctrl;
         try {
           const callFn = caller();
@@ -210,13 +230,12 @@
           if (myGen !== gen) continue;
           calls++; if (res.usage) { tokens += (res.usage.prompt_tokens || 0) + (res.usage.completion_tokens || 0); if (!callFn.local && G.Qwen4Meter) try { G.Qwen4Meter.record(res.usage, { model: cfg.model, local: false }); } catch { } }
           Object.assign(r, parse(P().stripThinking(res.text)));
-          const keys = Object.keys(cache); if (keys.length > 500) delete cache[keys[0]];
-          cache[ckey(r)] = { status: r.status, problem: r.problem, advice: r.advice }; save(LSV, cache);
+          cache[ckey(r)] = { status: r.status, problem: r.problem, advice: r.advice }; saveCacheBounded();
         } catch (e) { if (myGen !== gen) continue; r.status = 'error'; r.problem = '这次没能检查：' + String(e.message || e).slice(0, 120); }
         saveData();
         paint();
       }
-    } finally { activeAbort = null; busy = false; }
+    } finally { if (activeAbort === ctrl) activeAbort = null; busy = false; }
   }
   G.addEventListener('olorua:judge', e => {
     const d = e.detail || {};
@@ -379,9 +398,11 @@
         if (!P()) { el.msg.textContent = '缺少策略模块 SimPolicies。'; return; }
         const btn = p.querySelector('[data-a="test"]'); if (btn) btn.disabled = true;
         el.msg.textContent = '正在测试……';
-        try { const res = await caller()([{ role: 'user', content: '只回答：好' }], { maxTokens: 20, json: false }); el.msg.textContent = '连接正常：' + String(P().stripThinking(res.text)).slice(0, 30); }
-        catch (err) { el.msg.textContent = '连接失败：' + String(err.message || err).slice(0, 100); }
-        finally { if (btn) btn.disabled = false; }
+        const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+        const timer = ctrl ? setTimeout(() => ctrl.abort(), 15000) : 0;
+        try { const res = await caller()([{ role: 'user', content: '只回答：好' }], { maxTokens: 20, json: false, ...(ctrl ? { signal: ctrl.signal } : {}) }); el.msg.textContent = '连接正常：' + String(P().stripThinking(res.text)).slice(0, 30); }
+        catch (err) { el.msg.textContent = (err && err.name === 'AbortError') ? '连接超时（15s）' : '连接失败：' + String(err.message || err).slice(0, 100); }
+        finally { if (timer) clearTimeout(timer); if (btn) btn.disabled = false; }
       }
     });
     tab.setAttribute('aria-controls', 'monPanel');

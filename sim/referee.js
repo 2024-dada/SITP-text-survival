@@ -269,7 +269,7 @@
         }
       }
       // 4) 垒离地石台/铺枯木睡觉且无生火/添柴/火塘意图时，去掉误套的 S06（火塘）和添柴基（use:fuel）
-      if (/石台|石床|离地|铺.*枯木|躺|睡/.test(intentText) && !/火塘|生火|点着|点火|烤|添柴|续火|加柴|留火|维持火|守火|加.*木|添.*木|放.*木|烧.*木|火堆|烧水|烧火|炉/.test(intentText)) {
+      if (/石台|石床|离地|铺.*枯木|躺|睡/.test(intentText) && !/火塘|生火|点着|点火|烤|添.{0,3}柴|续.{0,3}柴|加.{0,3}柴|留火|维持火|守火|加.*木|添.*木|放.*木|烧.*木|火堆|烧水|烧火|炉/.test(intentText)) {
         const fireHits = ok.filter(x => {
           const b = EF.BY_ID[x.id];
           return b && (x.id === 'S06' || (b.op === 'use' && b.kind === 'fuel'));
@@ -483,10 +483,33 @@
      不再调用模型，也就不会这局判 3 小时、下局判 8 小时。只在浏览器里存（localStorage）；命令行跑局不共享。
      库里每条都写着是哪个模型、什么时候判的，以后可以导出给人审核（library.all()）。 */
   const LIB = 'olorua.referee.library.v2';
+  const LIB_MAX = 200;
+  function nextStructId(world) {
+    let maxN = Number.isInteger(world.nextStructId) ? world.nextStructId - 1 : 0;
+    for (const x of (world.structures || [])) {
+      const m = /^st(\d+)$/.exec(String(x && x.id || ''));
+      if (m) maxN = Math.max(maxN, Number(m[1]));
+    }
+    const n = maxN + 1;
+    world.nextStructId = n + 1;
+    return 'st' + n;
+  }
   const library = {
     _read() { try { return JSON.parse(G.localStorage.getItem(LIB) || '{}'); } catch { return {}; } },
     get(key) { const e = this._read()[key]; return e && e.ruling ? e : null; },
-    put(key, ruling) { try { const all = this._read(); if (all[key]) return; all[key] = { ruling, at: new Date().toISOString() }; G.localStorage.setItem(LIB, JSON.stringify(all)); } catch { } },
+    put(key, ruling) {
+      try {
+        const all = this._read();
+        if (all[key]) return;
+        all[key] = { ruling, at: new Date().toISOString() };
+        const ks = Object.keys(all);
+        if (ks.length > LIB_MAX) {
+          ks.sort((a, b) => String((all[a] && all[a].at) || '').localeCompare(String((all[b] && all[b].at) || '')));
+          for (const old of ks.slice(0, ks.length - LIB_MAX)) delete all[old];
+        }
+        G.localStorage.setItem(LIB, JSON.stringify(all));
+      } catch { }
+    },
     all() { return this._read(); },
     clear() { try { G.localStorage.removeItem(LIB); } catch { } }
   };
@@ -741,7 +764,7 @@
         if (im.makes.placed) {
           if (!world.structures) world.structures = [];
           for (let i = 0; i < im.makes.count; i++) {
-            const x = { id: 'st' + (world.structures.length + 1), name: im.makes.name, pos: [Math.round(pos[0] * 10) / 10, Math.round(pos[1] * 10) / 10], shelter: !!im.makes.shelter, by: s.id, hour: world.island.hour };
+            const x = { id: nextStructId(world), name: im.makes.name, pos: [Math.round(pos[0] * 10) / 10, Math.round(pos[1] * 10) / 10], shelter: !!im.makes.shelter, by: s.id, hour: world.island.hour };
             if (im.makes.effect === 'fire') Object.assign(x, { effect: 'fire', fuel: Math.min(H('fire_fuel_max'), (im.consumes && im.consumes.wood) || 0) });
             if (im.makes.effect === 'trap' && im.trap) Object.assign(x, { effect: 'trap', rid: im.trap.rid, site: im.trap.site, hold: 0 });
             world.structures.push(x);
@@ -1293,7 +1316,7 @@
       }
       else if (b.op === 'build') {
         if (!world.structures) world.structures = [];
-        const S = EF.STRUCTS[b.struct], x = { id: 'st' + (world.structures.length + 1), name: b.struct, pos: [Math.round(pos[0] * 10) / 10, Math.round(pos[1] * 10) / 10], shelter: !!S.shelter, by: s.id, hour: I.hour, basis: b.id };
+        const S = EF.STRUCTS[b.struct], x = { id: nextStructId(world), name: b.struct, pos: [Math.round(pos[0] * 10) / 10, Math.round(pos[1] * 10) / 10], shelter: !!S.shelter, by: s.id, hour: I.hour, basis: b.id };
         if (S.warm) x.warm = S.warm;
         if (S.effect === 'fire') Object.assign(x, { effect: 'fire', fuel_max: S.fuel_max, fuel: Math.min(S.fuel_max, st.fuel || 0) });
         if (S.effect === 'hearth') x.effect = 'hearth';

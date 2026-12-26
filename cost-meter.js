@@ -79,10 +79,16 @@
       record.currency = currency;
     }
     const t = tag(key);
-    if (store.lastBalance !== null && store.keyTag === t && store.lastOrigin === origin && store.lastCurrency === currency && value < store.lastBalance - 1e-9) {
-      const d = store.lastBalance - value;
+    const balKey = `${t}|${origin}|${currency}`;
+    if (!store.lastBalances || typeof store.lastBalances !== 'object') store.lastBalances = {};
+    const prevBal = Object.prototype.hasOwnProperty.call(store.lastBalances, balKey)
+      ? store.lastBalances[balKey]
+      : (store.lastBalance !== null && store.keyTag === t && store.lastOrigin === origin && store.lastCurrency === currency ? store.lastBalance : null);
+    if (prevBal !== null && value < prevBal - 1e-9) {
+      const d = prevBal - value;
       store.cumulative.spent += d; run.spent += d;
     }
+    store.lastBalances[balKey] = value;
     store.lastBalance = value; store.keyTag = t;
     store.lastOrigin = origin; store.lastCurrency = currency;
     if (!store.since) store.since = new Date().toLocaleString();

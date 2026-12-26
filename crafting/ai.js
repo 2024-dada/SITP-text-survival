@@ -117,41 +117,39 @@
               try { options.onStream({ text, reasoning, usage, model }); } catch (_) {}
             }
           };
-          while (true) {
-            const { value, done } = await reader.read();
-            if (done) break;
-            buf += decoder.decode(value, { stream: true });
-            const lines = buf.split(/\r?\n/);
-            buf = lines.pop() || '';
-            for (const line of lines) {
-              const t = line.trim();
-              if (!t || !t.startsWith('data:')) continue;
-              const payload = t.slice(5).trim();
-              if (payload === '[DONE]') continue;
-              try {
-                const j = JSON.parse(payload);
-                if (typeof j.model === 'string' && j.model) model = j.model;
-                const d = j.choices && j.choices[0] && j.choices[0].delta;
-                if (d) {
-                  if (typeof d.reasoning_content === 'string') reasoning += d.reasoning_content;
-                  else if (typeof d.reasoning === 'string') reasoning += d.reasoning;
-                  if (typeof d.content === 'string') text += d.content;
-                }
-                if (j.usage && typeof j.usage === 'object') usage = j.usage;
-                emit();
-              } catch (_) {}
+          const processPayload = (line) => {
+            const t = line.trim();
+            if (!t || !t.startsWith('data:')) return;
+            const payload = t.slice(5).trim();
+            if (!payload || payload === '[DONE]') return;
+            try {
+              const j = JSON.parse(payload);
+              if (typeof j.model === 'string' && j.model) model = j.model;
+              const d = j.choices && j.choices[0] && j.choices[0].delta;
+              if (d) {
+                if (typeof d.reasoning_content === 'string') reasoning += d.reasoning_content;
+                else if (typeof d.reasoning === 'string') reasoning += d.reasoning;
+                if (typeof d.content === 'string') text += d.content;
+              }
+              if (j.usage && typeof j.usage === 'object') usage = j.usage;
+              emit();
+            } catch (_) {}
+          };
+          try {
+            while (true) {
+              const { value, done } = await reader.read();
+              if (done) {
+                buf += decoder.decode();
+                if (buf.trim()) processPayload(buf);
+                break;
+              }
+              buf += decoder.decode(value, { stream: true });
+              const lines = buf.split(/\r?\n/);
+              buf = lines.pop() || '';
+              for (const line of lines) processPayload(line);
             }
-          }
-          if (buf.trim().startsWith('data:')) {
-            const payload = buf.trim().slice(5).trim();
-            if (payload && payload !== '[DONE]') {
-              try {
-                const j = JSON.parse(payload);
-                if (j.usage && typeof j.usage === 'object') usage = j.usage;
-                const d = j.choices && j.choices[0] && j.choices[0].delta;
-                if (d && typeof d.content === 'string') text += d.content;
-              } catch (_) {}
-            }
+          } finally {
+            try { reader.releaseLock(); } catch (_) {}
           }
           if (!text && !reasoning) throw failure('模型流式响应没有返回文本内容。', 'INVALID_RESPONSE');
           return { choices: [{ message: { content: text, reasoning_content: reasoning } }], usage: usage || {}, model };

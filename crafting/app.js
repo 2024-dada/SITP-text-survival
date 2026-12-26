@@ -483,7 +483,9 @@
         if (!Array.isArray(archives)) throw Error('历史存档格式错误');
         const saved = secretClean(previous), index = archives.findIndex(x => x && x.id === saved.id);
         if (index < 0) archives.push(saved); else archives[index] = saved;
-        localStorage.setItem(ARCHIVE, JSON.stringify(archives));
+        while (archives.length > 15) archives.shift();
+        try { localStorage.setItem(ARCHIVE, JSON.stringify(archives)); }
+        catch (_) { while (archives.length > 3) { archives.shift(); try { localStorage.setItem(ARCHIVE, JSON.stringify(archives)); break; } catch (__) {} } }
         archiveCache = archives;
       }
       const fields = plan ? planFields(plan) : {};

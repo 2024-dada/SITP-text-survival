@@ -970,7 +970,8 @@
               throw Error('反思存档与当前实验不匹配');
             world = restored;
           }
-          if (!st.cfg.scenario) await reflect(call); else await reflectSolo(call);
+          const hasReflect = st.entries.some(e => e && e.kind === 'reflect' && e.life === st.life);
+          if (!hasReflect) { if (!st.cfg.scenario) await reflect(call); else await reflectSolo(call); }
           let packedOk = false;
           if (st.cfg.autoLoop && G.BehaviorPack && (typeof G.BehaviorPack.savePack === 'function' || typeof G.BehaviorPack.downloadPack === 'function')) {
             try {
