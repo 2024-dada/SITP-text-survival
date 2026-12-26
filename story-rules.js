@@ -42,6 +42,7 @@
   const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return Array.isArray(v) ? v : d; } catch { return d; } };
   let rules = load(LS_RULES, []).map(String);
   let recall = load(LS_RECALL, []).filter(x => x && String(x.text || '').trim());
+  const selected = new Set();   // 勾选要 AI 优化表达的规则下标（0-based）
   const saveRules = () => { try { localStorage.setItem(LS_RULES, JSON.stringify(rules)); } catch (e) { if ($('rulesBox')) $('rulesBox').open = true; if ($('rulesMsg')) msg('规则保存失败（浏览器存储已满或被禁用）：' + (e.message || e)); } paintHead(); G.dispatchEvent(new Event('story-rules-change')); };
   const saveRecall = () => { try { localStorage.setItem(LS_RECALL, JSON.stringify(recall)); } catch (e) { if ($('rulesBox')) $('rulesBox').open = true; if ($('rulesMsg')) msg('记忆保存失败（浏览器存储已满或被禁用）：' + (e.message || e)); } paintRecallHead(); G.dispatchEvent(new Event('story-rules-change')); };
 
@@ -63,6 +64,9 @@
   function batchAutosize(ol) { requestAnimationFrame(() => ol.querySelectorAll('textarea').forEach(autosize)); }
   function moveRule(i, delta) {
     const j = i + delta; if (j < 0 || j >= rules.length) return;
+    const si = selected.has(i), sj = selected.has(j);
+    if (sj) selected.add(i); else selected.delete(i);
+    if (si) selected.add(j); else selected.delete(j);
     [rules[i], rules[j]] = [rules[j], rules[i]];
     saveRules(); paintRules();
     const tas = $('rulesList').querySelectorAll('textarea');
@@ -70,9 +74,13 @@
   }
   function paintRules() {
     const ol = $('rulesList'); ol.innerHTML = '';
+    for (const k of [...selected]) if (k < 0 || k >= rules.length) selected.delete(k);
     rules.forEach((t, i) => {
       const li = document.createElement('li'); li.dataset.i = i;
-      li.innerHTML = '<span class="grip" title="按住拖动，调整顺序" aria-hidden="true">⠿</span><span class="no"></span><textarea rows="1" placeholder="写一条规则"></textarea><button type="button" class="del" title="删除这条">×</button>';
+      li.innerHTML = '<span class="grip" title="按住拖动，调整顺序" aria-hidden="true">⠿</span><input type="checkbox" class="ruleSel" title="勾选后可用“AI 优化表达”或“与优化 AI 对峙”" aria-label="勾选这条规则"><span class="no"></span><textarea rows="1" placeholder="写一条规则"></textarea><button type="button" class="del" title="删除这条">×</button>';
+      const ck = li.querySelector('.ruleSel');
+      ck.checked = selected.has(i);
+      ck.addEventListener('change', () => { if (ck.checked) selected.add(i); else selected.delete(i); });
       li.querySelector('.no').textContent = (i + 1) + '.';
       const ta = li.querySelector('textarea'); ta.value = t;
       ta.setAttribute('aria-label', `第 ${i + 1} 条规则`);
@@ -81,7 +89,7 @@
         if (e.altKey && e.key === 'ArrowUp') { e.preventDefault(); moveRule(i, -1); }
         else if (e.altKey && e.key === 'ArrowDown') { e.preventDefault(); moveRule(i, 1); }
       });
-      li.querySelector('.del').onclick = () => { if (ta.value.trim() && !confirm(`删除第 ${i + 1} 条规则？`)) return; rules.splice(i, 1); saveRules(); paintRules(); };
+      li.querySelector('.del').onclick = () => { if (ta.value.trim() && !confirm(`删除第 ${i + 1} 条规则？`)) return; rules.splice(i, 1); selected.delete(i); const next = new Set(); for (const k of selected) next.add(k > i ? k - 1 : k); selected.clear(); for (const k of next) selected.add(k); saveRules(); paintRules(); };
       const grip = li.querySelector('.grip');
       grip.addEventListener('mousedown', () => { li.draggable = true; });
       grip.addEventListener('mouseup', () => { li.draggable = false; });
@@ -113,6 +121,9 @@
   function renumber() {
     const ol = $('rulesList'), order = [...ol.children].map(li => +li.dataset.i);
     if (order.every((v, k) => v === k)) return;
+    const nextSel = new Set();
+    order.forEach((oldIdx, newIdx) => { if (selected.has(oldIdx)) nextSel.add(newIdx); });
+    selected.clear(); for (const k of nextSel) selected.add(k);
     rules = order.map(k => rules[k]); saveRules(); paintRules();
   }
   function addRule(text = '') {
@@ -200,11 +211,40 @@
 
   Object.assign(api, {
     list: () => rules.map(t => t.trim()).filter(Boolean),
+    rawList: () => rules.slice(),
+    selectedIndices: () => [...selected].filter(i => i >= 0 && i < rules.length).sort((a, b) => a - b),
+    snapshot: () => rules.slice(),
+    restoreSnapshot(snap) {
+      if (!Array.isArray(snap)) return;
+      rules = snap.map(String);
+      saveRules();
+      if ($('rulesList')) paintRules();
+    },
+    applyUpdates(updates) {
+      const applied = [];
+      for (const u of (Array.isArray(updates) ? updates : [])) {
+        const text = String((u && u.text) || '').trim();
+        if (!text) continue;
+        const idx = Number.isInteger(u.index) ? u.index : -1;
+        if (idx >= 0 && idx < rules.length) {
+          rules[idx] = text;
+          applied.push(idx + 1);
+        } else {
+          rules.push(text);
+          applied.push(rules.length);
+        }
+      }
+      if (applied.length) {
+        saveRules();
+        if ($('rulesList')) paintRules();
+      }
+      return applied;
+    },
     setProgress(done, total, note) { progress = { done, total, note: note || '' }; if ($('readBar')) paintProgress(); },
     recall: () => recall.map(x => x.text.trim()).filter(Boolean),
     recallText: () => recall.map(x => x.text.trim()).filter(Boolean).map(t => t.split('\n').map(l => l.trim()).filter(Boolean).map(l => /^[-•]/.test(l) ? l : '- ' + l).join('\n')).join('\n'),
     addRecall(text, from) { recall.push({ text: String(text).trim(), from: from || '' }); saveRecall(); paintRecall(); },
-    clearAll() { rules.splice(0); recall.splice(0); progress = { done: 0, total: 0, note: '' }; saveRules(); saveRecall(); if ($('rulesList')) paintRules(); if ($('recallList')) paintRecall(); if ($('rulesMsg')) msg(''); }
+    clearAll() { rules.splice(0); selected.clear(); recall.splice(0); progress = { done: 0, total: 0, note: '' }; saveRules(); saveRecall(); if ($('rulesList')) paintRules(); if ($('recallList')) paintRecall(); if ($('rulesMsg')) msg(''); }
   });
   document.addEventListener('DOMContentLoaded', init);
 })(globalThis);
