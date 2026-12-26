@@ -254,6 +254,46 @@
     return { pack, fname, size: bytes.size, target: 'download' };
   }
 
+  let paintDirRef = null;
+
+  async function getDirState() {
+    if (!canPickDir()) return { supported: false, hasDir: false, name: '', perm: 'unsupported' };
+    const handle = savedDirHandle || await loadDirHandle();
+    savedDirHandle = handle;
+    if (!handle) return { supported: true, hasDir: false, name: '', perm: 'none' };
+    let perm = 'prompt';
+    try { if (typeof handle.queryPermission === 'function') perm = await handle.queryPermission({ mode: 'readwrite' }); } catch { }
+    return { supported: true, hasDir: true, name: handle.name || '自定义文件夹', perm };
+  }
+
+  async function pickDir() {
+    if (!canPickDir()) return { supported: false, hasDir: false, name: '', perm: 'unsupported' };
+    const handle = await G.showDirectoryPicker({ mode: 'readwrite' });
+    savedDirHandle = handle;
+    await storeDirHandle(handle);
+    if (paintDirRef) await paintDirRef();
+    return getDirState();
+  }
+
+  async function clearDir() {
+    savedDirHandle = null;
+    await storeDirHandle(null);
+    if (paintDirRef) await paintDirRef();
+    return getDirState();
+  }
+
+  async function authorizeDir() {
+    if (!canPickDir()) return { supported: false, hasDir: false, name: '', perm: 'unsupported' };
+    const handle = savedDirHandle || await loadDirHandle();
+    if (!handle) return pickDir();
+    savedDirHandle = handle;
+    try {
+      if (typeof handle.requestPermission === 'function') await handle.requestPermission({ mode: 'readwrite' });
+    } catch { }
+    if (paintDirRef) await paintDirRef();
+    return getDirState();
+  }
+
   function init() {
     if (!G.document) return;
     const btn = G.document.getElementById('exportBehaviorPack');
@@ -283,6 +323,7 @@
         ? `保存位置：${label}（已授权，直接写入）`
         : `保存位置：${label}（刷新后需重新点选授权，否则自动回退普通下载）`;
     };
+    paintDirRef = paintDir;
 
     if (canPickDir()) {
       loadDirHandle().then(h => { savedDirHandle = h; paintDir(); });
@@ -294,10 +335,7 @@
       pickBtn.addEventListener('click', async () => {
         if (!canPickDir()) return;
         try {
-          const handle = await G.showDirectoryPicker({ mode: 'readwrite' });
-          savedDirHandle = handle;
-          await storeDirHandle(handle);
-          await paintDir();
+          await pickDir();
         } catch (e) {
           if (e && e.name === 'AbortError') return;
           if (dirStatus) dirStatus.textContent = '选择文件夹失败：' + String(e && e.message || e).slice(0, 60);
@@ -306,9 +344,7 @@
     }
     if (clearBtn) {
       clearBtn.addEventListener('click', async () => {
-        savedDirHandle = null;
-        await storeDirHandle(null);
-        await paintDir();
+        await clearDir();
       });
     }
 
@@ -335,7 +371,7 @@
     });
   }
 
-  G.BehaviorPack = { build, downloadPack, savePack };
+  G.BehaviorPack = { build, downloadPack, savePack, getDirState, pickDir, clearDir, authorizeDir };
   if (G.document) {
     if (G.document.readyState === 'loading') G.document.addEventListener('DOMContentLoaded', init);
     else init();

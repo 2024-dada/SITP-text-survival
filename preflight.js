@@ -58,6 +58,9 @@
 #preflightDialog .pf-note{display:block;font-size:.78rem;color:var(--mute,#9ab);margin-top:2px}
 #preflightDialog .pf-badge{font-size:.74rem;padding:1px 6px;border-radius:var(--radius,3px);background:rgba(128,128,128,.2);color:var(--mute,#9ab);white-space:nowrap}
 #preflightDialog .pf-row.on .pf-badge{background:var(--green-soft,rgba(45,157,120,.2));color:var(--green,#5bd1a2);font-weight:600}
+#preflightDialog .pf-radios{display:flex;gap:12px;flex-wrap:wrap;margin-top:6px;align-items:center}
+#preflightDialog .pf-radios label{display:inline-flex;align-items:center;gap:4px;cursor:pointer;font-size:.86rem}
+#preflightDialog .pf-radios button{font-size:.78rem;padding:2px 8px}
 #preflightDialog .pf-actions{display:flex;justify-content:flex-end;gap:10px}`;
 
   let dlg = null, bypass = false;
@@ -128,6 +131,84 @@
     }
 
     if (!controls.length) { bypass = true; try { targetBtn.click(); } finally { bypass = false; } return; }
+    // 生存日记启动前增加“行为包保存位置”单选（本地自定义文件夹 / 浏览器默认下载）
+    let dirChoice = null;
+    if (preset.btn === 'stStart' && G.BehaviorPack && typeof G.BehaviorPack.getDirState === 'function') {
+      const bp = G.BehaviorPack;
+      const row = document.createElement('div');
+      row.className = 'pf-row on';
+      row.id = 'pf-save-row';
+      const body = document.createElement('div');
+      body.className = 'pf-body';
+      const title = document.createElement('b');
+      title.textContent = '行为包保存位置';
+      const note = document.createElement('span');
+      note.className = 'pf-note';
+      note.textContent = '二选一：直接写入你指定的本地文件夹，或走浏览器默认下载目录。';
+      const radios = document.createElement('div');
+      radios.className = 'pf-radios';
+      const mkRadio = (val, text) => {
+        const lab = document.createElement('label');
+        const r = document.createElement('input');
+        r.type = 'radio'; r.name = 'pf-save-mode'; r.value = val;
+        lab.append(r, text);
+        return { lab, r };
+      };
+      const rDl = mkRadio('download', '浏览器默认下载');
+      const rDir = mkRadio('dir', '保存到本地文件夹');
+      const pickBtn = document.createElement('button');
+      pickBtn.type = 'button'; pickBtn.textContent = '选择文件夹';
+      const authBtn = document.createElement('button');
+      authBtn.type = 'button'; authBtn.textContent = '重新授权'; authBtn.hidden = true;
+      radios.append(rDl.lab, rDir.lab, pickBtn, authBtn);
+      body.append(title, note, radios);
+      const badge = document.createElement('span');
+      badge.className = 'pf-badge';
+      row.append(body, badge);
+      list.appendChild(row);
+
+      let dirSt = { supported: false, hasDir: false, name: '', perm: 'none' };
+      const paint = () => {
+        const wantDir = rDir.r.checked;
+        if (!dirSt.supported) {
+          rDir.r.disabled = true; rDl.r.checked = true; pickBtn.hidden = true; authBtn.hidden = true;
+          badge.textContent = '默认下载';
+          note.textContent = '当前浏览器不支持直接写入文件夹，自动使用浏览器默认下载目录（推荐电脑版 Edge / Chrome）。';
+          return;
+        }
+        pickBtn.hidden = !wantDir;
+        authBtn.hidden = !(wantDir && dirSt.hasDir && dirSt.perm !== 'granted');
+        if (!wantDir) {
+          badge.textContent = '浏览器下载';
+          note.textContent = '每条命结束或手动导出时，走浏览器默认下载目录。';
+        } else if (!dirSt.hasDir) {
+          badge.textContent = '未选文件夹';
+          note.textContent = '请点“选择文件夹”选定保存位置（未选择时将自动回退浏览器下载）。';
+        } else if (dirSt.perm === 'granted') {
+          badge.textContent = dirSt.name;
+          note.textContent = `已授权直接写入本地文件夹「${dirSt.name}」，不弹下载栏。`;
+        } else {
+          badge.textContent = '需重新授权';
+          note.textContent = `已记住「${dirSt.name}」，刷新后请点“重新授权”（否则自动回退浏览器下载）。`;
+        }
+      };
+      rDl.r.addEventListener('change', paint);
+      rDir.r.addEventListener('change', paint);
+      pickBtn.addEventListener('click', async () => {
+        try { dirSt = await bp.pickDir(); rDir.r.checked = !!dirSt.hasDir; paint(); }
+        catch (e) { if (!e || e.name !== 'AbortError') note.textContent = '选择文件夹失败：' + String(e && e.message || e).slice(0, 50); }
+      });
+      authBtn.addEventListener('click', async () => {
+        try { dirSt = await bp.authorizeDir(); paint(); } catch { }
+      });
+      rDl.r.checked = true; paint();
+      bp.getDirState().then(st => { dirSt = st; if (st.hasDir) rDir.r.checked = true; paint(); });
+      dirChoice = {
+        apply: async () => {
+          if (rDl.r.checked && dirSt.hasDir && typeof bp.clearDir === 'function') await bp.clearDir();
+        }
+      };
+    }
     const autoCtrl = controls.find(c => c.real.id === 'stAutoLoop');
     const revCtrl = controls.find(c => c.real.id === 'stReview');
     if (autoCtrl && revCtrl) {
@@ -151,7 +232,8 @@
 
     d.onclose = () => { try { targetBtn.focus(); } catch { } };
     d.querySelector('#pf-cancel').onclick = () => d.close();
-    d.querySelector('#pf-go').onclick = () => {
+    d.querySelector('#pf-go').onclick = async () => {
+      if (dirChoice) { try { await dirChoice.apply(); } catch { } }
       for (const c of controls) {
         if (c.real.disabled) continue;
         if (c.type === 'checkbox' && c.real.checked !== c.proxy.checked) {
