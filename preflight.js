@@ -253,6 +253,62 @@
     d.onclose = () => { try { targetBtn.focus(); } catch { } };
     const goBtn = d.querySelector('#pf-go');
     goBtn.disabled = false;
+    // 生存日记启动前强制核对规则栏（无论 0 条还是多条，必须勾选确认才能点“确认并开始”）
+    if (preset.btn === 'stStart' && document.getElementById('rulesBox')) {
+      const ruleList = (G.StoryRules && typeof G.StoryRules.list === 'function') ? G.StoryRules.list() : [];
+      const row = document.createElement('label');
+      row.className = 'pf-row';
+      row.id = 'pf-rules-row';
+      row.style.borderColor = 'var(--acc,#2d9d78)';
+      const ack = document.createElement('input');
+      ack.type = 'checkbox';
+      ack.id = 'pf-rules-ack';
+      const body = document.createElement('div');
+      body.className = 'pf-body';
+      const title = document.createElement('b');
+      title.textContent = `规则栏确认（当前 ${ruleList.length} 条 · 必勾）`;
+      const note = document.createElement('span');
+      note.className = 'pf-note';
+      note.textContent = ruleList.length
+        ? '开局前将把以下规则按顺序读给求生者：'
+        : '当前未设置任何规则（0 条）。如确认本次不带规则开局，请勾选确认。';
+      body.append(title, note);
+      if (ruleList.length) {
+        const preview = document.createElement('div');
+        preview.className = 'pf-note';
+        preview.style.cssText = 'margin-top:4px;white-space:pre-line;max-height:110px;overflow:auto;padding:5px 7px;border-radius:4px;background:rgba(0,0,0,.16)';
+        const shown = ruleList.slice(0, 5).map((t, i) => `${i + 1}. ${t.replace(/\s+/g, ' ').slice(0, 60)}${t.length > 60 ? '…' : ''}`);
+        if (ruleList.length > 5) shown.push(`……其余 ${ruleList.length - 5} 条`);
+        preview.textContent = shown.join('\n');
+        body.append(preview);
+      }
+      const editWrap = document.createElement('div');
+      editWrap.style.marginTop = '5px';
+      const editBtn = document.createElement('button');
+      editBtn.type = 'button';
+      editBtn.textContent = '去编辑规则栏';
+      editBtn.style.cssText = 'font-size:.78rem;padding:2px 8px';
+      editBtn.addEventListener('click', ev => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        d.close();
+        const rb = document.getElementById('rulesBox');
+        if (rb) { rb.open = true; rb.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+      });
+      editWrap.append(editBtn);
+      body.append(editWrap);
+      const badge = document.createElement('span');
+      badge.className = 'pf-badge';
+      const syncAck = () => {
+        row.classList.toggle('on', ack.checked);
+        badge.textContent = ack.checked ? `已核对 (${ruleList.length} 条)` : `待确认 (${ruleList.length} 条)`;
+        goBtn.disabled = !ack.checked;
+      };
+      ack.addEventListener('change', syncAck);
+      syncAck();
+      row.append(ack, body, badge);
+      list.appendChild(row);
+    }
     d.querySelector('#pf-cancel').onclick = () => d.close();
     goBtn.onclick = async () => {
       if (goBtn.disabled) return;

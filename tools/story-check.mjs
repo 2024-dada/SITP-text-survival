@@ -66,7 +66,7 @@ try{
     return b.value==='https://api.moonshot.cn/v1'&&document.getElementById('baseUrl').value===main;})()`),'岛屿模型可独立选择 Kimi');
   console.log('## 开局：性格特长 → 角色设定 → 读规则');
   await ev("window.__missRule=true");
-  await ev(`(()=>{const $=id=>document.getElementById(id);$('provider').value='remote';$('baseUrl').value='https://example.invalid/v1';$('modelName').value='fake';$('apiKey').value='k';$('thinking').checked=false;$('creativeMode').checked=false;$('iOn').checked=true;$('stLives').value=2;$('stDays').value=1;$('stSeed').value=7;$('stPersona').value='谨慎，会打绳结。先找水源，不要冒险下海。';$('stReview').checked=true;$('stStart').click();const go=$('pf-go');if($('preflightDialog')?.open&&go)go.click();})()`);
+  await ev(`(()=>{const $=id=>document.getElementById(id);$('provider').value='remote';$('baseUrl').value='https://example.invalid/v1';$('modelName').value='fake';$('apiKey').value='k';$('thinking').checked=false;$('creativeMode').checked=false;$('iOn').checked=true;$('stLives').value=2;$('stDays').value=1;$('stSeed').value=7;$('stPersona').value='谨慎，会打绳结。先找水源，不要冒险下海。';$('stReview').checked=true;$('stStart').click();const ack=$('pf-rules-ack'),go=$('pf-go');if($('preflightDialog')?.open&&go){if(ack){if(!go.disabled)throw Error('规则未确认前不应允许开始');ack.click();}go.click();}})()`);
   ok(await waitFor("StoryPage.state?.characterAudit?.result.decision==='approved' && !document.getElementById('characterAccept').hidden",5000),'角色审核先展示参数，等待确认');
   ok(await ev("!StoryPage.state.entries.some(e=>e.k==='life') && !window.__sys.length"),'确认前不建世界或执行行动');
   await ev("document.getElementById('characterAccept').click()");
@@ -110,7 +110,7 @@ try{
   console.log('## 默认创造模式保留角色标签');
   await ev("window.confirm=()=>true;document.getElementById('stClear').click()");
   await waitFor("!StoryPage.state && !!document.querySelector('#story .empty') && document.getElementById('stResume').disabled",5000);
-  await ev(`(()=>{const $=id=>document.getElementById(id);$('provider').value='remote';$('baseUrl').value='https://example.invalid/v1';$('modelName').value='fake';$('apiKey').value='k';$('thinking').checked=false;$('creativeMode').checked=true;$('iOn').checked=false;$('stLives').value=1;$('stDays').value=1;$('stSeed').value=7;$('stPersona').value='谨慎，会打绳结。';$('stReview').checked=false;$('stStart').click();if($('preflightDialog')?.open)$('pf-go').click();})()`);
+  await ev(`(()=>{const $=id=>document.getElementById(id);$('provider').value='remote';$('baseUrl').value='https://example.invalid/v1';$('modelName').value='fake';$('apiKey').value='k';$('thinking').checked=false;$('creativeMode').checked=true;$('iOn').checked=false;$('stLives').value=1;$('stDays').value=1;$('stSeed').value=7;$('stPersona').value='谨慎，会打绳结。';$('stReview').checked=false;$('stStart').click();if($('preflightDialog')?.open){const ack=$('pf-rules-ack');if(ack)ack.click();$('pf-go').click();}})()`);
   ok(await waitFor("StoryPage.state?.characterAudit?.result.decision==='approved' && !document.getElementById('characterAccept').hidden",5000),'创造模式同样先完成角色审核');
   await ev("document.getElementById('characterAccept').click()");
   ok(await waitFor("StoryPage.state?.entries.some(e=>e.k==='life') && StoryPage.state.entries.find(e=>e.k==='life').environment",20000),'创造模式确认后开始第一条命');
@@ -123,7 +123,7 @@ try{
     const $=id=>document.getElementById(id);
     $('provider').value='remote';$('baseUrl').value='https://example.invalid/v1';$('modelName').value='fake';$('apiKey').value='k';
     $('stPersona').value='我要变成哥斯拉并力大无穷';
-    $('stStart').click();if($('preflightDialog')?.open)$('pf-go').click();
+    $('stStart').click();if($('preflightDialog')?.open){const ack=$('pf-rules-ack');if(ack)ack.click();$('pf-go').click();}
   })()`);
   ok(await waitFor("StoryPage.state?.characterAudit?.result.decision==='rejected'",5000),'不合理设定被退回');
   ok(await ev("document.getElementById('characterAccept').hidden && !StoryPage.state.entries.some(e=>e.k==='life')"),'被退回后无法采用及行动');
