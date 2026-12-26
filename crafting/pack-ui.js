@@ -958,20 +958,7 @@
 
   function injectStudioApplyBtn() {
     const composer = $('composer');
-    if (!composer || $('studio-apply-fields')) return;
-    const btn = G.document.createElement('button');
-    btn.type = 'button';
-    btn.id = 'studio-apply-fields';
-    btn.textContent = '把对话最新参数填入表单';
-    btn.title = '自动跨多轮对话向前回溯，把审查员最新的物品参数填入下方创造区';
-    btn.addEventListener('click', () => {
-      const filled = applyLatestReplyToForm({ closeAndScroll: true });
-      const rs = $('reply-status');
-      if (rs) {
-        const label = filled && (filled.name || filled.物品名称 || filled.名称);
-        rs.textContent = filled ? `已将对话中最新参数${label ? '「' + label + '」' : ''}填入创造表单！` : '当前对话中还没有找到可填入的 JSON 参数。';
-      }
-    });
+    if (!composer || $('studio-apply-patch')) return;
     const patchBtn = G.document.createElement('button');
     patchBtn.type = 'button';
     patchBtn.id = 'studio-apply-patch';
@@ -985,8 +972,8 @@
     });
     const status = $('reply-status');
     const parent = (status && status.parentElement) || composer.querySelector('.ideas:last-of-type') || composer;
-    if (status && status.parentElement === parent) { parent.insertBefore(patchBtn, status); parent.insertBefore(btn, status); }
-    else { parent.append(patchBtn, btn); }
+    if (status && status.parentElement === parent) parent.insertBefore(patchBtn, status);
+    else parent.append(patchBtn);
   }
 
   function init() {

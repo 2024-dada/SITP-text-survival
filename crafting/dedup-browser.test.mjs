@@ -156,7 +156,7 @@ try {
         item.dataset.raw = raw;
         messages.append(item);
       }
-      document.getElementById('studio-apply-fields').click();
+      document.getElementById('studio-apply-patch').click();
       const formName = document.querySelector('#dedup-flow #dedup-name').value;
       const formL = document.querySelector('#dedup-flow #dedup-L').value;
       const formHours = document.querySelector('#dedup-flow #dedup-hours').value;
