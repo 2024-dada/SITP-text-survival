@@ -9,12 +9,14 @@
   const E = G.SimEngine, P = G.SimPolicies, V = G.SimReview, L = G.SimLives;
   const $ = id => document.getElementById(id);
   const NAME = L.NAME;
+  // 入口 5：全裸实战场地（?mode=bare）——共用同一座岛、全部基底、两侧监管与全部功能，但撤掉策略/创造引导提示（+bare-v1），独立存档。
+  const BARE_MODE = typeof G.location !== 'undefined' && new URLSearchParams(G.location.search || '').get('mode') === 'bare';
 
   /* ---------- 存档：状态和暂停时的世界存进 IndexedDB，刷新页面不丢 ---------- */
   const db = (() => {
     let p = null;
     const open = () => p || (p = new Promise((res, rej) => {
-      const r = indexedDB.open('olorua-story-' + G.SimRules.version, 1);
+      const r = indexedDB.open((BARE_MODE ? 'olorua-story-bare-' : 'olorua-story-') + G.SimRules.version, 1);
       r.onupgradeneeded = () => r.result.createObjectStore('kv');
       r.onsuccess = () => {
         const d = r.result;
@@ -873,7 +875,10 @@
     if (islandOn && ic === undefined) { $('islandSettings').open = true; setStatus('岛屿的连接没填好（或勾选“和求生者用同一个连接”，或关掉岛屿 AI）。'); return; }
     c.scenario = st.cfg.scenario;
     const cm = st && st.cfg && typeof st.cfg.creativeMode === 'boolean' ? st.cfg.creativeMode : !!($('creativeMode') && $('creativeMode').checked);
-    c.freeform = cm; c.improvise = cm; c.allowCreate = cm;
+    c.freeform = BARE_MODE ? true : cm;
+    c.improvise = BARE_MODE ? true : cm;
+    c.allowCreate = BARE_MODE ? false : cm;
+    c.bareMode = BARE_MODE;
     c.onTalk = t => { addTalk(t); if (t.from === 'judge') addThink('judge', t.text); };   // 裁判不开思考时，框里放它的理由
     c.onThink = (role, text) => addThink(role, text);
     c.onCall = (sv, u) => {
@@ -1097,6 +1102,10 @@
     if ($('creativeMode') && lockOpts && st && st.cfg) {
       $('creativeMode').checked = typeof st.cfg.creativeMode === 'boolean' ? st.cfg.creativeMode : !!st.cfg.allowCreate;
     }
+    if (BARE_MODE && $('creativeMode')) {
+      $('creativeMode').checked = false;
+      $('creativeMode').disabled = true;
+    }
     if ($('stLogModeHint')) $('stLogModeHint').textContent = lockMode ? `已锁定为「${st && st.cfg && st.cfg.logMode === 'prose' ? '小说日志模式' : '固定模板'}」（结束或清空前全部勾选项已锁定）。` : '运行前选定；当前故事开始后至结束前全部勾选项均锁定。';
     paintRead();
     if (!running && has && st.phase === 'review') { setStatus(`第 ${st.life} 条命的反思写好了：在生存日志里改好后点“加入下一轮记忆”或“不加入”，下一条命就会开始。`); return; }
@@ -1135,6 +1144,27 @@
       box.scrollTop = box.scrollHeight;
     };
     if (!$('story')) return;
+    if (BARE_MODE) {
+      document.title = 'SITP · 全裸实战（0 策略提示）';
+      const brandSmall = document.querySelector('header .brand small');
+      if (brandSmall) brandSmall.textContent = '全裸实战 · 0 提示';
+      const exp = $('experiment');
+      if (exp && !document.getElementById('bareModeBanner')) {
+        const note = document.createElement('p');
+        note.id = 'bareModeBanner';
+        note.className = 'hint';
+        note.style.cssText = 'margin:4px 0 8px;padding:6px 10px;border-left:3px solid var(--acc);background:var(--sunk);border-radius:4px';
+        note.textContent = '当前为【入口 5 · 全裸实战】（规则标签含 +bare-v1）：与生存日记共用同一座岛、421 条基底和两侧监管，但已撤掉所有创造/策略引导提示，仅保留纯环境物理细象与死后反思；独立存档，不与入口 1 混用。';
+        const h2 = exp.querySelector('h2');
+        if (h2) h2.after(note); else exp.prepend(note);
+      }
+      const cmEl = $('creativeMode');
+      if (cmEl) {
+        cmEl.checked = false;
+        cmEl.disabled = true;
+        if (cmEl.parentElement) cmEl.parentElement.title = '全裸实战模式下已固定关闭创造提示词（仍保留完全自由行动与全部基底）';
+      }
+    }
     st = upgrade(await db.get('state').catch(e => { saveWarned = true; saveWarnMsg = '⚠ 读取存档失败（' + ((e && e.message) || '存储不可用') + '）。'; return null; }) || null);
     if (st && st.v !== 1) st = null;
     initAgents();

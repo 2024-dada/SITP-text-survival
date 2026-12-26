@@ -79,8 +79,9 @@
   }
 
   function openFor(preset, targetBtn) {
+    const isBare = typeof G.location !== 'undefined' && new URLSearchParams(G.location.search || '').get('mode') === 'bare' && preset.btn === 'stStart';
     const d = ensureDialog();
-    d.querySelector('#pf-title').textContent = preset.title;
+    d.querySelector('#pf-title').textContent = isBare ? '启动前确认 · 全裸实战（0 策略提示）' : preset.title;
     const list = d.querySelector('.pf-list');
     list.textContent = '';
     const controls = [];

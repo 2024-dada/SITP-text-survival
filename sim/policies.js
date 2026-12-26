@@ -539,7 +539,8 @@
       + (conn.scenario ? '+' + conn.scenario : '')
       + (world.island.scatter ? '+ground-v1' : '')
       + (world.survivors.some(hasMind) ? '+mind-v1' : '')
-      + (conn.allowCreate ? '+create-v1' : '');
+      + (conn.allowCreate ? '+create-v1' : '')
+      + (conn.bareMode ? '+bare-v1' : '');
     if (/\+character-v2(?:\+|$)/.test(prev) || world.survivors.some(s => s && s.characterProfile)) tag += '+character-v2';
     world.rules_tag = tag;
     return tag;
