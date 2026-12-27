@@ -5,10 +5,10 @@
     "rules": "sim/rules.js",
     "referee": "sim/referee.js",
     "effectsVersion": "basis-2",
-    "rulesVersion": "sim-rules-2.12.0"
+    "rulesVersion": "sim-rules-2.13.0"
   },
-  "generated": "2026-12-26",
-  "rules_version": "sim-rules-2.12.0",
+  "generated": "2026-12-27",
+  "rules_version": "sim-rules-2.13.0",
   "items": {
     "烤鱼": {
       "kind": "food",
