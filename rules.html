@@ -1,5 +1,5 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%227%22%20fill%3D%22%2312685b%22/%3E%3Cpath%20fill%3D%22white%22%20fill-rule%3D%22evenodd%22%20d%3D%22M16%202%2030%2016%2016%2030%202%2016ZM16%206%206%2016%2016%2026%2026%2016Z%20M16%2010%2022%2016%2016%2022%2010%2016Z%22/%3E%3C/svg%3E"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SITP · 规则说明（新人先看）</title>
-<link rel="stylesheet" href="sim/multi.css?v=20261226ux">
+<link rel="stylesheet" href="sim/multi.css?v=20261228ui">
 <script src="theme.js?v=20261226"></script>
 <!-- 本页只读：数字直接从网站正在用的规则文件里读（sim/rules.js、身体模型），规则改了这里自动跟着变。不跑实验、不调用模型。 -->
 <script defer src="data.js?v=20261226"></script><script defer src="model.js?v=20261226"></script><script defer src="sim/vendor/tide-predictor.js?v=20261226"></script><script defer src="sim/weather-skills.js?v=20261226"></script><script defer src="sim/weather-lookup.js?v=20261226"></script><script defer src="sim/weather-data.js?v=20261226"></script><script defer src="sim/weather-boundary.js?v=20261226"></script><script defer src="sim/weather-local.js?v=20261226"></script><script defer src="observation.js?v=20261226"></script>
@@ -7,7 +7,7 @@
 <style>
 main{max-width:1000px}
 .tldr{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:10px 0}
-.tldr div{background:var(--sunk);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.tldr div{border-top:1px solid var(--line);padding:10px 0}
 .tldr b{display:block;font-size:1.05rem;margin-bottom:2px}
 .loop{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:10px 0}
 .loop span{background:var(--acc-soft);color:var(--ink);border-radius:8px;padding:6px 10px}
@@ -26,14 +26,14 @@ table.rules td:first-child{white-space:nowrap}
   <h2>1. 概览</h2>
   <p class="lead big">语言模型被放在南太平洋一座无人小岛（Olorua）上，只读中文描述决定下一步做什么。</p>
   <div class="tldr">
-    <div><b>AI 只管“想”</b>它只看到一段中文描述（周围有什么、身体感觉），从十几个动作里选一个。</div>
-    <div><b>规则管“结果”</b>做没做成、花多久、身体怎么变，全由公开的规则代码算，AI 改不了。</div>
-    <div><b>可以重放</b>同一个种子 + 同样的决定 = 一模一样的结果。种子决定开局日期、天气、资源。</div>
+    <div><b>求生者选择行动</b>根据环境和身体感受选择动作，开启自由行动后也能提出新做法。</div>
+    <div><b>行动如何结算</b>自由行动由裁判解释，程序核对条件、扣除材料并计算身体变化。</div>
+    <div><b>可以重放</b>复现一局需要相同的规则、初始条件、种子、行动和裁决记录。</div>
     <div><b>怎么算赢</b>比谁活得久。最常见的死法是缺水，所以找水最要紧。</div>
   </div>
-  <h3>一局怎么转</h3>
+  <h3>每轮如何推进</h3>
   <div class="loop"><span>世界走 15 分钟</span><i>→</i><span>把周围翻成文字</span><i>→</i><span class="ai">AI 选一个动作</span><i>→</i><span>规则结算</span><i>→</i><span>身体按天气和动作变化</span><i>→</i><span>结果写进“最近经历”</span><i>↺</i></div>
-  <p class="hint">一直转到人死或到时间上限。黄色那步是唯一问 AI 的地方。想亲眼看每一步怎么算：去 <a href="multi.html">单局观察</a> 新建一局，点“走 15 分钟”，每个人卡片里的 <b>“这一步怎么算的”</b> 会列出所有数字的来龙去脉。</p>
+  <p class="hint">一直转到人死或到时间上限。自由行动裁判和岛屿描述也可能调用模型。想亲眼看每一步怎么算：去 <a href="multi.html">单局观察</a> 新建一局，点“走 15 分钟”，每个人卡片里的 <b>“这一步怎么算的”</b> 会列出所有数字的来龙去脉。</p>
   <p class="hint">当前规则版本：<code id="ver">读取中…</code>。本页数字直接读自网站正在用的规则文件，规则改了这里自动更新。</p>
 </section>
 
@@ -44,12 +44,12 @@ table.rules td:first-child{white-space:nowrap}
 </section>
 
 <section class="card" id="water">
-  <h2>水：最要紧的一件事</h2>
+  <h2>饮水与脱水</h2>
   <div id="waterBox"></div>
 </section>
 
 <section class="card" id="food">
-  <h2>吃：热量和采集</h2>
+  <h2>食物、热量与采集</h2>
   <div id="foodBox"></div>
 </section>
 
@@ -70,7 +70,7 @@ table.rules td:first-child{white-space:nowrap}
 </section>
 
 <section class="card" id="notdone">
-  <h2>没模拟的（结果因此偏乐观）</h2>
+  <h2>模拟范围与局限</h2>
   <ul id="notList"></ul>
   <p class="hint" id="calib"></p>
 </section>

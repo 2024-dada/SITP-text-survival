@@ -1,7 +1,7 @@
 /* 规则栏 AI 优化表达 + 全屏流式对峙工作台（story-rules-ai.js）。
    复用求生者 Agent 当前连接（G.MultiUI.conn()），不另存 Key，不改任何模拟规则或结算。
    - 一键“AI 优化表达”：只优化勾选的规则（未勾选则优化全部非空规则），可反复优化，支持撤销。
-   - “与优化 AI 对峙”：全屏流式对话，支持思考过程折叠、实时输入/输出 token 估算、停止生成、
+   - “讨论规则修改”：全屏流式对话，支持思考过程折叠、实时输入/输出 token 估算、停止生成、
      上翻阅读不强制拉回；点击“应用对话最新规则”可跨多轮对话回溯并应用商定的某 X 条规则（带撤销）。 */
 (function (G) {
   'use strict';
@@ -239,7 +239,7 @@
       clearInterval(timer); timer = 0;
       const updates = extractJsonUpdates(out.text);
       if (!updates.length) {
-        rulesMsg('AI 没按 JSON 格式返回优化结果，请重试或点“与优化 AI 对峙”直接交流。');
+        rulesMsg('AI 没按 JSON 格式返回优化结果，请重试或点“讨论规则修改”直接交流。');
         return;
       }
       applyUpdatesWithUndo(updates, $('rulesMsg'));
@@ -259,7 +259,7 @@
     dlg = document.createElement('dialog');
     dlg.id = 'ruleAiDialog';
     dlg.setAttribute('aria-labelledby', 'ruleAiTitle');
-    dlg.innerHTML = `<header><strong id="ruleAiTitle">与提示词优化 AI 对峙（全屏流式）</strong><button type="button" id="ruleAiApplyLatest" class="primary">应用对话最新规则</button><button type="button" id="ruleAiClear">清空对话</button><button type="button" id="ruleAiClose">返回日志 ×</button></header>
+    dlg.innerHTML = `<header><strong id="ruleAiTitle">讨论规则修改</strong><button type="button" id="ruleAiApplyLatest" class="primary">应用对话最新规则</button><button type="button" id="ruleAiClear">清空对话</button><button type="button" id="ruleAiClose">返回日志 ×</button></header>
 <div id="ruleAiMsgs" role="log" aria-live="polite"></div>
 <button type="button" id="ruleAiToBottom" hidden>回到底部 ↓</button>
 <form id="ruleAiForm">
@@ -283,7 +283,7 @@
     box.addEventListener('scroll', () => { toBot.hidden = nearBot(); }, { passive: true });
     $('ruleAiClose').onclick = () => dlg.close();
     dlg.addEventListener('close', () => { if (abortCtrl) { try { abortCtrl.abort(); } catch { } } });
-    $('ruleAiClear').onclick = () => { if (history.length && !confirm('清空本页对峙对话？')) return; history.length = 0; paintWelcome(); $('ruleAiStatus').textContent = ''; };
+    $('ruleAiClear').onclick = () => { if (history.length && !confirm('清空本页的规则讨论记录？')) return; history.length = 0; paintWelcome(); $('ruleAiStatus').textContent = ''; };
     $('ruleAiUndo').onclick = () => undoLast($('ruleAiStatus'));
     $('ruleAiApplyLatest').onclick = () => {
       const items = [...box.querySelectorAll('.msg.assistant')].reverse();

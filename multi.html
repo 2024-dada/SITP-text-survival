@@ -1,5 +1,5 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%227%22%20fill%3D%22%2312685b%22/%3E%3Cpath%20fill%3D%22white%22%20fill-rule%3D%22evenodd%22%20d%3D%22M16%202%2030%2016%2016%2030%202%2016ZM16%206%206%2016%2016%2026%2026%2016Z%20M16%2010%2022%2016%2016%2022%2010%2016Z%22/%3E%3C/svg%3E"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SITP · 单局观察 / 多人实验</title>
-<link rel="stylesheet" href="sim/multi.css?v=20261226ux">
+<link rel="stylesheet" href="sim/multi.css?v=20261228ui">
 <script src="theme.js?v=20261226"></script>
 <script defer src="data.js?v=20261226"></script><script defer src="model.js?v=20261226"></script><script defer src="sim/vendor/tide-predictor.js?v=20261226"></script><script defer src="sim/weather-skills.js?v=20261226"></script><script defer src="sim/weather-lookup.js?v=20261226"></script><script defer src="sim/weather-data.js?v=20261226"></script><script defer src="sim/weather-boundary.js?v=20261226"></script><script defer src="sim/weather-monitor.js?v=20261226"></script><script defer src="sim/weather-local.js?v=20261226"></script><script defer src="observation.js?v=20261226"></script>
 <script defer src="sim/rules.js?v=20261228"></script><script defer src="sim/body_v1_core.js?v=20261228"></script><script defer src="sim/body.js?v=20261226"></script><script defer src="sim/result.js?v=20261226"></script><script defer src="sim/engine.js?v=20261226p"></script><script defer src="sim/effects.js?v=20261226n"></script><script defer src="sim/referee.js?v=20261227c"></script><script defer src="provider-detect.js?v=20261226"></script><script defer src="sim/policies.js?v=20261227c"></script><script defer src="model-picker.js?v=20261226"></script><script defer src="keep-alive.js?v=20261226i"></script><script defer src="sim/experiment.js?v=20261226"></script><script defer src="sim/review.js?v=20261226"></script><script defer src="cost-meter.js?v=20261227c"></script><script defer src="sim/explain.js?v=20261226"></script><script defer src="sim/ui.js?v=20261226"></script><script defer src="key-memory.js?v=20261226"></script><script defer src="monitor.js?v=20261227c"></script><script defer src="resource-monitor.js?v=20261227c"></script>
@@ -11,10 +11,10 @@
 <nav class="subnav" aria-label="本页"><a href="#setup">1. 设置</a><a href="#run">2. 运行</a><a href="#review">3. 复盘</a><a href="#more">4. 工具</a></nav>
 <section class="card" id="setup">
   <h2><span class="n">1</span>设置一局</h2>
-  <p class="lead hint">初次来可先看<a href="rules.html">规则说明</a>。选“AI”的求生者由模型决策，其余走本地规则。</p>
+  <p class="lead hint">只有选择 AI 的求生者会调用模型。其余求生者使用本地规则。</p>
   <details id="conn" open><summary>AI 模型连接（有“AI”求生者时选一个主页配置即可）</summary>
-    <div class="row"><label>模型 <input id="modelName" type="text" placeholder="模型名" list="modelList"><datalist id="modelList"></datalist></label><button id="listModels" type="button" title="向当前地址读取可用模型">获取可用模型</button><button id="testConn" type="button" class="primary">测试连接</button><span id="connMsg" class="hint"></span></div>
-    <div class="row"><label title="打开后 AI 求生者除了动作清单，还可以用一句话尝试清单以外的做法（做工具、搭棚子、用工具捕鱼……）。由同一个模型当裁判判定要花多久、消耗什么、成功率多少，再由程序按硬上限截住、按种子掷骰。每种新做法多花一次模型调用；这样跑的局记为 sim-rules-2.12.0+referee-v3，不能与其他版本混训。说明见 docs/裁判规则.md。"><input id="improvise" type="checkbox"> 允许清单外行动</label><label title="打开后不关模型的思考（同济 AGI 的 DeepSeek 等）：单次输出上限放大到 4000；思考把上限用光、没写出结论时，把这段思考交回给它，要求它据此直接给出动作。每步思考的结尾一段会带进后面几步（只留最近 3 步，旧的自动删掉），思考全文写进决策记录。比不思考慢、花费多几倍。"><input id="thinking" type="checkbox" checked> 先思考再行动</label></div>
+    <div class="row"><label>模型 <input id="modelName" type="text" placeholder="模型名" list="modelList"><datalist id="modelList"></datalist></label><button id="listModels" type="button" title="向当前地址读取可用模型">获取可用模型</button><button id="testConn" type="button" class="primary">测试连接</button><span id="connMsg" class="hint" role="status"></span></div>
+    <div class="row"><label title="打开后 AI 求生者除了动作清单，还可以用一句话尝试清单以外的做法（做工具、搭棚子、用工具捕鱼……）。由同一个模型当裁判判定要花多久、消耗什么、成功率多少，再由程序按硬上限截住、按种子掷骰。每种新做法多花一次模型调用；此类实验单独标记裁判版本，不能与其他版本混训。说明见 docs/裁判规则.md。"><input id="improvise" type="checkbox"> 允许清单外行动</label><label title="打开后不关模型的思考（同济 AGI 的 DeepSeek 等）：单次输出上限放大到 4000；思考把上限用光、没写出结论时，把这段思考交回给它，要求它据此直接给出动作。每步思考的结尾一段会带进后面几步（只留最近 3 步，旧的自动删掉），思考全文写进决策记录。比不思考慢、花费多几倍。"><input id="thinking" type="checkbox" checked> 先思考再行动</label></div>
     <details class="tuning"><summary>手动填写 Key / 改来源或地址（已用主页配置时不用开）</summary>
       <div class="row"><label>模型来源 <select id="provider"><option value="remote">在线 API（按量计费）</option><option value="tongji">同济大学 AGI</option><option value="ollama">本地 Ollama</option></select></label></div>
       <div class="row"><label>API Key <input id="apiKey" type="password" autocomplete="off"></label></div>
@@ -30,7 +30,7 @@
   <div class="row"><label title="每个 AI 求生者按名字带上自己上一局写下的反思经验"><input id="useLessons" type="checkbox" checked> AI 带上自己上一局的反思</label><span id="lessonsInfo" class="hint"></span><button id="viewLessons" type="button">查看已存经验</button><button id="exportLessons" type="button">导出反思 txt</button><button id="clearLessons" type="button">清空已存经验</button></div>
   <details><summary>高级选项</summary><div class="row"><label title="AI 两小时内做了 6 件以上的事、没有任何收获、离两小时前的位置不到 60 米，或同一个动作连续失败 3 次时，这一步改由规则策略走（复盘里标成“规则接管”，不进训练数据）。默认关，研究 AI 本身的行为时别开。"><input id="guardStuck" type="checkbox"> AI 原地打转时由规则接管一步</label></div></details>
   <pre id="lessonsView" class="lessons" hidden></pre>
-  <div class="row"><button id="newWorld" class="primary" type="button">新建这一局</button><span id="setupMsg" class="hint"></span></div>
+  <div class="row"><button id="newWorld" class="primary" type="button">新建实验</button><span id="setupMsg" class="hint" role="status"></span></div>
 </section>
 
 <section class="card" id="run">
@@ -38,7 +38,7 @@
   <div class="row controls"><button id="step" type="button">走 15 分钟</button><button id="hour" type="button">跑 1 小时</button><button id="day" type="button" class="primary">跑完 1 个模拟日</button><button id="auto" type="button">连续运行</button><button id="pause" type="button" disabled title="等当前这 15 分钟算完后停下，进度不丢">暂停</button><button id="resume" type="button" hidden>继续</button><label class="filebtn" title="载入导出的决策记录，从头按同一种子重放，不调用模型">用决策记录回放 <input id="replayFile" type="file" accept=".json,application/json"></label></div>
   <p class="hint">想看清每步怎么算：点“走 15 分钟”，再展开右边卡片里的 <b>“这一步怎么算的”</b>，出汗、喝水、消耗、体温、岩池水量都逐项写明来源。</p>
   <div id="weatherMonitor"></div>
-  <div class="row"><span id="clock" class="clock">尚未开始</span><span id="status" class="hint"></span></div>
+  <div class="row"><span id="clock" class="clock">尚未开始</span><span id="status" class="hint" role="status"></span></div>
   <div class="row"><span id="usage" class="hint">模型调用 0 次</span><span id="balance" class="hint" aria-live="polite">Key 余额：选择 DeepSeek 或 Kimi 官方平台后自动查询</span><button id="refreshBalance" type="button">刷新余额</button></div>
   <div id="costMeter" class="costMeter" aria-live="polite"></div>
   <details><summary>研究者喊话（干预实验时用）</summary><div class="row say"><label>研究者对 <select id="sayTo"><option value="">全体</option></select> 说</label><input id="sayText" type="text" maxlength="300" aria-label="研究者要说的话" placeholder="例如：注意，椰子水是最可靠的水源。（下一次感知时出现在【听到】里）"><button id="sayBtn" type="button">说出去</button></div></details>
@@ -56,7 +56,7 @@
 
 <section class="card" id="review">
   <h2><span class="n">3</span>复盘与反思</h2>
-  <p class="lead hint">每人的结局、喝到多少水、失败原因、身体曲线和逐步决策。“让 AI 写反思”请每个 AI 写 3–6 条经验，下一局勾“带上反思”就会带进去（每个 AI 调用 1 次模型）。</p>
+  <p class="lead hint">生成反思时，每名 AI 求生者调用一次模型。下一局勾选“带上反思”即可沿用经验。</p>
   <div class="row"><button id="reviewRefresh" type="button">刷新复盘</button><button id="reflectBtn" type="button">让 AI 写反思</button><button id="saveRun" type="button">记入多局对比</button><button id="reportHtml" type="button">导出复盘报告（可打印成 PDF）</button><span id="reviewMsg" class="hint"></span></div>
   <div id="reviewSummary"></div>
   <p class="hint">注意：生食和原水的致病风险、电解质、伤口感染等未模拟；身体用按文献改过的身体模型 v1，但湿度、风速、日晒等是设定，也不是临床模型，存活时间偏乐观，只适合比较不同策略（详见“4 更多工具 → 规则参数与来源”）。</p>

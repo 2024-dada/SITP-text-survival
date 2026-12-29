@@ -301,21 +301,22 @@
     function render() {
       const items = list();
       listEl.textContent = '';
+      if (el('apClearAll')) el('apClearAll').disabled = !items.length;
       if (!items.length) {
         const d = doc.createElement('p');
         d.className = 'hint';
-        d.textContent = '还没有保存的 API 配置。在上方填一个名字（如 api1）并保存后，进入任意实验板块都能直接一键选用。';
+        d.textContent = '暂无配置。填写上方表单后选择“保存配置”。';
         listEl.appendChild(d);
         return;
       }
       const head = doc.createElement('p');
       head.className = 'hint';
       head.style.cssText = 'margin:0 0 6px;font-weight:600';
-      head.textContent = `已保存 ${items.length} 个配置（同一试验中不同角色/求生者/监控员可分别选用不同配置）：`;
+      head.textContent = `已保存 ${items.length} 个配置`;
       listEl.appendChild(head);
       for (const p of items) {
         const row = doc.createElement('div');
-        row.style.cssText = 'display:flex;flex-direction:column;gap:5px;padding:10px 12px;border:1px solid var(--line);border-radius:4px;background:var(--sunk);margin:8px 0';
+        row.style.cssText = 'display:flex;flex-direction:column;gap:5px;padding:12px 0;border-top:1px solid var(--line)';
         const title = doc.createElement('b');
         title.style.cssText = 'font-size:.94rem;color:var(--ink);line-height:1.35;word-break:break-word';
         title.textContent = p.name;

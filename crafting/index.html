@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="dark light">
   <title>Olorua Crafting · 物品设计与测试</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='29' fill='%23172c22' stroke='%23b9de9f' stroke-width='3'/%3E%3Ctext x='32' y='44' text-anchor='middle' font-family='serif' font-size='36' fill='%23b9de9f'%3EO%3C/text%3E%3C/svg%3E">
-  <link rel="stylesheet" href="style.css?v=20261226b">
+  <link rel="stylesheet" href="style.css?v=20261228ui">
   <script defer src="../provider-detect.js?v=20261226"></script><script defer src="../provider-autofill.js?v=20261226"></script><script defer src="../keep-alive.js?v=20261226i"></script><script defer src="materials.js?v=20261226"></script>
   <script defer src="core.js?v=20261226"></script>
   <script defer src="crafting.js?v=20261226"></script>
@@ -28,7 +28,6 @@
 <a class="skip-main" href="#top">跳到主要内容</a>
 <dialog id="tour" aria-labelledby="welcome-title">
   <section id="welcome">
-    <small>OLORUA　 /　 CRAFTING</small>
     <h1 id="welcome-title">需要先看 4 步查漏教程吗？</h1>
     <p>快速了解“查重 → 创造 → 检查 → 导出”补缺流程，或直接进入工作台。</p>
     <div class="tour-actions"><button class="primary" id="begin-tour">查看 4 步范例</button><button id="skip-tour">直接开始查重</button></div>
@@ -52,9 +51,9 @@
 <main id="top" tabindex="-1"><div class="shell bench">
 <div class="craft-topbar-note"><span class="status-dot"></span><span id="header-status">等待开始</span><span class="sep">·</span><span id="header-metrics">本存档尚未调用模型</span></div>
 <section id="guide">
-<h1 id="hero-title">Olorua 物品查重与补缺工作台</h1>
-<p>先查重主站与候选库，再给确实没有的物品按主站格式补缺、检查并导出。</p>
-<div class="start-actions"><a href="#step-1">1 连接模型</a><button class="primary" type="button" data-ask>问审查员</button><button type="button" id="learn">4 步教程</button><a href="#dedup-step-1">开始查重</a></div>
+<h1 id="hero-title">物品研发</h1>
+<p>导入生存日记的行为包查找缺口，或直接搜索物品。</p>
+<div class="start-actions"><button class="primary" type="button" data-ask>问审查员</button><button type="button" id="learn">4 步教程</button></div>
 <dialog id="studio" aria-labelledby="studio-title">
   <header><strong id="studio-title">审查员 · 自由对话</strong><button type="button" id="forget">清空对话</button><button type="button" id="studio-close">返回工作台 ×</button></header>
   <div id="messages" role="log" aria-live="polite"></div>
@@ -64,7 +63,7 @@
     <div id="thought-previews" class="thought-previews" hidden aria-label="待发送的图片"></div>
     <textarea id="thought" rows="3" aria-label="自由对话" placeholder="告诉我你想创造什么，或直接粘贴/拖入截图提问…"></textarea>
     <div class="ideas"><button type="submit" class="primary" id="speak">发送</button><button type="button" id="stop-stream" hidden>停止生成</button><button type="button" id="attach-image">添加图片</button><input id="thought-images" type="file" accept="image/*" multiple hidden><button type="button" id="connect">配置审查员</button><span id="reply-status" role="status"></span></div>
-    <small>对话仅保留在本页。支持粘贴截图（Ctrl / ⌘ + V）、拖拽图片或点「添加图片」，单次最多 6 张（需所选模型支持看图）。发送时附带当前 4 步查重/补缺摘要。Ctrl / ⌘ + Enter 发送。</small>
+    <small>自由对话不占实验预算，模型服务商仍可能收费。发送时附带查重与补缺摘要。对话仅保留在本页。支持粘贴或拖入最多 6 张图片（需模型支持）。Ctrl / ⌘ + Enter 发送。</small>
   </form>
 </dialog>
 </section>
@@ -76,8 +75,8 @@
   <a href="#dedup-step-4"><b>导出</b><span>候选 JSON 与代码</span></a>
 </nav>
 <section class="panel step-section" id="step-1" aria-labelledby="step-1-title">
-  <div class="step-banner"><span class="step-badge">连接</span><div><h2 id="step-1-title">连接模型与 API</h2><p>一、选主页保存的 API 配置；二、拉取模型列表；三、测试连接。只做本地查重和格式检查可以留空。</p></div></div>
-  <div id="models" class="pair"><section class="panel model-card"><h3>审查员 AI · 查重 / 拟参数 / 审查</h3><div class="connections"><div><label for="judge-model">模型名称</label><input id="judge-model" type="text" list="judge-model-list" placeholder="手动填写或获取列表"><datalist id="judge-model-list"></datalist></div></div><div class="button-row"><button id="judge-models-btn" type="button">获取可用模型</button><button id="judge-test-btn" type="button">测试连接</button><button id="judge-onboard-btn" type="button">先认识环节</button></div><p class="hint" id="judge-connection-status" role="status" aria-live="polite">尚未测试连接。</p><p class="hint" id="judge-onboarding-status" role="status" aria-live="polite">审查员尚未完成认识环节；首次审查或讨论时会先读取 crafting 与环境说明。</p><details style="margin-top:6px"><summary>手动填写 Key / 改地址（已用主页配置时不用开）</summary><div class="connections"><div><label for="judge-api-key">API Key</label><input id="judge-api-key" type="password" autocomplete="off" spellcheck="false" placeholder="仅当前页面使用"></div><div><label for="judge-base-url">接口地址</label><input id="judge-base-url" type="url" placeholder="填写服务商接口地址" autocomplete="url"></div></div></details></section><details class="panel model-card" style="padding:10px 14px"><summary>求生者 AI · 备用（仅旧试玩/扩展用，一般不用开）</summary><div class="connections"><div><label for="survivor-model">模型名称</label><input id="survivor-model" type="text" list="survivor-model-list" placeholder="手动填写或获取列表"><datalist id="survivor-model-list"></datalist></div><div><label for="survivor-api-key">API Key</label><input id="survivor-api-key" type="password" autocomplete="off" spellcheck="false" placeholder="仅当前页面使用"></div><div><label for="survivor-base-url">接口地址</label><input id="survivor-base-url" type="url" placeholder="填写服务商接口地址" autocomplete="url"></div></div><div class="button-row"><button id="survivor-test-btn" type="button">测试连接</button><button id="survivor-models-btn" type="button">获取列表</button></div><p class="hint" id="survivor-connection-status" role="status" aria-live="polite">尚未测试连接。</p></details></div>
+  <div class="step-banner"><span class="step-badge">连接</span><div><h2 id="step-1-title">连接模型与 API</h2><p>本地查重和格式检查无需连接模型。</p></div></div>
+  <div id="models" class="pair"><section class="panel model-card"><h3>审查员 AI · 查重 / 拟参数 / 审查</h3><div class="connections"><div><label for="judge-model">模型名称</label><input id="judge-model" type="text" list="judge-model-list" placeholder="手动填写或获取列表"><datalist id="judge-model-list"></datalist></div></div><div class="button-row"><button id="judge-models-btn" type="button">获取可用模型</button><button id="judge-test-btn" type="button">测试连接</button><button id="judge-onboard-btn" type="button">预读项目说明</button></div><p class="hint" id="judge-connection-status" role="status" aria-live="polite">尚未测试连接。</p><p class="hint" id="judge-onboarding-status" role="status" aria-live="polite">审查员尚未完成认识环节；首次审查或讨论时会先读取 crafting 与环境说明。</p><details style="margin-top:6px"><summary>手动填写 Key / 改地址（已用主页配置时不用开）</summary><div class="connections"><div><label for="judge-api-key">API Key</label><input id="judge-api-key" type="password" autocomplete="off" spellcheck="false" placeholder="仅当前页面使用"></div><div><label for="judge-base-url">接口地址</label><input id="judge-base-url" type="url" placeholder="填写服务商接口地址" autocomplete="url"></div></div></details></section><details class="panel model-card" style="padding:10px 14px"><summary>求生者模型（可选）</summary><div class="connections"><div><label for="survivor-model">模型名称</label><input id="survivor-model" type="text" list="survivor-model-list" placeholder="手动填写或获取列表"><datalist id="survivor-model-list"></datalist></div><div><label for="survivor-api-key">API Key</label><input id="survivor-api-key" type="password" autocomplete="off" spellcheck="false" placeholder="仅当前页面使用"></div><div><label for="survivor-base-url">接口地址</label><input id="survivor-base-url" type="url" placeholder="填写服务商接口地址" autocomplete="url"></div></div><div class="button-row"><button id="survivor-test-btn" type="button">测试连接</button><button id="survivor-models-btn" type="button">获取列表</button></div><p class="hint" id="survivor-connection-status" role="status" aria-live="polite">尚未测试连接。</p></details></div>
   <details style="margin-top:8px"><summary>本页单独记住 Key（已用主页配置库时不用开）</summary><div class="remember-keys-bar">
     <label class="check"><input id="remember-keys" type="checkbox"> 记住本机 API Key 与接口地址（仅存本机浏览器，不写入存档或导出报告；公用电脑请勿勾选）</label>
     <button id="clear-remembered-keys" type="button">清除已记住 Key</button>
@@ -88,10 +87,10 @@
 <section class="panel dedup-flow" id="pack-flow" aria-labelledby="pack-title">
   <div class="step-banner dedup-banner"><span class="step-badge">第一部分</span><div>
     <h2 id="pack-title">导入行为包补缺</h2>
-    <p>上传或拖入一个或多个「生存日记」导出的行为包 JSON，系统先筛掉没材料、下雨或运气不好等正常失败，再列出真实缺口。点选一项即可在下方填写参数并导出。</p>
-  </div><span class="crafting-version">导入 · 解析 · 补录 · 导出</span></div>
+    <p>解析会筛除缺材料、天气等常见失败。请逐项核对剩余线索。</p>
+  </div><span class="crafting-version"></span></div>
   <div class="button-row" style="margin:8px 0">
-    <label class="filebtn">选择行为包 JSON（可多选，也可直接把文件拖到本区域） <input id="pack-file" type="file" accept=".json,application/json" multiple></label>
+    <label class="filebtn">选择或拖入行为包 JSON（可多选） <input id="pack-file" type="file" accept=".json,application/json" multiple></label>
     <button type="button" class="primary" id="pack-parse-btn">解析行为包</button>
     <button type="button" id="pack-ai-btn">请审查员深度分析（会调用模型）</button>
     <button type="button" id="pack-clear-btn">清空清单</button>
@@ -229,7 +228,7 @@
 
 <section class="panel crafting-panel" id="crafting" aria-labelledby="crafting-title">
   <header class="crafting-header compact-header">
-    <div><h2 id="crafting-title">STEP 3 → STEP 5 · 设计物品、AI 实战与导出</h2><p>配方草案与实际制造分开记录。</p></div>
+    <div><h2 id="crafting-title">设计物品、AI 实战与导出</h2><p>配方草案与实际制造分开记录。</p></div>
     <button type="button" class="primary" id="open-chat-from-bench">和审查员自由聊</button>
   </header>
   <p class="craft-status-bar" id="craft-status" role="status" aria-live="polite">按 STEP 3 确认配方 → STEP 4 跑 AI 实战看轨迹日志 → STEP 5 定稿导出。</p>

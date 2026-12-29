@@ -128,7 +128,7 @@ pre.lessons{margin:4px 0}
 .costMeter:empty{display:none}
 .costMeter>span{white-space:normal;overflow-wrap:anywhere;flex:0 1 auto}.costMeter>button{margin-left:auto}.costMeter>small{flex-basis:100%;color:var(--mute)}
 
-.ollamaHelp{border-left:3px solid var(--green);background:var(--green-soft);border-radius:0 8px 8px 0;padding:4px 12px;margin:8px 0}
+.ollamaHelp{background:var(--green-soft);border-radius:0 8px 8px 0;padding:4px 12px;margin:8px 0}
 
 @media(max-width:900px){.split{grid-template-columns:1fr}}
 @media(max-width:760px){.reviewCols{grid-template-columns:1fr}main{padding:16px 16px 48px}.card{padding:16px}header{padding:10px 16px}nav{margin-left:0}}
@@ -330,7 +330,7 @@ button:not(:disabled),summary,header a,.subnav a{touch-action:manipulation}
 button:not(:disabled):active{transform:translateY(1px)}
 .launch{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:16px 0}
 .launch a{display:grid;gap:5px;padding:18px;text-decoration:none;border:1px solid var(--line);border-radius:12px;background:linear-gradient(125deg,var(--acc-soft),var(--sunk));transition:border-color .16s,transform .16s}
-.launch a:hover{border-color:var(--acc);transform:translateY(-2px)}
+.launch a:hover{border-color:var(--acc)}
 .launch b{font-size:1.08rem}
 .launch span{color:var(--ink);font-size:.9rem}
 #start .subnav{margin:14px 0 0}
@@ -398,7 +398,7 @@ details[open]>summary::before{content:"▾"}
 .skip-main:focus{transform:none}
 main :is(input,textarea,select,button,summary,a):focus-visible{scroll-margin-block:8rem 3rem}
 
-#characterReview{padding:clamp(12px,2vw,22px);border:1px solid var(--line);border-inline-start:4px solid var(--acc);border-radius:12px;background:var(--sunk);margin-block:16px;line-height:1.75}
+#characterReview{padding:clamp(12px,2vw,22px);border:1px solid var(--line);border-radius:12px;background:var(--sunk);margin-block:16px;line-height:1.75}
 #characterReview h3{margin:0 0 8px;scroll-margin-top:9rem}
 #characterResult,#characterParameters{max-width:46em}
 #characterResult p,#characterResult ul{margin:8px 0}
@@ -408,3 +408,23 @@ main :is(input,textarea,select,button,summary,a):focus-visible{scroll-margin-blo
 #characterDetails summary{cursor:pointer;color:var(--acc)}
 #characterReview button{margin:4px 8px 4px 0;min-height:44px}
 @media(max-width:480px){#characterReview button{width:100%;margin-inline:0}}
+
+body main :is(h1,h2,h3){text-wrap:pretty;letter-spacing:normal}
+main .subnav a{background:transparent;border-color:transparent;border-radius:4px;text-underline-offset:4px}
+main .subnav a:is(:hover,:focus-visible){text-decoration:underline}
+main :is(table,.clock,.mono){font-variant-numeric:tabular-nums}
+main :is(.hint,summary,label){overflow-wrap:anywhere}
+main :is(#stStatus,#brStatus,#connMsg,#setupMsg,#apMsg):not(:empty){display:block;line-height:1.65;font-weight:600}
+main button:is(#stClear,#apClearAll,#compareClear):enabled:hover{color:var(--red);border-color:currentColor}
+@media(max-width:1100px){
+ :root:not(.cy-peek) body>.cyPeek{position:static;display:block;margin:12px auto 32px;box-shadow:none}
+}
+@media(max-width:760px){
+ main .subnav{scrollbar-width:thin;scroll-padding-inline:10px}
+ main .subnav::-webkit-scrollbar{display:block;height:4px}
+ main .subnav a{padding:8px 10px;white-space:nowrap}
+ main :is(.row,.btnRow) button{min-height:42px}
+ main :is(input[type=text],input[type=password],input[type=url],textarea,select){font-size:16px}
+ #stStart,#batchRun,#newWorld{flex:1 0 100%}
+ #apSave{flex:1 0 100%}
+}

@@ -327,9 +327,12 @@ try {
     await waitFor(()=>evaluate("document.getElementById('judge-connection-status').textContent.includes('连接成功')"),'建局前测试');
     await click('floating-judge-btn');
     assert.equal(await evaluate("document.getElementById('studio').open"),true);
+    const pendingBudget = () => evaluate("Number(localStorage.getItem('olorua.lab.pending-calls.v1'))");
+    const beforeChat = await pendingBudget();
     await set('thought','我想创造一张会漂浮的垫子');
     await click('speak');
     await waitFor(()=>evaluate("!document.getElementById('speak').disabled"),'自由回复');
+    assert.equal(await pendingBudget(),beforeChat,'自由对话不占用实验预算');
     assert.match((await requests()).at(-1).body.messages[0].content,/自由对话/);
     assert.equal(await evaluate("document.querySelectorAll('#messages article').length"),3);
     await click('studio-close');
@@ -377,7 +380,7 @@ try {
     const s = await waitFor(async()=>{const x=await saved();return x?.world.steps===1 && x;},'按方案开始');
     assert.equal(s.world.config.materialQuantities.wood,250);
     assert.equal(s.settings.direction,draft.direction);
-    assert.equal(s.usage.calls,11,'含建局前的一次自由对话');
+    assert.equal(s.usage.calls,10,'只计算预备和实验调用，自由对话单独统计');
     assert.equal(s.world.locations.camp.resources.wood,250);
     assert.equal(s.world.products.trial_pack.gatherMinutesSaved,3);
     assert.equal(s.crafting[0].status,'草稿');

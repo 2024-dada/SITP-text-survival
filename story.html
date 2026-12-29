@@ -1,9 +1,9 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%227%22%20fill%3D%22%2312685b%22/%3E%3Cpath%20fill%3D%22white%22%20fill-rule%3D%22evenodd%22%20d%3D%22M16%202%2030%2016%2016%2030%202%2016ZM16%206%206%2016%2016%2026%2026%2016Z%20M16%2010%2022%2016%2016%2022%2010%2016Z%22/%3E%3C/svg%3E"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SITP · 荒岛生存日记</title>
-<link rel="stylesheet" href="sim/multi.css?v=20261226ux">
+<link rel="stylesheet" href="sim/multi.css?v=20261228ui">
 <script src="theme.js?v=20261226"></script>
 <!-- 生存日记页复用主站 sim/ 共用模块，本页只加一层显示 story.js。 -->
 <script defer src="data.js?v=20261226"></script><script defer src="model.js?v=20261226"></script><script defer src="sim/vendor/tide-predictor.js?v=20261226"></script><script defer src="sim/weather-skills.js?v=20261226"></script><script defer src="sim/weather-lookup.js?v=20261226"></script><script defer src="sim/weather-data.js?v=20261226"></script><script defer src="sim/weather-boundary.js?v=20261226"></script><script defer src="sim/weather-monitor.js?v=20261226"></script><script defer src="sim/weather-local.js?v=20261226"></script><script defer src="observation.js?v=20261226"></script>
-<script defer src="sim/rules.js?v=20261228"></script><script defer src="sim/body_v1_core.js?v=20261228"></script><script defer src="sim/character.js?v=20261226"></script><script defer src="sim/body.js?v=20261226"></script><script defer src="sim/params.js?v=20261226"></script><script defer src="sim/result.js?v=20261226"></script><script defer src="sim/engine.js?v=20261226p"></script><script defer src="sim/effects.js?v=20261226n"></script><script defer src="sim/referee.js?v=20261227c"></script><script defer src="provider-detect.js?v=20261226"></script><script defer src="sim/policies.js?v=20261227c"></script><script defer src="model-picker.js?v=20261226"></script><script defer src="keep-alive.js?v=20261226i"></script><script defer src="sim/review.js?v=20261226"></script><script defer src="cost-meter.js?v=20261227c"></script><script defer src="sim/train-ui.js?v=20261226"></script><script defer src="sim/lives.js?v=20261226"></script><script defer src="key-memory.js?v=20261226"></script><script defer src="monitor.js?v=20261227c"></script><script defer src="resource-monitor.js?v=20261227c"></script><script defer src="story-rules.js?v=20261227c"></script><script defer src="story-rules-ai.js?v=20261227c"></script><script defer src="story-pdf.js?v=20261226"></script><script defer src="story.js?v=20261227c"></script><script defer src="behavior-pack.js?v=20261226l"></script><script defer src="preflight.js?v=20261228"></script>
+<script defer src="sim/rules.js?v=20261228"></script><script defer src="sim/body_v1_core.js?v=20261228"></script><script defer src="sim/character.js?v=20261226"></script><script defer src="sim/body.js?v=20261226"></script><script defer src="sim/params.js?v=20261226"></script><script defer src="sim/result.js?v=20261226"></script><script defer src="sim/engine.js?v=20261226p"></script><script defer src="sim/effects.js?v=20261226n"></script><script defer src="sim/referee.js?v=20261227c"></script><script defer src="provider-detect.js?v=20261226"></script><script defer src="sim/policies.js?v=20261227c"></script><script defer src="model-picker.js?v=20261226"></script><script defer src="keep-alive.js?v=20261226i"></script><script defer src="sim/review.js?v=20261226"></script><script defer src="cost-meter.js?v=20261227c"></script><script defer src="sim/train-ui.js?v=20261226"></script><script defer src="sim/lives.js?v=20261226"></script><script defer src="key-memory.js?v=20261226"></script><script defer src="monitor.js?v=20261227c"></script><script defer src="resource-monitor.js?v=20261227c"></script><script defer src="story-rules.js?v=20261227c"></script><script defer src="story-rules-ai.js?v=20261228ui"></script><script defer src="story-pdf.js?v=20261226"></script><script defer src="story.js?v=20261227c"></script><script defer src="behavior-pack.js?v=20261226l"></script><script defer src="preflight.js?v=20261228"></script>
 <style>
 main{max-width:1100px}
 #trainConn .row label{flex-wrap:wrap}
@@ -68,13 +68,13 @@ ol.rules .del{padding:3px 9px}
 <nav class="subnav" aria-label="本页"><a href="#trainConn">1. 连接</a><a href="#experiment">2. 设置</a><a href="#dialogues">3. 对话</a><a href="#journal">4. 日志</a><a href="#behaviorPackCard">5. 导出</a></nav>
 <section class="card" id="trainConn">
   <h2><span class="n">1</span>模型连接</h2>
-  <p class="hint">求生者、岛屿及两侧核对面板各自选择主页保存的配置；动作翻译复用求生者连接。</p>
+  <p class="hint">各模型可单独选择连接。动作翻译使用求生者的连接。</p>
   <div class="row" style="margin:4px 0 8px"><button type="button" onclick="window.ResourceMonitor&&(window.ResourceMonitor.openSettings?window.ResourceMonitor.openSettings():window.ResourceMonitor.open(true))">资源核对设置</button><button type="button" onclick="window.Monitor&&(window.Monitor.openSettings?window.Monitor.openSettings():window.Monitor.open(true))">裁判检查设置</button></div>
   <div class="agents">
     <div class="agent">
       <h3>求生者</h3>
       <div class="row"><label>模型 <input id="modelName" type="text" placeholder="选择或输入模型名" list="modelList"><datalist id="modelList"></datalist></label><button id="listModels" type="button">获取模型列表</button></div>
-      <div class="row"><button id="testConn" type="button" class="primary">测试连接</button> <span id="connMsg" class="hint"></span></div>
+      <div class="row"><button id="testConn" type="button" class="primary">测试连接</button> <span id="connMsg" class="hint" role="status"></span></div>
       <div class="row"><label><input id="thinking" type="checkbox" checked> 先思考再行动</label></div>
       <details class="tuning"><summary>手动填写接口与密钥</summary>
         <div class="row"><label>来源 <select id="provider"><option value="remote">在线 API</option><option value="tongji">同济大学 AGI</option><option value="ollama">本地 Ollama</option></select></label></div>
@@ -91,7 +91,7 @@ ol.rules .del{padding:3px 9px}
       <div class="sub">
         <div class="row"><label>模型 <input id="iModel" type="text" placeholder="选择或输入模型名"></label><button id="iTest" type="button">测试连接</button></div>
         <div class="row"><label><input id="iThink" type="checkbox"> 先思考</label></div>
-        <p id="iMsg" class="hint"></p>
+        <p id="iMsg" class="hint" role="status"></p>
         <details class="tuning"><summary>手动填写接口与密钥</summary>
           <div class="row"><label>来源 <select id="iProvider"><option value="remote">在线 API</option><option value="tongji">同济大学 AGI</option><option value="ollama">本地 Ollama</option></select></label></div>
           <div class="row"><label>Key <input id="iKey" type="password" autocomplete="off"></label></div>
@@ -108,7 +108,7 @@ ol.rules .del{padding:3px 9px}
 
 <section class="card" id="experiment">
   <h2><span class="n">2</span>实验设置</h2>
-  <div class="row"><label title="默认勾选。开启后求生者不受固定动作菜单限制，用自然中文直接行动，并鼓励组合现有材料试做新工具/容器/设施，或在遇到瓶颈时提出岛上合理缺失的自然基础物资；由裁判翻译和结算（sim-rules-2.12.0+referee-v3+free-v1+create-v1）。取消勾选则退回固定动作清单对照模式。开始后锁定不可改。"><input id="creativeMode" type="checkbox" checked> 创造模式</label><label title="勾选后每条命结束并写好反思，会自动把反思加入记忆、自动下载一份本局行为包 JSON，然后继续开下一条命，直到主动暂停或清空。"><input id="stAutoLoop" type="checkbox"> 全自动连跑</label></div>
+  <div class="row"><label title="默认勾选。开启后求生者不受固定动作菜单限制，用自然中文直接行动，并鼓励组合现有材料试做新工具/容器/设施，或在遇到瓶颈时提出岛上合理缺失的自然基础物资；由裁判翻译和结算。取消勾选则退回固定动作清单对照模式。开始后锁定不可改。"><input id="creativeMode" type="checkbox" checked> 创造模式</label><label title="勾选后每条命结束并写好反思，会自动把反思加入记忆、自动下载一份本局行为包 JSON，然后继续开下一条命，直到主动暂停或清空。"><input id="stAutoLoop" type="checkbox"> 全自动连跑</label></div>
   <p>独立荒岛情景：无救援、无外部补给。观察期仅研究者可见（最长 365 天）。</p>
   <div class="row"><label>独立实验次数 <input id="stLives" type="number" value="1" min="1" max="50"></label><label>每次观察 <input id="stDays" type="number" value="10" min="1" max="365"> 天</label></div>
   <label class="persona">角色设定<textarea id="stPersona" rows="3" placeholder="可写性格、特长、知识、行动倾向、身体能力和经历，例如：谨慎，熟悉绳结，体能偏弱。留空使用默认普通人，也需审核并确认。"></textarea></label>
@@ -116,12 +116,12 @@ ol.rules .del{padding:3px 9px}
     <div id="readBar" class="readbar" hidden><div></div></div>
     <p class="hint">序号小者优先；拖动左侧 ⠿ 或按 Alt+↑/↓ 调整顺序。</p>
     <ol id="rulesList" class="rules"></ol>
-    <div class="row"><button type="button" id="ruleNew">新建规则</button><button type="button" id="ruleImportBtn">导入</button><button type="button" id="ruleExport">导出</button><button type="button" id="ruleAiOpt" class="primary">AI 优化表达</button><button type="button" id="ruleAiOptUndo" hidden>撤销优化</button><button type="button" id="ruleAiChat">与优化 AI 对峙</button><input type="file" id="ruleImport" accept=".txt,.rules" multiple hidden><span id="rulesMsg" class="hint" aria-live="polite"></span></div>
+    <div class="row"><button type="button" id="ruleNew">新建规则</button><button type="button" id="ruleImportBtn">导入</button><button type="button" id="ruleExport">导出</button><button type="button" id="ruleAiOpt" class="primary">AI 优化表达</button><button type="button" id="ruleAiOptUndo" hidden>撤销优化</button><button type="button" id="ruleAiChat">讨论规则修改</button><input type="file" id="ruleImport" accept=".txt,.rules" multiple hidden><span id="rulesMsg" class="hint" aria-live="polite"></span></div>
   </details>
-  <p class="hint">开局前先读取此设定与规则栏，并在开始弹窗强制核对规则栏（不管有没有规则）。</p>
+  <p class="hint">开局前需核对规则并确认角色审核结果。</p>
   <details><summary>种子与反思设置</summary><div class="row"><label>种子 <input id="stSeed" type="number" placeholder="留空随机" step="1"></label><label><input id="stVary" type="checkbox" checked> 每条命换种子</label></div>种子决定五年气象底板的起始日。固定环境对照请填入种子并取消勾选。<div class="row"><label><input id="stReview" type="checkbox" checked> 反思完成后暂停审阅</label></div>不勾选则自动加入下一轮记忆。</details>
   <section id="characterReview" hidden aria-labelledby="characterTitle"><h3 id="characterTitle" tabindex="-1">角色设定审核</h3><div id="characterResult" style="white-space:pre-wrap;overflow-wrap:anywhere"></div><details id="characterDetails" hidden><summary>查看采用的参数与角色描述</summary><p>以下是模拟设定，不是现实人物的健康评估。</p><div id="characterParameters" style="white-space:pre-wrap;overflow-wrap:anywhere"></div></details><button type="button" id="characterAccept" class="primary" hidden>确认采用并继续</button><button type="button" id="characterEdit">修改设定</button></section>
-  <div class="row"><button id="stStart" class="primary" type="button">开始实验</button><button id="stPause" type="button" disabled>暂停</button><button id="stResume" type="button" disabled>继续</button><button id="stExport" type="button" disabled>导出 TXT</button><button id="stExportPdf" type="button" disabled>导出 PDF</button><button id="stClear" type="button" disabled>清空</button></div>
+  <div class="row"><button id="stStart" class="primary" type="button">开始实验</button><button id="stPause" type="button" disabled>暂停</button><button id="stResume" type="button" disabled>继续</button><button id="stExport" type="button" disabled>导出 TXT</button><button id="stExportPdf" type="button" disabled>导出 PDF</button><button id="stClear" type="button" disabled>清空实验记录</button></div>
   <p id="stStatus" class="hint" aria-live="polite"></p>
 </section>
 

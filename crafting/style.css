@@ -898,3 +898,24 @@ body:has(#tour[open]) {overflow:hidden}
 .skip-main{position:fixed;inset:8px auto auto 8px;z-index:99999;padding:10px 16px;background:Canvas;color:CanvasText;border:2px solid currentColor;border-radius:8px;transform:translateY(-160%)}
 .skip-main:focus{transform:none}
 main :is(input,textarea,select,button,summary,a):focus-visible{scroll-margin-block:8rem 3rem}
+
+.bench #guide{padding:8px 0 14px}
+#guide h1{font-size:clamp(21px,2vw,27px);letter-spacing:normal}
+.bench .start-actions{margin-top:10px;gap:8px}
+.bench .step-banner{background:transparent;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:10px 0}
+.bench .step-banner .step-badge{border:0;background:transparent;color:var(--muted);padding:0;letter-spacing:normal}
+.bench .step-banner p{font-size:14px;overflow-wrap:anywhere}
+.bench .step-ribbon{gap:0;border-block:1px solid var(--line);margin:0 0 14px}
+.bench .step-ribbon a{background:transparent;border:0;border-radius:0}
+.bench .step-ribbon a:is(:hover,:focus-visible){background:var(--accent-soft);text-decoration:underline}
+.bench .step-ribbon b{letter-spacing:normal;font-size:13px}
+.bench .step-ribbon span{font-size:14px}
+.bench [role=status]{overflow-wrap:anywhere}
+@media(max-width:700px){
+ .bench .step-ribbon{display:flex;flex-wrap:wrap;gap:4px;padding:8px 0}
+ .bench .step-ribbon a{padding:8px;min-height:40px;justify-content:center}
+ .bench .step-ribbon b{display:none}
+ .bench .step-banner .step-badge{display:none}
+ .bench :is(input:not([type=checkbox],[type=radio]),textarea,select){font-size:16px}
+ .bench .button-row button{min-height:42px}
+}

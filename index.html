@@ -1,9 +1,9 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%227%22%20fill%3D%22%2312685b%22/%3E%3Cpath%20fill%3D%22white%22%20fill-rule%3D%22evenodd%22%20d%3D%22M16%202%2030%2016%2016%2030%202%2016ZM16%206%206%2016%2016%2026%2026%2016Z%20M16%2010%2022%2016%2016%2022%2010%2016Z%22/%3E%3C/svg%3E"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Olorua 荒岛 · 生存 AI 实验主页</title>
-<link rel="stylesheet" href="sim/multi.css?v=20261226ux">
+<link rel="stylesheet" href="sim/multi.css?v=20261228ui">
 <script src="theme.js?v=20261226"></script>
 <script defer src="data.js?v=20261226"></script>
 <script defer src="provider-detect.js?v=20261226"></script>
-<script defer src="api-profiles.js?v=20261226i"></script>
+<script defer src="api-profiles.js?v=20261228ui"></script>
 <script defer src="provider-autofill.js?v=20261226"></script>
 <style>
 main{max-width:1040px;padding-top:34px}
@@ -15,17 +15,14 @@ main{max-width:1040px;padding-top:34px}
 .islandPlate svg{width:76px;height:102px;flex:none;color:var(--ink)}
 .islandPlate .cap{font-size:.76rem;color:var(--mute);line-height:1.6;font-variant-numeric:tabular-nums}
 .islandPlate .cap b{display:block;color:var(--ink);font-family:var(--font-display);font-size:.86rem;font-weight:700;margin-bottom:2px}
-.useHint{margin:0 0 24px;padding:10px 14px;border-left:2px solid var(--acc);background:var(--sunk);color:var(--ink);font-size:.9rem;line-height:1.62}
-.homeGrid{display:grid;grid-template-columns:340px minmax(0,1fr);gap:28px 42px;align-items:start}
+.homeGrid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:28px 42px;align-items:start}
 .secHead{margin:0 0 12px;font-family:var(--font-display);font-size:1.1rem;font-weight:700;letter-spacing:.01em;padding-bottom:8px;border-bottom:1px solid var(--line);display:block}
-.secHead .idx{color:var(--acc);font-weight:700;margin-right:2px}
 .hubList{margin:0}
 .hubRow{display:grid;grid-template-columns:136px 1fr;gap:4px 18px;align-items:baseline;padding:16px 0;border-bottom:1px solid var(--line);text-decoration:none;color:var(--ink)}
 .hubRow:hover .name,.hubRow:focus-visible .name{color:var(--acc);text-decoration:underline;text-underline-offset:3px}
 .hubRow .name{font-family:var(--font-display);font-size:1.06rem;font-weight:700;color:var(--ink)}
-.hubRow .sub{display:block;font-size:.78rem;color:var(--mute);margin-top:3px;font-family:var(--font-body);font-weight:400}
 .hubRow p{margin:0;font-size:.91rem;line-height:1.66;color:var(--ink)}
-.connPane{border-right:1px solid var(--line);padding-right:28px}
+.connPane{border-left:1px solid var(--line);padding-left:28px}
 .connPane .hint{font-size:.86rem;line-height:1.65;margin:0 0 12px}
 .apForm{display:grid;grid-template-columns:1fr;gap:10px;margin:0 0 12px}
 .apForm label{display:flex;flex-direction:column;align-items:stretch;text-align:left;gap:4px;font-size:.84rem;color:var(--mute)}
@@ -35,9 +32,20 @@ main{max-width:1040px;padding-top:34px}
 @media(max-width:860px){
   .masthead{grid-template-columns:1fr}
   .homeGrid{grid-template-columns:1fr;gap:28px}
-  .connPane{border-right:0;border-bottom:1px solid var(--line);padding-right:0;padding-bottom:22px}
+  .connPane{border-left:0;padding-left:0;padding-bottom:22px}
 }
 @media(max-width:540px){.hubRow{grid-template-columns:1fr;gap:3px}}
+#apiProfilesCard{scroll-margin-top:8rem}
+.hubRow{position:relative;padding:18px 26px 18px 0;grid-template-columns:7em minmax(0,1fr)}
+.hubRow::after{content:"→";position:absolute;right:2px;top:18px;color:var(--mute)}
+.hubRow:is(:hover,:focus-visible){background:var(--sunk)}
+.hubRow:active{background:var(--acc-soft)}
+.hubRow p{color:var(--mute)}
+@media(max-width:540px){
+ main{padding-top:16px}.masthead{padding-bottom:14px;margin-bottom:16px;gap:8px}
+ .masthead h1{font-size:1.45rem}.islandInfo{grid-row:2}.islandPlate{padding:0;gap:10px}.islandPlate svg{width:32px;height:43px}.islandPlate .cap b{display:none}.islandPlate br{display:none}.islandPlate .cap{display:flex;flex-wrap:wrap;column-gap:10px}
+ .hubRow{grid-template-columns:1fr;padding-block:12px}.hubRow::after{top:12px}
+}
 </style>
 </head><body>
 <a class="skip-main" href="#main-content">跳到主要内容</a>
@@ -47,66 +55,67 @@ main{max-width:1040px;padding-top:34px}
   <div>
     <h1>Olorua 荒岛生存模拟</h1>
     <p>以斐济 Olorua 岛为原型。语言模型只读文字做决定，本地规则结算水、食物、天气与身体状态。</p>
-    <div class="meta">规则：<code>sim-rules-2.12.0</code>　裁判：<code>referee-v3</code>　更新：2026-12-26</div>
+    <div class="meta"><a href="#apiProfilesCard">管理模型连接</a>　<a href="rules.html">查看模拟规则</a></div>
   </div>
-  <figure class="islandPlate" style="margin:0" aria-label="Olorua 岛实测岸线轮廓">
+  <div class="islandInfo"><figure class="islandPlate" style="margin:0" aria-label="Olorua 岛实测岸线轮廓">
     <svg viewBox="-335 -445 670 890" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Olorua 岛轮廓图">
       <polygon points="-82.4,260.1 -50.4,292.3 -44.8,326.9 -31.0,384.3 -23.8,399.2 -14.1,409.8 11.5,412.4 47.9,391.5 65.4,376.4 83.1,356.8 117.2,296.2 173.5,199.8 207.5,170.1 268.3,117.0 302.9,50.5 271.6,-13.6 134.1,-182.3 87.2,-257.6 8.5,-371.4 -144.8,-412.4 -234.8,-374.8 -252.8,-351.0 -244.6,-333.2 -262.6,-250.6 -285.1,-210.3 -288.8,-183.7 -295.8,-133.8 -302.9,-81.7 -297.4,-46.6 -277.3,62.2 -284.5,82.5 -282.0,106.7 -266.4,123.0 -261.8,158.1 -231.3,189.6 -194.7,206.5 -82.4,260.1" fill="var(--acc-soft)" stroke="var(--acc)" stroke-width="14" stroke-linejoin="round"/>
       <text x="220" y="-360" fill="var(--mute)" font-size="68" font-family="ui-monospace,Consolas,monospace">N</text>
       <line x1="238" y1="-335" x2="238" y2="-230" stroke="var(--mute)" stroke-width="10"/>
     </svg>
-    <figcaption class="cap"><b>Olorua Island</b>18.61°S, 178.75°W<br>约 0.30 km²<br>836 格 · 219 资源点</figcaption>
-  </figure>
+    <figcaption class="cap"><b>Olorua Island</b><span>18.61°S, 178.75°W</span><br><span>约 0.30 km²</span><br><span>836 格 · 219 资源点</span></figcaption>
+  </figure></div>
 </div>
 
-<p class="useHint">使用顺序：一、先在左侧保存 API 配置；二、再从右侧选一个板块进入。初次使用可先看<a href="rules.html">规则说明</a>。</p>
+
 
 <div class="homeGrid">
-  <aside class="connPane" id="apiProfilesCard">
-    <h2 class="secHead"><span class="idx">一、</span>配置模型连接</h2>
-    <p class="hint">给常用 API 起个名字保存，不必在这里选模型。Key 随配置保存在本机浏览器里，不随导出或存档上传。</p>
+  <section id="start">
+    <h2 class="secHead">选择实验</h2>
+    <div class="hubList">
+      <a class="hubRow featured" href="story.html">
+        <div><span class="name">生存日记</span></div>
+        <p>跟踪一名求生者的行动和反思，导出 TXT 或 PDF 日记。</p>
+      </a>
+      <a class="hubRow" href="multi.html">
+        <div><span class="name">单局与多人</span></div>
+        <p>每次推进 15 分钟、1 小时或 1 天，看地图、身体数值和结算明细。支持多人同岛与决策回放。</p>
+      </a>
+      <a class="hubRow" href="batch.html">
+        <div><span class="name">批量实验</span></div>
+        <p>同时跑一批种子：1–70 训练，71–85 验证，1001–1100 测试。可导入经验，导出 CSV 和 JSONL。</p>
+      </a>
+      <a class="hubRow" href="crafting/">
+        <div><span class="name">物品研发</span></div>
+        <p>查找已有物品，补录缺失的方案，检查后导出供审核。</p>
+      </a>
+      <a class="hubRow" href="story.html?mode=bare">
+        <div><span class="name">全裸实战</span></div>
+        <p>关闭策略与创造提示，观察求生者如何根据现场感受自主决策。</p>
+      </a>
+    </div>
+
+  </section>
+  <aside class="connPane" id="apiProfilesCard" tabindex="-1">
+    <h2 class="secHead">配置模型连接</h2>
+    <p class="hint">配置可在各实验页复用。勾选保存后，密钥只保存在当前浏览器。</p>
     <div class="apForm">
-      <label>1. 配置名称<input id="apName" type="text" placeholder="例如：api1"></label>
-      <label>2. 来源<select id="apProv"><option value="tongji">同济大学 AGI</option><option value="remote">在线 API</option><option value="ollama">本地 Ollama</option></select></label>
-      <label>3. API Key<input id="apKey" type="password" autocomplete="new-password" placeholder="本地 Ollama 可留空"></label>
-      <label>4. 接口地址<input id="apBase" type="url" placeholder="https://agi.tongji.edu.cn/v1"></label>
+      <label>配置名称<input id="apName" type="text" placeholder="例如：api1"></label>
+      <label>来源<select id="apProv"><option value="tongji">同济大学 AGI</option><option value="remote">在线 API</option><option value="ollama">本地 Ollama</option></select></label>
+      <label>API Key<input id="apKey" type="password" autocomplete="new-password" placeholder="本地 Ollama 可留空"></label>
+      <label>接口地址<input id="apBase" type="url" placeholder="https://agi.tongji.edu.cn/v1"></label>
     </div>
     <div class="keepRow"><label><input id="apKeep" type="checkbox" checked> 随配置保存 Key（公用电脑请取消）</label></div>
     <div class="btnRow">
       <button id="apNew" type="button">新建</button>
-      <button id="apSave" type="button" class="primary">保存</button>
-      <button id="apClearAll" type="button">清空</button>
+      <button id="apSave" type="button" class="primary">保存配置</button>
+      <button id="apClearAll" type="button">清空全部配置</button>
     </div>
     <span id="apMsg" class="hint" role="status"></span>
     <div id="apList" style="margin-top:10px"></div>
   </aside>
 
-  <section id="start">
-    <h2 class="secHead"><span class="idx">二、</span>选择实验板块</h2>
-    <div class="hubList">
-      <a class="hubRow featured" href="story.html">
-        <div><span class="name">1. 生存日记</span><span class="sub">单人自由行动</span></div>
-        <p>一个求生者自己思考、行动，死后写复盘。可导出 TXT 或排版 PDF，左右两栏分别核对资源与裁判。</p>
-      </a>
-      <a class="hubRow" href="multi.html">
-        <div><span class="name">2. 单局与多人</span><span class="sub">逐步观察</span></div>
-        <p>每次推进 15 分钟、1 小时或 1 天，看地图、身体数值和结算明细。支持多人同岛与决策回放。</p>
-      </a>
-      <a class="hubRow" href="batch.html">
-        <div><span class="name">3. 批量实验</span><span class="sub">多局评测</span></div>
-        <p>同时跑一批种子：1–70 训练，71–85 验证，1001–1100 测试。可导入经验，导出 CSV 和 JSONL。</p>
-      </a>
-      <a class="hubRow" href="crafting/">
-        <div><span class="name">4. 物品研发</span><span class="sub">查重补缺</span></div>
-        <p>先查主站和候选库里有没有，确实没有再按格式补录、检查，最后导出给人工审核。</p>
-      </a>
-      <a class="hubRow" href="story.html?mode=bare">
-        <div><span class="name">5. 全裸实战</span><span class="sub">0 策略提示</span></div>
-        <p>与生存日记共用同一座岛、全部基底与两侧监管，但撤掉创造/策略引导提示，只留环境感官与死后反思。</p>
-      </a>
-    </div>
-    <p class="hint" style="margin-top:14px;font-size:.86rem">岛上能做什么、水和身体怎么算，见<a href="rules.html">规则说明</a>，里面的数字直接读自规则文件。</p>
-  </section>
+
 </div>
 </main>
 <footer class="siteFoot">
